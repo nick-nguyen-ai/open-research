@@ -1,0 +1,310 @@
+// Record mode: a run record built after the fact from files that already exist (spec 5.4, N50, N51, N53).
+// Everything is built in temp folders; nothing touches a real project or the real home.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import * as checks from "../checks/a4e-checks.mjs";
+import { loadPluginStandard } from "../lib/config.mjs";
+import { initWork, readWork } from "../lib/work.mjs";
+import { RecordError, SafetyError, TooLargeError, recordAfterTheFact } from "../lib/record.mjs";
+
+const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+const standard = await loadPluginStandard(PLUGIN);
+const KEY = ["sk", "ant", "api03", "Zq7Lm2Vx9TpR4wYb8NcK1hGd5FsJ3aUe6OiXt0Bn"].join("-");
+const NOW = new Date("2026-12-03T10:00:00Z");
+
+// A project with a work folder and a results folder of files from earlier runs.
+function project() {
+  const root = mkdtempSync(join(tmpdir(), "a4e-record-"));
+  const workDir = initWork({ projectDir: root, id: "cache-notes", type: "note", standard });
+  mkdirSync(join(root, "out", "a"), { recursive: true });
+  mkdirSync(join(root, "out", "b"), { recursive: true });
+  const file = (rel, text) => {
+    writeFileSync(join(root, rel), text);
+    return join(root, rel);
+  };
+  return { root, workDir, file };
+}
+
+const input = (extra = {}) => ({ command: "python eval.py", exit_code: 0, role: "baseline", ...extra });
+const record = (workDir, id, inp, outputs, more = {}) => recordAfterTheFact({ workDir, id, input: inp, outputs, checks, now: NOW, ...more });
+const listing = (dir) => (existsSync(dir) ? readdirSync(dir).sort() : []);
+
+test("a record is written, validates, keeps supplied fields under supplied and role at the top, and its run id goes into a4e.yaml", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", '{"f1": 0.72}\r\n');
+    const r = await record(workDir, "base-01", input({ runtime: "python 3.12.4", seeds: [0, 1] }), [{ from: scores }]);
+    assert.ok(checks.getValidator("run-record")(r));
+    assert.equal(checks.runField(r, "command"), "python eval.py");
+    assert.equal(r.role, "baseline");
+    assert.equal(r.recorded, "after-the-fact");
+    assert.equal(r.supplied.role, undefined, "role is not supplied");
+    assert.deepEqual(r.supplied, { command: "python eval.py", exit_code: 0, runtime: "python 3.12.4", seeds: [0, 1] });
+    assert.equal(r.observed.recorded_at, NOW.toISOString());
+    const copied = join(workDir, "evidence", "results", "base-01", "scores.json");
+    assert.deepEqual(r.observed.outputs, [{ path: "results/base-01/scores.json", sha256: checks.hashFile(copied) }]);
+    assert.deepEqual(checks.parseYaml(readFileSync(join(workDir, "evidence", "runs", "base-01.yaml"), "utf8")), r);
+    assert.deepEqual(readWork(workDir).runs, ["base-01"]);
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), ["base-01"], "no staging folder is left");
+
+    // The checks read the record back as C-S3 does: the output listed with the hash of the file at that path.
+    const outputs = checks.runField(r, "outputs");
+    assert.equal(outputs[0].sha256, checks.hashFile(join(workDir, "evidence", outputs[0].path)));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("two runs writing the same filename keep both", async () => {
+  const { root, workDir, file } = project();
+  try {
+    await record(workDir, "base-01", input(), [{ from: file("out/a/scores.json", "1\n") }]);
+    await record(workDir, "treat-01", input({ role: "treatment" }), [{ from: file("out/b/scores.json", "2\n") }]);
+    assert.equal(readFileSync(join(workDir, "evidence", "results", "base-01", "scores.json"), "utf8"), "1\n");
+    assert.equal(readFileSync(join(workDir, "evidence", "results", "treat-01", "scores.json"), "utf8"), "2\n");
+    assert.deepEqual(readWork(workDir).runs, ["base-01", "treat-01"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an existing run id is refused before anything is copied", async () => {
+  const { root, workDir, file } = project();
+  try {
+    await record(workDir, "base-01", input(), [{ from: file("out/a/scores.json", "1\n") }]);
+    const before = readFileSync(join(workDir, "evidence", "runs", "base-01.yaml"), "utf8");
+    const other = file("out/b/other.json", "2\n");
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: other }]), (err) => err instanceof RecordError && /base-01 already exists/.test(err.message));
+    assert.deepEqual(listing(join(workDir, "evidence", "results", "base-01")), ["scores.json"]);
+    assert.equal(readFileSync(join(workDir, "evidence", "runs", "base-01.yaml"), "utf8"), before);
+
+    // A results folder alone, with no record, also holds the id; the refusal comes before the outputs are read.
+    mkdirSync(join(workDir, "evidence", "results", "left-01"));
+    await assert.rejects(record(workDir, "left-01", input(), [{ from: join(root, "out", "missing.json") }]), /left-01 already exists/);
+    assert.deepEqual(readWork(workDir).runs, ["base-01"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a file with a secret throws SafetyError listing file, kind and line, never the secret, and copies nothing", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const clean = file("out/a/scores.json", "1\n");
+    const leaky = file("out/a/config.json", `{\n  "model": "m",\n  "api_key": "${KEY}"\n}\n`);
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: clean }, { from: leaky }]), (err) => {
+      assert.ok(err instanceof SafetyError);
+      assert.deepEqual(err.hits, [{ path: leaky, kind: "secret", line: 3 }]);
+      assert.ok(!err.message.includes(KEY) && !err.message.includes("sk-ant"));
+      assert.match(err.message, /secret on line 3/);
+      return true;
+    });
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), []);
+    assert.deepEqual(listing(join(workDir, "evidence", "runs")), []);
+    assert.deepEqual(readWork(workDir).runs, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a secret in the run input itself is refused too, before the record is written", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    await assert.rejects(record(workDir, "base-01", input({ command: `python eval.py --api-key ${KEY}` }), [{ from: scores }]), (err) => {
+      assert.ok(err instanceof SafetyError);
+      assert.equal(err.hits[0].kind, "secret");
+      assert.ok(!err.message.includes(KEY));
+      return true;
+    });
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a 6 MB output throws TooLargeError asking for a summary, and nothing is copied", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const big = file("out/a/predictions.txt", "a\n".repeat(3 * 1024 * 1024));
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: big }]), (err) => {
+      assert.ok(err instanceof TooLargeError);
+      assert.match(err.message, /5 MB/);
+      assert.match(err.message, /summary/);
+      return true;
+    });
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a summary with derivedFrom records the original's hash, size and method; the original is not copied", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const original = file("out/a/predictions.txt", "a\n".repeat(3 * 1024 * 1024));
+    const summary = file("out/a/summary.json", '{"accuracy": 0.81}\n');
+    const r = await record(workDir, "base-01", input(), [{ from: summary, derivedFrom: { from: original, method: "python summarise.py out/a/predictions.txt" } }]);
+    assert.deepEqual(r.observed.outputs[0].derived_from, {
+      path: "out/a/predictions.txt",
+      sha256: checks.hashFile(original),
+      size: 6 * 1024 * 1024,
+      method: "python summarise.py out/a/predictions.txt"
+    });
+    assert.deepEqual(listing(join(workDir, "evidence", "results", "base-01")), ["summary.json"]);
+    assert.ok(checks.getValidator("run-record")(r));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a 300 KB CSV without synthetic throws TooLargeError; with synthetic it is recorded", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const csv = file("out/a/rows.csv", "x,y\n".repeat(80_000));
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: csv }]), (err) => err instanceof TooLargeError && /200 KB/.test(err.message) && /synthetic/.test(err.message));
+    const r = await record(workDir, "base-01", input({ synthetic: { generator: "scripts/make_rows.py", seed: 7 } }), [{ from: csv }]);
+    assert.deepEqual(r.supplied.synthetic, { generator: "scripts/make_rows.py", seed: 7 });
+    assert.deepEqual(listing(join(workDir, "evidence", "results", "base-01")), ["rows.csv"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a missing command, exit_code or role throws naming the field; an unknown input key is refused by name", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    for (const field of ["command", "exit_code", "role"]) {
+      const inp = input();
+      delete inp[field];
+      await assert.rejects(record(workDir, "base-01", inp, [{ from: scores }]), (err) => err instanceof RecordError && err.message.includes(field), field);
+    }
+    await assert.rejects(record(workDir, "base-01", input({ colour: "blue" }), [{ from: scores }]), /colour/);
+    await assert.rejects(record(workDir, "base-01", input({ role: "hero" }), [{ from: scores }]), (err) => err instanceof RecordError && /role/.test(err.message));
+    await assert.rejects(record(workDir, "base-01", input(), []), /exit code 0 needs at least one output/);
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("exit_code unknown is written as given, a field that was not given is left out, and unknown is allowed for code, runtime and times", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    const given = { command: "unknown", exit_code: "unknown", role: "other", code: "unknown", runtime: "unknown", started: "unknown", ended: "unknown" };
+    const r = await record(workDir, "old-01", given, [{ from: scores }]);
+    const { role, ...supplied } = given;
+    assert.deepEqual(r.supplied, supplied);
+    assert.equal(checks.runField(r, "exit_code"), "unknown");
+    const text = readFileSync(join(workDir, "evidence", "runs", "old-01.yaml"), "utf8");
+    assert.match(text, /exit_code: unknown/);
+    for (const absent of ["models", "seeds", "hardware", "settings", "data"]) assert.ok(!text.includes(absent), absent);
+
+    const none = await record(workDir, "old-02", { command: "python eval.py", exit_code: "unknown", role: "other" }, []);
+    assert.deepEqual(none.observed.outputs, [], "an unknown exit code may record no output");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an output may be given a name; two outputs with the same name, a name with a path, or a missing file is refused", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const a = file("out/a/scores.json", "1\n");
+    const b = file("out/b/scores.json", "2\n");
+    const r = await record(workDir, "base-01", input(), [{ from: a, name: "scores-a.json" }, { from: b }]);
+    assert.deepEqual(r.observed.outputs.map((o) => o.path), ["results/base-01/scores-a.json", "results/base-01/scores.json"]);
+    await assert.rejects(record(workDir, "base-02", input(), [{ from: a }, { from: b }]), /scores\.json.*more than once/);
+    for (const name of ["../x.json", "sub/x.json", "a\\b.json", "c:x.json", ".."]) {
+      await assert.rejects(record(workDir, "base-02", input(), [{ from: a, name }]), RecordError, name);
+    }
+    await assert.rejects(record(workDir, "base-02", input(), [{ from: join(root, "out", "none.json") }]), /is not a file/);
+    await assert.rejects(record(workDir, "Bad_Id", input(), [{ from: a }]), /run id/);
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), ["base-01"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- the a4e command
+
+const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
+
+function a4e(args, cwd, home) {
+  const r = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), ...args], { cwd, encoding: "utf8", env: cleanEnv({ A4E_HOME: home }) });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+test("a4e work init and a4e record: a folder, a record, and plain refusals with exit 1 or 2", () => {
+  const root = mkdtempSync(join(tmpdir(), "a4e-record-cli-"));
+  const home = join(root, "home");
+  const proj = join(root, "proj");
+  try {
+    mkdirSync(home);
+    mkdirSync(join(proj, "out", "a"), { recursive: true });
+    const init = a4e(["work", "init", ".", "--id", "cache-notes", "--type", "note"], proj, home);
+    assert.equal(init.code, 0, init.err);
+    const workDir = join(proj, ".a4e", "work", "cache-notes");
+    assert.equal(init.out, `${workDir}\n`);
+    const again = a4e(["work", "init", ".", "--id", "cache-notes", "--type", "note"], proj, home);
+    assert.equal(again.code, 2);
+    assert.match(again.err, /^a4e: .*already exists/);
+    const tutorial = a4e(["work", "init", ".", "--id", "guide", "--type", "tutorial"], proj, home);
+    assert.equal(tutorial.code, 1);
+    assert.match(tutorial.err, /Tutorials are not available in version .* Available types: Note\./);
+
+    writeFileSync(join(proj, "out", "a", "scores.json"), "1\n");
+    writeFileSync(join(proj, "out", "a", "big.txt"), "a\n".repeat(3 * 1024 * 1024));
+    writeFileSync(join(proj, "out", "a", "summary.json", ), '{"n": 3}\n');
+    writeFileSync(join(proj, "run.yaml"), "command: python eval.py\nexit_code: 0\nrole: baseline\nseeds: [0, 1]\n");
+
+    const noWorkDir = a4e(["record", "--id", "base-01", "--from", "run.yaml", "--output", "out/a/scores.json"], proj, home);
+    assert.equal(noWorkDir.code, 2);
+    assert.match(noWorkDir.err, /--work-dir is required/);
+
+    const ok = a4e(["record", "--work-dir", workDir, "--id", "base-01", "--from", "run.yaml", "--output", "out/a/scores.json=scores-a.json"], proj, home);
+    assert.equal(ok.code, 0, ok.err);
+    assert.match(ok.out, /recorded run base-01/);
+    assert.ok(existsSync(join(workDir, "evidence", "results", "base-01", "scores-a.json")));
+
+    const reused = a4e(["record", "--work-dir", workDir, "--id", "base-01", "--from", "run.yaml", "--output", "out/a/scores.json"], proj, home);
+    assert.equal(reused.code, 2);
+    assert.match(reused.err, /base-01 already exists/);
+
+    const large = a4e(["record", "--work-dir", workDir, "--id", "base-02", "--from", "run.yaml", "--output", "out/a/big.txt"], proj, home);
+    assert.equal(large.code, 1);
+    assert.match(large.err, /--derived-from/);
+
+    const derived = a4e(["record", "--work-dir", workDir, "--id", "base-02", "--from", "run.yaml",
+      "--derived-from", "out/a/summary.json=out/a/big.txt", "--method", "python summarise.py"], proj, home);
+    assert.equal(derived.code, 0, derived.err);
+    const rec = checks.parseYaml(readFileSync(join(workDir, "evidence", "runs", "base-02.yaml"), "utf8"));
+    assert.equal(rec.observed.outputs[0].derived_from.path, "out/a/big.txt");
+    assert.equal(rec.observed.outputs[0].derived_from.method, "python summarise.py");
+
+    writeFileSync(join(proj, "out", "a", "leak.json"), `{"token": "${KEY}"}\n`);
+    const leak = a4e(["record", "--work-dir", workDir, "--id", "base-03", "--from", "run.yaml", "--output", "out/a/leak.json"], proj, home);
+    assert.equal(leak.code, 1);
+    assert.match(leak.err, /leak\.json: secret on line 1/);
+    assert.ok(!leak.err.includes(KEY) && !leak.out.includes(KEY));
+
+    writeFileSync(join(proj, "bad.yaml"), "exit_code: 0\nrole: baseline\n");
+    const missing = a4e(["record", "--work-dir", workDir, "--id", "base-04", "--from", "bad.yaml", "--output", "out/a/scores.json"], proj, home);
+    assert.equal(missing.code, 2);
+    assert.match(missing.err, /command/);
+
+    const methodAlone = a4e(["record", "--work-dir", workDir, "--id", "base-05", "--from", "run.yaml", "--output", "out/a/scores.json", "--method", "x"], proj, home);
+    assert.equal(methodAlone.code, 2);
+    assert.deepEqual(readWork(workDir).runs, ["base-01", "base-02"]);
+    for (const r of [again, tutorial, noWorkDir, reused, large, leak, missing, methodAlone]) assert.ok(!/\n\s+at /.test(r.err), "no stack trace");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -39,7 +39,7 @@ test("the plugin package.json declares the a4e bin and the script starts with a 
 test("--help lists every command and exits 0; no command or an unknown one exits 2", () => {
   const help = a4e(["--help"]);
   assert.equal(help.code, 0);
-  for (const word of ["check", "show", "fingerprint", "scan", "history <dir> [--max <n>]", "--numbered", "--head <n>", "config set platform", "config get", "--help"]) {
+  for (const word of ["check", "show", "fingerprint", "scan", "history <dir> [--max <n>]", "--numbered", "--head <n>", "config set platform", "config get", "work init <project-dir>", "record --work-dir <dir>", "--derived-from", "--help"]) {
     assert.ok(help.out.includes(word), `help names ${word}`);
   }
   assert.equal(a4e([]).code, 2);

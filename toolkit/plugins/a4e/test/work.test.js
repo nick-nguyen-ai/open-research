@@ -1,0 +1,149 @@
+// The work folder (.a4e/work/<id>/) and its manifest a4e.yaml (spec M39). Everything is built in temp folders.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { loadPluginStandard } from "../lib/config.mjs";
+import { UnavailableTypeError, WorkError, initWork, readWork, updateWork } from "../lib/work.mjs";
+import { getValidator, parseYaml, unavailableTypeMessage } from "../checks/a4e-checks.mjs";
+
+const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+const standard = await loadPluginStandard(PLUGIN);
+const temp = () => mkdtempSync(join(tmpdir(), "a4e-work-"));
+const hasGit = spawnSync("git", ["--version"]).status === 0;
+
+function gitInit(dir) {
+  const r = spawnSync("git", ["init", "-q", dir], { encoding: "utf8", env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(dir, "..", "no-global") } });
+  assert.equal(r.status, 0, r.stderr);
+}
+
+test("initWork writes a valid manifest, evidence/ and figures/, and adds .a4e/ to a repository's .gitignore once", { skip: !hasGit && "git is not installed" }, () => {
+  const root = temp();
+  const project = join(root, "proj");
+  try {
+    mkdirSync(project);
+    gitInit(project);
+    writeFileSync(join(project, ".gitignore"), "node_modules/");
+    const dir = initWork({ projectDir: project, id: "cache-notes", type: "note", standard });
+    assert.equal(dir, join(project, ".a4e", "work", "cache-notes"));
+    assert.ok(statSync(join(dir, "evidence")).isDirectory());
+    assert.ok(statSync(join(dir, "figures")).isDirectory());
+    const manifest = parseYaml(readFileSync(join(dir, "a4e.yaml"), "utf8"));
+    assert.deepEqual(manifest, { contribution: "cache-notes", type: "note", briefs: [], runs: [] });
+    assert.ok(getValidator("work-manifest")(manifest));
+    assert.deepEqual(readWork(dir), manifest);
+    assert.equal(readFileSync(join(project, ".gitignore"), "utf8"), "node_modules/\n.a4e/\n");
+
+    initWork({ projectDir: project, id: "second-note", type: "note", standard });
+    assert.equal(readFileSync(join(project, ".gitignore"), "utf8"), "node_modules/\n.a4e/\n", "added once");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("initWork keeps a .gitignore's CRLF line endings, accepts an existing /.a4e entry, and leaves a folder outside git alone", () => {
+  const root = temp();
+  try {
+    const crlf = join(root, "crlf");
+    mkdirSync(join(crlf, ".git"), { recursive: true });
+    writeFileSync(join(crlf, ".gitignore"), "dist\r\n");
+    initWork({ projectDir: crlf, id: "a", type: "note", standard });
+    assert.equal(readFileSync(join(crlf, ".gitignore"), "utf8"), "dist\r\n.a4e/\r\n");
+
+    const listed = join(root, "listed");
+    mkdirSync(join(listed, ".git"), { recursive: true });
+    writeFileSync(join(listed, ".gitignore"), "/.a4e\n");
+    initWork({ projectDir: listed, id: "a", type: "note", standard });
+    assert.equal(readFileSync(join(listed, ".gitignore"), "utf8"), "/.a4e\n");
+
+    // A subfolder of a repository is in the repository too; its own .gitignore gets the entry.
+    const sub = join(listed, "sub");
+    mkdirSync(sub);
+    initWork({ projectDir: sub, id: "a", type: "note", standard });
+    assert.equal(readFileSync(join(sub, ".gitignore"), "utf8"), ".a4e/\n");
+
+    const plain = join(root, "plain");
+    mkdirSync(plain);
+    initWork({ projectDir: plain, id: "a", type: "note", standard });
+    assert.ok(!existsSync(join(plain, ".gitignore")), "no .gitignore outside a repository");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a second initWork with the same id is refused and leaves the first manifest as it was", () => {
+  const root = temp();
+  try {
+    const dir = initWork({ projectDir: root, id: "cache-notes", type: "note", standard });
+    updateWork(dir, { briefs: [".a4e/briefs/cache.md"] });
+    const before = readFileSync(join(dir, "a4e.yaml"), "utf8");
+    assert.throws(() => initWork({ projectDir: root, id: "cache-notes", type: "note", standard }),
+      (err) => err instanceof WorkError && /cache-notes already exists/.test(err.message));
+    assert.equal(readFileSync(join(dir, "a4e.yaml"), "utf8"), before);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("initWork with type tutorial before Stage 2 is refused with the unavailable-type message and creates nothing", () => {
+  const root = temp();
+  try {
+    assert.throws(() => initWork({ projectDir: root, id: "guide", type: "tutorial", standard }), (err) => {
+      assert.ok(err instanceof UnavailableTypeError);
+      assert.equal(err.message, unavailableTypeMessage(standard, "tutorial"));
+      assert.match(err.message, /Available types: Note\.$/);
+      return true;
+    });
+    assert.ok(!existsSync(join(root, ".a4e")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the available types come from the standard passed in, not from a fixed list", () => {
+  const root = temp();
+  try {
+    const withTutorials = { ...standard, types: { ...standard.types, tutorial: standard.types.note } };
+    const dir = initWork({ projectDir: root, id: "guide", type: "tutorial", standard: withTutorials });
+    assert.equal(readWork(dir).type, "tutorial");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("initWork refuses an id that is not a contribution id, a missing project folder, and paper_kind on a type other than paper", () => {
+  const root = temp();
+  try {
+    for (const id of ["../escape", "Upper", "a/b", "", "-lead"]) {
+      assert.throws(() => initWork({ projectDir: root, id, type: "note", standard }), WorkError, id);
+    }
+    assert.ok(!existsSync(join(root, ".a4e")), "nothing created for a bad id");
+    assert.throws(() => initWork({ projectDir: join(root, "missing"), id: "a", type: "note", standard }), /is not a folder/);
+    assert.throws(() => initWork({ projectDir: root, id: "a", type: "note", paperKind: "survey", standard }), /paper_kind/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("updateWork validates against the schema on every write and keeps the file unchanged when it fails", () => {
+  const root = temp();
+  try {
+    const dir = initWork({ projectDir: root, id: "cache-notes", type: "note", standard });
+    const next = updateWork(dir, { runs: ["base-01"] });
+    assert.deepEqual(next.runs, ["base-01"]);
+    assert.deepEqual(readWork(dir).runs, ["base-01"]);
+    const before = readFileSync(join(dir, "a4e.yaml"), "utf8");
+    assert.throws(() => updateWork(dir, { runs: "base-01" }), (err) => err instanceof WorkError && /runs/.test(err.message));
+    assert.throws(() => updateWork(dir, { colour: "blue" }), WorkError);
+    assert.equal(readFileSync(join(dir, "a4e.yaml"), "utf8"), before);
+
+    writeFileSync(join(dir, "a4e.yaml"), "contribution: cache-notes\ntype: note\n");
+    assert.throws(() => readWork(dir), (err) => err instanceof WorkError && /briefs/.test(err.message));
+    assert.throws(() => readWork(join(root, "nowhere")), (err) => err instanceof WorkError && /no a4e\.yaml/.test(err.message));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

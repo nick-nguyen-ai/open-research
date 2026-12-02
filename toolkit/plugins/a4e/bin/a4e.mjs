@@ -1,17 +1,21 @@
 #!/usr/bin/env node
-// The a4e command: check, fingerprint, scan and safely show files, list a folder's history, and prepare and finish reviews, using only what ships in the plugin.
+// The a4e command: check, fingerprint, scan and safely show files, list a folder's history, create work folders, record
+// past runs, and prepare and finish reviews, using only what ships in the plugin.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator).
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, readConfig, resolveHandle, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadPluginStandard, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
+import { RecordError, SafetyError, TooLargeError, recordAfterTheFact } from "../lib/record.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
+import { UnavailableTypeError, WorkError, initWork } from "../lib/work.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export const HELP = `a4e - check, fingerprint, scan and safely show files, prepare and finish reviews (no network needed)
+export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, record past runs, prepare and finish
+reviews (no network needed)
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
@@ -28,6 +32,20 @@ usage:
                                   cannot know; runs nothing the project's git settings name; no
                                   content, no author; a line the safety scan flags is withheld;
                                   exit 0, also outside a repository
+  a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]
+                                  create the work folder <project-dir>/.a4e/work/<id>/ with a4e.yaml,
+                                  evidence/ and figures/, and add .a4e/ to the project's .gitignore
+                                  in a git repository; prints the folder; a type the standard does
+                                  not have exits 1
+  a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
+             [--derived-from <summary>=<original> --method <text>]
+                                  record a run done before the plugin was used: copies each output
+                                  to evidence/results/<run-id>/ and writes evidence/runs/<run-id>.yaml
+                                  (recorded: after-the-fact) with the input file's fields as given;
+                                  --work-dir is required; a run id is never reused; an output the
+                                  safety scan flags, one over 5 MB, or a data file over 200 KB not
+                                  declared synthetic exits 1 and nothing is copied; record a
+                                  summary instead with --derived-from and --method
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>]
@@ -430,6 +448,84 @@ async function config(args, { stdout }, { home, exec }) {
   throw new UsageError("usage: a4e config set platform <path> | a4e config get");
 }
 
+// work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]: prints the new work folder.
+async function work(args, { stdout, stderr }) {
+  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]";
+  const [verb, ...rest] = args;
+  if (verb !== "init") throw new UsageError(usage);
+  const { positionals, values } = parseArgs(rest, [], ["--id", "--type", "--paper-kind"]);
+  if (positionals.length !== 1 || !values["--id"] || !values["--type"]) throw new UsageError(usage);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  try {
+    const dir = initWork({ projectDir: positionals[0], id: values["--id"], type: values["--type"], paperKind: values["--paper-kind"], standard });
+    stdout.write(`${dir}\n`);
+    return 0;
+  } catch (err) {
+    if (!(err instanceof UnavailableTypeError)) throw err;
+    stderr.write(`a4e: ${err.message}\n`);
+    return 1;
+  }
+}
+
+// A value naming two files joined by "=", either of which may hold "=" itself: the one split where both sides
+// are files. Returns null unless exactly one split works.
+function filePair(value) {
+  const splits = [];
+  for (let i = value.indexOf("="); i > 0; i = value.indexOf("=", i + 1)) {
+    const [left, right] = [value.slice(0, i), value.slice(i + 1)];
+    if (stat(resolve(left))?.isFile() && stat(resolve(right))?.isFile()) splits.push([left, right]);
+  }
+  return splits.length === 1 ? splits[0] : null;
+}
+
+// record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
+// [--derived-from <summary>=<original> --method <text>]. The destination is never inferred (N12).
+async function record(args, { stdout, stderr }, checks) {
+  const usage = "usage: a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...] [--derived-from <summary>=<original> --method <text>]";
+  const { positionals, values } = parseArgs(args, [], ["--work-dir", "--id", "--from", "--derived-from", "--method"], ["--output"]);
+  if (positionals.length) throw new UsageError(usage);
+  if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e record never guesses which work folder to write to\n${usage}`);
+  if (!values["--id"] || !values["--from"]) throw new UsageError(usage);
+  if ((values["--derived-from"] === undefined) !== (values["--method"] === undefined)) {
+    throw new UsageError("--derived-from and --method go together: name the summary and its original, and how the summary was made");
+  }
+  const workDir = resolve(values["--work-dir"]);
+  if (!stat(workDir)?.isDirectory()) throw new UsageError(`${values["--work-dir"]}: ${workDir} is not a folder`);
+  const inputFile = resolve(values["--from"]);
+  if (!stat(inputFile)?.isFile()) throw new UsageError(`${values["--from"]}: ${inputFile} is not a file`);
+  let input;
+  try {
+    input = checks.parseYaml(readFileSync(inputFile, "utf8"));
+  } catch (err) {
+    throw new UsageError(`${values["--from"]} is not valid YAML: ${String(err?.message ?? err).split(/\r?\n/)[0]}`);
+  }
+  // An output is a file path, or a path, "=" and the name to give the copy (split at the last "=").
+  const outputs = (values["--output"] ?? []).map((value) => {
+    const at = value.lastIndexOf("=");
+    return stat(resolve(value))?.isFile() || at <= 0 ? { from: value } : { from: value.slice(0, at), name: value.slice(at + 1) };
+  });
+  if (values["--derived-from"] !== undefined) {
+    const pair = filePair(values["--derived-from"]);
+    if (pair === null) throw new UsageError("--derived-from takes <summary>=<original>, two files that exist");
+    const [summary, original] = pair;
+    const derivedFrom = { from: original, method: values["--method"] };
+    const listed = outputs.find((o) => resolve(o.from) === resolve(summary));
+    if (listed) listed.derivedFrom = derivedFrom;
+    else outputs.push({ from: summary, derivedFrom });
+  }
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  try {
+    const written = await recordAfterTheFact({ workDir, id: values["--id"], input, outputs, checks, safety: standard.safety });
+    const n = written.observed.outputs.length;
+    stdout.write(`recorded run ${written.id}: evidence/runs/${written.id}.yaml, ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/\n`);
+    return 0;
+  } catch (err) {
+    if (!(err instanceof SafetyError || err instanceof TooLargeError)) throw err;
+    stderr.write(`a4e: ${err.message}\n`);
+    return 1;
+  }
+}
+
 // The first `bytes` bytes of a file as text. An output over the limit is read only this far: the text is still
 // over the limit (an incomplete UTF-8 sequence decodes to a longer replacement character), so finish rejects it,
 // but only after it has looked up and verified the session.
@@ -488,7 +584,8 @@ export const REJECTED_PREFIX = "reviewer output rejected (session kept):";
 // ConfigError, FingerprintError and ReviewOutputError are other classes than the ones in lib/, so they are
 // checked as well.
 async function isUserError(err) {
-  if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError) return true;
+  if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError
+    || err instanceof WorkError || err instanceof RecordError) return true;
   const checks = await loadChecks(PLUGIN_DIR);
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
@@ -519,7 +616,8 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         return 2;
       }
     }
-    const handlers = { check, show, fingerprint, scan, history };
+    if (command === "work") return await work(args, io);
+    const handlers = { check, show, fingerprint, scan, history, record };
     if (!Object.hasOwn(handlers, command)) throw new UsageError(`unknown command "${command}"; run a4e --help`);
     return await handlers[command](args, io, await loadChecks(PLUGIN_DIR), exec);
   } catch (err) {
