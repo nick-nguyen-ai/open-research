@@ -17722,20 +17722,185 @@ var require_dist2 = __commonJS({
 // content/validator/src/load.js
 var import_gray_matter = __toESM(require_gray_matter(), 1);
 var import_yaml = __toESM(require_dist(), 1);
-import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { readdirSync as readdirSync2, readFileSync as readFileSync2, existsSync, statSync } from "node:fs";
+import { basename, join as join2 } from "node:path";
+
+// content/validator/src/files.js
+import { closeSync, lstatSync, openSync, readSync, readdirSync } from "node:fs";
+import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+var TEXT_EXTENSIONS = [
+  ".md",
+  ".txt",
+  ".yaml",
+  ".yml",
+  ".json",
+  ".jsonl",
+  ".csv",
+  ".tsv",
+  ".py",
+  ".js",
+  ".mjs",
+  ".ts",
+  ".sh",
+  ".sql",
+  ".r",
+  ".toml",
+  ".ini",
+  ".cfg",
+  ".patch",
+  ".lock"
+];
+var TEXT_FILENAMES = ["Dockerfile", "Makefile", "Containerfile", "Pipfile", "go.sum", "go.mod"];
+var BINARY_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp"];
+var DATA_EXTENSIONS = [".csv", ".tsv", ".jsonl"];
+var MAX_FILE_BYTES = 5 * 1024 * 1024;
+var SIGNATURES = {
+  ".png": [[0, [137, 80, 78, 71, 13, 10, 26, 10]]],
+  ".jpg": [[0, [255, 216, 255]]],
+  ".jpeg": [[0, [255, 216, 255]]],
+  ".gif": [[0, [71, 73, 70, 56]]],
+  ".webp": [[0, [82, 73, 70, 70]], [8, [87, 69, 66, 80]]]
+};
+function extensionOf(path) {
+  const name = posix.basename(String(path).replace(/\\/g, "/"));
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? "" : name.slice(dot);
+}
+function isText(path) {
+  const name = posix.basename(String(path).replace(/\\/g, "/"));
+  return TEXT_FILENAMES.includes(name) || TEXT_EXTENSIONS.includes(extensionOf(name));
+}
+function isBinary(path) {
+  return BINARY_EXTENSIONS.includes(extensionOf(path));
+}
+function imageHeaderOk(abs) {
+  const signature = SIGNATURES[extensionOf(abs)];
+  if (!signature) return false;
+  let fd;
+  try {
+    fd = openSync(abs, "r");
+    const head = Buffer.alloc(12);
+    const n = readSync(fd, head, 0, 12, 0);
+    if (n === 0) return false;
+    return signature.every(([offset, bytes]) => n >= offset + bytes.length && bytes.every((b, i) => head[offset + i] === b));
+  } catch {
+    return false;
+  } finally {
+    if (fd !== void 0) closeSync(fd);
+  }
+}
+function resolveInside(baseDir, relPath) {
+  if (typeof relPath !== "string" || relPath === "") return { ok: false, reason: "missing" };
+  if (isAbsolute(relPath) || relPath.startsWith("/") || /^[A-Za-z]:/.test(relPath)) return { ok: false, reason: "absolute" };
+  if (relPath.includes("\\")) return { ok: false, reason: "backslash" };
+  const segments = relPath.split("/");
+  if (segments.includes("..")) return { ok: false, reason: "parent-segment" };
+  if (segments.some((s) => s.includes(":"))) return { ok: false, reason: "colon" };
+  const base = resolve(baseDir);
+  const abs = resolve(base, relPath);
+  const rel = relative(base, abs);
+  if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return { ok: false, reason: "outside" };
+  let current = base;
+  for (const segment of segments) {
+    if (segment === "" || segment === ".") continue;
+    current = join(current, segment);
+    let stat;
+    try {
+      stat = lstatSync(current);
+    } catch {
+      return { ok: false, reason: "missing" };
+    }
+    if (stat.isSymbolicLink()) return { ok: false, reason: "symlink" };
+  }
+  return { ok: true, abs };
+}
+function isExcludable(name, stat) {
+  if (stat.isSymbolicLink()) return false;
+  return name === "a4e.yaml" ? stat.isFile() : true;
+}
+function listFiles(contributionDir, { exclude = [] } = {}) {
+  const base = resolve(contributionDir);
+  const files = [];
+  const walk2 = (dir, prefix) => {
+    for (const name of readdirSync(dir)) {
+      const abs = join(dir, name);
+      const path = prefix === "" ? name : `${prefix}/${name}`;
+      const stat = lstatSync(abs);
+      if (prefix === "" && exclude.includes(name) && isExcludable(name, stat)) continue;
+      if (stat.isSymbolicLink()) files.push({ path, abs, size: stat.size, symlink: true });
+      else if (stat.isDirectory()) walk2(abs, path);
+      else files.push({ path, abs, size: stat.size, symlink: false });
+    }
+  };
+  walk2(base, "");
+  return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
+}
+function inventories(contributionDir) {
+  return {
+    fingerprint: listFiles(contributionDir, { exclude: ["reviews", "a4e.yaml"] }),
+    submission: listFiles(contributionDir, { exclude: ["a4e.yaml"] }),
+    scan: listFiles(contributionDir, { exclude: ["a4e.yaml"] })
+  };
+}
+
+// content/validator/src/fingerprint.js
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+var FingerprintError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "FingerprintError";
+  }
+};
+var sha256 = (data) => createHash("sha256").update(data).digest("hex");
+function normalizeText(bytes) {
+  let start = 0;
+  if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) start = 3;
+  const out = Buffer.allocUnsafe(bytes.length - start);
+  let n = 0;
+  for (let i = start; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 13) {
+      out[n++] = 10;
+      if (bytes[i + 1] === 10) i++;
+    } else {
+      out[n++] = b;
+    }
+  }
+  return out.subarray(0, n);
+}
+function hashFile(abs) {
+  const bytes = readFileSync(abs);
+  return sha256(isText(abs) ? normalizeText(bytes) : bytes);
+}
+function manifest(contributionDir) {
+  return inventories(contributionDir).fingerprint.map((file) => {
+    if (file.symlink) throw new FingerprintError(`${file.path}: a symbolic link cannot be fingerprinted`);
+    if (!isText(file.path) && !isBinary(file.path)) {
+      throw new FingerprintError(`${file.path}: this file name is not allowed in a contribution`);
+    }
+    return { path: file.path, sha256: hashFile(file.abs) };
+  });
+}
+function fingerprint(contributionDir) {
+  const body = "a4e-fingerprint v1\n" + manifest(contributionDir).map((e) => `${e.path}\0${e.sha256}
+`).join("");
+  return "v1:" + sha256(body);
+}
+
+// content/validator/src/load.js
 function loadContent(root) {
   const content = emptyContent(root);
-  const contribDir = join(root, "contributions");
+  const contribDir = join2(root, "contributions");
   if (existsSync(contribDir)) {
-    for (const name of readdirSync(contribDir)) {
-      const dir = join(contribDir, name);
+    for (const name of readdirSync2(contribDir)) {
+      const dir = join2(contribDir, name);
       if (!statSync(dir).isDirectory()) continue;
       loadFolder(content, dir, name);
     }
   }
-  loadYamlDir(content, join(root, "watchlist"), "watchlist");
-  loadYamlDir(content, join(root, "benchmarks"), "benchmarks");
+  loadYamlDir(content, join2(root, "watchlist"), "watchlist");
+  loadYamlDir(content, join2(root, "benchmarks"), "benchmarks");
   return content;
 }
 function loadContribution(dir) {
@@ -17749,7 +17914,7 @@ function emptyContent(root) {
   return { root, contributions: [], benchmarks: [], watchlist: [], errors: [] };
 }
 function loadFolder(content, dir, name) {
-  const file = join(dir, "index.md");
+  const file = join2(dir, "index.md");
   if (!existsSync(file)) {
     content.errors.push({
       file: dir,
@@ -17759,10 +17924,11 @@ function loadFolder(content, dir, name) {
     });
     return;
   }
+  let contribution;
   try {
-    const raw = readFileSync(file, "utf8");
+    const raw = readFileSync2(file, "utf8");
     const { data, content: body } = (0, import_gray_matter.default)(raw);
-    content.contributions.push({ dirName: name, dir, file, frontmatter: normalizeDates(data), body, raw });
+    contribution = { dirName: name, dir, file, frontmatter: normalizeDates(data), body, raw };
   } catch (err) {
     content.errors.push({
       file,
@@ -17770,15 +17936,19 @@ function loadFolder(content, dir, name) {
       message: `frontmatter parse failed: ${err.message}`,
       fix: "correct the YAML between the two --- lines at the top of index.md"
     });
+    return;
   }
+  content.contributions.push(contribution);
+  loadEvidence(content, contribution);
+  loadReviews(content, contribution);
 }
 function loadYamlDir(content, dir, key) {
   if (!existsSync(dir)) return;
-  for (const name of readdirSync(dir)) {
+  for (const name of readdirSync2(dir)) {
     if (!name.endsWith(".yaml") && !name.endsWith(".yml")) continue;
-    const file = join(dir, name);
+    const file = join2(dir, name);
     try {
-      content[key].push({ file, data: (0, import_yaml.parse)(readFileSync(file, "utf8")) });
+      content[key].push({ file, data: (0, import_yaml.parse)(readFileSync2(file, "utf8")) });
     } catch (err) {
       content.errors.push({
         file,
@@ -17797,6 +17967,155 @@ function normalizeDates(value) {
   }
   return value;
 }
+var FIX_CLAIM_PATH = "write the path relative to evidence/, inside the contribution folder, with forward slashes and no .. segments";
+function loadError(content, file, message, fix, rule = "load") {
+  content.errors.push({ file, rule, check: rule === "load" ? "C-S3" : void 0, message, fix });
+}
+function readYamlFile(content, file) {
+  try {
+    return { ok: true, data: (0, import_yaml.parse)(readFileSync2(file, "utf8")) };
+  } catch (err) {
+    content.errors.push({
+      file,
+      rule: "parse",
+      message: `YAML parse failed: ${err.message}`,
+      fix: "correct the YAML syntax in this file"
+    });
+    return { ok: false };
+  }
+}
+function readRegistry(content, file) {
+  if (!existsSync(file)) return [];
+  const { ok, data } = readYamlFile(content, file);
+  if (!ok || data === null || data === void 0) return [];
+  if (!Array.isArray(data)) {
+    content.errors.push({
+      file,
+      rule: "parse",
+      message: "the file must hold a list of entries, one per item",
+      fix: 'start each entry with "- " at the left margin'
+    });
+    return [];
+  }
+  return data;
+}
+function loadEvidence(content, contribution) {
+  const evidenceDir = join2(contribution.dir, "evidence");
+  const evidence = { claims: [], references: [], runs: [], files: [] };
+  contribution.evidence = evidence;
+  if (!existsSync(evidenceDir) || !statSync(evidenceDir).isDirectory()) return;
+  const claimsFile = join2(evidenceDir, "claims.yaml");
+  evidence.claims = readRegistry(content, claimsFile);
+  evidence.references = readRegistry(content, join2(evidenceDir, "references.yaml"));
+  const runsDir = join2(evidenceDir, "runs");
+  if (existsSync(runsDir)) {
+    for (const name of readdirSync2(runsDir).sort()) {
+      if (!name.endsWith(".yaml")) continue;
+      const file = join2(runsDir, name);
+      if (!statSync(file).isFile()) continue;
+      const { ok, data } = readYamlFile(content, file);
+      if (ok) evidence.runs.push({ file, data });
+    }
+  }
+  for (const f of listFiles(evidenceDir)) {
+    if (f.symlink) continue;
+    evidence.files.push({ path: f.path, sha256: hashFile(f.abs) });
+  }
+  checkClaimIds(content, claimsFile, evidence.claims);
+  checkClaimPaths(content, claimsFile, evidenceDir, evidence.claims);
+  checkRuns(content, evidence.runs);
+}
+function checkClaimIds(content, file, claims) {
+  const seen = /* @__PURE__ */ new Set();
+  const reported = /* @__PURE__ */ new Set();
+  for (const claim of claims) {
+    const id = claim?.id;
+    if (typeof id !== "string") continue;
+    if (seen.has(id) && !reported.has(id)) {
+      reported.add(id);
+      loadError(content, file, `duplicate claim id "${id}"`, `give each claim its own id; a marker [claim:${id}] can name only one claim`);
+    }
+    seen.add(id);
+  }
+}
+function checkClaimPaths(content, file, evidenceDir, claims) {
+  for (const claim of claims) {
+    if (!claim || typeof claim !== "object") continue;
+    const paths = [];
+    if (Array.isArray(claim.values)) {
+      for (const v of claim.values) if (typeof v?.file === "string") paths.push(v.file);
+    }
+    if (typeof claim.table?.file === "string") paths.push(claim.table.file);
+    if (typeof claim.artifact === "string") paths.push(claim.artifact);
+    for (const path of paths) {
+      const r = resolveInside(evidenceDir, path);
+      if (r.ok || r.reason === "missing") continue;
+      loadError(
+        content,
+        file,
+        `claim "${claim.id}" names the path "${path}", which is not allowed (${r.reason})`,
+        FIX_CLAIM_PATH
+      );
+    }
+  }
+}
+function checkRuns(content, runs) {
+  const ids = /* @__PURE__ */ new Map();
+  const outputs = /* @__PURE__ */ new Map();
+  for (const run of runs) {
+    const id = run.data?.id;
+    if (typeof id === "string") {
+      if (ids.has(id)) {
+        loadError(content, run.file, `duplicate run id "${id}" (also in ${ids.get(id)})`, "give every run record its own id, and name the file after it");
+      } else {
+        ids.set(id, run.file);
+      }
+    }
+    const listed = run.data?.observed?.outputs;
+    if (!Array.isArray(listed)) continue;
+    for (const o of listed) {
+      if (typeof o?.path !== "string") continue;
+      const first = outputs.get(o.path);
+      if (first && first.file !== run.file) {
+        loadError(
+          content,
+          run.file,
+          `output path "${o.path}" is listed by run "${id}" and by run "${first.id}"`,
+          "each run writes to its own folder evidence/results/<run-id>/; remove the path from one record or rerun with a separate output folder"
+        );
+      } else if (!first) {
+        outputs.set(o.path, { file: run.file, id });
+      }
+    }
+  }
+}
+function loadReviews(content, contribution) {
+  const reviews = { author: [], independent: [] };
+  contribution.reviews = reviews;
+  readRounds(content, join2(contribution.dir, "reviews"), reviews.author);
+  readRounds(content, join2(contribution.dir, "reviews", "independent"), reviews.independent);
+}
+function readRounds(content, dir, into) {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync2(dir)) {
+    const m = /^round-([0-9]+)\.json$/.exec(name);
+    if (!m) continue;
+    const file = join2(dir, name);
+    if (!statSync(file).isFile()) continue;
+    const bytes = readFileSync2(file);
+    try {
+      into.push({ file, round: Number(m[1]), data: JSON.parse(bytes.toString("utf8")), bytes });
+    } catch (err) {
+      content.errors.push({
+        file,
+        rule: "parse",
+        message: `JSON parse failed: ${err.message}`,
+        fix: "a scorecard is written by the Review skill and never edited; run the review again to replace it"
+      });
+    }
+  }
+  into.sort((a, b) => a.round - b.round);
+}
 
 // content/validator/src/rules/schema.js
 var schema_exports = {};
@@ -17804,6 +18123,7 @@ __export(schema_exports, {
   CHECKS: () => CHECKS,
   check: () => check
 });
+import { join as join3 } from "node:path";
 
 // content/validator/src/schemas.js
 var import_ajv = __toESM(require_ajv(), 1);
@@ -17848,6 +18168,126 @@ var benchmark_schema_default = {
         team: { type: "string", minLength: 1 },
         division: { type: "string" }
       }
+    }
+  }
+};
+
+// content/schemas/claims.schema.json
+var claims_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Claim registry (evidence/claims.yaml)",
+  type: "array",
+  items: { $ref: "#/definitions/claim" },
+  definitions: {
+    name: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*$" },
+    path: { type: "string", minLength: 1 },
+    pointer: { type: "string", pattern: "^(/([^/~]|~[01])*)+$" },
+    unit: { type: "string", minLength: 1 },
+    resultValue: {
+      type: "object",
+      additionalProperties: false,
+      required: ["value", "file", "pointer"],
+      properties: {
+        value: { type: "number" },
+        unit: { $ref: "#/definitions/unit" },
+        run: { $ref: "#/definitions/name" },
+        file: { $ref: "#/definitions/path" },
+        pointer: { $ref: "#/definitions/pointer" },
+        scale: { type: "number", exclusiveMinimum: 0 }
+      }
+    },
+    citationValue: {
+      type: "object",
+      additionalProperties: false,
+      required: ["value"],
+      properties: {
+        value: { type: "number" },
+        unit: { $ref: "#/definitions/unit" }
+      }
+    },
+    observationValue: {
+      type: "object",
+      additionalProperties: false,
+      required: ["value"],
+      dependencies: { file: ["pointer"], pointer: ["file"] },
+      properties: {
+        value: { type: "number" },
+        unit: { $ref: "#/definitions/unit" },
+        file: { $ref: "#/definitions/path" },
+        pointer: { $ref: "#/definitions/pointer" },
+        scale: { type: "number", exclusiveMinimum: 0 },
+        locator: { type: "string", pattern: "^L[0-9]+$" }
+      }
+    },
+    table: {
+      type: "object",
+      additionalProperties: false,
+      required: ["file"],
+      properties: {
+        run: { $ref: "#/definitions/name" },
+        file: { $ref: "#/definitions/path" },
+        key: { type: "string", minLength: 1 },
+        columns: { type: "array", items: { type: "string", minLength: 1 } }
+      }
+    },
+    claim: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "kind", "text"],
+      properties: {
+        id: { $ref: "#/definitions/name" },
+        kind: { enum: ["result", "citation", "observation"] },
+        text: { type: "string", minLength: 1 },
+        values: { type: "array", minItems: 1 },
+        table: { $ref: "#/definitions/table" },
+        rounding: { type: "integer", minimum: 0 },
+        refs: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
+        artifact: { $ref: "#/definitions/path" },
+        locator: { type: "string", minLength: 1 },
+        excerpt: { type: "string", minLength: 1, maxLength: 300 }
+      },
+      allOf: [
+        {
+          if: { properties: { kind: { const: "result" } }, required: ["kind"] },
+          then: {
+            oneOf: [
+              { required: ["values"], properties: { values: { type: "array" } } },
+              { required: ["table"], properties: { table: { type: "object" } } }
+            ],
+            properties: {
+              values: { type: "array", items: { $ref: "#/definitions/resultValue" } },
+              refs: false,
+              artifact: false,
+              locator: false,
+              excerpt: false
+            }
+          }
+        },
+        {
+          if: { properties: { kind: { const: "citation" } }, required: ["kind"] },
+          then: {
+            required: ["refs"],
+            properties: {
+              values: { type: "array", items: { $ref: "#/definitions/citationValue" } },
+              table: false,
+              artifact: false
+            }
+          }
+        },
+        {
+          if: { properties: { kind: { const: "observation" } }, required: ["kind"] },
+          then: {
+            required: ["artifact"],
+            properties: {
+              values: { type: "array", items: { $ref: "#/definitions/observationValue" } },
+              table: false,
+              refs: false,
+              locator: false,
+              excerpt: false
+            }
+          }
+        }
+      ]
     }
   }
 };
@@ -17936,6 +18376,48 @@ var contribution_schema_default = {
   }
 };
 
+// content/schemas/references.schema.json
+var references_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Reference list (evidence/references.yaml)",
+  type: "array",
+  items: { $ref: "#/definitions/reference" },
+  definitions: {
+    reference: {
+      type: "object",
+      additionalProperties: false,
+      required: ["key", "title", "identifier", "checked"],
+      properties: {
+        key: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        title: { type: "string", minLength: 1 },
+        authors: { type: "array", items: { type: "string", minLength: 1 } },
+        year: { type: "integer" },
+        identifier: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "value"],
+          properties: {
+            kind: { enum: ["doi", "arxiv", "url"] },
+            value: { type: "string", minLength: 1 }
+          }
+        },
+        checked: {
+          type: "object",
+          additionalProperties: false,
+          required: ["status"],
+          properties: {
+            status: { enum: ["resolved", "not-found", "inaccessible", "unchecked"] },
+            method: { enum: ["crossref", "arxiv-api", "http-get"] },
+            date: { type: "string", format: "date" },
+            metadata: { enum: ["equivalent", "mismatch", "uncertain"] },
+            detail: { type: "string" }
+          }
+        }
+      }
+    }
+  }
+};
+
 // content/schemas/watchlist.schema.json
 var watchlist_schema_default = {
   $schema: "http://json-schema.org/draft-07/schema#",
@@ -17969,7 +18451,7 @@ var watchlist_schema_default = {
 };
 
 // content/validator/src/schemas.js
-var SCHEMAS = { benchmark: benchmark_schema_default, contribution: contribution_schema_default, watchlist: watchlist_schema_default };
+var SCHEMAS = { benchmark: benchmark_schema_default, claims: claims_schema_default, contribution: contribution_schema_default, references: references_schema_default, watchlist: watchlist_schema_default };
 var ajv = new import_ajv.default({ allErrors: true, strict: true });
 (0, import_ajv_formats.default)(ajv);
 var validators = {};
@@ -17983,16 +18465,23 @@ function getValidator(name) {
 }
 
 // content/validator/src/rules/schema.js
-var CHECKS = ["C-S1"];
+var CHECKS = ["C-S1", "C-S3", "C-S5"];
 var RENAMED = { tier: "type", status: "lifecycle" };
 var REMOVED = {
   replication_bundle: "delete it; a verification record replaces the replication bundle",
   result: "delete it; state the result in the body",
   result_detail: "delete it; state the result in the body"
 };
-function explain(e) {
+function explain(e, place) {
   const at = e.instancePath || "/";
   if (e.keyword === "if") return null;
+  if (e.keyword === "required" && e.schemaPath.includes("/oneOf/")) return null;
+  if (e.keyword === "oneOf") {
+    return {
+      message: `${at} must have exactly one of "values" or "table"`,
+      fix: 'give the claim either a "values" list or a "table", not both and not neither'
+    };
+  }
   if (e.keyword === "additionalProperties") {
     const field = e.params.additionalProperty;
     if (RENAMED[field] && at === "/") {
@@ -18006,16 +18495,16 @@ function explain(e) {
     }
     return {
       message: `${at} has the unknown field "${field}"`,
-      fix: `remove "${field}" from the frontmatter, or fix its spelling`
+      fix: `remove "${field}" from ${place}, or fix its spelling`
     };
   }
   if (e.keyword === "required") {
     const field = e.params.missingProperty;
-    return { message: `${at} is missing the required field "${field}"`, fix: requiredFix(field) };
+    return { message: `${at} is missing the required field "${field}"`, fix: requiredFix(field, place) };
   }
   if (e.keyword === "false schema") {
     const field = at.split("/").filter(Boolean).pop();
-    return { message: `${at} is not allowed here`, fix: notAllowedFix(field) };
+    return { message: `${at} is not allowed here`, fix: notAllowedFix(field, place) };
   }
   if (e.keyword === "maxItems" && at === "/tools") {
     return {
@@ -18043,23 +18532,23 @@ function explain(e) {
   }
   return { message: `${at} ${e.message}`, fix: `correct ${at} so that it ${e.message}` };
 }
-function requiredFix(field) {
+function requiredFix(field, place) {
   if (field === "paper_kind") return 'add paper_kind: "empirical" or "survey" for a paper';
   if (field === "superseded_by") return "add superseded_by with the id of the contribution that replaces this one";
   if (field === "handle") return "add the author's GitHub handle as handle";
-  return `add "${field}" to the frontmatter`;
+  return `add "${field}" to ${place}`;
 }
-function notAllowedFix(field) {
+function notAllowedFix(field, place) {
   if (field === "paper_kind") return 'remove paper_kind, or set type to "paper"';
   if (field === "compares_items") return 'remove compares_items, or set type to "note"';
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
-  return `remove "${field}"`;
+  return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors) {
-  const parts = errors.map(explain).filter(Boolean);
+function findingFor(file, errors, { check: check7 = "C-S1", place = "the frontmatter" } = {}) {
+  const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: "C-S1", message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check7, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content) {
   const findings = [];
@@ -18067,9 +18556,7 @@ function check(content) {
   for (const c of content.contributions) {
     if (!validate(c.frontmatter)) {
       findings.push(findingFor(c.file, validate.errors));
-      continue;
-    }
-    if (c.frontmatter.id !== c.dirName) {
+    } else if (c.frontmatter.id !== c.dirName) {
       findings.push({
         file: c.file,
         rule: "schema",
@@ -18079,6 +18566,7 @@ function check(content) {
       });
     }
   }
+  checkEvidence(content, findings);
   checkGroup(content.benchmarks, "benchmark", findings);
   checkGroup(content.watchlist ?? [], "watchlist", findings);
   return findings;
@@ -18088,6 +18576,23 @@ function checkGroup(items, schemaName, findings) {
   for (const item of items) {
     if (!validate(item.data)) {
       findings.push(findingFor(item.file, validate.errors));
+    }
+  }
+}
+function checkEvidence(content, findings) {
+  const claims = getValidator("claims");
+  const references = getValidator("references");
+  for (const c of content.contributions) {
+    const evidence = c.evidence;
+    if (!evidence) continue;
+    const evidenceDir = join3(c.dir, "evidence");
+    if (evidence.claims.length > 0 && !claims(evidence.claims)) {
+      findings.push(findingFor(join3(evidenceDir, "claims.yaml"), claims.errors, { check: "C-S3", place: "the claim" }));
+    }
+    if (evidence.references.length > 0 && !references(evidence.references)) {
+      findings.push(
+        findingFor(join3(evidenceDir, "references.yaml"), references.errors, { check: "C-S5", place: "the reference" })
+      );
     }
   }
 }
@@ -18183,20 +18688,20 @@ __export(links_exports, {
   check: () => check4
 });
 import { existsSync as existsSync2 } from "node:fs";
-import { resolve, dirname, sep } from "node:path";
+import { resolve as resolve2, dirname, sep as sep2 } from "node:path";
 var LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 var CHECKS4 = [];
 function check4(content) {
   const findings = [];
-  const rootAbs = resolve(content.root);
+  const rootAbs = resolve2(content.root);
   for (const c of content.contributions) {
     for (const m of c.body.matchAll(LINK_RE)) {
       const target = m[1];
       if (/^(?:https?:)?\/\//i.test(target) || target.startsWith("#") || target.startsWith("mailto:")) {
         continue;
       }
-      const targetPath = resolve(dirname(c.file), target.split("#")[0]);
-      if (targetPath !== rootAbs && !targetPath.startsWith(rootAbs + sep)) {
+      const targetPath = resolve2(dirname(c.file), target.split("#")[0]);
+      if (targetPath !== rootAbs && !targetPath.startsWith(rootAbs + sep2)) {
         findings.push({
           file: c.file,
           rule: "links",
@@ -18222,8 +18727,8 @@ __export(secrets_exports, {
   CHECKS: () => CHECKS5,
   check: () => check5
 });
-import { readFileSync as readFileSync2, readdirSync as readdirSync2, statSync as statSync2 } from "node:fs";
-import { join as join2, extname } from "node:path";
+import { readFileSync as readFileSync3, readdirSync as readdirSync3, statSync as statSync2 } from "node:fs";
+import { join as join4, extname } from "node:path";
 var PATTERNS = [
   { name: "aws-access-key", re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: "private-key", re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----/ },
@@ -18256,11 +18761,11 @@ var SKIP_DIRS_ANY_DEPTH = /* @__PURE__ */ new Set(["node_modules"]);
 var CHECKS5 = [];
 function check5(content) {
   const findings = [];
-  const validatorDir = join2(content.root, "validator");
+  const validatorDir = join4(content.root, "validator");
   const excludedPaths = /* @__PURE__ */ new Set([validatorDir]);
   walk(content.root, excludedPaths, (file) => {
     if (!TEXT_EXT.has(extname(file))) return;
-    const lines = readFileSync2(file, "utf8").split("\n");
+    const lines = readFileSync3(file, "utf8").split("\n");
     lines.forEach((line, i) => {
       for (const p of PATTERNS) {
         if (p.re.test(line)) {
@@ -18277,8 +18782,8 @@ function check5(content) {
   return findings;
 }
 function walk(dir, excludedPaths, fn) {
-  for (const name of readdirSync2(dir)) {
-    const p = join2(dir, name);
+  for (const name of readdirSync3(dir)) {
+    const p = join4(dir, name);
     if (statSync2(p).isDirectory()) {
       if (SKIP_DIRS_ANY_DEPTH.has(name) || name.startsWith(".") || excludedPaths.has(p)) continue;
       walk(p, excludedPaths, fn);
@@ -18294,127 +18799,7 @@ __export(files_exports, {
   CHECKS: () => CHECKS6,
   check: () => check6
 });
-import { readFileSync as readFileSync3 } from "node:fs";
-
-// content/validator/src/files.js
-import { closeSync, lstatSync, openSync, readSync, readdirSync as readdirSync3 } from "node:fs";
-import { isAbsolute, join as join3, posix, relative, resolve as resolve2, sep as sep2 } from "node:path";
-var TEXT_EXTENSIONS = [
-  ".md",
-  ".txt",
-  ".yaml",
-  ".yml",
-  ".json",
-  ".jsonl",
-  ".csv",
-  ".tsv",
-  ".py",
-  ".js",
-  ".mjs",
-  ".ts",
-  ".sh",
-  ".sql",
-  ".r",
-  ".toml",
-  ".ini",
-  ".cfg",
-  ".patch",
-  ".lock"
-];
-var TEXT_FILENAMES = ["Dockerfile", "Makefile", "Containerfile", "Pipfile", "go.sum", "go.mod"];
-var BINARY_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp"];
-var DATA_EXTENSIONS = [".csv", ".tsv", ".jsonl"];
-var MAX_FILE_BYTES = 5 * 1024 * 1024;
-var SIGNATURES = {
-  ".png": [[0, [137, 80, 78, 71, 13, 10, 26, 10]]],
-  ".jpg": [[0, [255, 216, 255]]],
-  ".jpeg": [[0, [255, 216, 255]]],
-  ".gif": [[0, [71, 73, 70, 56]]],
-  ".webp": [[0, [82, 73, 70, 70]], [8, [87, 69, 66, 80]]]
-};
-function extensionOf(path) {
-  const name = posix.basename(String(path).replace(/\\/g, "/"));
-  const dot = name.lastIndexOf(".");
-  return dot <= 0 ? "" : name.slice(dot);
-}
-function isText(path) {
-  const name = posix.basename(String(path).replace(/\\/g, "/"));
-  return TEXT_FILENAMES.includes(name) || TEXT_EXTENSIONS.includes(extensionOf(name));
-}
-function isBinary(path) {
-  return BINARY_EXTENSIONS.includes(extensionOf(path));
-}
-function imageHeaderOk(abs) {
-  const signature = SIGNATURES[extensionOf(abs)];
-  if (!signature) return false;
-  let fd;
-  try {
-    fd = openSync(abs, "r");
-    const head = Buffer.alloc(12);
-    const n = readSync(fd, head, 0, 12, 0);
-    if (n === 0) return false;
-    return signature.every(([offset, bytes]) => n >= offset + bytes.length && bytes.every((b, i) => head[offset + i] === b));
-  } catch {
-    return false;
-  } finally {
-    if (fd !== void 0) closeSync(fd);
-  }
-}
-function resolveInside(baseDir, relPath) {
-  if (typeof relPath !== "string" || relPath === "") return { ok: false, reason: "missing" };
-  if (isAbsolute(relPath) || relPath.startsWith("/") || /^[A-Za-z]:/.test(relPath)) return { ok: false, reason: "absolute" };
-  if (relPath.includes("\\")) return { ok: false, reason: "backslash" };
-  const segments = relPath.split("/");
-  if (segments.includes("..")) return { ok: false, reason: "parent-segment" };
-  if (segments.some((s) => s.includes(":"))) return { ok: false, reason: "colon" };
-  const base = resolve2(baseDir);
-  const abs = resolve2(base, relPath);
-  const rel = relative(base, abs);
-  if (rel === "" || rel === ".." || rel.startsWith(".." + sep2) || isAbsolute(rel)) return { ok: false, reason: "outside" };
-  let current = base;
-  for (const segment of segments) {
-    if (segment === "" || segment === ".") continue;
-    current = join3(current, segment);
-    let stat;
-    try {
-      stat = lstatSync(current);
-    } catch {
-      return { ok: false, reason: "missing" };
-    }
-    if (stat.isSymbolicLink()) return { ok: false, reason: "symlink" };
-  }
-  return { ok: true, abs };
-}
-function isExcludable(name, stat) {
-  if (stat.isSymbolicLink()) return false;
-  return name === "a4e.yaml" ? stat.isFile() : true;
-}
-function listFiles(contributionDir, { exclude = [] } = {}) {
-  const base = resolve2(contributionDir);
-  const files = [];
-  const walk2 = (dir, prefix) => {
-    for (const name of readdirSync3(dir)) {
-      const abs = join3(dir, name);
-      const path = prefix === "" ? name : `${prefix}/${name}`;
-      const stat = lstatSync(abs);
-      if (prefix === "" && exclude.includes(name) && isExcludable(name, stat)) continue;
-      if (stat.isSymbolicLink()) files.push({ path, abs, size: stat.size, symlink: true });
-      else if (stat.isDirectory()) walk2(abs, path);
-      else files.push({ path, abs, size: stat.size, symlink: false });
-    }
-  };
-  walk2(base, "");
-  return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
-}
-function inventories(contributionDir) {
-  return {
-    fingerprint: listFiles(contributionDir, { exclude: ["reviews", "a4e.yaml"] }),
-    submission: listFiles(contributionDir, { exclude: ["a4e.yaml"] }),
-    scan: listFiles(contributionDir, { exclude: ["a4e.yaml"] })
-  };
-}
-
-// content/validator/src/rules/files.js
+import { readFileSync as readFileSync4 } from "node:fs";
 var CHECKS6 = ["C-S8"];
 var utf8 = new TextDecoder("utf-8", { fatal: true });
 function check6(content) {
@@ -18442,7 +18827,7 @@ function check6(content) {
       if (text) {
         if (oversize) continue;
         try {
-          utf8.decode(readFileSync3(f.abs));
+          utf8.decode(readFileSync4(f.abs));
         } catch {
           problem(`${f.path} is not valid UTF-8 text`, `save ${f.path} as UTF-8, or delete it if it is not text`);
         }
@@ -18482,7 +18867,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync3, readFileSync as readFileSync4, statSync as statSync3, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync5, statSync as statSync3, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve3 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -18612,13 +18997,13 @@ function readPathList(value) {
   if (!existsSync3(path) || !statSync3(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync4(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync5(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve3(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync4(path, "utf8"));
+    rule = JSON.parse(readFileSync5(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -18691,51 +19076,6 @@ ${findings.length} problem(s) found
     }
     throw err;
   }
-}
-
-// content/validator/src/fingerprint.js
-import { createHash } from "node:crypto";
-import { readFileSync as readFileSync5 } from "node:fs";
-var FingerprintError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "FingerprintError";
-  }
-};
-var sha256 = (data) => createHash("sha256").update(data).digest("hex");
-function normalizeText(bytes) {
-  let start = 0;
-  if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) start = 3;
-  const out = Buffer.allocUnsafe(bytes.length - start);
-  let n = 0;
-  for (let i = start; i < bytes.length; i++) {
-    const b = bytes[i];
-    if (b === 13) {
-      out[n++] = 10;
-      if (bytes[i + 1] === 10) i++;
-    } else {
-      out[n++] = b;
-    }
-  }
-  return out.subarray(0, n);
-}
-function hashFile(abs) {
-  const bytes = readFileSync5(abs);
-  return sha256(isText(abs) ? normalizeText(bytes) : bytes);
-}
-function manifest(contributionDir) {
-  return inventories(contributionDir).fingerprint.map((file) => {
-    if (file.symlink) throw new FingerprintError(`${file.path}: a symbolic link cannot be fingerprinted`);
-    if (!isText(file.path) && !isBinary(file.path)) {
-      throw new FingerprintError(`${file.path}: this file name is not allowed in a contribution`);
-    }
-    return { path: file.path, sha256: hashFile(file.abs) };
-  });
-}
-function fingerprint(contributionDir) {
-  const body = "a4e-fingerprint v1\n" + manifest(contributionDir).map((e) => `${e.path}\0${e.sha256}
-`).join("");
-  return "v1:" + sha256(body);
 }
 
 // content/validator/src/prose.js

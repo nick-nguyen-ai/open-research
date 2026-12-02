@@ -1,0 +1,6 @@
+id: eval-01
+recorded: after-the-fact
+role: treatment
+observed:
+  outputs:
+    - { path: results/eval-01/scores.json, sha256: "0000" }

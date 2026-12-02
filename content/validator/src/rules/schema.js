@@ -1,6 +1,7 @@
+import { join } from "node:path";
 import { getValidator } from "../schemas.js";
 
-export const CHECKS = ["C-S1"];
+export const CHECKS = ["C-S1", "C-S3", "C-S5"];
 
 // Fields that were renamed: using the old name is answered with the new one.
 const RENAMED = { tier: "type", status: "lifecycle" };
@@ -13,9 +14,17 @@ const REMOVED = {
 
 // One ajv error to { message, fix }. Returns null for errors that only restate
 // the real cause (the "if" wrapper of a conditional).
-function explain(e) {
+function explain(e, place) {
   const at = e.instancePath || "/";
   if (e.keyword === "if") return null;
+  // The branches of a "one of" each fail on their own "required"; the "oneOf" error says it once.
+  if (e.keyword === "required" && e.schemaPath.includes("/oneOf/")) return null;
+  if (e.keyword === "oneOf") {
+    return {
+      message: `${at} must have exactly one of "values" or "table"`,
+      fix: 'give the claim either a "values" list or a "table", not both and not neither'
+    };
+  }
 
   if (e.keyword === "additionalProperties") {
     const field = e.params.additionalProperty;
@@ -30,18 +39,18 @@ function explain(e) {
     }
     return {
       message: `${at} has the unknown field "${field}"`,
-      fix: `remove "${field}" from the frontmatter, or fix its spelling`
+      fix: `remove "${field}" from ${place}, or fix its spelling`
     };
   }
 
   if (e.keyword === "required") {
     const field = e.params.missingProperty;
-    return { message: `${at} is missing the required field "${field}"`, fix: requiredFix(field) };
+    return { message: `${at} is missing the required field "${field}"`, fix: requiredFix(field, place) };
   }
 
   if (e.keyword === "false schema") {
     const field = at.split("/").filter(Boolean).pop();
-    return { message: `${at} is not allowed here`, fix: notAllowedFix(field) };
+    return { message: `${at} is not allowed here`, fix: notAllowedFix(field, place) };
   }
 
   if (e.keyword === "maxItems" && at === "/tools") {
@@ -75,26 +84,26 @@ function explain(e) {
   return { message: `${at} ${e.message}`, fix: `correct ${at} so that it ${e.message}` };
 }
 
-function requiredFix(field) {
+function requiredFix(field, place) {
   if (field === "paper_kind") return 'add paper_kind: "empirical" or "survey" for a paper';
   if (field === "superseded_by") return "add superseded_by with the id of the contribution that replaces this one";
   if (field === "handle") return "add the author's GitHub handle as handle";
-  return `add "${field}" to the frontmatter`;
+  return `add "${field}" to ${place}`;
 }
 
-function notAllowedFix(field) {
+function notAllowedFix(field, place) {
   if (field === "paper_kind") return 'remove paper_kind, or set type to "paper"';
   if (field === "compares_items") return 'remove compares_items, or set type to "note"';
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
-  return `remove "${field}"`;
+  return `remove "${field}" from ${place}`;
 }
 
 // Findings for one failed validation: a single finding that lists every cause.
-function findingFor(file, errors) {
-  const parts = errors.map(explain).filter(Boolean);
+function findingFor(file, errors, { check = "C-S1", place = "the frontmatter" } = {}) {
+  const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: "C-S1", message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check, message: messages.join("; "), fix: fixes.join("; ") };
 }
 
 export function check(content) {
@@ -104,9 +113,7 @@ export function check(content) {
   for (const c of content.contributions) {
     if (!validate(c.frontmatter)) {
       findings.push(findingFor(c.file, validate.errors));
-      continue;
-    }
-    if (c.frontmatter.id !== c.dirName) {
+    } else if (c.frontmatter.id !== c.dirName) {
       findings.push({
         file: c.file,
         rule: "schema",
@@ -117,6 +124,7 @@ export function check(content) {
     }
   }
 
+  checkEvidence(content, findings);
   checkGroup(content.benchmarks, "benchmark", findings);
   checkGroup(content.watchlist ?? [], "watchlist", findings);
   return findings;
@@ -127,6 +135,26 @@ function checkGroup(items, schemaName, findings) {
   for (const item of items) {
     if (!validate(item.data)) {
       findings.push(findingFor(item.file, validate.errors));
+    }
+  }
+}
+
+// The claim registry (C-S3) and the reference list (C-S5). A missing or empty file is not an
+// error here: whether a marker has a claim is the claims rule's question.
+function checkEvidence(content, findings) {
+  const claims = getValidator("claims");
+  const references = getValidator("references");
+  for (const c of content.contributions) {
+    const evidence = c.evidence;
+    if (!evidence) continue;
+    const evidenceDir = join(c.dir, "evidence");
+    if (evidence.claims.length > 0 && !claims(evidence.claims)) {
+      findings.push(findingFor(join(evidenceDir, "claims.yaml"), claims.errors, { check: "C-S3", place: "the claim" }));
+    }
+    if (evidence.references.length > 0 && !references(evidence.references)) {
+      findings.push(
+        findingFor(join(evidenceDir, "references.yaml"), references.errors, { check: "C-S5", place: "the reference" })
+      );
     }
   }
 }

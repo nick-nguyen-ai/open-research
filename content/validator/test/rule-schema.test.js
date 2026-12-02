@@ -35,7 +35,7 @@ function without(obj, ...keys) {
 }
 
 test("exports its check id", () => {
-  assert.deepEqual(CHECKS, ["C-S1"]);
+  assert.deepEqual(CHECKS, ["C-S1", "C-S3", "C-S5"]);
 });
 
 test("valid content produces no findings", () => {

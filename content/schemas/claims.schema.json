@@ -1,0 +1,118 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Claim registry (evidence/claims.yaml)",
+  "type": "array",
+  "items": { "$ref": "#/definitions/claim" },
+  "definitions": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "path": { "type": "string", "minLength": 1 },
+    "pointer": { "type": "string", "pattern": "^(/([^/~]|~[01])*)+$" },
+    "unit": { "type": "string", "minLength": 1 },
+    "resultValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "file", "pointer"],
+      "properties": {
+        "value": { "type": "number" },
+        "unit": { "$ref": "#/definitions/unit" },
+        "run": { "$ref": "#/definitions/name" },
+        "file": { "$ref": "#/definitions/path" },
+        "pointer": { "$ref": "#/definitions/pointer" },
+        "scale": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "citationValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value"],
+      "properties": {
+        "value": { "type": "number" },
+        "unit": { "$ref": "#/definitions/unit" }
+      }
+    },
+    "observationValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value"],
+      "dependencies": { "file": ["pointer"], "pointer": ["file"] },
+      "properties": {
+        "value": { "type": "number" },
+        "unit": { "$ref": "#/definitions/unit" },
+        "file": { "$ref": "#/definitions/path" },
+        "pointer": { "$ref": "#/definitions/pointer" },
+        "scale": { "type": "number", "exclusiveMinimum": 0 },
+        "locator": { "type": "string", "pattern": "^L[0-9]+$" }
+      }
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": {
+        "run": { "$ref": "#/definitions/name" },
+        "file": { "$ref": "#/definitions/path" },
+        "key": { "type": "string", "minLength": 1 },
+        "columns": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "text"],
+      "properties": {
+        "id": { "$ref": "#/definitions/name" },
+        "kind": { "enum": ["result", "citation", "observation"] },
+        "text": { "type": "string", "minLength": 1 },
+        "values": { "type": "array", "minItems": 1 },
+        "table": { "$ref": "#/definitions/table" },
+        "rounding": { "type": "integer", "minimum": 0 },
+        "refs": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "artifact": { "$ref": "#/definitions/path" },
+        "locator": { "type": "string", "minLength": 1 },
+        "excerpt": { "type": "string", "minLength": 1, "maxLength": 300 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "result" } }, "required": ["kind"] },
+          "then": {
+            "oneOf": [
+              { "required": ["values"], "properties": { "values": { "type": "array" } } },
+              { "required": ["table"], "properties": { "table": { "type": "object" } } }
+            ],
+            "properties": {
+              "values": { "type": "array", "items": { "$ref": "#/definitions/resultValue" } },
+              "refs": false,
+              "artifact": false,
+              "locator": false,
+              "excerpt": false
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "citation" } }, "required": ["kind"] },
+          "then": {
+            "required": ["refs"],
+            "properties": {
+              "values": { "type": "array", "items": { "$ref": "#/definitions/citationValue" } },
+              "table": false,
+              "artifact": false
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "observation" } }, "required": ["kind"] },
+          "then": {
+            "required": ["artifact"],
+            "properties": {
+              "values": { "type": "array", "items": { "$ref": "#/definitions/observationValue" } },
+              "table": false,
+              "refs": false,
+              "locator": false,
+              "excerpt": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

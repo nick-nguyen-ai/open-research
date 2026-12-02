@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Reference list (evidence/references.yaml)",
+  "type": "array",
+  "items": { "$ref": "#/definitions/reference" },
+  "definitions": {
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "title", "identifier", "checked"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        "title": { "type": "string", "minLength": 1 },
+        "authors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "year": { "type": "integer" },
+        "identifier": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "enum": ["doi", "arxiv", "url"] },
+            "value": { "type": "string", "minLength": 1 }
+          }
+        },
+        "checked": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "enum": ["resolved", "not-found", "inaccessible", "unchecked"] },
+            "method": { "enum": ["crossref", "arxiv-api", "http-get"] },
+            "date": { "type": "string", "format": "date" },
+            "metadata": { "enum": ["equivalent", "mismatch", "uncertain"] },
+            "detail": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
