@@ -20283,7 +20283,7 @@ import { readFileSync as readFileSync5 } from "node:fs";
 // content/validator/src/scan.js
 import { readFileSync as readFileSync4 } from "node:fs";
 var PLACEHOLDER_RE = /^(?:<[^>]*>|\$\{?\w[^\s]*|\{\{.*\}\}|%\w+%|(?:process\.env|os\.environ|os\.getenv|ENV|env)\b.*)$/i;
-var PLACEHOLDER_WORDS = /^changeme|^x{4,}[0-9]*$|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}(?=$|[_\-. <>])|here$)/i;
+var PLACEHOLDER_WORDS = /^changeme|^x{4,}[0-9]{0,4}$|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}(?=$|[_\-. <>])|here$)/i;
 var PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|v?\d+(?:\.\d+)+(?:[+-][\w.]{1,20})?)$/;
 var isIsbn = (v) => {
   const digits = v.replace(/-/g, "");

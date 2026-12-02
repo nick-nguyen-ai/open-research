@@ -18,7 +18,7 @@ const PLACEHOLDER_RE = /^(?:<[^>]*>|\$\{?\w[^\s]*|\{\{.*\}\}|%\w+%|(?:process\.e
 // A value holding one of these words is an example, not a secret, but only as a whole word: bounded on both sides by the
 // start or end of the value or a separator (_ - . space < >), so "Gx7kLmYOURq2pZ8wN4" is not skipped. A value that starts
 // with "changeme" is a placeholder, a run of four or more x between two boundaries, or a value of x and digits only, is a mask, and "here" counts only as a last word.
-const PLACEHOLDER_WORDS = /^changeme|^x{4,}[0-9]*$|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}(?=$|[_\-. <>])|here$)/i;
+const PLACEHOLDER_WORDS = /^changeme|^x{4,}[0-9]{0,4}$|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}(?=$|[_\-. <>])|here$)/i;
 // A date or timestamp, an hyphenated ISBN (see isIsbn) or a version string (suffix of at most
 // 20 characters) is a value that can follow a key such as token, not a secret.
 const PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|v?\d+(?:\.\d+)+(?:[+-][\w.]{1,20})?)$/;

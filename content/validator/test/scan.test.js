@@ -251,3 +251,10 @@ test("a mask needs a boundary on both sides, and an ISBN needs its real digit co
   }
   assert.deepEqual(scanText(["token: gpt-4-turbo", "api_key: v1-default", "model_token: claude-3-5", "password: xxxx-xxxx-1"].join("\n"), safety), []);
 });
+
+test("a mask is x characters and at most four digits; a long digit tail after x characters is a secret", () => {
+  assert.deepEqual(scanText(["password: xxxxxxxxxxxx1", "password: xxxx1234", 'password: "xxxxxxxxxx1234"'].join("\n"), safety), []);
+  assert.deepEqual(kinds("password: xxxx8273649182"), ["secret"]);
+  assert.deepEqual(kinds('password: "xxxx48291736"'), ["secret"]);
+  assert.deepEqual(kinds("password: XXXX482917365012"), ["secret"]);
+});
