@@ -8,3 +8,4 @@ export {
   isText, imageHeaderOk, resolveInside, listFiles, inventories
 } from "./files.js";
 export { hashFile, manifest, fingerprint, FingerprintError } from "./fingerprint.js";
+export { proseUnits, parseMarkers, sectionOf, wordCount } from "./prose.js";
