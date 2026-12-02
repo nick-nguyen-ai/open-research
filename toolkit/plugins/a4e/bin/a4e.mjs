@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadPluginStandard, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
-import { RecordError, SafetyError, recordAfterTheFact } from "../lib/record.mjs";
+import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { WorkError, initWork, shown } from "../lib/work.mjs";
 
@@ -500,14 +500,17 @@ async function record(args, { stdout, stderr }, checks) {
   }
   const standard = await loadPluginStandard(PLUGIN_DIR);
   const safety = standard.safety;
-  const workDir = resolve(values["--work-dir"]);
-  if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
-  const inputFile = resolve(values["--from"]);
-  const inputLabel = shown(values["--from"], safety);
-  const info = stat(inputFile);
-  if (!info?.isFile()) throw new UsageError(`--from: ${shown(inputFile, safety)} is not a file`);
-  if (info.size > RECORD_INPUT_MAX_BYTES) throw new UsageError(`--from: ${inputLabel} is ${info.size} bytes; a run input file is at most ${RECORD_INPUT_MAX_BYTES} bytes`);
   try {
+    // The run id is scanned before every other check, as work init scans its id: a flagged id exits 1 with the
+    // kind only, whatever else is wrong.
+    refuseFlaggedRunId(values["--id"], checks, safety);
+    const workDir = resolve(values["--work-dir"]);
+    if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
+    const inputFile = resolve(values["--from"]);
+    const inputLabel = shown(values["--from"], safety);
+    const info = stat(inputFile);
+    if (!info?.isFile()) throw new UsageError(`--from: ${shown(inputFile, safety)} is not a file`);
+    if (info.size > RECORD_INPUT_MAX_BYTES) throw new UsageError(`--from: ${inputLabel} is ${info.size} bytes; a run input file is at most ${RECORD_INPUT_MAX_BYTES} bytes`);
     const text = readFileSync(inputFile, "utf8");
     const hits = checks.scanText(text, safety);
     if (hits.length) throw new SafetyError(hits.map((h) => ({ path: inputLabel, kind: h.kind, line: h.line })));
@@ -535,7 +538,9 @@ async function record(args, { stdout, stderr }, checks) {
     }
     const written = await recordAfterTheFact({ workDir, id: values["--id"], input, outputs, checks, safety });
     const n = written.observed.outputs.length;
-    const done = `recorded run ${written.id}: evidence/runs/${written.id}.yaml, ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/`;
+    // No ":" or "=" follows the id: "<id>: <path>" reads to the scan as a keyword assigned a value when the id ends
+    // in one (gpt4-token, run-2-secret), and the whole line would be withheld. The id itself was scanned above.
+    const done = `recorded run ${written.id} in evidence/runs/${written.id}.yaml with ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/`;
     stdout.write(`${withheldLines(done, checks, safety)}\n`);
     return 0;
   } catch (err) {

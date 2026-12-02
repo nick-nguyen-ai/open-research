@@ -19753,7 +19753,8 @@ function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => order.includes(t) ? order.indexOf(t) : order.length;
   const available = Object.keys(standard.types).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  return `${name(type, true)} are not available in version ${standard.version.criteria_version} of the A4E standard. Available types: ${available.map((t) => name(t, false)).join(", ")}.`;
+  const subject = Object.hasOwn(TYPE_NAMES, type) ? `${name(type, true)} are` : `The type "${String(type)}" is`;
+  return `${subject} not available in version ${standard.version.criteria_version} of the A4E standard. Available type${available.length === 1 ? "" : "s"}: ${available.map((t) => name(t, false)).join(", ")}.`;
 }
 
 // content/validator/src/rules/schema.js

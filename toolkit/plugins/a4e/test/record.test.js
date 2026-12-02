@@ -277,7 +277,7 @@ test("a4e work init and a4e record: a folder, a record, and plain refusals with 
     assert.match(again.err, /^a4e: .*already exists/);
     const tutorial = a4e(["work", "init", ".", "--id", "guide", "--type", "tutorial"], proj, home);
     assert.equal(tutorial.code, 1);
-    assert.match(tutorial.err, /Tutorials are not available in version .* Available types: Note\./);
+    assert.match(tutorial.err, /Tutorials are not available in version .* Available type: Note\./);
 
     writeFileSync(join(proj, "out", "a", "scores.json"), "1\n");
     writeFileSync(join(proj, "out", "a", "big.txt"), "a\n".repeat(3 * 1024 * 1024));
@@ -608,6 +608,98 @@ test("a4e record and a4e work init with an id the scan flags exit 1, print neith
     assert.equal(made.code, 0, made.err);
     assert.equal(made.out, "<line withheld: safety scan found secret>\n");
     assert.ok(existsSync(join(flagged, ".a4e", "work", "ok", "a4e.yaml")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- carried review fixes from task 29
+
+// Ordinary run ids that hold a secret keyword followed, in a composed line, by a value with a digit.
+const KEYWORD_IDS = ["gpt4-token", "run-2-secret", "2026-12-03-password", "v2-api-key"];
+
+test("a clean run's success line is printed whole, also for ids that end in a secret keyword", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-record-cli-")));
+  const home = join(root, "home");
+  const proj = join(root, "proj");
+  try {
+    mkdirSync(home);
+    mkdirSync(proj);
+    writeFileSync(join(proj, "out.json"), "1\n");
+    writeFileSync(join(proj, "run.yaml"), "command: python eval.py\nexit_code: 0\nrole: baseline\n");
+    for (const id of KEYWORD_IDS) {
+      const w = a4e(["work", "init", ".", "--id", id, "--type", "note"], proj, home);
+      assert.equal(w.code, 0, w.err);
+      const workDir = join(proj, ".a4e", "work", id);
+      assert.equal(w.out, `${workDir}\n`, `work init prints the folder for ${id}`);
+      const r = a4e(["record", "--work-dir", workDir, "--id", id, "--from", "run.yaml", "--output", "out.json"], proj, home);
+      assert.equal(r.code, 0, r.err);
+      assert.ok(!r.out.includes("withheld"), `${id}: ${r.out}`);
+      assert.ok(r.out.includes(id), `${id} is printed`);
+      assert.ok(r.out.includes(`evidence/runs/${id}.yaml`) && r.out.includes(`evidence/results/${id}/`), `${id}: both paths are printed`);
+      assert.equal(r.err, "");
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the safety scan comes before usage checks in both commands: a malformed flagged id, or a flagged paper kind, exits 1 with the kind only", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-record-cli-")));
+  const home = join(root, "home");
+  const proj = join(root, "proj");
+  // KEY has upper-case letters, so it is not a well-formed id, and it is a provider key.
+  try {
+    mkdirSync(home);
+    mkdirSync(proj);
+    const workDir = initWork({ projectDir: proj, id: "w", type: "note", standard });
+    writeFileSync(join(proj, "out.json"), "1\n");
+    writeFileSync(join(proj, "run.yaml"), "command: python eval.py\nexit_code: 0\nrole: baseline\n");
+
+    await assert.rejects(record(workDir, KEY, input(), [{ from: join(proj, "out.json") }]),
+      (err) => err instanceof SafetyError && /the run id: secret/.test(err.message) && !err.message.includes(KEY));
+    assert.throws(() => initWork({ projectDir: join(proj, "missing"), id: KEY, type: "note", standard }),
+      (err) => err.refusal === true && /the contribution id: secret/.test(err.message) && !err.message.includes(KEY));
+    assert.throws(() => initWork({ projectDir: proj, id: "n", type: "note", paperKind: KEY, standard }),
+      (err) => err.refusal === true && /the paper kind: secret/.test(err.message) && !err.message.includes(KEY));
+
+    const cases = [
+      ["record, malformed flagged id", ["record", "--work-dir", workDir, "--id", KEY, "--from", "run.yaml", "--output", "out.json"], /the run id: secret/],
+      ["record, flagged id and a work folder that does not exist", ["record", "--work-dir", "missing", "--id", KEY, "--from", "run.yaml"], /the run id: secret/],
+      ["record, flagged id and an input file that does not exist", ["record", "--work-dir", workDir, "--id", KEY, "--from", "missing.yaml"], /the run id: secret/],
+      ["work init, malformed flagged id", ["work", "init", ".", "--id", KEY, "--type", "note"], /the contribution id: secret/],
+      ["work init, flagged id and a project folder that does not exist", ["work", "init", "missing", "--id", KEY, "--type", "note"], /the contribution id: secret/],
+      ["work init, flagged paper kind on a Note", ["work", "init", ".", "--id", "n", "--type", "note", "--paper-kind", KEY], /the paper kind: secret/]
+    ];
+    for (const [name, args, kind] of cases) {
+      const r = a4e(args, proj, home);
+      assert.equal(r.code, 1, `${name}: ${r.err}`);
+      assert.match(r.err, kind, name);
+      assert.ok(!r.err.includes(KEY) && !r.out.includes(KEY), name);
+    }
+    // Clean values reach the usage checks, which exit 2.
+    const usage = a4e(["work", "init", ".", "--id", "n", "--type", "note", "--paper-kind", "survey"], proj, home);
+    assert.equal(usage.code, 2);
+    assert.match(usage.err, /paper_kind applies to a Paper only/);
+    const malformed = a4e(["record", "--work-dir", workDir, "--id", "Not-An-Id", "--from", "run.yaml", "--output", "out.json"], proj, home);
+    assert.equal(malformed.code, 2);
+    assert.match(malformed.err, /is not a run id/);
+    assert.deepEqual(readdirSync(join(proj, ".a4e", "work")), ["w"], "nothing was created");
+    assert.deepEqual(everything(join(workDir, "evidence")), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the unavailable-type message is the bundle's one message, grammatical for a name that is not a type", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-record-cli-")));
+  const home = join(root, "home");
+  try {
+    mkdirSync(home);
+    const r = a4e(["work", "init", ".", "--id", "x", "--type", "nosuch"], root, home);
+    assert.equal(r.code, 1);
+    assert.equal(r.err, `a4e: ${checks.unavailableTypeMessage(standard, "nosuch")}\n`);
+    assert.match(r.err, /^a4e: The type "nosuch" is not available in version \S+ of the A4E standard\. Available type: Note\.\n$/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

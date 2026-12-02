@@ -186,14 +186,21 @@ function scanOutput(bytes, name, label, checks, safety) {
   return checks.scanText(runs.join("\n"), safety).map((h) => ({ path: label, kind: h.kind, line: null }));
 }
 
+// The run id names a folder and a file and appears in messages, so it is scanned before any of that and before any
+// other check: a flagged id is a refusal (SafetyError, exit 1, the kind only) even when it is also malformed, as in
+// work init. The a4e command calls this before its own option checks too.
+export function refuseFlaggedRunId(id, checks, safety) {
+  if (id === undefined) return;
+  const hits = scanValue(checks, safety, "the run id", String(id));
+  if (hits.length) throw new SafetyError(hits);
+}
+
 // recordAfterTheFact({ workDir, id, input, outputs: [{ from, name?, derivedFrom?: { from, method } }], checks,
 // safety?, now? }) -> the run record written. `checks` is the plugin's bundle; `safety` is the standard's safety
 // configuration (its restricted-data markers), so the scan here finds what C-S7 would.
 export async function recordAfterTheFact({ workDir, id, input, outputs, checks, safety, now = new Date() }) {
+  refuseFlaggedRunId(id, checks, safety);
   if (typeof id !== "string" || !RUN_ID.test(id)) throw new RecordError(`"${shown(id, safety)}" is not a run id: use lower-case letters, digits and hyphens, starting with a letter or digit`);
-  // The id names a folder and a file and appears in messages, so it is scanned before any of that.
-  const idHits = scanValue(checks, safety, "the run id", id);
-  if (idHits.length) throw new SafetyError(idHits);
   if (isWindowsDeviceName(id)) throw new RecordError(`"${id}" is a Windows device name, which cannot be a file name on Windows; choose another run id`);
   const evidence = join(workDir, "evidence");
   const resultsDir = join(evidence, "results", id);

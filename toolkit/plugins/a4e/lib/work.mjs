@@ -108,6 +108,11 @@ function ignoreWorkFolders(projectDir) {
 // highest folder searched for .git.
 export function initWork({ projectDir, id, type, paperKind, standard, gitCeiling }) {
   const safety = standard?.safety;
+  // The id names a folder and goes into a4e.yaml, and the paper kind goes into a4e.yaml: both are scanned before
+  // any use and before any other check, so a flagged value is a refusal (exit 1, the kind only) whatever else is
+  // wrong, as in record. The project folder is the person's own and is only ever printed through shown.
+  refuseFlagged("the contribution id", id, safety);
+  refuseFlagged("the paper kind", paperKind, safety);
   const project = resolve(String(projectDir));
   let isFolder = false;
   try {
@@ -116,10 +121,6 @@ export function initWork({ projectDir, id, type, paperKind, standard, gitCeiling
     // reported below
   }
   if (!isFolder) throw new WorkError(`the project folder ${shown(project, safety)} is not a folder`);
-  // The id names a folder and goes into a4e.yaml, and the paper kind goes into a4e.yaml: both are scanned before
-  // any use. The project folder is the person's own and is only ever printed through shown.
-  refuseFlagged("the contribution id", id, safety);
-  refuseFlagged("the paper kind", paperKind, safety);
   if (typeof id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) || id.length > 80) {
     throw new WorkError(`"${shown(id, safety)}" is not a contribution id: use lower-case letters, digits and single hyphens, at most 80 characters (for example "prompt-cache-notes")`);
   }

@@ -79,9 +79,18 @@ test("a body that is short but has every section gives no finding: length is not
 
 test("the unavailable-type message names the plural type and lists what is available", () => {
   assert.equal(unavailableTypeMessage(standard, "technical-report"),
-    `Technical reports are not available in version ${standard.version.criteria_version} of the A4E standard. Available types: Note.`);
+    `Technical reports are not available in version ${standard.version.criteria_version} of the A4E standard. Available type: Note.`);
   assert.match(unavailableTypeMessage(standard, "paper"), /^Papers are not available/);
   assert.match(unavailableTypeMessage(standard, "tutorial"), /^Tutorials are not available/);
+});
+
+test("the unavailable-type message is grammatical for one or several available types and for a name that is not a type", () => {
+  const v = standard.version.criteria_version;
+  assert.equal(unavailableTypeMessage(standard, "nosuch"),
+    `The type "nosuch" is not available in version ${v} of the A4E standard. Available type: Note.`);
+  const two = { ...standard, types: { ...standard.types, tutorial: standard.types.note } };
+  assert.equal(unavailableTypeMessage(two, "paper"), `Papers are not available in version ${v} of the A4E standard. Available types: Note, Tutorial.`);
+  assert.equal(unavailableTypeMessage(two, "nosuch"), `The type "nosuch" is not available in version ${v} of the A4E standard. Available types: Note, Tutorial.`);
 });
 
 // ---- through runValidation ---------------------------------------------------------------------

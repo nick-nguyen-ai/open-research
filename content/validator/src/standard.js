@@ -224,11 +224,14 @@ const name = (type, plural) => (Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[typ
 
 // The one message every skill and the script checks give for a type the standard does not have
 // (spec 6.1, "Available types"), for example "Technical reports are not available in version
-// 2026.12.5 of the A4E standard. Available types: Note."
+// 2026.12.5 of the A4E standard. Available type: Note." A known type is named in the plural; any
+// other name is quoted as given ("The type "nosuch" is not available ..."). The list says
+// "Available type" for one and "Available types" for several.
 export function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => (order.includes(t) ? order.indexOf(t) : order.length);
   const available = Object.keys(standard.types).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  return `${name(type, true)} are not available in version ${standard.version.criteria_version} of the A4E standard. ` +
-    `Available types: ${available.map((t) => name(t, false)).join(", ")}.`;
+  const subject = Object.hasOwn(TYPE_NAMES, type) ? `${name(type, true)} are` : `The type "${String(type)}" is`;
+  return `${subject} not available in version ${standard.version.criteria_version} of the A4E standard. ` +
+    `Available type${available.length === 1 ? "" : "s"}: ${available.map((t) => name(t, false)).join(", ")}.`;
 }

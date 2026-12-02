@@ -237,7 +237,7 @@ test("a type the standard has no file for gives one C-S1 finding with the unavai
   assert.equal(findings.length, 1);
   assert.equal(findings[0].check, "C-S1");
   assert.equal(findings[0].message, unavailableTypeMessage(standard, "tutorial"));
-  assert.match(findings[0].message, /^Tutorials are not available in version \S+ of the A4E standard\. Available types: Note\.$/);
+  assert.match(findings[0].message, /^Tutorials are not available in version \S+ of the A4E standard\. Available type: Note\.$/);
   assert.equal(findings[0].fix, "Choose an available type, or wait for a plugin release that adds it.");
 });
 

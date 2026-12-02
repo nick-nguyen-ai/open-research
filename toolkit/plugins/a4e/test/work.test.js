@@ -94,7 +94,7 @@ test("initWork with type tutorial before Stage 2 is refused with the unavailable
     assert.throws(() => initWork({ projectDir: root, id: "guide", type: "tutorial", standard }), (err) => {
       assert.ok(err instanceof UnavailableTypeError);
       assert.equal(err.message, unavailableTypeMessage(standard, "tutorial"));
-      assert.match(err.message, /Available types: Note\.$/);
+      assert.match(err.message, /Available type: Note\.$/);
       return true;
     });
     assert.ok(!existsSync(join(root, ".a4e")));

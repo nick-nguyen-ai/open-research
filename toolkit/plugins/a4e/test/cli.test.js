@@ -84,7 +84,7 @@ test("a4e check on a tutorial prints the unavailable-type message and exits 1", 
     writeFileSync(index, readFileSync(index, "utf8").replace("type: note", "type: tutorial"));
     const r = a4e(["check", dir]);
     assert.equal(r.code, 1);
-    assert.match(r.err, /Tutorials are not available in version \d{4}\.\d+\.\d+ of the A4E standard\. Available types: Note\./);
+    assert.match(r.err, /Tutorials are not available in version \d{4}\.\d+\.\d+ of the A4E standard\. Available type: Note\./);
     const json = JSON.parse(a4e(["check", dir, "--json"]).out);
     assert.equal(json.findings.length, 1);
     assert.equal(json.findings[0].check, "C-S1", "reported as the bundle's schema rule reports it, as CI does");
