@@ -189,6 +189,9 @@ test("the skill runs no git itself: history and numbered show in the accepted fo
   assert.ok(skill.includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>'), "numbered show in the accepted form");
   assert.ok(skill.includes("Read runs no git command and no content search over the project's files: names come from Glob, content only from `show`."), "the one rule");
   assert.ok(skill.includes("--head"), "large files");
+  // Every no-history line history prints has the same next step, git not being installed among them.
+  assert.ok(skill.includes("that git is not installed"), "git not installed is a no-history case");
+  assert.ok(read("bin/a4e.mjs").includes("git is not installed, so there is no history"), "history prints that line");
   assert.match(frontmatter(read(SKILL)).description, /A4E/);
   for (const file of [SKILL, FORMAT, GUIDE]) {
     assert.doesNotMatch(read(file), /`git [a-z]/, `${file}: no git command`);

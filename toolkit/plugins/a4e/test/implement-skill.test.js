@@ -332,14 +332,40 @@ test("only a shell history file the person named, or a log the run wrote, is an 
   assert.ok(flat(read(SKILL)).includes("A command in a README or in notes is how the script is meant to be run, not what was run"), "SKILL.md");
 });
 
-test("SKILL.md and record-mode.md agree: code version from history only on one committed version or a linking commit, said as inferred", () => {
+// Fix round 2: the rule is anchored on the commit that last added or changed the result, and a commit that also
+// modifies the code links nothing (the result may come from the code before or after that change).
+test("SKILL.md and record-mode.md agree: code version inferred only from the result's last commit and a single code version", () => {
   for (const file of [SKILL, GUIDE]) {
     const text = flat(read(file));
-    assert.ok(text.includes("exactly one committed version before the commit that added the result"), `${file}: one committed version`);
-    assert.ok(text.includes("a commit links the two"), `${file}: a linking commit`);
+    assert.ok(text.includes("the result's commit: the commit that last added or changed the result file"), `${file}: the anchor is in the rule itself`);
+    assert.ok(text.includes("exactly one committed version up to and including the result's commit"), `${file}: one committed version`);
+    assert.ok(text.includes("A commit that adds the code for the first time together with the result counts"), `${file}: a first add with the result`);
+    assert.ok(text.includes("the result's commit subject states the link"), `${file}: a subject that states the link`);
+    assert.ok(text.toLowerCase().includes("the code was modified in the same commit as the result: the result may come from the code before or after that change"), `${file}: modified in the same commit: ask`);
     assert.ok(text.includes("inferred from the history"), `${file}: the summary says it was inferred`);
+    assert.doesNotMatch(text, /committed together/, `${file}: no unqualified "committed together" link`);
+    assert.doesNotMatch(text, /before the commit that added the result/, `${file}: the round 1 anchor is gone`);
     assert.doesNotMatch(text, /did not also change the code the run used/, `${file}: the superseded rule is gone`);
   }
+});
+
+test("the code row of record-mode.md says inferred, never observed", () => {
+  const cells = row("code").split("|").map((c) => c.trim());
+  assert.doesNotMatch(cells[2], /links the result/, "the history linking a commit is not an observation");
+  assert.match(cells[2], /inferred/);
+});
+
+test("not listed asks about both the code and the result, and a brief without a repository is read from the start folder", () => {
+  const skill = flat(read(SKILL));
+  assert.ok(skill.includes("whether the code had changes that were not committed when the run was made"), "the code");
+  assert.ok(skill.includes("whether the result file was changed after it was last committed"), "the result");
+  assert.ok(skill.includes("relative to the folder Claude Code was started in"), "no repository: the start folder");
+});
+
+test("the hand-run expected behaviour follows the rule: the version question is asked because the result is not committed", () => {
+  const text = flat(read(MANUAL));
+  assert.ok(text.includes("the rule asks whenever the result is not committed"));
+  assert.doesNotMatch(text, /may then be unnecessary/);
 });
 
 test("a file under state not known is asked about first in both files, never unknown outright", () => {

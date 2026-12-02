@@ -28,7 +28,7 @@ This version has record mode only. If the person asks to plan a new experiment o
 
 Start from the folders the person names, and from what they say: which run, which command, which result files, its role (baseline, treatment or other), its exit code. Their words are recollections; keep them as they said them.
 
-If they point to a context brief that the Read skill wrote (`.a4e/briefs/<slug>.md`), read it through `show` and use its inventory as a list of pointers: which folders, runs and result files to look at. Read every file it names again yourself; take no value, run or code version from the brief on trust. The brief's paths are relative to the repository's top level, which `history` prints. When Claude Code was started in a subfolder, put that top level in front of each path (`show` takes an absolute path).
+If they point to a context brief that the Read skill wrote (`.a4e/briefs/<slug>.md`), read it through `show` and use its inventory as a list of pointers: which folders, runs and result files to look at. Read every file it names again yourself; take no value, run or code version from the brief on trust. The brief's paths are relative to the repository's top level, which `history` prints. When Claude Code was started in a subfolder, put that top level in front of each path (`show` takes an absolute path). When `history` says there is no repository, the Read skill wrote the paths relative to the folder Claude Code was started in: use them as they are from that folder.
 
 If they name no folder and no brief, list the top-level folders with Glob, propose the folder that holds the work and ask them to confirm before reading any file's content.
 
@@ -48,7 +48,7 @@ What to do with each kind of output:
 - A line `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it.
 - When `history` says the folder is not in a git repository, that git is not installed, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history. The code version cannot be established from it: ask the person.
 - `no commit touches <folder>` means nothing in the folder was ever committed. Treat every file as not committed.
-- `not committed: not listed, because ...` means `history` could not tell which files are uncommitted. Do not take the folder as clean: ask the person whether the code had changes that were not committed.
+- `not committed: not listed, because ...` means `history` could not tell which files are uncommitted: neither whether the code had changes that were not committed when the run was made, nor whether the result file was changed after it was last committed. Do not take the folder as clean. Ask the person both, one question at a time; the second decides whether the result's commit is the right anchor for the code version (see "4. Establish each fact").
 - `showing the newest 50 commits; older commits exist` means the commit that added a result may be cut off. Before you decide a result has no commit, run `history` again with `--max <n>` (at most 500).
 - Code the run used that lies outside the folder you ran `history` on (a shared module, a configuration in another folder) has its own history. Run `history` on that folder too, after asking the person if it lies outside the folders they named.
 
@@ -66,10 +66,23 @@ Then check the results. For each result file, find the lines of the script that 
 
 Work through the fields of the run record, as `references/record-mode.md` sets out: `command`, `exit_code` and `role` are required; `code`, `runtime`, `started` and `ended` may be `unknown`; the other fields are given only when a file or the person states them.
 
-The code version needs the most care. Take it from the history only when the code the run used has exactly one committed version before the commit that added the result, or a commit links the two (the code and the result were committed together, or a commit subject says which code produced the result). Then the code version is the commit that added the result. Otherwise ask the person, one question. Commit order alone links nothing beyond that. In your summary, always say that a code version taken this way was inferred from the history, not observed. Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say. In particular:
+The code version needs the most care. Work it out in these steps:
 
-- If the code changed in a later commit, or has uncommitted changes, the result is older than the current version and was not produced by it. Never record it against the current version. Tell the person, and if they asked about the current version, ask whether to record the result as a run of the earlier version instead.
-- If the result file is not committed at all, the history cannot say which version produced it: ask the person, and if they do not know, the code version is `unknown`.
+1. Find the result's commit: the commit that last added or changed the result file, in the `history` list.
+2. The code version is inferred, with no question, in two cases only:
+   - the code the run used (the script, and any configuration or prompt file it reads) has exactly one committed version up to and including the result's commit. A commit that adds the code for the first time together with the result counts; or
+   - the result's commit subject states the link (for example "Results of the first evaluation run (python evaluate.py)").
+
+   The code version is then the result's commit.
+3. In every other case ask the person, one question. If they do not know, the code version is `unknown`. That includes:
+   - the code was modified in the same commit as the result: the result may come from the code before or after that change;
+   - the code has two or more committed versions up to the result's commit (a result changed after it was added is anchored on that change, so code changed in between counts);
+   - the result is not committed;
+   - `history` could not list what is not committed, for the result or the code.
+4. If the code changed after the result's commit, or has uncommitted changes, the result is older than the current version and was not produced by it. Never record it against the current version. Tell the person, and if they asked about the current version, ask whether to record the result as a run of the earlier version instead.
+5. In your summary, always say that a code version taken from the history was inferred from the history, not observed: the history shows when files were committed, not which code ran.
+
+Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say.
 
 ## 5. Ask, one question at a time
 

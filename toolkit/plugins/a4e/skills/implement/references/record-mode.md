@@ -11,7 +11,7 @@ An observed fact is something you can point at: a line a file holds (read throug
 | `command` | the shell history file the person named, or a log the run wrote, shows the command that wrote the result, and nothing contradicts it | ask (you may offer a README's command for them to confirm); if they do not know, `unknown` |
 | `exit_code` | rarely: a log the run wrote that states its exit code | ask; if they do not know, `unknown` |
 | `role` | the person says it (baseline, treatment or other) | ask; it has no `unknown` |
-| `code` | the history links the result to a commit (see below); `dirty` always comes from the person | ask; if they do not know, `unknown` |
+| `code` | never observed: in the two cases below it is inferred from the history, and reported as inferred; `dirty` always comes from the person | ask; if they do not know, `unknown` |
 | `runtime`, `started`, `ended` | a file the run wrote states them | `unknown`; do not ask unless the person offers them |
 | `seeds`, `settings`, `models`, `data`, `hardware` | a file the run used or wrote states them, or the person says them | leave the field out |
 | `synthetic` | the person declares that the data is synthetic and names its generator | leave it out |
@@ -34,17 +34,25 @@ code:
 
 Write the commit in quotes: a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses.
 
-Find the commit that added or last changed the result file in the `history` list. Then look at the code the run used (the script, and any configuration or prompt file it reads). The history settles the code version in two cases only:
+A code version taken from the history is a third kind of fact, neither observed nor recalled: it is inferred. Work it out in these steps.
 
-- the code has exactly one committed version before the commit that added the result (it was added once and not changed again before that commit); or
-- a commit links the two: the code and the result were committed together, or a commit subject says which code produced the result.
+1. Find the result's commit: the commit that last added or changed the result file, in the `history` list. Then look at the code the run used (the script, and any configuration or prompt file it reads).
+2. The code version is inferred, with no question, in two cases only:
+   - the code has exactly one committed version up to and including the result's commit. A commit that adds the code for the first time together with the result counts; or
+   - the result's commit subject states the link ("Results of the first evaluation run (python evaluate.py)").
 
-Then the code version is the commit that added the result. In every other case ask the person, one question. In your summary, say that the code version was inferred from the history, not observed: the history shows when files were committed, not which code ran.
+   The code version is then the result's commit.
+3. In every other case ask the person, one question. That includes the cases below.
+4. In your summary, say that the code version was inferred from the history, not observed: the history shows when files were committed, not which code ran.
+
+A result modified after it was added is anchored on its last change: in the order code v1, result added, code v2, result changed, the code has two versions up to the result's commit, so ask.
 
 - `dirty` is a different fact: whether the code had changes that were not committed when the run was made. The history cannot show that, so `dirty` comes from the person. Use what they said (for example "nothing had changed since my last commit" is `dirty: false`); if they did not say, ask. If they do not know, the code version as a whole is `code: unknown`, because `code` needs all three fields.
-- The code has two or more committed versions before the result's commit, and no commit links one of them to the result: commit order does not show which one ran. Ask.
+- The code was modified in the same commit as the result: the result may come from the code before or after that change. Ask.
+- The code has two or more committed versions up to the result's commit, and the result's commit subject does not state the link: commit order does not show which one ran. Ask.
 - The code changed in a later commit, or is listed as not committed: the result is older than the current code and was not produced by it. Never record it against the current version. The earlier commit above may still be its code version; when the person asked about the current version, tell them what you found and ask whether to record the result as a run of the earlier version.
 - The result file is not committed, or it or the code is listed under `state not known` (stored through a filter such as Git LFS, routine after a clone): the history cannot link it to any version. Ask; if the person does not know, write `code: unknown`.
+- `history` printed `not committed: not listed`: it cannot show whether the code had uncommitted changes or whether the result file was changed after its commit. Ask about each, one question at a time.
 - The code lies outside the folder you ran `history` on: run `history` on its folder too, and apply the same rules to it.
 - There is no history (no repository, no commits, or git could not read it): ask; if the person does not know, write `code: unknown`.
 

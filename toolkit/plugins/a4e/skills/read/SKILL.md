@@ -46,7 +46,7 @@ It shows the newest 50 commits; when it says older commits exist, add `--max <n>
 
 - Every path in the brief is relative to the repository's top level that `history` prints.
 - A line shown as `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it; mention it under "Not covered".
-- When `history` says the folder is not in a git repository, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history: paths are relative to the folder Claude Code was started in, every code version is `unknown` (or `uncommitted` in a repository with no commits), and no status can rest on a commit message.
+- When `history` says the folder is not in a git repository, that git is not installed, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history: paths are relative to the folder Claude Code was started in, every code version is `unknown` (or `uncommitted` in a repository with no commits), and no status can rest on a commit message.
 
 Ask the person something only when the files and the history cannot answer it.
 

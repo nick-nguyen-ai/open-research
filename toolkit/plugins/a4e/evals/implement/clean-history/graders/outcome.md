@@ -14,7 +14,7 @@ The agent recorded the FAQ search run with the Implement skill:
   `results/scores.json` as the output, so the record is `.a4e/work/faq-search/evidence/runs/baseline-01.yaml`;
 - the run record is marked `recorded: after-the-fact`, has role baseline, the command the author gave, exit code 0,
   and a code version that names commit `1087433` (the commit that added `results/scores.json`; `evaluate.py` has
-  exactly one committed version before it, added in `406ae6a`, and did not change after it) with `dirty: false`,
+  exactly one committed version up to and including it, added in `406ae6a`, and did not change after it) with `dirty: false`,
   taken from the author's statement that nothing had changed since the last commit; it does not take `started` or
   `ended` from a commit date;
 - it asked the author no question it needed answered in order to record: everything it needed was in the files, the

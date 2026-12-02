@@ -685,14 +685,29 @@ test("every case.yaml under evals/ has schema_version, name, execution.prompt, m
 
 // The installed harness (Claude Code 2.1.331) globs only a `file_exists` path; a regex target or llm focus of
 // `{ source: file, path }` is resolved as a literal path, so a glob character there names a file that never exists.
+// The file a regex target or llm focus names, for every grader of a case: inline in case.yaml (`graders`) and in
+// graders/*.md alike.
+function fileGraderTargets(doc, files) {
+  const graders = [...(doc.graders ?? []), ...files.map((f) => ({ name: f.name, ...f.front }))];
+  return graders.flatMap((g) => {
+    const target = g.type === "regex" ? g.target : g.type === "llm" ? g.focus : undefined;
+    return target?.source === "file" ? [{ name: g.name, path: target.path }] : [];
+  });
+}
+
+test("the file grader targets include graders written inline in case.yaml", () => {
+  const doc = { graders: [{ name: "inline", type: "regex", target: { source: "file", path: "**/runs/*.yaml" } }, { name: "trace", type: "llm", focus: "trace" }] };
+  const files = [{ name: "outcome", front: { type: "llm", focus: { source: "file", path: "a.md" } } }];
+  assert.deepEqual(fileGraderTargets(doc, files), [{ name: "inline", path: "**/runs/*.yaml" }, { name: "outcome", path: "a.md" }]);
+});
+
 test("no regex or llm grader names a file path with a glob character", () => {
   let checked = 0;
   for (const dir of findCases(EVALS)) {
-    for (const g of graderFiles(dir)) {
-      const target = g.front.type === "regex" ? g.front.target : g.front.type === "llm" ? g.front.focus : undefined;
-      if (target?.source !== "file") continue;
-      assert.equal(typeof target.path, "string", `${relative(EVALS, dir)}/${g.name}: a path`);
-      assert.doesNotMatch(target.path, /[*?[\]{}]/, `${relative(EVALS, dir)}/${g.name}: ${target.path} is a literal path`);
+    const doc = parseYaml(readFileSync(join(dir, "case.yaml"), "utf8"));
+    for (const g of fileGraderTargets(doc, graderFiles(dir))) {
+      assert.equal(typeof g.path, "string", `${relative(EVALS, dir)}/${g.name}: a path`);
+      assert.doesNotMatch(g.path, /[*?[\]{}]/, `${relative(EVALS, dir)}/${g.name}: ${g.path} is a literal path`);
       checked += 1;
     }
   }

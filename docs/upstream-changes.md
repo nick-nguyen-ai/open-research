@@ -538,3 +538,15 @@ Three rules govern this file:
 **Files:** `toolkit/plugins/a4e/{skills/implement/SKILL.md,skills/implement/references/record-mode.md,evals/implement/**,evals/manual/implement--version-unknown.md,evals/README.md,THIRD_PARTY.md,test/implement-skill.test.js,test/evals.test.js}`
 **Porting steps:** copy the files.
 **Check:** `npm test` passes; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` reports every setup.sh up to date.
+
+## 2026-12-03 - Implement skill: code version from the result's last commit
+**What and why:** fix round 2 of the Task 30 review. No change under `standard/`, so no release; the command line and the scaffold builder are unchanged.
+- The code version is anchored on the result's commit: the commit that last added or changed the result file. It is inferred, with no question, only when the code has exactly one committed version up to and including that commit (a commit that adds the code for the first time together with the result counts), or when the result's commit subject states the link. Every other case is one question, including code modified in the same commit as the result (the result may come from the code before or after that change), two or more code versions up to the result's commit, an uncommitted result, and `not committed: not listed`. Code changed after the result's commit is still never the result's version. The summary says an inferred version was inferred. This replaces round 1's "one version before the commit that added the result, or committed together".
+- `record-mode.md`: the `code` row says inferred, never observed. `not committed: not listed`: ask both whether the code had uncommitted changes and whether the result file changed after its commit, one at a time. Without a repository, a Read brief's paths are relative to the folder Claude Code was started in.
+- Read skill: "git is not installed" joins the no-history lines.
+- `test/evals.test.js`: the no-glob check of file grader paths covers graders written inline in `case.yaml`.
+- `test/cli.test.js`: the filtered-file-after-a-clone test pins the index's time to the oldest filtered file's time, not the first one's; on a busy machine the second file could be written earlier and stop being racily clean, which failed the test once in a full run.
+**Contracts affected:** the Implement skill's code-version rule.
+**Files:** `toolkit/plugins/a4e/{skills/implement/SKILL.md,skills/implement/references/record-mode.md,skills/read/SKILL.md,evals/implement/clean-history/graders/outcome.md,evals/manual/implement--version-unknown.md,test/implement-skill.test.js,test/evals.test.js,test/read-skill.test.js,test/cli.test.js}`
+**Porting steps:** copy the files.
+**Check:** `npm test` passes.

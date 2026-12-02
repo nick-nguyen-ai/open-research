@@ -861,8 +861,10 @@ test("a4e history lists a filtered file right after a clone under its own headin
     writeFileSync(join(clone, "results", "notes.txt"), "notes, edited\n");
     writeFileSync(join(clone, "results", "new.dat"), "new weights\n");
     // A clone writes the files and the index within the same moment, which leaves the entries racily clean, so git
-    // must hash them again. Pinning the index's time to the files' makes that certain on every machine.
-    const at = statSync(join(clone, filtered[0])).mtime;
+    // must hash them again. Pinning the index's time to the files' makes that certain on every machine. An entry is
+    // racily clean only when its file is no older than the index, and a busy machine can write the two files in
+    // different moments, so the index takes the oldest file's time.
+    const at = new Date(Math.min(...filtered.map((name) => statSync(join(clone, name)).mtimeMs)));
     utimesSync(join(clone, ".git", "index"), at, at);
     rmSync(markers, { recursive: true, force: true });
     mkdirSync(markers);
