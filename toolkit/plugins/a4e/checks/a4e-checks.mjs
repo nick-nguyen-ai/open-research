@@ -20025,7 +20025,11 @@ function proseUnits(body) {
     }
     const text = collapse(cleaned);
     if (!text) return;
-    units.push({ kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section: section2, markers: markersIn(text) });
+    const unit = { kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section: section2, markers: markersIn(text) };
+    if (b.type === "item") {
+      unit.sentences = splitSentences(cleaned).map((s) => ({ text: s.text, line: b.first + newlines(cleaned.slice(0, s.offset)).length }));
+    }
+    units.push(unit);
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -20094,6 +20098,22 @@ function proseUnits(body) {
   }
   flush();
   return units;
+}
+function linesWithoutCode(body) {
+  const lines = String(body).split(/\r\n|\r|\n/);
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = FENCE_RE.exec(lines[i]);
+    if (fence) {
+      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
+      lines[i] = "";
+      if (closes) fence = null;
+    } else if (m) {
+      fence = { char: m[1][0], len: m[1].length };
+      lines[i] = "";
+    }
+  }
+  return lines.join("\n").replace(CODE_SPAN_RE, (c) => newlines(c)).split("\n");
 }
 function imageReferences(body) {
   const out = [];
@@ -21214,7 +21234,7 @@ function splitHint(text) {
 function lengthFinding(file, line, kind, text, count) {
   const start = text.split(/\s+/).slice(0, 6).join(" ");
   const what = kind === "sentence" ? "sentence" : kind === "list-item" ? "list item" : "table cell";
-  const fix = kind === "sentence" ? `split it into two sentences (${splitHint(text)}), cut words that repeat what the context says, or, if the words are an exact quotation from a source, put them in quotation marks and cite the source in the same sentence or in a block quote` : kind === "list-item" ? "split it into two list items, or shorten it to 26 words or fewer; if the words are an exact quotation, put them in quotation marks and cite the source in the same item" : "shorten the cell to 26 words or fewer; move the explanation into a sentence below the table and keep the cell to a value or a short label";
+  const fix = kind === "sentence" ? `split it into two sentences (${splitHint(text)}), cut words that repeat what the context says, or, if the words are an exact quotation from a source, put them in quotation marks and cite the source in the same sentence or in a block quote` : kind === "list-item" ? "split the sentence in two, or shorten it to 26 words or fewer; if the words are an exact quotation, put them in quotation marks and cite the source in the same sentence" : "shorten the cell to 26 words or fewer; move the explanation into a sentence below the table and keep the cell to a value or a short label";
   return {
     file,
     rule: "style",
@@ -21258,8 +21278,10 @@ function checkContribution4(c, findings) {
       }
       previous = unit.level;
     } else if (unit.kind === "sentence" || unit.kind === "list-item") {
-      const count = wordCount(countedText(unit.text, claims));
-      if (count > WORD_LIMIT) findings.push(lengthFinding(file, unit.line + offset, unit.kind, unit.text, count));
+      for (const s of unit.sentences ?? [unit]) {
+        const count = wordCount(countedText(s.text, claims));
+        if (count > WORD_LIMIT) findings.push(lengthFinding(file, s.line + offset, unit.kind, s.text, count));
+      }
     } else if (unit.kind === "table") {
       const lines = rowLines(bodyLines, unit.line);
       unit.cells.forEach((row, r) => {
@@ -21270,7 +21292,10 @@ function checkContribution4(c, findings) {
       });
     }
   }
-  String(c.raw ?? body).split(/\r\n|\r|\n/).forEach((text, i) => {
+  const raw = String(c.raw ?? body).split(/\r\n|\r|\n/);
+  const head = raw.length - bodyLines.length;
+  const scanned = typeof c.raw === "string" && head >= 0 ? [...raw.slice(0, head), ...linesWithoutCode(body)] : linesWithoutCode(body);
+  scanned.forEach((text, i) => {
     const n = [...text].filter((ch) => ch === EM_DASH).length;
     if (n === 0) return;
     findings.push({
@@ -21279,7 +21304,7 @@ function checkContribution4(c, findings) {
       check: "C-S6",
       line: i + 1,
       message: `line ${i + 1}: ${n === 1 ? "an em dash" : `${n} em dashes`} (the character ${EM_DASH}); this platform does not use it`,
-      fix: "replace it with a plain hyphen (-), or with a comma, a colon or a full stop where that reads better"
+      fix: "replace it with a plain hyphen (-), or with a comma, a colon or a full stop where that reads better; inside inline code or a fenced block it is left alone"
     });
   });
   for (const img of imageReferences(body)) {

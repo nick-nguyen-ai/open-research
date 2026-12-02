@@ -15,6 +15,7 @@ const standard = loadStandard(STANDARD_DIR);
 // "w1 w2 ... wN." as one sentence of exactly n words.
 const words = (n, prefix = "word") => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`).join(" ");
 const sentence = (n) => `Start ${words(n - 1)}.`;
+const D = String.fromCharCode(0x2014);
 const FRONT = { id: "demo", type: "note", title: "Demo" };
 
 function withDir({ body, front = FRONT, claims }, fn) {
@@ -132,13 +133,34 @@ test("a heading is not a sentence: a long heading is not flagged for length", ()
   assert.deepEqual(run(`## ${words(40)}`), []);
 });
 
-test("an em dash is flagged on each line that has one, in the body, in code and in the frontmatter", () => {
-  const body = `One \u2014 two.\n\nPlain.\n\nIn \`code \u2014 here\`.\n\n\`\`\`\nfenced \u2014 too\n\`\`\``;
-  const findings = run({ body, front: { ...FRONT, title: "A \u2014 B" } }).filter((f) => /em dash/.test(f.message));
-  assert.equal(findings.length, 4);
-  assert.deepEqual(findings.map((f) => f.line), [4, FRONT_LINES + 1 + 1, FRONT_LINES + 1 + 5, FRONT_LINES + 1 + 8].sort((a, b) => a - b));
+test("an em dash is flagged in a paragraph, a heading, a table cell and the frontmatter title", () => {
+  const body = `## Head ${D} line\n\nOne ${D} two.\n\n| A | B |\n| --- | --- |\n| x ${D} y | z |`;
+  const findings = run({ body, front: { ...FRONT, title: `A ${D} B` } }).filter((f) => /em dash/.test(f.message));
+  assert.deepEqual(findings.map((f) => f.line), [4, FRONT_LINES + 2, FRONT_LINES + 4, FRONT_LINES + 8]);
   assert.match(findings[0].fix, /hyphen/);
   assert.equal(new Set(findings.map((f) => f.rule)).size, 1);
+});
+
+test("an em dash inside a fenced block or inline code is program text and is not flagged", () => {
+  const body = `Plain \`code ${D} here\` and \`\`a ${D} b\`\`.\n\n\`\`\`\nfenced ${D} too\n\`\`\`\n\n~~~text\nx ${D} y\n~~~\n\nSpan \`one\ntwo ${D} three\` ends.`;
+  assert.deepEqual(run(body), []);
+  // The line after the code is still scanned, with the true line number.
+  const f = run(`\`\`\`\na\n\`\`\`\n\nthen ${D} here`);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].line, FRONT_LINES + 1 + 5);
+});
+
+test("a list item of two short sentences passes; one long sentence in a list item is flagged", () => {
+  assert.deepEqual(run(`- Start ${words(14)}. Then ${words(14)}.`), []);
+  assert.deepEqual(run(`1. Start ${words(14)}.\n   Then ${words(14)}.`), []);
+  const long = run(`- ${sentence(30)}`);
+  assert.equal(long.length, 1);
+  assert.match(long[0].message, /list item/);
+  assert.match(long[0].message, /30 words/);
+  // The sentence that is long is reported at its own line inside the item.
+  const second = run(`- Short one.\n  ${sentence(30)}`);
+  assert.equal(second.length, 1);
+  assert.equal(second[0].line, FRONT_LINES + 1 + 2);
 });
 
 test("a heading level that is skipped is flagged; going down by one or back up is not", () => {
@@ -184,7 +206,7 @@ test("images in code are not images; HTML and reference-style images are checked
 });
 
 test("a contribution with several problems reports each once", () => {
-  const findings = run(`## A\n\n#### B\n\n${sentence(30)}\n\nA \u2014 b.\n\n![](x.png)`);
+  const findings = run(`## A\n\n#### B\n\n${sentence(30)}\n\nA ${D} b.\n\n![](x.png)`);
   assert.equal(findings.length, 4);
   assert.ok(findings.every((f) => f.fix && f.check === "C-S6" && Number.isInteger(f.line)));
 });

@@ -13,14 +13,14 @@
 // - A block quote is exempt (spec). Text inside quotation marks is exempt too, when the sentence
 //   cites its source: an exact quotation is the source's wording, not the author's. The author's
 //   own words around it still count, and a quotation with no citation is the author's prose.
-// - A list item is one unit: it is limited as a whole, whatever its sentence count.
+// - A list item is split into sentences by the tokeniser and each sentence is limited, like a paragraph's.
 // - A table cell is one unit; a cell that is only a URL or a path is one word.
 // - A heading is a title, not a sentence: it is exempt from the length limit, not from the other
 //   three rules.
 // Known limits: "image" alt text that is non-empty but unhelpful ("image") is a reviewer matter
-// (C-R3), not checked here; an em dash is flagged wherever it stands, code included, because the
-// rule is about the character; a quotation under the limit rule needs a citation in the same sentence.
-import { CITATION_NUMBERS_RE, imageReferences, proseUnits, wordCount } from "../prose.js";
+// (C-R3), not checked here; an em dash inside fenced or inline code is not flagged (program text and
+// tool output are reproduced exactly); a quotation under the limit rule needs a citation in the same sentence.
+import { CITATION_NUMBERS_RE, imageReferences, linesWithoutCode, proseUnits, wordCount } from "../prose.js";
 import { lineOffset } from "./claims.js";
 
 export const CHECKS = ["C-S6"];
@@ -60,7 +60,7 @@ function lengthFinding(file, line, kind, text, count) {
   const fix = kind === "sentence"
     ? `split it into two sentences (${splitHint(text)}), cut words that repeat what the context says, or, if the words are an exact quotation from a source, put them in quotation marks and cite the source in the same sentence or in a block quote`
     : kind === "list-item"
-      ? "split it into two list items, or shorten it to 26 words or fewer; if the words are an exact quotation, put them in quotation marks and cite the source in the same item"
+      ? "split the sentence in two, or shorten it to 26 words or fewer; if the words are an exact quotation, put them in quotation marks and cite the source in the same sentence"
       : "shorten the cell to 26 words or fewer; move the explanation into a sentence below the table and keep the cell to a value or a short label";
   return {
     file, rule: "style", check: "C-S6", line,
@@ -105,8 +105,11 @@ function checkContribution(c, findings) {
       }
       previous = unit.level;
     } else if (unit.kind === "sentence" || unit.kind === "list-item") {
-      const count = wordCount(countedText(unit.text, claims));
-      if (count > WORD_LIMIT) findings.push(lengthFinding(file, unit.line + offset, unit.kind, unit.text, count));
+      // A list item is limited sentence by sentence, like a paragraph.
+      for (const s of unit.sentences ?? [unit]) {
+        const count = wordCount(countedText(s.text, claims));
+        if (count > WORD_LIMIT) findings.push(lengthFinding(file, s.line + offset, unit.kind, s.text, count));
+      }
     } else if (unit.kind === "table") {
       const lines = rowLines(bodyLines, unit.line);
       unit.cells.forEach((row, r) => {
@@ -119,14 +122,19 @@ function checkContribution(c, findings) {
     // A block quote is exempt from the length limit.
   }
 
-  // 2. Em dash: the character, anywhere in index.md (frontmatter, code and quotations included).
-  String(c.raw ?? body).split(/\r\n|\r|\n/).forEach((text, i) => {
+  // 2. Em dash: the character in the author's own text, anywhere in index.md (frontmatter, headings,
+  // captions and table cells included). Fenced and inline code are program text or tool output,
+  // reproduced exactly, so they are not scanned.
+  const raw = String(c.raw ?? body).split(/\r\n|\r|\n/);
+  const head = raw.length - bodyLines.length;
+  const scanned = typeof c.raw === "string" && head >= 0 ? [...raw.slice(0, head), ...linesWithoutCode(body)] : linesWithoutCode(body);
+  scanned.forEach((text, i) => {
     const n = [...text].filter((ch) => ch === EM_DASH).length;
     if (n === 0) return;
     findings.push({
       file, rule: "style", check: "C-S6", line: i + 1,
       message: `line ${i + 1}: ${n === 1 ? "an em dash" : `${n} em dashes`} (the character ${EM_DASH}); this platform does not use it`,
-      fix: "replace it with a plain hyphen (-), or with a comma, a colon or a full stop where that reads better"
+      fix: "replace it with a plain hyphen (-), or with a comma, a colon or a full stop where that reads better; inside inline code or a fenced block it is left alone"
     });
   });
 

@@ -123,7 +123,12 @@ export function proseUnits(body) {
     }
     const text = collapse(cleaned);
     if (!text) return;
-    units.push({ kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section, markers: markersIn(text) });
+    const unit = { kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section, markers: markersIn(text) };
+    // A list item may hold several sentences; they are split by the same logic as a paragraph's.
+    if (b.type === "item") {
+      unit.sentences = splitSentences(cleaned).map((s) => ({ text: s.text, line: b.first + newlines(cleaned.slice(0, s.offset)).length }));
+    }
+    units.push(unit);
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -190,6 +195,25 @@ export function proseUnits(body) {
   }
   flush();
   return units;
+}
+
+// The body lines with fenced code and inline code (single or multi-line spans) blanked and every
+// line kept, so line numbers stay true. HTML comments are kept: they are the author's text.
+export function linesWithoutCode(body) {
+  const lines = String(body).split(/\r\n|\r|\n/);
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = FENCE_RE.exec(lines[i]);
+    if (fence) {
+      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
+      lines[i] = "";
+      if (closes) fence = null;
+    } else if (m) {
+      fence = { char: m[1][0], len: m[1].length };
+      lines[i] = "";
+    }
+  }
+  return lines.join("\n").replace(CODE_SPAN_RE, (c) => newlines(c)).split("\n");
 }
 
 // Every image in the text with its alt text and 1-based body line: `![alt](src)`, `![alt][ref]`
