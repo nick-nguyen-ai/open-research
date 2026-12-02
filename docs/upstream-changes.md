@@ -281,3 +281,10 @@ Three rules govern this file:
 **Files:** `content/validator/src/{combine,index}.js`, `content/validator/test/combine.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`
 **Porting steps:** copy `src/combine.js` and its test, add the export line to `src/index.js`, rebuild the bundle.
 **Check:** `npm test` passes; `combine` on one reviewer that fails a must-pass check returns decision `fail` with that check's what, where and fix in `failed`.
+
+## 2026-12-03 - Stricter reviewer answer validation
+**What and why:** `validateAnswers` in `content/validator/src/combine.js` now also throws `ReviewOutputError` when a reviewer's `n` is not an integer (a string `"1"` used to pass because numbers were compared as text), when an answer's `pass` is not the boolean `true` or `false` (the string `"false"` used to be read as a pass), and when a failing answer lacks a non-empty `what`, `where` or `fix`. Messages name the reviewer and the check. No change to the standard, so no new release.
+**Contracts affected:** the reviewer input shape is unchanged; output that the scorecard schema already rejected is now also rejected before combining.
+**Files:** `content/validator/src/combine.js`, `content/validator/test/combine.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`
+**Porting steps:** copy `src/combine.js` and its test, rebuild the bundle.
+**Check:** `npm test` passes; `validateAnswers` on a reviewer with `pass: "false"` throws.

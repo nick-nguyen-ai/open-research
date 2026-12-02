@@ -21833,6 +21833,9 @@ var label2 = (r) => `reviewer ${r?.n}`;
 function validateAnswers(applicable, reviewers, expectedCount) {
   if (!Array.isArray(reviewers)) throw new ReviewOutputError("the reviewer output is not a list of reviewers");
   const numbers = reviewers.map((r) => r?.n);
+  if (!numbers.every(Number.isInteger)) {
+    throw new ReviewOutputError(`reviewer numbers are not integers: got ${JSON.stringify(numbers)}`);
+  }
   const wanted = reviewers.map((_, i) => i + 1);
   if ([...numbers].sort((a, b) => a - b).join() !== wanted.join()) {
     const problem = new Set(numbers).size < numbers.length ? "reviewer numbers are duplicated" : "reviewer numbers are not exactly 1 to n";
@@ -21848,6 +21851,14 @@ function validateAnswers(applicable, reviewers, expectedCount) {
       if (seen.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} twice`);
       if (!expected.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer?.id}, which is not an applicable reviewer check`);
       seen.add(answer.id);
+      if (typeof answer.pass !== "boolean") throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} with a pass value that is not true or false`);
+      if (answer.pass === false) {
+        for (const field of ["what", "where", "fix"]) {
+          if (typeof answer[field] !== "string" || answer[field].trim() === "") {
+            throw new ReviewOutputError(`${label2(r)} failed check ${answer.id} without a non-empty ${field}`);
+          }
+        }
+      }
     }
     for (const id of expected) if (!seen.has(id)) throw new ReviewOutputError(`${label2(r)} did not answer check ${id}`);
     for (const name2 of DIMENSIONS2) {

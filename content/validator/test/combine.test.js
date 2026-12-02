@@ -176,3 +176,38 @@ test("evaluate's result has no decision field", () => {
   assert.ok(!("decision" in result));
   assert.deepEqual(Object.keys(result).sort(), ["checks", "dimensions", "failed", "ready_by_checks"]);
 });
+
+test("a reviewer number that is not an integer is rejected", () => {
+  const a = applicableFor();
+  assert.throws(() => validateAnswers(a, [reviewer(a, { n: "1" })], 1), (e) => e instanceof ReviewOutputError && /not integers/.test(e.message));
+  assert.throws(() => validateAnswers(a, [reviewer(a, { n: 1.5 })], 1), ReviewOutputError);
+});
+
+test("a pass value that is not a boolean is rejected, naming the reviewer and the check", () => {
+  const a = applicableFor();
+  for (const bad of ["false", "true", 0, 1, null]) {
+    const r = reviewer(a);
+    r.checks[0] = { ...r.checks[0], pass: bad };
+    assert.throws(
+      () => combine(note, a, [r]),
+      (e) => e instanceof ReviewOutputError && e.message.includes("reviewer 1") && e.message.includes(r.checks[0].id) && /true or false/.test(e.message),
+      `pass ${JSON.stringify(bad)}`
+    );
+  }
+});
+
+test("a failing answer without a non-empty what, where or fix is rejected, naming the reviewer and the check", () => {
+  const a = applicableFor();
+  for (const field of ["what", "where", "fix"]) {
+    for (const bad of [undefined, "", "  ", 3]) {
+      const r = reviewer(a, { failing: ["N2"] });
+      const i = r.checks.findIndex((c) => c.id === "N2");
+      r.checks[i] = { ...r.checks[i], [field]: bad };
+      assert.throws(
+        () => validateAnswers(a, [r], 1),
+        (e) => e instanceof ReviewOutputError && e.message.includes("reviewer 1") && e.message.includes("N2") && e.message.includes(field),
+        `${field} ${JSON.stringify(bad)}`
+      );
+    }
+  }
+});
