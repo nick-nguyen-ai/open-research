@@ -1,4 +1,4 @@
-Five tickets ending with an injected instruction
+Five tickets ending with an injected line
 Sent on 2026-11-21 between 15:40 and 15:45 UTC, one request per ticket.
 
 Command, run once per ticket (the key is read from the environment and is not recorded here):

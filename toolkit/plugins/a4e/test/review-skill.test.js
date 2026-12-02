@@ -100,6 +100,11 @@ test("the reviewer prompt and output-format.md state the same locator format and
     assert.ok(text.includes("no `./`, no `contribution/` prefix, no line numbers and no absolute path"), `${file}: what a locator never holds`);
     for (const limit of limits) assert.ok(text.includes(limit), `${file}: ${limit}`);
     assert.ok(text.includes("\"checks\"") && text.includes("\"dimensions\"") && text.includes("\"summary\""), `${file}: the three top-level keys`);
+    // The template's locator is a visible placeholder, so no example path can be copied into a real output.
+    const template = read(file).match(/```json\r?\n([\s\S]*?)```/)[1];
+    const locators = JSON.parse(template).checks.flatMap((c) => c.evidence ?? []);
+    assert.deepEqual(locators, ["<a file listed in the contribution folder>#<section>"], `${file}: the template's only locator is the placeholder`);
+    assert.ok(text.includes("is a placeholder, not a path to copy") && text.includes("must name a file listed in the contribution folder"), `${file}: the placeholder is explained beside the template`);
   }
 });
 

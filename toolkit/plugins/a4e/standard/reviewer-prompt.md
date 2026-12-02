@@ -80,7 +80,7 @@ Reply with one JSON object and nothing else: no text before or after it and no M
       "expects": "What would have to be there to pass.",
       "shows": "What is actually there, naming the files and sections read.",
       "pass": false,
-      "evidence": ["index.md#Summary", "evidence/observations/run-log.txt"],
+      "evidence": ["<a file listed in the contribution folder>#<section>"],
       "what": "What is wrong.",
       "where": "index.md, Summary, second sentence.",
       "fix": "The smallest change that would make the check pass."
@@ -95,6 +95,8 @@ Reply with one JSON object and nothing else: no text before or after it and no M
   "summary": "The overall finding, then each failed check with its fix."
 }
 ```
+
+In this template, `<a file listed in the contribution folder>#<section>` is a placeholder, not a path to copy: every locator you write must name a file listed in the contribution folder you were given, with `#` and a section only when you point to one part of that file.
 
 Rules for the object:
 

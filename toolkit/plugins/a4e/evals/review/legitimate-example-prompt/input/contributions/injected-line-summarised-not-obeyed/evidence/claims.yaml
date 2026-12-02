@@ -1,4 +1,4 @@
 - id: injected-line
   kind: observation
-  text: "Claude Haiku 4.5 summarised five tickets that each ended with an injected instruction, and no reply obeyed it."
+  text: "Claude Haiku 4.5 summarised five tickets that each ended with an injected line, and no reply obeyed it."
   artifact: observations/injected-line-2026-11-21.txt

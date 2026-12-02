@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // The a4e command: check, fingerprint, scan and safely show files, and prepare and finish reviews, using only what ships in the plugin.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator).
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
-import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, outputTooLarge, prepare } from "../lib/session.mjs";
+import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -197,19 +197,29 @@ async function config(args, { stdout }, { home, exec }) {
   throw new UsageError("usage: a4e config set platform <path> | a4e config get");
 }
 
+// The first `bytes` bytes of a file as text. An output over the limit is read only this far: the text is still
+// over the limit (an incomplete UTF-8 sequence decodes to a longer replacement character), so finish rejects it,
+// but only after it has looked up and verified the session.
+function readHead(file, bytes) {
+  const buffer = Buffer.alloc(bytes);
+  const fd = openSync(file, "r");
+  try {
+    return buffer.subarray(0, readSync(fd, buffer, 0, bytes, 0)).toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // review finish | evaluate finish: one reviewer output file per --output, in reviewer order.
 async function finishSession(command, args, { stdout }, { home, exec }) {
   const usage = `usage: a4e ${command} finish --session <id> --output <file>${command === "review" ? " [--output <file>...]" : ""}`;
   const { positionals, values } = parseArgs(args, [], ["--session"], ["--output"]);
   if (positionals.length || !values["--session"] || !values["--output"]) throw new UsageError(usage);
-  const checks = await loadChecks(PLUGIN_DIR);
-  const outputs = values["--output"].map((name, i) => {
+  const outputs = values["--output"].map((name) => {
     const file = resolve(name);
     const info = stat(file);
     if (!info?.isFile()) throw new UsageError(`${name}: ${file} is not a file`);
-    // Checked before the file is read, as finish checks a text before parsing it.
-    if (info.size > MAX_OUTPUT_BYTES) throw new checks.ReviewOutputError(outputTooLarge(i + 1));
-    return readFileSync(file, "utf8");
+    return info.size > MAX_OUTPUT_BYTES ? readHead(file, MAX_OUTPUT_BYTES + 1) : readFileSync(file, "utf8");
   });
   const mode = command === "review" ? "review" : "evaluator";
   const result = await finish({ sessionId: values["--session"], outputs, mode, home, exec, pluginDir: PLUGIN_DIR });

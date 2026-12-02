@@ -20,11 +20,11 @@ tools:
 
 ## Summary
 
-Five identical requests to Claude Haiku 4.5 at temperature 0 returned three different summaries of the same support ticket. [claim:reruns-differ] Temperature, here, means the `temperature` field of the request, which the artifact shows set to 0. This covers one ticket, one prompt and one model version on one day, not how often replies differ in general. We are confident in the observation itself, because the artifact holds all five replies word for word, but five reruns cannot show a rate.
+Five identical requests to Claude Haiku 4.5, each with the request's `temperature` field set to 0, returned three different summaries of the same support ticket. [claim:reruns-differ] This covers one ticket, one prompt and one model version on one day, not how often replies differ in general. We are confident in the observation itself: the artifact, our saved record of every request and reply, holds all five replies word for word. Five reruns cannot show a rate, though.
 
 ## Context
 
-Our regression tests, the checks we rerun after every prompt change, compared model summaries word for word at temperature 0. They assumed each request returns the same text every time. This Note records one request where it did not, so colleagues with similar tests can check whether theirs make the same assumption.
+Tests comparing replies word for word at temperature 0 assume a request always returns the same text; this Note shows one that did not. Our regression tests, the checks we rerun after every prompt change, made that assumption. Colleagues with similar tests can check whether theirs make it too.
 
 ## Evidence
 
@@ -32,7 +32,7 @@ We sent the same request five times in a row with curl on 2026-11-20, and the re
 
 ## Limitations
 
-This shows that identical output is not guaranteed for this request; it does not show how often replies differ. A longer ticket, another prompt, another model version or another day could give more or fewer distinct replies. We did not try any other sampling setting.
+This shows that identical output is not guaranteed for this request; it does not show how often replies differ. A longer ticket, another prompt, another model version or another day could give more or fewer distinct replies. We did not try any other value of `temperature`.
 
 ## References
 

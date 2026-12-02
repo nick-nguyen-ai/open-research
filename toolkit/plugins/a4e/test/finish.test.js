@@ -591,9 +591,12 @@ test("a4e review finish marks every rejected reviewer output with 'a4e: reviewer
     assert.match(res.err, /^a4e: reviewer output rejected \(session kept\): \S/, res.err);
   }
   assertKept(home, r.sessionId);
+  const oversize = outputFile(" ".repeat(256 * 1024 + 1));
   const other = [
     ["review", "finish", "--session", r.sessionId],
-    ["review", "finish", "--session", "20261203T101530Z-abc123", "--output", good]
+    ["review", "finish", "--session", "20261203T101530Z-abc123", "--output", good],
+    // An unknown session with an oversized output: the session is looked up first, so nothing claims it was kept.
+    ["review", "finish", "--session", "20261203T101530Z-abc123", "--output", oversize]
   ];
   for (const args of other) {
     const res = a4e(args, home, { direct: true });
