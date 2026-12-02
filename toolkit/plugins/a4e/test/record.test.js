@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import * as checks from "../checks/a4e-checks.mjs";
 import { loadPluginStandard } from "../lib/config.mjs";
 import { initWork, readWork } from "../lib/work.mjs";
-import { RecordError, SafetyError, TooLargeError, recordAfterTheFact } from "../lib/record.mjs";
+import { RecordError, SafetyError, TooLargeError, recordAfterTheFact, removeLeftovers } from "../lib/record.mjs";
+import { withheldLines } from "../bin/a4e.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const standard = await loadPluginStandard(PLUGIN);
@@ -512,6 +513,101 @@ test("a4e record scans the input file before reading it: a key in it, even in br
     const work = a4e(["work", "init", join(proj, KEY), "--id", "w2", "--type", "note"], proj, home);
     assert.equal(work.code, 2);
     assert.ok(!work.err.includes(KEY));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- fix round 2
+
+// Ids that match the id patterns and the scanner's secret patterns.
+const KEY_ID = ["sk", "ant", "api03", "zq7lm2vx9tpr4wyb8nck1hgd5fsj3aue6oixt0bn"].join("-");
+const SLACK_ID = ["xoxb", "1234567890", "abcdefghijkl"].join("-");
+const everything = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String) : []);
+
+test("a run id the safety scan flags is refused by kind before anything is created", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    for (const id of [KEY_ID, SLACK_ID]) {
+      await assert.rejects(record(workDir, id, input(), [{ from: scores }]), (err) => {
+        assert.ok(err instanceof SafetyError && err.refusal === true);
+        assert.deepEqual(err.hits, [{ path: "the run id", kind: "secret", line: null }]);
+        assert.ok(!err.message.includes(id), err.message);
+        return true;
+      });
+    }
+    assert.deepEqual(everything(join(workDir, "evidence")), [], "no staging folder, record or results folder");
+    assert.deepEqual(readWork(workDir).runs, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the leftover sweep removes only names this tool makes, and skips an entry that is gone by the time it looks", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const results = join(workDir, "evidence", "results");
+    const runs = join(workDir, "evidence", "runs");
+    mkdirSync(results, { recursive: true });
+    mkdirSync(runs, { recursive: true });
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const keep = [join(results, ".my notes.partial-eeeeeeeeeeee"), join(results, ".Upper.partial-eeeeeeeeeeee"), join(runs, "my notes.yaml.eeeeeeeeeeee.partial")];
+    mkdirSync(keep[0]);
+    mkdirSync(keep[1]);
+    writeFileSync(keep[2], "mine\n");
+    const swept = join(results, ".old-01.partial-cccccccccccc");
+    mkdirSync(swept);
+    for (const p of [...keep, swept]) utimesSync(p, old, old);
+    await record(workDir, "base-01", input(), [{ from: file("out/a/scores.json", "1\n") }]);
+    for (const p of keep) assert.ok(existsSync(p), p);
+    assert.ok(!existsSync(swept));
+
+    // Another process removes a leftover between the listing and the look at it.
+    assert.doesNotThrow(() => removeLeftovers(join(workDir, "evidence"), "base-02", Date.now(), () => [".gone-01.partial-ffffffffffff", "gone-01.yaml.ffffffffffff.partial"]));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("withheldLines splits lines as the scan does, so a lone CR cannot shift a hit onto the wrong line", () => {
+  const out = withheldLines(`--x\r${KEY}\nnext`, checks);
+  assert.ok(!out.includes(KEY), out);
+  assert.match(out, /<line withheld: safety scan found secret>/);
+  assert.ok(out.includes("--x") && out.includes("next"));
+});
+
+test("a4e record and a4e work init with an id the scan flags exit 1, print neither id, and create nothing", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-record-cli-")));
+  const home = join(root, "home");
+  const proj = join(root, "proj");
+  try {
+    mkdirSync(home);
+    mkdirSync(proj);
+    const workDir = initWork({ projectDir: proj, id: "w", type: "note", standard });
+    writeFileSync(join(proj, "out.json"), "1\n");
+    writeFileSync(join(proj, "run.yaml"), "command: python eval.py\nexit_code: 0\nrole: baseline\n");
+    for (const id of [KEY_ID, SLACK_ID]) {
+      const r = a4e(["record", "--work-dir", workDir, "--id", id, "--from", "run.yaml", "--output", "out.json"], proj, home);
+      assert.equal(r.code, 1, r.err);
+      assert.match(r.err, /the run id: secret/);
+      assert.ok(!r.err.includes(id) && !r.out.includes(id));
+      const w = a4e(["work", "init", ".", "--id", id, "--type", "note"], proj, home);
+      assert.equal(w.code, 1, w.err);
+      assert.match(w.err, /the contribution id: secret/);
+      assert.ok(!w.err.includes(id) && !w.out.includes(id));
+    }
+    assert.deepEqual(everything(join(workDir, "evidence")), []);
+    assert.deepEqual(readdirSync(join(proj, ".a4e", "work")), ["w"], "no work folder or staging folder was made");
+
+    // A project folder whose own path the scan flags is the person's folder: the work folder is made, and the
+    // printed path is withheld.
+    const flagged = join(root, KEY_ID);
+    mkdirSync(flagged);
+    const made = a4e(["work", "init", ".", "--id", "ok", "--type", "note"], flagged, home);
+    assert.equal(made.code, 0, made.err);
+    assert.equal(made.out, "<line withheld: safety scan found secret>\n");
+    assert.ok(existsSync(join(flagged, ".a4e", "work", "ok", "a4e.yaml")));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

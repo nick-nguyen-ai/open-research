@@ -16,7 +16,7 @@
 //
 // No message quotes anything the person gave (an id, a key, a name, a path) before the scan has passed it (shown).
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isWindowsDeviceName, readWork, shown, updateWork, yamlText } from "./work.mjs";
 
@@ -133,18 +133,28 @@ function checkInput(input, checks, safety) {
 // Removes what an interrupted record left: a staging folder (.<id>.partial-<hex>) in evidence/results/ and a
 // temporary record (<id>.yaml.<hex>.partial) in evidence/runs/, when it is this run id's (this call owns the id)
 // or older than an hour (no record takes that long). A fresh one of another id may be a record still running.
-function removeLeftovers(evidence, id, now) {
-  const sweep = (dir, pattern) => {
+// Only names this module makes match: a run id, the exact suffix, and the right kind of entry (a folder in
+// results/, a file in runs/), so a person's ".my notes.partial-..." is never touched. An entry another process
+// removes meanwhile is skipped. `readdir` is for tests.
+export function removeLeftovers(evidence, id, now, readdir = readdirSync) {
+  const sweep = (dir, pattern, wantFolder) => {
     if (!existsSync(dir)) return;
-    for (const name of readdirSync(dir)) {
+    for (const name of readdir(dir)) {
       const m = pattern.exec(name);
       if (!m) continue;
       const path = join(dir, name);
-      if (m[1] === id || now - statSync(path).mtimeMs > LEFTOVER_AGE_MS) rmSync(path, { recursive: true, force: true });
+      let info;
+      try {
+        info = lstatSync(path);
+      } catch {
+        continue; // removed meanwhile
+      }
+      if (wantFolder ? !info.isDirectory() : !info.isFile()) continue;
+      if (m[1] === id || now - info.mtimeMs > LEFTOVER_AGE_MS) rmSync(path, { recursive: true, force: true });
     }
   };
-  sweep(join(evidence, "results"), /^\.(.+)\.partial-[0-9a-f]{12}$/);
-  sweep(join(evidence, "runs"), /^(.+)\.yaml\.[0-9a-f]{12}\.partial$/);
+  sweep(join(evidence, "results"), /^\.([a-z0-9][a-z0-9-]*)\.partial-[0-9a-f]{12}$/, true);
+  sweep(join(evidence, "runs"), /^([a-z0-9][a-z0-9-]*)\.yaml\.[0-9a-f]{12}\.partial$/, false);
 }
 
 // The first `cap` + 1 bytes of a file at most: a result longer than `cap` means the file is over the limit.
@@ -181,6 +191,9 @@ function scanOutput(bytes, name, label, checks, safety) {
 // configuration (its restricted-data markers), so the scan here finds what C-S7 would.
 export async function recordAfterTheFact({ workDir, id, input, outputs, checks, safety, now = new Date() }) {
   if (typeof id !== "string" || !RUN_ID.test(id)) throw new RecordError(`"${shown(id, safety)}" is not a run id: use lower-case letters, digits and hyphens, starting with a letter or digit`);
+  // The id names a folder and a file and appears in messages, so it is scanned before any of that.
+  const idHits = scanValue(checks, safety, "the run id", id);
+  if (idHits.length) throw new SafetyError(idHits);
   if (isWindowsDeviceName(id)) throw new RecordError(`"${id}" is a Windows device name, which cannot be a file name on Windows; choose another run id`);
   const evidence = join(workDir, "evidence");
   const resultsDir = join(evidence, "results", id);
@@ -273,7 +286,7 @@ export async function recordAfterTheFact({ workDir, id, input, outputs, checks, 
     }
     const text = yamlText(record);
     // Every part was scanned above; this is a last check of the text as written, with no line of an unwritten file.
-    const recordHits = scanValue(checks, safety, `the run record built for ${id}`, text);
+    const recordHits = scanValue(checks, safety, "the run record", text);
     if (recordHits.length) throw new SafetyError(recordHits);
 
     renameSync(stage, resultsDir);

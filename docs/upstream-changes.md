@@ -491,3 +491,14 @@ Three rules govern this file:
 **Files:** `toolkit/plugins/a4e/{lib/work.mjs,lib/record.mjs,bin/a4e.mjs,checks/a4e-checks.mjs,test/work.test.js,test/record.test.js}`, `content/validator/src/{fingerprint.js,files.js,index.js}`, `content/validator/test/{fingerprint.test.js,files.test.js}`
 **Porting steps:** copy the files and rebuild the bundle with `npm run bundle:checks`. A caller that read exit 2 as "run id taken" or "work folder exists" reads exit 1.
 **Check:** `npm test` passes; `record --output leak.json=leak.png` on a text file exits 2 and writes nothing; `work init` twice with one id exits 1 the second time.
+
+## 2026-12-03 - Ids are scanned before they are used
+**What and why:** second review fix to Task 29. A run id or contribution id can match both the id pattern and a secret pattern (for example a lower-case provider key), and was used to name folders, written into `a4e.yaml` and printed before any scan.
+- `recordAfterTheFact` scans the run id right after its pattern check, before it names a folder or file or appears in a message; a hit is a `SafetyError` (`the run id: <kind>`, exit 1) and nothing is created. `initWork` scans the contribution id and the paper kind the same way (`WorkSafetyError`, `refusal: true`, `the contribution id: <kind>`, exit 1). Output names, summary methods and original paths were already scanned before use; the type is used only to look up the standard and is printed through `shown`.
+- The project folder and the work folder are the person's own, so a path the scan flags is still used; `work init` then prints `<line withheld: safety scan found <kind>>` instead of the folder.
+- Every line `work init` and `record` print, on stdout and stderr, success and refusal alike, now goes through `withheldLines(message, checks, safety?)`, which splits at CRLF, CR or LF as the scan does (a lone CR could move a hit onto the wrong line) and takes the standard's safety lists.
+- The leftover sweep in `record` removes only names it makes: a folder `.<run id>.partial-<12 hex>` in `evidence/results/` and a file `<run id>.yaml.<12 hex>.partial` in `evidence/runs/`, where the run id matches the run-id pattern; an entry removed meanwhile is skipped. `removeLeftovers` is exported.
+**Contracts affected:** `a4e work init` and `a4e record` output; `WorkSafetyError`; `withheldLines`' line splitting and optional `safety`; `removeLeftovers`.
+**Files:** `toolkit/plugins/a4e/{lib/work.mjs,lib/record.mjs,bin/a4e.mjs,test/work.test.js,test/record.test.js}`
+**Porting steps:** copy the files.
+**Check:** `npm test` passes; `work init . --id xoxb-1234567890-abcdefghijkl --type note` exits 1, prints `the contribution id: secret` and creates nothing.

@@ -459,13 +459,15 @@ async function work(args, { stdout, stderr }) {
   const { positionals, values } = parseArgs(rest, [], ["--id", "--type", "--paper-kind"]);
   if (positionals.length !== 1 || !values["--id"] || !values["--type"]) throw new UsageError(usage);
   const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
   try {
     const dir = initWork({ projectDir: positionals[0], id: values["--id"], type: values["--type"], paperKind: values["--paper-kind"], standard });
-    stdout.write(`${dir}\n`);
+    // The project folder is the person's own: a path the scan flags is still used, and printed withheld.
+    stdout.write(`${withheldLines(dir, checks, standard.safety)}\n`);
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;
-    stderr.write(`a4e: ${err.message}\n`);
+    stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
     return 1;
   }
 }
@@ -533,11 +535,12 @@ async function record(args, { stdout, stderr }, checks) {
     }
     const written = await recordAfterTheFact({ workDir, id: values["--id"], input, outputs, checks, safety });
     const n = written.observed.outputs.length;
-    stdout.write(`recorded run ${written.id}: evidence/runs/${written.id}.yaml, ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/\n`);
+    const done = `recorded run ${written.id}: evidence/runs/${written.id}.yaml, ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/`;
+    stdout.write(`${withheldLines(done, checks, safety)}\n`);
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;
-    stderr.write(`a4e: ${err.message}\n`);
+    stderr.write(`a4e: ${withheldLines(err.message, checks, safety)}\n`);
     return 1;
   }
 }
@@ -597,11 +600,13 @@ async function session(command, args, { stdout }, { home, exec }) {
 export const REJECTED_PREFIX = "reviewer output rejected (session kept):";
 
 // A message for stderr with every line the safety scan flags replaced by what it found. Messages quote what the
-// person typed (an option, a path), so this is the last guard before anything is printed.
-export function withheldLines(message, checks) {
-  const lines = String(message).split("\n");
+// person typed (an option, a path), so this is the last guard before anything is printed. Lines are split at CRLF,
+// CR or LF, as the scan numbers them, so a lone CR cannot move a hit onto another line. `safety` adds the
+// standard's restricted-data markers where the caller has them.
+export function withheldLines(message, checks, safety) {
+  const lines = String(message).split(/\r\n|\r|\n/);
   const kinds = new Map();
-  for (const h of checks.scanText(lines.join("\n"))) kinds.set(h.line, [...new Set([...(kinds.get(h.line) ?? []), h.kind])]);
+  for (const h of checks.scanText(lines.join("\n"), safety)) kinds.set(h.line, [...new Set([...(kinds.get(h.line) ?? []), h.kind])]);
   return lines.map((line, i) => (kinds.has(i + 1) ? `<line withheld: safety scan found ${kinds.get(i + 1).join(" and ")}>` : line)).join("\n");
 }
 

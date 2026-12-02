@@ -216,3 +216,27 @@ test("the walk up for .git stops at the ceiling given, and a .git file (a worktr
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// ---------------------------------------------------------------- fix round 2
+
+test("a contribution id or paper kind the safety scan flags is refused by kind before anything is created", () => {
+  const root = temp();
+  const keyId = ["sk", "ant", "api03", "zq7lm2vx9tpr4wyb8nck1hgd5fsj3aue6oixt0bn"].join("-");
+  const slack = ["xoxb", "1234567890", "abcdefghijkl"].join("-");
+  try {
+    for (const id of [keyId, slack]) {
+      assert.throws(() => initWork({ projectDir: root, id, type: "note", standard }), (err) => {
+        assert.ok(err instanceof WorkError && err.refusal === true);
+        assert.match(err.message, /the contribution id: secret/);
+        assert.ok(!err.message.includes(id));
+        return true;
+      });
+    }
+    const paper = { ...standard, types: { ...standard.types, paper: standard.types.note } };
+    assert.throws(() => initWork({ projectDir: root, id: "p", type: "paper", paperKind: slack, standard: paper }),
+      (err) => err.refusal === true && /the paper kind: secret/.test(err.message) && !err.message.includes(slack));
+    assert.ok(!existsSync(join(root, ".a4e")), "nothing created");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

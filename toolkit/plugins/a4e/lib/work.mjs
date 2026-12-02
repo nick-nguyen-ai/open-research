@@ -22,6 +22,23 @@ export class WorkExistsError extends WorkError {
 export class UnavailableTypeError extends WorkError {
   refusal = true;
 }
+// The safety scan found something in a value the person gave (the id, the paper kind). `hits` is [{ path, kind }]:
+// what the value is and what was found, never the value.
+export class WorkSafetyError extends WorkError {
+  refusal = true;
+  constructor(hits) {
+    super(`not created, the safety scan found:\n${hits.map((h) => `  ${h.path}: ${h.kind}`).join("\n")}\n`
+      + "choose a value without it; nothing was created");
+    this.hits = hits;
+  }
+}
+
+// Refuses `value` when the safety scan finds anything in it, naming it by `label` and the kinds found.
+function refuseFlagged(label, value, safety) {
+  if (value === undefined) return;
+  const kinds = [...new Set(scanText(String(value), safety).map((h) => h.kind))];
+  if (kinds.length) throw new WorkSafetyError(kinds.map((kind) => ({ path: label, kind })));
+}
 
 // `value` as text for a message, or, when the safety scan finds anything in it, only what it found:
 // `<withheld: safety scan found secret>`. Every message that quotes something the person typed or a file holds
@@ -99,6 +116,10 @@ export function initWork({ projectDir, id, type, paperKind, standard, gitCeiling
     // reported below
   }
   if (!isFolder) throw new WorkError(`the project folder ${shown(project, safety)} is not a folder`);
+  // The id names a folder and goes into a4e.yaml, and the paper kind goes into a4e.yaml: both are scanned before
+  // any use. The project folder is the person's own and is only ever printed through shown.
+  refuseFlagged("the contribution id", id, safety);
+  refuseFlagged("the paper kind", paperKind, safety);
   if (typeof id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) || id.length > 80) {
     throw new WorkError(`"${shown(id, safety)}" is not a contribution id: use lower-case letters, digits and single hyphens, at most 80 characters (for example "prompt-cache-notes")`);
   }
