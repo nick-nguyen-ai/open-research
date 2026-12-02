@@ -56,6 +56,6 @@ Table 1: <what the table shows> [claim:table-result]
 
 ## References
 
-*One entry for each source you cite, as a numbered list with a link or identifier. Every factual statement that is not from your own run cites one, for example [1]. Write "None." only if nothing outside your own run is stated as fact.*
+*One entry for each source you cite. Cite a source in the text by its key, for example [@lewis2020], or several as [@lewis2020; @gao2023]; numbers such as [1] are not read. Each key must have an entry in `evidence/references.yaml`. Every factual statement that is not from your own run cites one. Write "None." only if nothing outside your own run is stated as fact.*
 
-1. <Author, title, year, link or identifier>
+- [@lewis2020] <Author, title, year, link or identifier>

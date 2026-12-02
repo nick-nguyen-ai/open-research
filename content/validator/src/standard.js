@@ -219,7 +219,7 @@ const name = (type, plural) => TYPE_NAMES[type]?.[plural ? 1 : 0] ?? String(type
 
 // The one message every skill and the script checks give for a type the standard does not have
 // (spec 6.1, "Available types"), for example "Technical reports are not available in version
-// 2026.12.3 of the A4E standard. Available types: Note."
+// 2026.12.4 of the A4E standard. Available types: Note."
 export function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => (order.includes(t) ? order.indexOf(t) : order.length);

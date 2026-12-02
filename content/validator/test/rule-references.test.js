@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stringify } from "yaml";
@@ -193,4 +193,43 @@ test("through runValidation a not-found reference gives one C-S5 finding with a 
     assert.ok(findings[0].fix.length > 0);
     assert.match(findings[0].file, /references\.yaml$/);
   });
+});
+
+test("an entry finding names the line of its key in references.yaml", () => {
+  const refs = [ref("smith2025"), ref("unused2020", { checked: { status: "not-found" }, identifier: { kind: "doi", value: "bad" } })];
+  withDir({ body: "Caching helps. [@smith2025]", refs }, (dir) => {
+    const text = readFileSync(join(dir, "evidence", "references.yaml"), "utf8").split("\n");
+    const keyLine = text.findIndex((l) => /key: unused2020/.test(l)) + 1;
+    const findings = check(loadContribution(dir), { standard, notices: [] });
+    assert.equal(findings.length, 3);
+    for (const f of findings) assert.equal(f.line, keyLine, f.message);
+  });
+});
+
+test("a citation finding names the line of the citation, not the start of its sentence", () => {
+  const body = "Intro.\n\nThis sentence starts here and\ncontinues on a second line\nbefore it cites. [@ghost2024]";
+  const { findings } = run({ body, refs: [ref("other"), ref("x")] });
+  const f = findings.find((x) => /ghost2024/.test(x.message));
+  assert.equal(f.line, 10);
+  assert.match(f.message, /line 10/);
+});
+
+test("an uncited entry in a text that cites with numbers gets a fix naming the [@key] form", () => {
+  const { findings } = run({ body: "Retrieval helps [1] and more [2, 3].", refs: [ref("lewis2020")] });
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].fix, /\[@lewis2020\]/);
+  assert.match(findings[0].fix, /numbers such as \[1\]/);
+  const plain = run({ body: "Nothing cited.", refs: [ref("lewis2020")] }).findings;
+  assert.doesNotMatch(plain[0].fix, /numbers such as/);
+});
+
+test("the Note template itself gives no C-S5 finding once its example entries exist", () => {
+  const template = readFileSync(join(STANDARD_DIR, "templates", "note.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+  const refs = [ref("lewis2020"), ref("gao2023")];
+  withDir({ body: template, refs }, (dir) => {
+    const findings = runValidation(undefined, { contributionDir: dir, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S5");
+    assert.deepEqual(findings, []);
+  });
+  assert.match(template, /\[@lewis2020; @gao2023\]/);
+  assert.match(template, /evidence\/references\.yaml/);
 });

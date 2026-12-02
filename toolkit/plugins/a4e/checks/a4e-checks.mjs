@@ -9813,7 +9813,7 @@ var require_lexer = __commonJS({
 var require_line_counter = __commonJS({
   "node_modules/yaml/dist/parse/line-counter.js"(exports2) {
     "use strict";
-    var LineCounter = class {
+    var LineCounter2 = class {
       constructor() {
         this.lineStarts = [];
         this.addNewLine = (offset) => this.lineStarts.push(offset);
@@ -9836,7 +9836,7 @@ var require_line_counter = __commonJS({
         };
       }
     };
-    exports2.LineCounter = LineCounter;
+    exports2.LineCounter = LineCounter2;
   }
 });
 
@@ -10744,7 +10744,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument(source, options2 = {}) {
+    function parseDocument2(source, options2 = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options2);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options2);
@@ -10770,7 +10770,7 @@ var require_public_api = __commonJS({
       } else if (options2 === void 0 && reviver && typeof reviver === "object") {
         options2 = reviver;
       }
-      const doc = parseDocument(src, options2);
+      const doc = parseDocument2(src, options2);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -10806,7 +10806,7 @@ var require_public_api = __commonJS({
     }
     exports2.parse = parse3;
     exports2.parseAllDocuments = parseAllDocuments;
-    exports2.parseDocument = parseDocument;
+    exports2.parseDocument = parseDocument2;
     exports2.stringify = stringify;
   }
 });
@@ -21002,6 +21002,8 @@ __export(references_exports, {
   IDENTIFIER_PATTERNS: () => IDENTIFIER_PATTERNS,
   check: () => check9
 });
+var import_yaml4 = __toESM(require_dist(), 1);
+import { readFileSync as readFileSync7 } from "node:fs";
 import { join as join7 } from "node:path";
 var CHECKS9 = ["C-S5"];
 var IDENTIFIER_PATTERNS = {
@@ -21014,22 +21016,34 @@ var KEY = String.raw`[A-Za-z0-9][A-Za-z0-9_-]*`;
 var BRACKET_RE = /\[(@[^[\]]*)\]/g;
 var SEGMENT_RE = new RegExp(String.raw`^\s*@(${KEY})(?![A-Za-z0-9_-])`);
 var isObject3 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+function lineOfCitation(lines, from, key) {
+  const re = new RegExp(String.raw`[\[;]\s*@${key}(?![A-Za-z0-9_-])`);
+  for (let i = from - 1; i < lines.length; i++) if (re.test(lines[i])) return i + 1;
+  return from;
+}
+function lineOfBracket(lines, from) {
+  for (let i = from - 1; i < lines.length; i++) if (lines[i].includes("[@")) return i + 1;
+  return from;
+}
 function citationsIn(body) {
   const keys = /* @__PURE__ */ new Map();
   const bad = /* @__PURE__ */ new Map();
+  const lines = body.split(/\r\n|\r|\n/);
+  let numeric = false;
   for (const unit of proseUnits(body)) {
+    if (unit.text.match(CITATION_NUMBERS_RE)) numeric = true;
     for (const m of unit.text.matchAll(BRACKET_RE)) {
       for (const segment of m[1].split(";")) {
         const k = SEGMENT_RE.exec(segment);
         if (k) {
-          if (!keys.has(k[1])) keys.set(k[1], unit.line);
+          if (!keys.has(k[1])) keys.set(k[1], lineOfCitation(lines, unit.line, k[1]));
         } else if (!bad.has(m[0])) {
-          bad.set(m[0], { line: unit.line, segment: segment.trim() });
+          bad.set(m[0], { line: lineOfBracket(lines, unit.line), segment: segment.trim() });
         }
       }
     }
   }
-  return { keys, bad };
+  return { keys, bad, numeric };
 }
 function identifierProblem(kind, value) {
   if (typeof value !== "string") return null;
@@ -21058,6 +21072,18 @@ function identifierProblem(kind, value) {
   }
   return null;
 }
+function keyLines(file, list) {
+  try {
+    const lineCounter = new import_yaml4.LineCounter();
+    const doc = (0, import_yaml4.parseDocument)(readFileSync7(file, "utf8"), { lineCounter });
+    return list.map((_, i) => {
+      const node = doc.contents?.items?.[i]?.get?.("key", true);
+      return node?.range ? lineCounter.linePos(node.range[0]).line : void 0;
+    });
+  } catch {
+    return [];
+  }
+}
 function check9(content, ctx) {
   const findings = [];
   for (const c of content.contributions) checkContribution3(c, ctx, findings);
@@ -21066,13 +21092,15 @@ function check9(content, ctx) {
 function checkContribution3(c, ctx, findings) {
   const evidence = c.evidence ?? { claims: [], references: [], runs: [], files: [] };
   const entries = evidence.references.filter((r) => isObject3(r) && typeof r.key === "string");
-  const { keys: cited, bad } = citationsIn(c.body ?? "");
+  const { keys: cited, bad, numeric } = citationsIn(c.body ?? "");
   if (entries.length === 0 && cited.size === 0 && bad.size === 0) return;
   const offset = lineOffset(c);
   const refsFile = join7(c.dir, "evidence", "references.yaml");
-  const add = (file, message, fix, line) => {
+  const addFinding = (file, message, fix, line) => {
     findings.push({ file, rule: "references", check: "C-S5", ...line === void 0 ? {} : { line }, message, fix });
   };
+  const add = addFinding;
+  const entryLines = keyLines(refsFile, evidence.references);
   const known = new Set(entries.map((r) => r.key));
   const used = new Set(cited.keys());
   for (const claim of evidence.claims) {
@@ -21097,21 +21125,24 @@ function checkContribution3(c, ctx, findings) {
       line + offset
     );
   }
-  for (const r of entries) {
+  for (const [index, r] of evidence.references.entries()) {
+    if (!isObject3(r) || typeof r.key !== "string") continue;
+    const line = entryLines[index];
+    const add2 = (file, message, fix) => addFinding(file, message, fix, line);
     const label2 = `reference "${r.key}"`;
     const id = isObject3(r.identifier) ? r.identifier : null;
     const problem = id ? identifierProblem(id.kind, id.value) : null;
-    if (problem) add(refsFile, `${label2}: ${problem.what}`, problem.fix);
+    if (problem) add2(refsFile, `${label2}: ${problem.what}`, problem.fix);
     const checked = isObject3(r.checked) ? r.checked : null;
     if (checked?.status === "not-found") {
-      add(
+      add2(
         refsFile,
         `${label2} was recorded as not-found: the online check found no source for ${id ? `${id.kind} ${id.value}` : "its identifier"}`,
         "correct the identifier if it has a typing error and record the check again; if you cannot find the source, remove the entry and the statements that rely on it"
       );
     }
     if (checked?.metadata === "mismatch") {
-      add(
+      add2(
         refsFile,
         `${label2}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry ("${r.title}"${r.year === void 0 ? "" : `, ${r.year}`})`,
         "correct the title and year in the entry to match the source, or the identifier if it points at the wrong source, and record the check again"
@@ -21120,10 +21151,10 @@ function checkContribution3(c, ctx, findings) {
       ctx.notices?.push(`${r.key}: title or year could not be confirmed; reviewers check it`);
     }
     if (!used.has(r.key)) {
-      add(
+      add2(
         refsFile,
         `${label2} is in evidence/references.yaml but is never cited in index.md`,
-        `cite it with [@${r.key}] after the statement it supports, or remove the entry`
+        numeric ? `the text cites with numbers such as [1], which this check does not read; cite the entry as [@${r.key}] after the statement it supports, or remove the entry` : `cite it with [@${r.key}] after the statement it supports, or remove the entry`
       );
     }
   }
@@ -21155,7 +21186,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync3, readFileSync as readFileSync7, statSync as statSync4, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync8, statSync as statSync4, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -21285,13 +21316,13 @@ function readPathList(value) {
   if (!existsSync3(path) || !statSync4(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync7(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync8(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync7(path, "utf8"));
+    rule = JSON.parse(readFileSync8(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }

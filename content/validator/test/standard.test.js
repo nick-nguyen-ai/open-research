@@ -30,7 +30,7 @@ const standard = loadStandard(STANDARD_DIR);
 const note = standard.types.note;
 
 test("the standard loads with its version, the four dimensions and the lists", () => {
-  assert.equal(standard.version.criteria_version, "2026.12.3");
+  assert.equal(standard.version.criteria_version, "2026.12.4");
   const agentModel = readFileSync(reviewerAgent, "utf8").match(/^model:\s*(\S+)\s*$/m)[1];
   assert.equal(standard.version.model_id, agentModel);
   assert.deepEqual(standard.dimensions.map((d) => d.id), ["soundness", "evidence", "clarity", "usefulness"]);
@@ -191,7 +191,7 @@ test("runValidation without standardDir throws ConfigError; with it, rules see c
   } finally {
     RULES.pop();
   }
-  assert.equal(seen[0].version.criteria_version, "2026.12.3");
+  assert.equal(seen[0].version.criteria_version, "2026.12.4");
   assert.equal(seen[0].sha256, standard.sha256);
 });
 

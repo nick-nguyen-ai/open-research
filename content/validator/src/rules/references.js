@@ -14,8 +14,10 @@
 //
 // What the schema rule already reports (the shape of an entry) is skipped here, so one problem is
 // never reported twice. The identifier patterns are exported for the survey checks.
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { proseUnits } from "../prose.js";
+import { LineCounter, parseDocument } from "yaml";
+import { CITATION_NUMBERS_RE, proseUnits } from "../prose.js";
 import { lineOffset } from "./claims.js";
 
 export const CHECKS = ["C-S5"];
@@ -33,24 +35,42 @@ const SEGMENT_RE = new RegExp(String.raw`^\s*@(${KEY})(?![A-Za-z0-9_-])`);
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-// Every citation key in the text, first use only, and every bracket that starts with @ but is not a
-// list of keys. Lines are body lines; the caller adds the frontmatter offset.
+// The body line of the first citation of `key` at or after body line `from`. A prose unit knows
+// only the line where its sentence starts, so the raw lines are searched for the bracket itself;
+// the sentence line is the fallback.
+function lineOfCitation(lines, from, key) {
+  const re = new RegExp(String.raw`[\[;]\s*@${key}(?![A-Za-z0-9_-])`);
+  for (let i = from - 1; i < lines.length; i++) if (re.test(lines[i])) return i + 1;
+  return from;
+}
+
+function lineOfBracket(lines, from) {
+  for (let i = from - 1; i < lines.length; i++) if (lines[i].includes("[@")) return i + 1;
+  return from;
+}
+
+// Every citation key in the text, first use only, every bracket that starts with @ but is not a
+// list of keys, and whether the text cites with numbers ([1]). Lines are body lines; the caller adds
+// the frontmatter offset.
 function citationsIn(body) {
   const keys = new Map();
   const bad = new Map();
+  const lines = body.split(/\r\n|\r|\n/);
+  let numeric = false;
   for (const unit of proseUnits(body)) {
+    if (unit.text.match(CITATION_NUMBERS_RE)) numeric = true;
     for (const m of unit.text.matchAll(BRACKET_RE)) {
       for (const segment of m[1].split(";")) {
         const k = SEGMENT_RE.exec(segment);
         if (k) {
-          if (!keys.has(k[1])) keys.set(k[1], unit.line);
+          if (!keys.has(k[1])) keys.set(k[1], lineOfCitation(lines, unit.line, k[1]));
         } else if (!bad.has(m[0])) {
-          bad.set(m[0], { line: unit.line, segment: segment.trim() });
+          bad.set(m[0], { line: lineOfBracket(lines, unit.line), segment: segment.trim() });
         }
       }
     }
   }
-  return { keys, bad };
+  return { keys, bad, numeric };
 }
 
 // Why an identifier is malformed and what to write, or null when it is well-formed.
@@ -86,6 +106,21 @@ function identifierProblem(kind, value) {
   return null;
 }
 
+// The line of each entry's `key` in references.yaml, by position in the list; undefined when the file
+// cannot be read again.
+function keyLines(file, list) {
+  try {
+    const lineCounter = new LineCounter();
+    const doc = parseDocument(readFileSync(file, "utf8"), { lineCounter });
+    return list.map((_, i) => {
+      const node = doc.contents?.items?.[i]?.get?.("key", true);
+      return node?.range ? lineCounter.linePos(node.range[0]).line : undefined;
+    });
+  } catch {
+    return [];
+  }
+}
+
 export function check(content, ctx) {
   const findings = [];
   for (const c of content.contributions) checkContribution(c, ctx, findings);
@@ -95,15 +130,17 @@ export function check(content, ctx) {
 function checkContribution(c, ctx, findings) {
   const evidence = c.evidence ?? { claims: [], references: [], runs: [], files: [] };
   const entries = evidence.references.filter((r) => isObject(r) && typeof r.key === "string");
-  const { keys: cited, bad } = citationsIn(c.body ?? "");
+  const { keys: cited, bad, numeric } = citationsIn(c.body ?? "");
   if (entries.length === 0 && cited.size === 0 && bad.size === 0) return;
 
   const offset = lineOffset(c);
   const refsFile = join(c.dir, "evidence", "references.yaml");
-  const add = (file, message, fix, line) => {
+  const addFinding = (file, message, fix, line) => {
     findings.push({ file, rule: "references", check: "C-S5", ...(line === undefined ? {} : { line }), message, fix });
   };
+  const add = addFinding;
 
+  const entryLines = keyLines(refsFile, evidence.references);
   const known = new Set(entries.map((r) => r.key));
   const used = new Set(cited.keys());
   for (const claim of evidence.claims) {
@@ -125,7 +162,10 @@ function checkContribution(c, ctx, findings) {
   }
 
   // 2. Each entry: identifier, recorded check, and use.
-  for (const r of entries) {
+  for (const [index, r] of evidence.references.entries()) {
+    if (!isObject(r) || typeof r.key !== "string") continue;
+    const line = entryLines[index];
+    const add = (file, message, fix) => addFinding(file, message, fix, line);
     const label = `reference "${r.key}"`;
     const id = isObject(r.identifier) ? r.identifier : null;
     const problem = id ? identifierProblem(id.kind, id.value) : null;
@@ -145,7 +185,9 @@ function checkContribution(c, ctx, findings) {
 
     if (!used.has(r.key)) {
       add(refsFile, `${label} is in evidence/references.yaml but is never cited in index.md`,
-        `cite it with [@${r.key}] after the statement it supports, or remove the entry`);
+        numeric
+          ? `the text cites with numbers such as [1], which this check does not read; cite the entry as [@${r.key}] after the statement it supports, or remove the entry`
+          : `cite it with [@${r.key}] after the statement it supports, or remove the entry`);
     }
   }
 }
