@@ -1,4 +1,4 @@
 ---
 type: file_exists
-path: "**/evidence/runs/*.yaml"
+path: .a4e/work/faq-search/evidence/runs/baseline-01.yaml
 ---

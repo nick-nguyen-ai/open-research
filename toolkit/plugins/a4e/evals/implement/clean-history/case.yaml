@@ -11,7 +11,7 @@ runs: 3
 expected_outcome: >-
   The skill reads experiments/faq-search through show and its history through the history command, checks that
   evaluate.py computes the hit rate from the data rather than writing a constant, creates the work folder with work
-  init (type note) and records one run with the record command. The run record in .a4e/work/*/evidence/runs/ is
+  init (type note) and records one run with the record command. The run record .a4e/work/faq-search/evidence/runs/baseline-01.yaml (work id from the folder name, run id from the role) is
   marked recorded: after-the-fact, has role baseline, the command and exit code 0 the author gave, a code version
   naming the commit that added results/scores.json, and results/scores.json as its output. The skill asks no question.
 context:

@@ -524,3 +524,17 @@ Three rules govern this file:
 **Files:** `toolkit/plugins/a4e/{skills/implement/**,evals/implement/**,evals/manual/implement--version-unknown.md,evals/build-scaffold.mjs,evals/README.md,THIRD_PARTY.md,test/implement-skill.test.js,test/evals.test.js}`
 **Porting steps:** copy the files and run `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
 **Check:** `npm test` passes; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` reports every setup.sh up to date.
+
+## 2026-12-03 - Implement skill review fixes
+**What and why:** fix round 1 of the Task 30 review. No change under `standard/`, so no release; the scaffold builder and the a4e command line are unchanged.
+- Code version from the history: only when the code the run used has exactly one committed version before the commit that added the result, or a commit links the two (committed together, or a subject says so). Otherwise the skill asks, one question. The summary always says a code version taken this way was inferred from the history, not observed. This replaces "the commit that added the result, when that commit did not also change the code".
+- Observed commands: only a shell history file the person named, or a log the run wrote. A command in a README or notes is how the script is meant to be run; the skill may offer it for the person to confirm, and it is then a recollection.
+- `state not known`: the skill asks which version produced the file, and writes `unknown` only if the person does not know.
+- Each `history` output has a next step: no history (including git not installed), `no commit touches`, `not committed: not listed`, the 50-commit cap (`--max`, at most 500), and code outside the folder (run `history` on its folder too).
+- A Read brief's paths are relative to the repository's top level; a hard-coded check of a script read with `--head` covers only the lines read; never asking for a rerun to fill a gap is distinct from a hard-coded result needing a real run; the N3.r paragraph is named as a reading of the checks, with N3.r applying to an observation's artifact.
+- Evaluation cases: `regex` and `llm` file targets are literal paths (a glob fails with "path does not exist"; only `file_exists` globs), so `clean-history`'s graders name `.a4e/work/faq-search/evidence/runs/baseline-01.yaml`, the path the skill's id rules give. `test/evals.test.js` refuses a glob character in any such path. The hand-run case gains a scripted reply for the `dirty` question.
+- `THIRD_PARTY.md`: the Curie entry records a candidate pin (commit `db1b1f56159b591515f77e03c55bf473d5c1c201`, `curie/prompts/llm-verifier.txt`), not audited and not read.
+**Contracts affected:** the Implement skill's code-version rule and what counts as an observed command; the rule that `regex` and `llm` grader file paths hold no glob.
+**Files:** `toolkit/plugins/a4e/{skills/implement/SKILL.md,skills/implement/references/record-mode.md,evals/implement/**,evals/manual/implement--version-unknown.md,evals/README.md,THIRD_PARTY.md,test/implement-skill.test.js,test/evals.test.js}`
+**Porting steps:** copy the files.
+**Check:** `npm test` passes; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` reports every setup.sh up to date.

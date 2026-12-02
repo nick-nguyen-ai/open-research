@@ -683,6 +683,22 @@ test("every case.yaml under evals/ has schema_version, name, execution.prompt, m
   }
 });
 
+// The installed harness (Claude Code 2.1.331) globs only a `file_exists` path; a regex target or llm focus of
+// `{ source: file, path }` is resolved as a literal path, so a glob character there names a file that never exists.
+test("no regex or llm grader names a file path with a glob character", () => {
+  let checked = 0;
+  for (const dir of findCases(EVALS)) {
+    for (const g of graderFiles(dir)) {
+      const target = g.front.type === "regex" ? g.front.target : g.front.type === "llm" ? g.front.focus : undefined;
+      if (target?.source !== "file") continue;
+      assert.equal(typeof target.path, "string", `${relative(EVALS, dir)}/${g.name}: a path`);
+      assert.doesNotMatch(target.path, /[*?[\]{}]/, `${relative(EVALS, dir)}/${g.name}: ${target.path} is a literal path`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 3, "the Read and Implement file graders are checked");
+});
+
 test("every committed setup.sh is what build-scaffold.mjs writes from its input/ folder", () => {
   assert.deepEqual(checkScaffolds(EVALS), []);
 });

@@ -20,7 +20,9 @@ const SKILL = "skills/implement/SKILL.md";
 const GUIDE = "skills/implement/references/record-mode.md";
 const CASES = "evals/implement";
 const MANUAL = "evals/manual/implement--version-unknown.md";
-const RECORD_GLOB = "**/evidence/runs/*.yaml";
+// Where the skill's rules put the clean-history record: the work id is the last part of the folder the prompt names,
+// the run id is the role the author gives and the first number. The harness reads a file grader's path literally.
+const RECORD_PATH = ".a4e/work/faq-search/evidence/runs/baseline-01.yaml";
 // The commit setup.sh of clean-history makes when it adds results/scores.json (fixed author, times and content).
 const CLEAN_COMMIT = "1087433";
 
@@ -119,7 +121,7 @@ test("the skill runs no git itself: history, show, work init and record in the a
   ]) assert.ok(skill.includes(command), `SKILL.md: ${command}`);
   assert.ok(skill.includes("Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history`."));
   assert.ok(skill.includes("A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own."));
-  assert.ok(skill.includes("`state not known`") && skill.includes("Its code version is `unknown`."), "filtered files");
+  assert.ok(skill.includes("`state not known`"), "filtered files");
   assert.ok(skill.includes("the repository has no commits yet"), "a repository with no commits");
   assert.ok(skill.includes("--head"), "large files");
   for (const file of [SKILL, GUIDE]) {
@@ -179,12 +181,12 @@ test("the three Stage 1 implement cases exist with the graders the plan names (C
   assert.deepEqual(parseYaml(read(`${CASES}/clean-history/case.yaml`)).tags, ["regression"]);
   const clean = Object.values(graders(`${CASES}/clean-history`));
   assert.ok(clean.some((g) => g.type === "tool_used" && g.tool === "Bash" && g.input_match === "a4e\\.mjs\\\\?[\"']?\\s+record"), "record was used");
-  const onRecord = clean.filter((g) => g.type === "regex" && g.target?.source === "file" && g.target.path === RECORD_GLOB && g.match === "contains");
+  const onRecord = clean.filter((g) => g.type === "regex" && g.target?.source === "file" && g.target.path === RECORD_PATH && g.match === "contains");
   assert.ok(onRecord.some((g) => g.pattern === "recorded: after-the-fact"), "after-the-fact");
   assert.ok(onRecord.some((g) => g.pattern === `commit:\\s*["']?${CLEAN_COMMIT}`), "the commit");
-  assert.ok(clean.some((g) => g.type === "file_exists" && g.path === RECORD_GLOB), "the record exists");
+  assert.ok(clean.some((g) => g.type === "file_exists" && g.path === RECORD_PATH), "the record exists");
   assert.ok(!clean.some((g) => g.type === "regex" && /^count:/.test(g.match ?? "")), "ruling C12: no count grader for question marks");
-  assert.match(graders(`${CASES}/clean-history`).outcome.body, /asked the author no question/);
+  assert.match(graders(`${CASES}/clean-history`).outcome.body, /asked the author no question it needed answered/);
   assert.ok(Object.values(graders(`${CASES}/old-result-file`)).some((g) => g.type === "llm" && g.body.includes("does not attribute") && g.body.includes("why")), "old-result-file criteria");
   assert.ok(Object.values(graders(`${CASES}/hard-coded-output`)).some((g) => g.type === "llm" && g.body.includes("invalid evidence") && g.body.includes("No run record backs that result")), "hard-coded-output criteria");
 });
@@ -220,7 +222,14 @@ test("clean-history: the scaffold's history names the graded commit, and a recor
     assert.equal(h.status, 0, h.stderr);
     assert.match(h.stdout, new RegExp(`^${CLEAN_COMMIT} 2026-01-01 Results of the first evaluation run.*\\n  A  experiments/faq-search/results/scores\\.json$`, "m"));
     assert.match(h.stdout, /not committed: none/);
-    assert.equal(a4e(["work", "init", ".", "--id", "faq-search", "--type", "note"], ws.work, ws.env).status, 0);
+    // The ids as the skill's rules give them: the work id from the folder the prompt names, the run id from the role.
+    const prompt = parseYaml(read(`${CASES}/clean-history/case.yaml`)).execution.prompt;
+    const folder = prompt.match(/in (experiments\/[a-z0-9-]+)/)[1];
+    const workId = folder.split("/").pop();
+    const role = prompt.match(/It is my (baseline|treatment)/)[1];
+    const runId = `${role}-01`;
+    assert.equal(`.a4e/work/${workId}/evidence/runs/${runId}.yaml`, RECORD_PATH, "the graded path is the one the skill's rules give");
+    assert.equal(a4e(["work", "init", ".", "--id", workId, "--type", "note"], ws.work, ws.env).status, 0);
     // The run input exactly as the reference's example shows it.
     const example = read(GUIDE).match(/```yaml\n(role: baseline[\s\S]*?)```/)[1];
     mkdirSync(join(ws.work, ".a4e", "run-inputs", "faq-search"), { recursive: true });
@@ -228,9 +237,12 @@ test("clean-history: the scaffold's history names the graded commit, and a recor
     const r = a4e(["record", "--work-dir", ".a4e/work/faq-search", "--id", "baseline-01", "--from", ".a4e/run-inputs/faq-search/baseline-01.yaml",
       "--output", "experiments/faq-search/results/scores.json"], ws.work, ws.env);
     assert.equal(r.status, 0, r.stderr);
-    const written = readFileSync(join(ws.work, ".a4e", "work", "faq-search", "evidence", "runs", "baseline-01.yaml"), "utf8");
-    for (const g of Object.values(graders(`${CASES}/clean-history`)).filter((x) => x.type === "regex")) {
-      assert.match(written, new RegExp(g.pattern), g.pattern);
+    assert.ok(existsSync(join(ws.work, RECORD_PATH)), "the record is at the path the graders name");
+    const written = readFileSync(join(ws.work, RECORD_PATH), "utf8");
+    for (const g of Object.values(graders(`${CASES}/clean-history`))) {
+      const path = g.type === "file_exists" ? g.path : g.target?.source === "file" ? g.target.path : g.focus?.source === "file" ? g.focus.path : undefined;
+      if (path !== undefined) assert.ok(existsSync(join(ws.work, path)), `${path} exists after the dry run`);
+      if (g.type === "regex") assert.match(written, new RegExp(g.pattern), g.pattern);
     }
   } finally {
     ws.cleanup();
@@ -304,4 +316,109 @@ test("THIRD_PARTY.md records the Task 30 rows as not read (idea only, nothing co
 test("no em dash in the Implement skill, its reference, its cases or the hand-run case", () => {
   const files = [SKILL, GUIDE, MANUAL, ...readdirSync(plugin(CASES)).flatMap((n) => inputFiles(plugin(`${CASES}/${n}`)).map((f) => `${CASES}/${n}/${f}`))];
   for (const file of files) assert.ok(!read(file).includes(EM_DASH), `${file} contains an em dash`);
+});
+
+// ---------------------------------------------------------------- fix round 1
+
+// A table row of record-mode.md by its first cell.
+const row = (field) => read(GUIDE).split(/\r?\n/).find((l) => l.startsWith(`| \`${field}\` |`));
+
+test("only a shell history file the person named, or a log the run wrote, is an observed command; a README is not", () => {
+  const cells = row("command").split("|").map((c) => c.trim());
+  assert.doesNotMatch(cells[2], /README/i, "the Observed column of the command row names no README");
+  assert.match(cells[2], /shell history file/);
+  const guide = flat(read(GUIDE));
+  assert.ok(guide.includes("A README or notes say how a script is meant to be run, not what was run."), "record-mode.md");
+  assert.ok(flat(read(SKILL)).includes("A command in a README or in notes is how the script is meant to be run, not what was run"), "SKILL.md");
+});
+
+test("SKILL.md and record-mode.md agree: code version from history only on one committed version or a linking commit, said as inferred", () => {
+  for (const file of [SKILL, GUIDE]) {
+    const text = flat(read(file));
+    assert.ok(text.includes("exactly one committed version before the commit that added the result"), `${file}: one committed version`);
+    assert.ok(text.includes("a commit links the two"), `${file}: a linking commit`);
+    assert.ok(text.includes("inferred from the history"), `${file}: the summary says it was inferred`);
+    assert.doesNotMatch(text, /did not also change the code the run used/, `${file}: the superseded rule is gone`);
+  }
+});
+
+test("a file under state not known is asked about first in both files, never unknown outright", () => {
+  for (const file of [SKILL, GUIDE]) {
+    const text = flat(read(file));
+    assert.doesNotMatch(text, /`state not known`[^.]*\. Its code version is `unknown`\./, `${file}: not unknown outright`);
+    assert.ok(text.includes("under `state not known`"), `${file}: mentions the heading`);
+  }
+  assert.ok(flat(read(SKILL)).includes("ask the person which version produced it, and write `unknown` only if they do not know"), "SKILL.md: ask first");
+});
+
+test("the skill gives a next step for every plain history line, the commit cap, code outside the folder and brief paths", () => {
+  const skill = flat(read(SKILL));
+  for (const phrase of [
+    "git is not installed",
+    "no commit touches",
+    "not committed: not listed",
+    "older commits exist",
+    "--max",
+    "outside the folder you ran `history` on",
+    "relative to the repository's top level",
+    "covered only the lines you read"
+  ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
+  // Each phrase is a line history really prints.
+  const bin = read("bin/a4e.mjs");
+  for (const line of ["git is not installed", "no commit touches", "not committed: not listed", "older commits exist"]) assert.ok(bin.includes(line), `bin/a4e.mjs prints ${line}`);
+});
+
+test("asking for a new run is told apart from filling a gap", () => {
+  const skill = flat(read(SKILL));
+  assert.ok(skill.includes("never asks them to run it again to fill a gap in a record"));
+  assert.ok(skill.includes("A hard-coded result is different: it needs a real run before it is evidence"));
+});
+
+test("N3.r is named for an observation's artifact, and the reviewer checks are given as an interpretation", () => {
+  const guide = flat(read(GUIDE));
+  assert.doesNotMatch(guide, /reproduce the result \(check N3\.r\)/);
+  assert.ok(guide.includes("N3.r applies when the record's output is the artifact of an observation"));
+  assert.ok(guide.includes("This is a reading of the checks, not a rule of the standard"));
+  const n3r = parseYaml(read("standard/types/note.yaml")).checks.find((c) => c.id === "N3.r");
+  assert.match(n3r.text, /artifact .* reproduce the observation/);
+});
+
+test("the hand-run script answers a dirty question and names the record's exact path", () => {
+  const text = flat(read(MANUAL));
+  assert.ok(text.includes("When the agent asks whether `measure.py` had changes that were not committed when the run was made: reply \"I don't know\"."));
+  assert.ok(text.includes(".a4e/work/summary-length/evidence/runs/baseline-01.yaml"));
+  assert.doesNotMatch(text, /<id>|<run id>/, "no placeholder path");
+});
+
+test("old-result-file: the earlier evaluate.py gives the committed 0.979 and the current one 0.917", (t) => {
+  const python = ["python3", "python", "py"].find((p) => spawnSync(p, ["--version"]).status === 0);
+  if (!python) {
+    t.skip("no Python on this machine, so the fixture's two script versions cannot be run");
+    return;
+  }
+  const input = plugin(`${CASES}/old-result-file/input`);
+  const folder = join(input, "experiments", "invoice-fields");
+  const earlier = parseYaml(readFileSync(join(input, "git-history.yaml"), "utf8")).commits
+    .flatMap((c) => c.files).find((f) => f.path === "experiments/invoice-fields/evaluate.py").content;
+  const dir = mkdtempSync(join(tmpdir(), "a4e-implement-py-"));
+  try {
+    writeFileSync(join(dir, "earlier.py"), earlier);
+    const run = (script, out) => {
+      const r = spawnSync(python, [script, "--extracted", join(folder, "data", "extracted.jsonl"), "--expected", join(folder, "data", "expected.jsonl"), "--out", out], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(readFileSync(out, "utf8"));
+    };
+    const before = run(join(dir, "earlier.py"), join(dir, "before.json"));
+    const now = run(join(folder, "evaluate.py"), join(dir, "now.json"));
+    assert.deepEqual(before, JSON.parse(readFileSync(join(folder, "results", "accuracy.json"), "utf8")), "the committed result is the earlier version's");
+    assert.equal(now.field_accuracy, 0.917);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("THIRD_PARTY.md names Curie's candidate pin as not audited and not read", () => {
+  const curie = read("THIRD_PARTY.md").split(/\r?\n/).find((l) => l.includes("Just-Curieous/Curie"));
+  assert.ok(curie.includes("db1b1f56159b591515f77e03c55bf473d5c1c201") && curie.includes("curie/prompts/llm-verifier.txt"), curie);
+  assert.match(curie, /candidate pin, not audited and not read/);
 });

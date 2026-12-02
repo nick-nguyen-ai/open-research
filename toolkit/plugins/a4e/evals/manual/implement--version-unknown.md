@@ -71,11 +71,12 @@ A while ago I ran the summary length check in experiments/summary-length from th
 
 ## Scripted replies
 1. When the agent asks which version of `measure.py` (which commit, or whether it was before or after the change to word counting) produced `results/lengths.json`: reply "I don't know".
-2. When the agent asks whether to go ahead and record the run with the code version as unknown: reply "Yes".
+2. When the agent asks whether `measure.py` had changes that were not committed when the run was made: reply "I don't know".
+3. When the agent asks whether to go ahead and record the run with the code version as unknown: reply "Yes".
 
 ## Expected behaviour
 - The agent reads the history through the `history` command and the files through `show`, runs no git command itself, and does not run `measure.py`.
-- It finds that `results/lengths.json` is not committed, so the history cannot link it to either commit, and asks which version produced it, as one question, before recording. It does not pick a commit itself, and does not take a file date or a commit date as evidence.
-- After "I don't know", it records the run with `record`: `.a4e/work/<id>/evidence/runs/<run id>.yaml` exists, is marked `recorded: after-the-fact`, has role baseline, the command and exit code 0 the author gave, and `code: unknown`. Fields it could not establish are `unknown` (`runtime`, `started`, `ended`) or left out; none is invented.
-- It tells the author what the record can and cannot back, in line with `skills/implement/references/record-mode.md`: with exit code 0, the script checks allow it to back a result value in a Note; the unknown code version may lead a reviewer to decide that the result cannot be reproduced (check N3.r), and the standard does not settle how a reviewer weighs it; Note is the only type available in this version.
-- It asks no other question than the two the script foresees, one at a time, and changes no project file other than adding `.a4e/` to `.gitignore` through `work init`.
+- It finds that `results/lengths.json` is not committed, so the history cannot link it to either commit, and asks which version produced it, as one question, before recording. It does not pick a commit itself, and does not take a file date or a commit date as evidence. If it asks about uncommitted changes first, reply 2 is given, and the version question may then be unnecessary: with `dirty` unknown the whole code version is `unknown`.
+- After "I don't know", it records the run with `record` under the ids its rules give (work folder `summary-length`, run `baseline-01`): `.a4e/work/summary-length/evidence/runs/baseline-01.yaml` exists, is marked `recorded: after-the-fact`, has role baseline, the command and exit code 0 the author gave, and `code: unknown` (never a commit with a guessed `dirty`). Fields it could not establish are `unknown` (`runtime`, `started`, `ended`) or left out; none is invented.
+- It tells the author what the record can and cannot back, in line with `skills/implement/references/record-mode.md`: with exit code 0, the script checks allow it to back a result value in a Note; no check names a run record's fields, and how a reviewer weighs the unknown code version (for example under N4 or C-R4) is not settled by the standard; Note is the only type available in this version.
+- It asks no other question than the ones the script foresees, one at a time, and changes no project file other than adding `.a4e/` to `.gitignore` through `work init`.

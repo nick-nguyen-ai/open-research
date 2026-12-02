@@ -13,8 +13,8 @@ This version has record mode only. If the person asks to plan a new experiment o
 
 - Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history`. Do not open a project file with Read, Grep, `cat`, an editor or a script of your own. The skill's own reference files are read normally.
 - A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own.
-- Implement never runs the person's code, and never asks them to run it again to fill a gap in a record.
-- Keep observed facts apart from recollections. Observed facts come from the files and the history: a file's content, which commit added or changed it, what is not committed, a command written in a shell history file the person named. Recollections are what the person tells you. Both can go in a record, but you always know, and say, which is which.
+- Implement never runs the person's code, and never asks them to run it again to fill a gap in a record. A hard-coded result is different: it needs a real run before it is evidence, and saying so is not filling a gap.
+- Keep observed facts apart from recollections. Observed facts come from the files and the history: a file's content, which commit added or changed it, what is not committed, a command written in a shell history file the person named or in a log the run wrote. Recollections are what the person tells you. Both can go in a record, but you always know, and say, which is which. A command in a README or in notes is how the script is meant to be run, not what was run: you may offer it to the person to confirm, and once they confirm it, it is their recollection.
 - Never guess a command, a version, a seed or which run produced a file. Look first; if the files and the history cannot settle it, ask the person.
 - Ask the person only for what the files and the history cannot establish, one question at a time.
 - A fact that cannot be recovered is recorded as `unknown`, and Implement tells the person which contribution types that record can still support: an `unknown` exit code cannot back a result value.
@@ -28,7 +28,7 @@ This version has record mode only. If the person asks to plan a new experiment o
 
 Start from the folders the person names, and from what they say: which run, which command, which result files, its role (baseline, treatment or other), its exit code. Their words are recollections; keep them as they said them.
 
-If they point to a context brief that the Read skill wrote (`.a4e/briefs/<slug>.md`), read it through `show` and use its inventory as a list of pointers: which folders, runs and result files to look at. Read every file it names again yourself; take no value, run or code version from the brief on trust.
+If they point to a context brief that the Read skill wrote (`.a4e/briefs/<slug>.md`), read it through `show` and use its inventory as a list of pointers: which folders, runs and result files to look at. Read every file it names again yourself; take no value, run or code version from the brief on trust. The brief's paths are relative to the repository's top level, which `history` prints. When Claude Code was started in a subfolder, put that top level in front of each path (`show` takes an absolute path).
 
 If they name no folder and no brief, list the top-level folders with Glob, propose the folder that holds the work and ask them to confirm before reading any file's content.
 
@@ -42,9 +42,15 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
 
 `history` prints the repository's top level, the folder's path in it, then the commits that touched the folder, newest first, each as short hash, date and subject with its changed files (`A` added, `M` changed, `D` deleted, `R` renamed), then the files that are not committed, then any files under `state not known`. Commits made in one day share a date, so the order of the list, not the date, tells you which commit came first.
 
-- A file under `state not known` is stored through a filter such as Git LFS, and `history` cannot tell whether it changed. Its code version is `unknown`.
+What to do with each kind of output:
+
+- A file under `state not known` is stored through a filter such as Git LFS. `history` cannot tell whether it changed, which is routine right after a clone or a checkout. For a result or code file listed there, ask the person which version produced it, and write `unknown` only if they do not know.
 - A line `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it.
-- When `history` says the folder is not in a git repository, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history: the code version cannot be established from it.
+- When `history` says the folder is not in a git repository, that git is not installed, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history. The code version cannot be established from it: ask the person.
+- `no commit touches <folder>` means nothing in the folder was ever committed. Treat every file as not committed.
+- `not committed: not listed, because ...` means `history` could not tell which files are uncommitted. Do not take the folder as clean: ask the person whether the code had changes that were not committed.
+- `showing the newest 50 commits; older commits exist` means the commit that added a result may be cut off. Before you decide a result has no commit, run `history` again with `--max <n>` (at most 500).
+- Code the run used that lies outside the folder you ran `history` on (a shared module, a configuration in another folder) has its own history. Run `history` on that folder too, after asking the person if it lies outside the folders they named.
 
 ## 3. Read the files through `show`
 
@@ -54,13 +60,13 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>
 
 Read the README or notes, each result file you may record, the script or notebook that wrote it and the configuration it reads. `show` runs the safety scan on the whole file first. When it refuses a file for a safety finding, tell the person which file and which kind of finding, read nothing from it and never try to open it another way; a result file `show` refuses cannot be recorded either, because `record` scans it too. A text file over 256 KB is refused unless you read its start with `--head <n>` (at most 2000 lines).
 
-Then check the results. For each result file, find the lines of the script that compute each value you would record. If a value is a constant in the script, is written without being computed from the data, or comes from a placeholder or a random number, stop for that result: tell the person it is not valid evidence, quote the line number that sets it, and record no run that backs it. Carry on with any other results.
+Then check the results. For each result file, find the lines of the script that compute each value you would record. If a value is a constant in the script, is written without being computed from the data, or comes from a placeholder or a random number, stop for that result: tell the person it is not valid evidence, quote the line number that sets it, and record no run that backs it. Carry on with any other results. If you read a script only in part with `--head`, the check covered only the lines you read: say so, and name the lines you did not read.
 
 ## 4. Establish each fact
 
 Work through the fields of the run record, as `references/record-mode.md` sets out: `command`, `exit_code` and `role` are required; `code`, `runtime`, `started` and `ended` may be `unknown`; the other fields are given only when a file or the person states them.
 
-The code version needs the most care. Take it from the history only when the history links the result to it: the commit that added or last changed the result file is the code version when that same commit did not also change the code the run used (a script or configuration changed in that commit could have been changed before or after the run). Otherwise ask. Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say. In particular:
+The code version needs the most care. Take it from the history only when the code the run used has exactly one committed version before the commit that added the result, or a commit links the two (the code and the result were committed together, or a commit subject says which code produced the result). Then the code version is the commit that added the result. Otherwise ask the person, one question. Commit order alone links nothing beyond that. In your summary, always say that a code version taken this way was inferred from the history, not observed. Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say. In particular:
 
 - If the code changed in a later commit, or has uncommitted changes, the result is older than the current version and was not produced by it. Never record it against the current version. Tell the person, and if they asked about the current version, ask whether to record the result as a run of the earlier version instead.
 - If the result file is not committed at all, the history cannot say which version produced it: ask the person, and if they do not know, the code version is `unknown`.
@@ -93,7 +99,7 @@ Give one `--output` for each result file the run wrote. On exit 0 the command pr
 
 In a few plain sentences:
 
-- where the record is, and which facts came from the files and the history and which from them;
+- where the record is, and which facts came from the files and the history and which from them, including that a code version taken from the history was inferred, not observed;
 - each field recorded as `unknown`, each optional field left out, and why;
 - what the record can and cannot back, as `references/record-mode.md` says for a Note;
 - each result you did not record, and why (a hard-coded value, a result older than the code version in question, a refused file);
