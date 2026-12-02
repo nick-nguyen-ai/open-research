@@ -1,0 +1,368 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stringify } from "yaml";
+import { check, CHECKS, EXEMPTIONS } from "../src/rules/numbers.js";
+import * as index from "../src/index.js";
+import { RULES, runValidation } from "../src/runner.js";
+import { loadContribution } from "../src/load.js";
+import { loadStandard } from "../src/standard.js";
+import { STANDARD_DIR } from "./standard-dir.js";
+
+const standard = loadStandard(STANDARD_DIR);
+const NOTE = { id: "demo", type: "note" };
+
+// A contribution folder with index.md (`body` after the frontmatter) and evidence/claims.yaml.
+function make(body, claims) {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-numbers-"));
+  writeFileSync(join(dir, "index.md"), `---\n${stringify(NOTE)}---\n\n${body}\n`);
+  if (claims) {
+    mkdirSync(join(dir, "evidence"));
+    writeFileSync(join(dir, "evidence", "claims.yaml"), stringify(claims));
+  }
+  return dir;
+}
+
+function findingsFor(body, claims) {
+  const dir = make(body, claims);
+  try {
+    return check(loadContribution(dir), { standard, notices: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// The body starts on line 6: the opening ---, two frontmatter lines, the closing --- and one blank line.
+const FIRST = 6;
+const value = (v, unit) => (unit ? { value: v, unit } : { value: v });
+const result = (id, values) => ({ id, kind: "result", text: "x", values: values.map(([v, u]) => value(v, u)) });
+const citation = (id, values) => ({ id, kind: "citation", text: "x", refs: ["src"], locator: "Table 2", values: values.map(([v, u]) => value(v, u)) });
+const observation = (id, values) => ({ id, kind: "observation", text: "x", artifact: "a.md", values: values.map(([v, u]) => value(v, u)) });
+
+function assertClean(body, claims) {
+  assert.deepEqual(findingsFor(body, claims), [], body);
+}
+
+function assertFlags(body, token, claims) {
+  const findings = findingsFor(body, claims);
+  assert.equal(findings.length, 1, `${body}: ${JSON.stringify(findings)}`);
+  const f = findings[0];
+  assert.equal(f.check, "C-S4");
+  assert.equal(f.rule, "numbers");
+  assert.match(f.message, new RegExp(`"${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), f.message);
+  assert.match(f.message, /line \d+/);
+  assert.ok(f.fix.length > 0);
+  return f;
+}
+
+test("the rule is C-S4, is registered, and lists its exemptions", () => {
+  assert.deepEqual(CHECKS, ["C-S4"]);
+  assert.ok(RULES.some((r) => r.CHECKS?.includes("C-S4") && r.check === check));
+  assert.equal(index.EXEMPTIONS, EXEMPTIONS);
+  const ids = EXEMPTIONS.map((e) => e.id);
+  for (const id of ["iso-date", "year", "label", "name", "suffix", "version", "list-numbering", "column", "section", "code", "quotation"]) {
+    assert.ok(ids.includes(id), id);
+  }
+  for (const e of EXEMPTIONS) assert.ok(e.text.length > 0 && !e.text.includes("\u2014"), e.id);
+});
+
+// ---- brief: no finding ----------------------------------------------------------------------------------
+
+for (const body of [
+  "We used Python 3.12 for every run.",
+  "The model was GPT-4 throughout.",
+  "We released v2.1.0 of the parser.",
+  "The run finished on 2026-11-20.",
+  "Figure 3 shows the pipeline.",
+  "In step 4 the parser runs.",
+  "We asked the 3 reviewers.",
+  "The server returned status 404.",
+  "The code uses port 8080.",
+  "We evaluated the CIFAR-100 dataset.",
+  "The application implements ISO 27001 controls.",
+  "The service supports 128-bit keys.",
+  "The API uses HTTP/2 and TLS 1.3.",
+  "The paper was published in 2025.",
+  "The bug was found at commit 0e9b8fb91227.",
+  "See L217 in the log.",
+  "Errors fell from nine to two.",
+  "The accuracy was `98%` in the log."
+]) {
+  test(`no finding: ${body}`, () => assertClean(body));
+}
+
+test("no finding: accuracy rose to 78.9% [claim:acc] with 78.9 registered", () => {
+  assertClean("Accuracy rose to 78.9% [claim:acc]", [result("acc", [[78.9, "%"]])]);
+});
+
+test("no finding: an observation registering 12 covers \"wider than 12 columns\"", () => {
+  assertClean("The parser drops tables wider than 12 columns [claim:wide]", [observation("wide", [[12, "columns"]])]);
+});
+
+test("no finding: a citation registering both covers \"correlations 0.18 to 0.40\"", () => {
+  assertClean("Prior work reports correlations 0.18 to 0.40 [claim:prior]", [citation("prior", [[0.18], [0.4]])]);
+});
+
+test("no finding: a survey evidence table column headed Year", () => {
+  assertClean("| Study | Year |\n| --- | --- |\n| Lewis | 2020 |\n| Gao | 2023 |");
+});
+
+// ---- brief: a finding -----------------------------------------------------------------------------------
+
+test("finding: accuracy rose to 78.9% with no marker, naming why it is measured and the three ways out", () => {
+  const f = assertFlags("Accuracy rose to 78.9% on the test set.", "78.9%");
+  assert.equal(f.line, FIRST);
+  assert.match(f.message, /percent/);
+  assert.match(f.message, /no claim marker/);
+  assert.match(f.fix, /\[claim:/);
+  assert.match(f.fix, /citation/);
+  assert.match(f.fix, /code/);
+});
+
+test("finding: cut latency by 240 ms", () => {
+  const f = assertFlags("The cache cut latency by 240 ms.", "240 ms");
+  assert.match(f.message, /unit "ms"/);
+});
+
+test("finding: 240ms written without a space is still a measured number", () => {
+  assertFlags("The cache cut latency by 240ms.", "240ms");
+});
+
+test("finding: 2024 correct predictions is a count, not a year", () => {
+  const f = assertFlags("The method achieved 2024 correct predictions.", "2024 correct");
+  assert.match(f.message, /count noun "correct"/);
+});
+
+test("finding: improved by 8 points (count noun)", () => {
+  assertFlags("Accuracy improved by 8 points.", "8 points");
+});
+
+test("finding: the error rate was 2/10 (fraction)", () => {
+  const f = assertFlags("The error rate was 2/10.", "2/10");
+  assert.match(f.message, /fraction/);
+});
+
+test("finding: approximately 4 seconds (unit word)", () => {
+  assertFlags("Latency was approximately 4 seconds.", "4 seconds");
+});
+
+test("finding: 3.2e-5 (scientific notation)", () => {
+  const f = assertFlags("The result was 3.2e-5.", "3.2e-5");
+  assert.match(f.message, /scientific notation/);
+});
+
+test("finding: a marker whose claim registers no 98 does not cover 98%", () => {
+  const f = assertFlags("The accuracy was 98% [claim:unrelated-citation].", "98%", [citation("unrelated-citation", [])]);
+  assert.match(f.message, /\[claim:unrelated-citation\]/);
+  assert.match(f.message, /98/);
+});
+
+test("finding: a table with 3 results and a caption marker whose claim registers 2 of them", () => {
+  const body = "Table 1: Accuracy per configuration [claim:acc]\n| Config | Accuracy |\n| --- | --- |\n| A | 71.2 |\n| B | 78.9 |\n| C | 80.4 |";
+  const f = assertFlags(body, "80.4", [result("acc", [[71.2], [78.9]])]);
+  assert.equal(f.line, FIRST + 5, "the line of the row that holds 80.4");
+  assert.match(f.message, /\[claim:acc\]/);
+});
+
+test("a caption marker covers the table only when the caption touches it; a blank line between detaches it", () => {
+  const findings = findingsFor("| Config | Accuracy |\n| --- | --- |\n| A | 71.2 |\n\nTable 1: Accuracy [claim:acc]", [result("acc", [[71.2]])]);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /carries no claim marker/);
+  assert.match(findings[0].fix, /no blank line/);
+});
+
+test("finding: the training seed was 42, with a code-form hint", () => {
+  const f = assertFlags("The training seed was 42.", "42");
+  assert.match(f.message, /integer above 10/);
+  assert.match(f.fix, /`seed=42`/);
+});
+
+test("finding: the report compares 16 methods", () => {
+  assertFlags("The report compares 16 methods.", "16");
+});
+
+test("finding: a signed change of -3.5 points", () => {
+  const f = assertFlags("The change was -3.5 points.", "-3.5 points");
+  assert.ok(!/"3\.5/.test(f.message));
+});
+
+test("finding: a configuration value of 30 s, with the code-form hint", () => {
+  const f = assertFlags("The timeout parameter is 30 s.", "30 s");
+  assert.match(f.fix, /code/);
+});
+
+test("a signed value is covered only by the signed registered value", () => {
+  assertClean("The change was -3.5 points [claim:d]", [result("d", [[-3.5, "points"]])]);
+  assertFlags("The change was -3.5 points [claim:d]", "-3.5 points", [result("d", [[3.5, "points"]])]);
+});
+
+// ---- spec 5.3: an ordinary noun before a number never exempts it ----------------------------------------
+
+for (const [body, token] of [
+  ["We measured accuracy 78.9% on the set.", "78.9%"],
+  ["We measured latency 240 ms on the set.", "240 ms"],
+  ["We measured cost $0.40 per call.", "$0.40"],
+  ["We labelled 1,200 records by hand.", "1,200 records"],
+  ["We labelled 350 samples by hand.", "350 samples"],
+  ["The cache was 2x faster.", "2x"],
+  ["Accuracy improved by 8 percent.", "8 percent"],
+  ["Each call took 4 sec on average.", "4 sec"],
+  ["Each call cost US$5 on average.", "US$5"],
+  ["The loss fell by -$0.42 per call.", "-$0.42"]
+]) {
+  test(`finding: ${body}`, () => assertFlags(body, token));
+}
+
+// ---- exemptions, both directions --------------------------------------------------------------------------
+
+test("label: only a whole word, and only a plain numeral", () => {
+  assertClean("Section 5.3 explains the setup.");
+  assertClean("See page 12 and line 40.");
+  assertFlags("Recall was around 15 on average.", "15");
+  assertFlags("The report 80 was late.", "80");
+  assertFlags("The baseline 78.9 held.", "78.9");
+  assertFlags("Results were stable 12 times.", "12");
+  assertFlags("The server returned status 99.5% of the time.", "99.5%");
+  assertFlags("In round 3 the parser took 240 ms.", "240 ms");
+});
+
+test("year: after a listed word, a month or alone in parentheses, and never with a unit or count noun", () => {
+  assertClean("The tool has existed since 2019.");
+  assertClean("It was released in November 2025.");
+  assertClean("The benchmark (2023) is public.");
+  assertFlags("It was reduced by 2000 samples.", "2000 samples");
+  assertFlags("Latency started from 1950 ms.", "1950 ms");
+  assertFlags("It was released in 2250.", "2250");
+});
+
+test("name: a version only directly after a configured name", () => {
+  assertClean("We ran it on python 3.11 too.");
+  assertFlags("We ran Llama 3.1 for the test.", "3.1");
+});
+
+test("an unlisted tool version is flagged with a version hint (bounded first version)", () => {
+  const f = assertFlags("We ran Node 20 for the test.", "20");
+  assert.match(f.fix, /version/);
+});
+
+test("suffix: 128-bit is exempt, 128 bits is not", () => {
+  assertClean("The keys are 128-bit.");
+  assertFlags("The keys hold 128 bits.", "128");
+});
+
+test("iso-date and version: dates and dotted versions leak no number", () => {
+  assertClean("The run on 2026-11-20T10:00Z used build 3.12.1 and v2.1.0.");
+});
+
+test("a day before a month gets a hint to write an ISO date", () => {
+  const findings = findingsFor("The run on 20 November 2026 was slow.");
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].fix, /ISO date/);
+});
+
+test("a four-digit year outside the exemption gets a hint saying how to write a year", () => {
+  const f = assertFlags("The survey covers the year 2019.", "2019");
+  assert.match(f.fix, /in, since, from, until, by, during/);
+});
+
+test("a decade is not a number; a count of seconds written the same way is", () => {
+  assertClean("Retrieval research grew in the 1990s.");
+  assertFlags("The job took 1985s in total.", "1985s");
+});
+
+test("the digits of a marker id are not a number", () => {
+  assertClean("Prefix caching avoids repeated work [claim:run-2024]", [observation("run-2024", [])]);
+});
+
+test("column: a Year or Date column is exempt, other columns are not", () => {
+  const f = assertFlags("| Study | Year | Citations |\n| --- | --- | --- |\n| Lewis | 2020 | 340 |", "340");
+  assert.equal(f.line, FIRST + 2);
+});
+
+test("section: Prerequisites, Tested on and References are exempt; other sections are not", () => {
+  assertClean("## Prerequisites\n\nA machine with 16 GB of memory.\n\n## Tested on\n\nWork: 4 runs on 2 GPUs of 80 GB.");
+  assertClean("## References\n\n1. Lewis et al., Retrieval-augmented generation, 2020, arXiv:2005.11401");
+  assertFlags("## Evidence\n\nA machine with 16 GB of memory.", "16 GB");
+});
+
+test("quotation: numbers quoted in a unit carrying a citation marker are exempt, not under a result marker", () => {
+  assertClean("The authors write \"recall rose to 91.2%\" [claim:prior]", [citation("prior", [])]);
+  assertClean("> Recall rose to 91.2% on the test set. [claim:prior]", [citation("prior", [])]);
+  assertFlags("The authors write \"recall rose to 91.2%\" [claim:mine]", "91.2%", [result("mine", [[1]])]);
+  assertFlags("The authors write \"recall rose to 91.2%\".", "91.2%");
+});
+
+test("code: a number inside inline or fenced code or a link target gives no finding", () => {
+  assertClean("Set `timeout=30` and see [the log](https://example.com/run/240ms/78.9).\n\n```\nlatency 240 ms\n```");
+});
+
+test("list numbering is not a number; a list item is checked like a sentence", () => {
+  assertClean("1. First step.\n2. Second step.\n12. Twelfth step.");
+  assertFlags("- The cache cut latency by 240 ms.", "240 ms");
+});
+
+test("a heading is checked like a sentence", () => {
+  assertFlags("## Latency fell to 240 ms", "240 ms");
+});
+
+// ---- coverage --------------------------------------------------------------------------------------------
+
+test("every measured number in a sentence must be covered; each uncovered one is its own finding", () => {
+  const findings = findingsFor("Accuracy rose from 71.2% to 78.9% [claim:acc]", [result("acc", [[78.9, "%"]])]);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /"71\.2%"/);
+  assert.equal(findingsFor("Accuracy rose from 71.2% to 78.9%.").length, 2);
+});
+
+test("a marker covers only its own values, and the same value written another way is still covered", () => {
+  assertClean("Each call cost $0.42 and 1,200 records were read [claim:c]", [result("c", [[0.42, "USD"], [1200, "records"]])]);
+  assertFlags("Accuracy was 78.9% [claim:a] and recall 64.0% [claim:b]", "64.0%", [result("a", [[78.9, "%"]]), result("b", [[78.9, "%"]])]);
+});
+
+test("a fraction is covered when both of its parts are registered", () => {
+  assertClean("The error rate was 2/10 [claim:e]", [result("e", [[2, "errors"], [10, "cases"]])]);
+  assertFlags("The error rate was 2/10 [claim:e]", "2/10", [result("e", [[2, "errors"]])]);
+});
+
+test("a marker with no entry is left to C-S3: no second finding for its numbers", () => {
+  assertClean("The accuracy was 98% [claim:missing]", [result("other", [[1]])]);
+});
+
+test("a claim whose value is not a number is left to the schema and C-S3: no second finding", () => {
+  assertClean("Cost was 0.42 dollars per case [claim:c]", [{ id: "c", kind: "result", text: "x", values: [{ value: "0.42", unit: "USD" }] }]);
+});
+
+test("the cells of a table claim are left to C-S3, which refuses table claims in this version", () => {
+  const body = "| Config | Cost |\n| --- | --- |\n| A | 0.42 |\nTable 1: Cost [claim:cost]";
+  assertClean(body, [{ id: "cost", kind: "result", text: "x", table: { run: "r", file: "results/r/cost.csv" } }]);
+});
+
+// ---- accepted limits, asserted so they stay documented --------------------------------------------------------
+
+test("limit: spelled-out numbers are not detected", () => assertClean("Errors fell from nine to two."));
+test("limit: a measured number in inline code escapes", () => assertClean("Accuracy was `98%` here."));
+test("limit: a small integer without a unit or count noun escapes", () => assertClean("Accuracy improved by 8."));
+test("limit: an author-year citation is flagged, since the year is not alone in its parentheses", () => {
+  assertFlags("Retrieval helps (Lewis et al., 2020).", "2020");
+});
+
+// ---- end to end -------------------------------------------------------------------------------------------
+
+test("through runValidation, \"cut latency by 240 ms\" gives one C-S4 finding", () => {
+  const dir = make("The cache cut latency by 240 ms.");
+  try {
+    const findings = runValidation(undefined, { contributionDir: dir, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S4");
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].line, FIRST);
+    assert.match(findings[0].message, /"240 ms"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a Unicode minus is a sign, in the number and in an exponent", () => {
+  assertClean("The change was −3.5 points [claim:d]", [result("d", [[-3.5, "points"]])]);
+  assertFlags("The rate was 4e−5 per call.", "4e−5");
+});

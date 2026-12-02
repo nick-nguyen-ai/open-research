@@ -16,7 +16,7 @@ benchmarks: [internal-eval-suite]
 
 ## Summary
 
-Enabling prompt caching on shared eval prefixes cut cost 60% with identical scores.
+Enabling prompt caching on shared eval prefixes cut cost by more than half with identical scores.
 
 ## Context
 
@@ -24,7 +24,7 @@ Our nightly eval suite re-sends the same 4k-token system prompt for every case.
 
 ## Evidence
 
-Cost per run dropped from $18.40 to $7.30 across 30 nightly runs. Scores unchanged.
+Cost per run fell by more than half across a month of nightly runs. Scores were unchanged.
 
 ## Limitations
 

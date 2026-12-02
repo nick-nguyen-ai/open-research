@@ -50,7 +50,11 @@ export function formatValue(value, rounding, unit, unitForms = {}) {
   if (!unit) return numbers;
   const literal = unit === "%" ? numbers.map((n) => `${n}%`) : numbers.flatMap((n) => [`${n} ${unit}`, `${n}${unit}`]);
   // The standard's written forms for this unit (numbers.yaml unit_forms), {n} standing for the number.
-  const written = (unitForms[unit] ?? []).flatMap((pattern) => numbers.map((n) => pattern.replace("{n}", n)));
+  // A negative number in a form with a prefix also takes its sign before the prefix: -$0.42.
+  const written = (unitForms[unit] ?? []).flatMap((pattern) => numbers.flatMap((n) => {
+    const plain = pattern.replace("{n}", n);
+    return n.startsWith("-") && !pattern.startsWith("{n}") ? [`-${pattern.replace("{n}", n.slice(1))}`, plain] : [plain];
+  }));
   return [...new Set([...literal, ...written])];
 }
 
@@ -72,9 +76,10 @@ function roundTo(x, places) {
   const factor = 10 ** places;
   return (Math.sign(x) * Math.round(Number((Math.abs(x) * factor).toPrecision(12)))) / factor;
 }
-const sameNumber = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+export const sameNumber = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
-function lineOffset(c) {
+// How many lines of index.md come before its body (the frontmatter), so a body line becomes a file line.
+export function lineOffset(c) {
   if (typeof c.raw !== "string" || typeof c.body !== "string" || !c.raw.endsWith(c.body)) return 0;
   return (c.raw.slice(0, c.raw.length - c.body.length).match(/\n/g) || []).length;
 }

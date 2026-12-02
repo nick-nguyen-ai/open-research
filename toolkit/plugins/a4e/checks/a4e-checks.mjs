@@ -16584,9 +16584,9 @@ var require_patternProperties = __commonJS({
       code(cxt) {
         const { gen, schema, data, parentSchema, it } = cxt;
         const { opts } = it;
-        const patterns = (0, code_1.allSchemaProperties)(schema);
-        const alwaysValidPatterns = patterns.filter((p) => (0, util_1.alwaysValidSchema)(it, schema[p]));
-        if (patterns.length === 0 || alwaysValidPatterns.length === patterns.length && (!it.opts.unevaluated || it.props === true)) {
+        const patterns2 = (0, code_1.allSchemaProperties)(schema);
+        const alwaysValidPatterns = patterns2.filter((p) => (0, util_1.alwaysValidSchema)(it, schema[p]));
+        if (patterns2.length === 0 || alwaysValidPatterns.length === patterns2.length && (!it.opts.unevaluated || it.props === true)) {
           return;
         }
         const checkProperties = opts.strictSchema && !opts.allowMatchingProperties && parentSchema.properties;
@@ -16597,7 +16597,7 @@ var require_patternProperties = __commonJS({
         const { props } = it;
         validatePatternProperties();
         function validatePatternProperties() {
-          for (const pat of patterns) {
+          for (const pat of patterns2) {
             if (checkProperties)
               checkMatchingProperties(pat);
             if (it.allErrors) {
@@ -19531,7 +19531,18 @@ var REQUIRED_FILES = [
   "reviewer-prompt.md"
 ];
 var DIMENSIONS = ["soundness", "evidence", "clarity", "usefulness"];
-var NUMBER_LISTS = ["units", "count_nouns", "labels", "names", "suffixes"];
+var NUMBER_LISTS = [
+  "units",
+  "count_nouns",
+  "currency_symbols",
+  "labels",
+  "names",
+  "suffixes",
+  "year_words",
+  "months",
+  "exempt_columns",
+  "exempt_sections"
+];
 var SAFETY_LISTS = ["restricted_markers", "example_email_domains"];
 var VERSION = /^\d{4}\.\d{1,2}\.\d+$/;
 var isDir = (path) => {
@@ -19823,11 +19834,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check8 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check9 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check8, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check9, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -20348,7 +20359,9 @@ var claims_exports = {};
 __export(claims_exports, {
   CHECKS: () => CHECKS7,
   check: () => check7,
-  formatValue: () => formatValue
+  formatValue: () => formatValue,
+  lineOffset: () => lineOffset,
+  sameNumber: () => sameNumber
 });
 var import_yaml3 = __toESM(require_dist(), 1);
 import { readFileSync as readFileSync6 } from "node:fs";
@@ -20390,7 +20403,10 @@ function formatValue(value, rounding, unit, unitForms = {}) {
   }
   if (!unit) return numbers;
   const literal = unit === "%" ? numbers.map((n) => `${n}%`) : numbers.flatMap((n) => [`${n} ${unit}`, `${n}${unit}`]);
-  const written = (unitForms[unit] ?? []).flatMap((pattern) => numbers.map((n) => pattern.replace("{n}", n)));
+  const written = (unitForms[unit] ?? []).flatMap((pattern) => numbers.flatMap((n) => {
+    const plain = pattern.replace("{n}", n);
+    return n.startsWith("-") && !pattern.startsWith("{n}") ? [`-${pattern.replace("{n}", n.slice(1))}`, plain] : [plain];
+  }));
   return [.../* @__PURE__ */ new Set([...literal, ...written])];
 }
 var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -20759,8 +20775,205 @@ function checkContribution(c, ctx, findings) {
   }
 }
 
+// content/validator/src/rules/numbers.js
+var numbers_exports = {};
+__export(numbers_exports, {
+  CHECKS: () => CHECKS8,
+  EXEMPTIONS: () => EXEMPTIONS,
+  check: () => check8
+});
+var CHECKS8 = ["C-S4"];
+var EXEMPTIONS = [
+  { id: "iso-date", text: "An ISO date: 2026-11-20." },
+  { id: "year", text: "A year from 1900 to 2100 directly after a word in `year_words` (in, since, from, until, by, during) or a month in `months`, or alone in parentheses: in 2025, November 2025, (2025). A decade such as 1990s is not a number." },
+  { id: "label", text: "A plain numeral directly after a label in `labels`: section 3, figure 2, port 8080, status 404." },
+  { id: "name", text: "A plain numeral directly after a name in `names`, joined by a space, hyphen or slash: Python 3.12, GPT-4, CIFAR-100, ISO 27001, TLS 1.3, HTTP/2." },
+  { id: "suffix", text: "A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit." },
+  { id: "version", text: "A version with a v prefix or two or more dots (v2.1.0, 3.12.1), and any digits joined to letters (a commit such as 0e9b8fb9, a line reference such as L217): none of these is a number token." },
+  { id: "list-numbering", text: "The number that starts a numbered list item." },
+  { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
+  { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
+  { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target." },
+  { id: "quotation", text: "A number inside quotation marks, or in a block quote, that carries the marker of a citation claim." }
+];
+var MARKER_RE2 = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
+var escapeRe2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe2).join("|");
+var lower = (s) => s.trim().toLowerCase();
+var SIGNS = "+-\u2212";
+var isWordChar = (ch) => ch !== void 0 && /[\p{L}\p{N}_]/u.test(ch);
+function patterns(numbers) {
+  const written = Object.values(numbers.unit_forms).flat().filter((f) => f.startsWith("{n}")).map((f) => f.slice(3).trim());
+  const units = anyOf([...numbers.units, ...Object.keys(numbers.unit_forms), ...written].filter(Boolean));
+  const word = String.raw`(?<![\p{L}\p{N}_])`;
+  return {
+    // The number token (spec 5.3): digits with optional thousands commas, decimal part, exponent and
+    // fraction, then `%`, a multiplier or a unit (with or without a space), bounded by characters that
+    // are not letters or digits. Digits joined to a dot and more digits (a version) are no token.
+    token: new RegExp(
+      String.raw`(?<![\p{L}\p{N}_])(?<!\p{N}[.\/])(?!(?:19|20)\d0s(?![\p{L}\p{N}_]))` + String.raw`(?:(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?|(\.\d+))` + String.raw`([eE][+\-\u2212]?\d+)?` + String.raw`(?:\/(\d+(?:\.\d+)?))?` + String.raw`(?:(%|[x\u00d7])|[ \u00a0]?(${units}))?` + String.raw`(?![\p{L}\p{N}_])(?![.\/]\p{N})`,
+      "gu"
+    ),
+    countNoun: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),
+    currency: [...numbers.currency_symbols].sort((a, b) => b.length - a.length),
+    isoDate: /(?<![\p{L}\p{N}_])\d{4}-\d{2}-\d{2}(?!\d)/gu,
+    yearBefore: new RegExp(String.raw`${word}(?:${anyOf([...numbers.year_words, ...numbers.months])})[ \u00a0]+$`, "iu"),
+    labelBefore: new RegExp(String.raw`${word}(?:${anyOf(numbers.labels)})[ \u00a0]+$`, "iu"),
+    nameBefore: new RegExp(String.raw`${word}(?:${anyOf(numbers.names)})[ \u00a0\/-]$`, "iu"),
+    suffixAfter: new RegExp(String.raw`^-(?:${anyOf(numbers.suffixes)})(?![\p{L}\p{N}_])`, "iu"),
+    monthAfter: new RegExp(String.raw`^[ \u00a0]+(?:${anyOf(numbers.months)})(?![\p{L}\p{N}_])`, "iu"),
+    yearWords: [...numbers.year_words],
+    columns: new Set(numbers.exempt_columns.map(lower)),
+    sections: new Set(numbers.exempt_sections.map(lower))
+  };
+}
+var toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
+function tokensIn(text, p) {
+  const masked = text.replace(p.isoDate, (d) => " ".repeat(d.length));
+  const tokens = [];
+  for (const m of masked.matchAll(p.token)) {
+    const [, whole, fraction, bare, exponent, denominator, mark, unit] = m;
+    let start = m.index;
+    let sign = "";
+    let currency = "";
+    const takeSign = () => {
+      if (!sign && SIGNS.includes(text[start - 1] ?? "\0") && !isWordChar(text[start - 2])) {
+        sign = text[start - 1];
+        start--;
+      }
+    };
+    takeSign();
+    const symbol = p.currency.find((s) => text.slice(start - s.length, start) === s && !isWordChar(text[start - s.length - 1]));
+    if (symbol) {
+      currency = symbol;
+      start -= symbol.length;
+      takeSign();
+    }
+    const end = m.index + m[0].length;
+    const noun = p.countNoun.exec(text.slice(end));
+    const negative = sign === "-" || sign === "\u2212";
+    const core = bare ?? whole + (fraction ?? "");
+    const value = (negative ? -1 : 1) * toNumber(core + (exponent ?? ""));
+    tokens.push({
+      index: start,
+      raw: text.slice(start, end) + (noun ? noun[0] : ""),
+      before: text.slice(0, start),
+      after: text.slice(end),
+      value,
+      denominator: denominator === void 0 ? null : toNumber(denominator),
+      integer: !fraction && !bare && !exponent ? Math.abs(toNumber(whole)) : null,
+      digits: whole ?? "",
+      percent: mark === "%" || unit === "%",
+      multiplier: mark !== void 0 && mark !== "%",
+      currency,
+      exponent: Boolean(exponent),
+      decimal: Boolean(fraction || bare),
+      unit: unit && unit !== "%" ? unit : null,
+      noun: noun ? noun[1] : null
+    });
+  }
+  return tokens;
+}
+function measuredReason(t) {
+  if (t.percent) return "it is a percentage";
+  if (t.multiplier) return "it is a multiplier";
+  if (t.currency) return `it has the currency symbol "${t.currency}"`;
+  if (t.denominator !== null) return "it is a fraction";
+  if (t.exponent) return "it is in scientific notation";
+  if (t.unit) return `it is followed by the unit "${t.unit}"`;
+  if (t.decimal) return "it has a decimal point";
+  if (t.noun) return `it is followed by the count noun "${t.noun}"`;
+  if (t.integer > 10) return "it is an integer above 10";
+  return null;
+}
+var isPlain = (t) => !t.percent && !t.multiplier && !t.currency && t.denominator === null && !t.exponent && !t.unit && !t.noun;
+var isYearLike = (t) => isPlain(t) && /^\d{4}$/.test(t.digits) && t.integer >= 1900 && t.integer <= 2100;
+function exemptionOf(t, p) {
+  if (!isPlain(t)) return null;
+  if (isYearLike(t) && (p.yearBefore.test(t.before) || t.before.endsWith("(") && t.after.startsWith(")"))) return "year";
+  if (p.labelBefore.test(t.before)) return "label";
+  if (p.nameBefore.test(t.before)) return "name";
+  if (p.suffixAfter.test(t.after)) return "suffix";
+  return null;
+}
+function quotedSpans(text) {
+  return [...text.matchAll(/"[^"]*"|\u201c[^\u201d]*\u201d/g)].map((m) => [m.index, m.index + m[0].length]);
+}
+var readable = (claim) => claim.values === void 0 || Array.isArray(claim.values) && claim.values.every((v) => typeof v?.value === "number" && Number.isFinite(v.value));
+var UNIT_NAMES = { sentence: "sentence", "list-item": "list item", quote: "quote", heading: "heading", table: "table" };
+function check8(content, ctx) {
+  const numbers = ctx.standard?.numbers;
+  if (!numbers) return [];
+  const p = patterns(numbers);
+  const findings = [];
+  for (const c of content.contributions) checkContribution2(c, p, findings);
+  return findings;
+}
+function checkContribution2(c, p, findings) {
+  const body = c.body ?? "";
+  const offset = lineOffset(c);
+  const claims = /* @__PURE__ */ new Map();
+  for (const e of c.evidence?.claims ?? []) {
+    if (e !== null && typeof e === "object" && typeof e.id === "string" && !claims.has(e.id)) claims.set(e.id, e);
+  }
+  const rawLines = String(body).split(/\r\n|\r|\n/);
+  for (const unit of proseUnits(body)) {
+    if (unit.section && p.sections.has(lower(unit.section))) continue;
+    const markers = unit.kind === "table" ? [.../* @__PURE__ */ new Set([...unit.markers, ...[...unit.text.matchAll(MARKER_RE2)].map((m) => m[1])])] : unit.markers;
+    if (unit.kind === "table" && markers.some((id) => claims.get(id)?.table)) continue;
+    const unresolved = markers.some((id) => !claims.has(id) || !readable(claims.get(id)));
+    const cites = markers.some((id) => claims.get(id)?.kind === "citation");
+    if (unit.kind === "quote" && cites) continue;
+    const values = markers.flatMap((id) => Array.isArray(claims.get(id)?.values) ? claims.get(id).values : []).map((v) => v?.value).filter((v) => typeof v === "number");
+    const registered = (x) => values.some((v) => sameNumber(v, x));
+    const covered = (t) => registered(t.value) && (t.denominator === null || registered(t.denominator));
+    const report = (t, reason, line) => {
+      if (unresolved) return;
+      const what = UNIT_NAMES[unit.kind];
+      const shown2 = t.raw.trim();
+      const plain = t.denominator === null ? String(t.value) : `${t.value} and ${t.denominator}`;
+      const message = markers.length === 0 ? `"${shown2}" on line ${line} is read as a measured number (${reason}), and this ${what} carries no claim marker` : `"${shown2}" on line ${line} is read as a measured number (${reason}), but no claim under ${markers.map((id) => `[claim:${id}]`).join(", ")} in this ${what} registers ${plain}`;
+      const where = unit.kind === "table" ? "the table's caption (the line directly above or below it, with no blank line between)" : `this ${what}`;
+      const ways = [
+        markers.length === 0 ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml` : `register it: list ${plain} among the values of one of those claims in evidence/claims.yaml`,
+        `if the number comes from a source, cite it with a citation claim that registers ${plain}`,
+        "if it is a setting rather than a result, write it as inline code (for example `seed=42`)"
+      ];
+      const hints = [];
+      if (isYearLike(t)) hints.push(`if it is a year, write it directly after ${p.yearWords.join(", ")} or a month name, or alone in parentheses`);
+      if (p.monthAfter.test(t.after)) hints.push("if it is part of a date, write the date as an ISO date (2026-11-20)");
+      if (isPlain(t) && !isYearLike(t) && new RegExp("\\p{Lu}[\\p{L}.-]*[ \\u00a0]$", "u").test(t.before)) hints.push("if it is a version, write it with a v prefix (v3.1) or as inline code");
+      findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...ways, ...hints].join("; ") });
+    };
+    const checkText2 = (text, line, exemptSpans = []) => {
+      for (const t of tokensIn(text.replace(MARKER_RE2, (m) => " ".repeat(m.length)), p)) {
+        const reason = measuredReason(t);
+        if (!reason || exemptionOf(t, p) || covered(t)) continue;
+        if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;
+        report(t, reason, line);
+      }
+    };
+    if (unit.kind !== "table") {
+      checkText2(unit.text, unit.line + offset, cites ? quotedSpans(unit.text) : []);
+      continue;
+    }
+    const rowLines = [];
+    for (let i = unit.line - 1; i < rawLines.length && rowLines.length < unit.cells.length; i++) {
+      if (/^[ \t|:-]+$/.test(rawLines[i]) && rawLines[i].includes("-")) continue;
+      rowLines.push(i + 1);
+    }
+    const header = unit.cells[0] ?? [];
+    unit.cells.forEach((row, r) => {
+      row.forEach((cell, col) => {
+        if (r > 0 && p.columns.has(lower(header[col] ?? ""))) return;
+        checkText2(cell, (rowLines[r] ?? unit.line) + offset);
+      });
+    });
+  }
+}
+
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports, claims_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports, claims_exports, numbers_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -21003,6 +21216,7 @@ export {
   BINARY_EXTENSIONS,
   ConfigError,
   DATA_EXTENSIONS,
+  EXEMPTIONS,
   FingerprintError,
   REPORT_MARKER,
   TEXT_EXTENSIONS,

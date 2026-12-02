@@ -7,8 +7,9 @@ import * as linksRule from "./rules/links.js";
 import * as secretsRule from "./rules/secrets.js";
 import * as filesRule from "./rules/files.js";
 import * as claimsRule from "./rules/claims.js";
+import * as numbersRule from "./rules/numbers.js";
 
-export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, secretsRule, filesRule, claimsRule];
+export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, secretsRule, filesRule, claimsRule, numbersRule];
 
 // Validates the content tree at `root`, or just the one folder `opts.contributionDir` (which wins
 // when both are given), against the standard in `opts.standardDir` (required: there is no default,

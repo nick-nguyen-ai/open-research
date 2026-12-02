@@ -1,0 +1,245 @@
+// C-S4, numbers in prose (spec 5.3, "Numbers in prose"): a sentence, list item, quote, heading or
+// table that contains a measured number must carry a claim marker, and every measured number in it
+// must be a value registered under one of its own markers.
+//
+// The rule is bounded on purpose: the number token, the measured definition and the exemptions
+// below are spec 5.3 and nothing more. Every word list comes from the standard's numbers.yaml, so
+// adding a unit, label or name is a standard release with a test in both directions, not a code
+// change. What it does not catch is stated in the governance document: spelled-out numbers, a number
+// written as inline code, and a small integer with no unit or count noun ("improved by 8").
+//
+// Each finding names the number, the line and why it was read as measured, and its fix gives the
+// three ways out: register it under a marker, cite it, or write a setting as code.
+//
+// What this rule leaves to C-S3: a marker with no entry in claims.yaml (its numbers are not
+// reported a second time) and a table claim (refused as not supported yet in this version).
+import { proseUnits } from "../prose.js";
+import { lineOffset, sameNumber } from "./claims.js";
+
+export const CHECKS = ["C-S4"];
+
+// The exemptions, in the words the governance document lists them. The lists in backticks are
+// numbers.yaml's.
+export const EXEMPTIONS = [
+  { id: "iso-date", text: "An ISO date: 2026-11-20." },
+  { id: "year", text: "A year from 1900 to 2100 directly after a word in `year_words` (in, since, from, until, by, during) or a month in `months`, or alone in parentheses: in 2025, November 2025, (2025). A decade such as 1990s is not a number." },
+  { id: "label", text: "A plain numeral directly after a label in `labels`: section 3, figure 2, port 8080, status 404." },
+  { id: "name", text: "A plain numeral directly after a name in `names`, joined by a space, hyphen or slash: Python 3.12, GPT-4, CIFAR-100, ISO 27001, TLS 1.3, HTTP/2." },
+  { id: "suffix", text: "A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit." },
+  { id: "version", text: "A version with a v prefix or two or more dots (v2.1.0, 3.12.1), and any digits joined to letters (a commit such as 0e9b8fb9, a line reference such as L217): none of these is a number token." },
+  { id: "list-numbering", text: "The number that starts a numbered list item." },
+  { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
+  { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
+  { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target." },
+  { id: "quotation", text: "A number inside quotation marks, or in a block quote, that carries the marker of a citation claim." }
+];
+
+const MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
+const lower = (s) => s.trim().toLowerCase();
+const SIGNS = "+-\u2212";
+const isWordChar = (ch) => ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
+
+// The patterns built from numbers.yaml. A unit counts whether it is in `units` or in `unit_forms`
+// (the unit itself or a written form after the number), so `5 percent` and `4 sec` are measured.
+function patterns(numbers) {
+  const written = Object.values(numbers.unit_forms).flat().filter((f) => f.startsWith("{n}")).map((f) => f.slice(3).trim());
+  const units = anyOf([...numbers.units, ...Object.keys(numbers.unit_forms), ...written].filter(Boolean));
+  const word = String.raw`(?<![\p{L}\p{N}_])`;
+  return {
+    // The number token (spec 5.3): digits with optional thousands commas, decimal part, exponent and
+    // fraction, then `%`, a multiplier or a unit (with or without a space), bounded by characters that
+    // are not letters or digits. Digits joined to a dot and more digits (a version) are no token.
+    token: new RegExp(
+      String.raw`(?<![\p{L}\p{N}_])(?<!\p{N}[.\/])(?!(?:19|20)\d0s(?![\p{L}\p{N}_]))` +
+        String.raw`(?:(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?|(\.\d+))` +
+        String.raw`([eE][+\-\u2212]?\d+)?` +
+        String.raw`(?:\/(\d+(?:\.\d+)?))?` +
+        String.raw`(?:(%|[x\u00d7])|[ \u00a0]?(${units}))?` +
+        String.raw`(?![\p{L}\p{N}_])(?![.\/]\p{N})`,
+      "gu"
+    ),
+    countNoun: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),
+    currency: [...numbers.currency_symbols].sort((a, b) => b.length - a.length),
+    isoDate: /(?<![\p{L}\p{N}_])\d{4}-\d{2}-\d{2}(?!\d)/gu,
+    yearBefore: new RegExp(String.raw`${word}(?:${anyOf([...numbers.year_words, ...numbers.months])})[ \u00a0]+$`, "iu"),
+    labelBefore: new RegExp(String.raw`${word}(?:${anyOf(numbers.labels)})[ \u00a0]+$`, "iu"),
+    nameBefore: new RegExp(String.raw`${word}(?:${anyOf(numbers.names)})[ \u00a0\/-]$`, "iu"),
+    suffixAfter: new RegExp(String.raw`^-(?:${anyOf(numbers.suffixes)})(?![\p{L}\p{N}_])`, "iu"),
+    monthAfter: new RegExp(String.raw`^[ \u00a0]+(?:${anyOf(numbers.months)})(?![\p{L}\p{N}_])`, "iu"),
+    yearWords: [...numbers.year_words],
+    columns: new Set(numbers.exempt_columns.map(lower)),
+    sections: new Set(numbers.exempt_sections.map(lower))
+  };
+}
+
+const toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
+
+// Every number token in `text`, with what makes it measured and what an exemption needs to know.
+function tokensIn(text, p) {
+  const masked = text.replace(p.isoDate, (d) => " ".repeat(d.length));
+  const tokens = [];
+  for (const m of masked.matchAll(p.token)) {
+    const [, whole, fraction, bare, exponent, denominator, mark, unit] = m;
+    let start = m.index;
+    let sign = "";
+    let currency = "";
+    const takeSign = () => {
+      if (!sign && SIGNS.includes(text[start - 1] ?? "\0") && !isWordChar(text[start - 2])) { sign = text[start - 1]; start--; }
+    };
+    takeSign();
+    const symbol = p.currency.find((s) => text.slice(start - s.length, start) === s && !isWordChar(text[start - s.length - 1]));
+    if (symbol) { currency = symbol; start -= symbol.length; takeSign(); }
+    const end = m.index + m[0].length;
+    const noun = p.countNoun.exec(text.slice(end));
+    const negative = sign === "-" || sign === "\u2212";
+    const core = bare ?? whole + (fraction ?? "");
+    const value = (negative ? -1 : 1) * toNumber(core + (exponent ?? ""));
+    tokens.push({
+      index: start,
+      raw: text.slice(start, end) + (noun ? noun[0] : ""),
+      before: text.slice(0, start),
+      after: text.slice(end),
+      value,
+      denominator: denominator === undefined ? null : toNumber(denominator),
+      integer: !fraction && !bare && !exponent ? Math.abs(toNumber(whole)) : null,
+      digits: whole ?? "",
+      percent: mark === "%" || unit === "%",
+      multiplier: mark !== undefined && mark !== "%",
+      currency,
+      exponent: Boolean(exponent),
+      decimal: Boolean(fraction || bare),
+      unit: unit && unit !== "%" ? unit : null,
+      noun: noun ? noun[1] : null
+    });
+  }
+  return tokens;
+}
+
+// Why a token is a measured number (spec 5.3), or null when it is not one.
+function measuredReason(t) {
+  if (t.percent) return "it is a percentage";
+  if (t.multiplier) return "it is a multiplier";
+  if (t.currency) return `it has the currency symbol "${t.currency}"`;
+  if (t.denominator !== null) return "it is a fraction";
+  if (t.exponent) return "it is in scientific notation";
+  if (t.unit) return `it is followed by the unit "${t.unit}"`;
+  if (t.decimal) return "it has a decimal point";
+  if (t.noun) return `it is followed by the count noun "${t.noun}"`;
+  if (t.integer > 10) return "it is an integer above 10";
+  return null;
+}
+
+// A plain numeral: nothing on it says it is a measurement. Only a plain numeral can be exempted by
+// what stands before or after it, so `status 99.5%` and `by 2000 samples` stay measured.
+const isPlain = (t) => !t.percent && !t.multiplier && !t.currency && t.denominator === null && !t.exponent && !t.unit && !t.noun;
+const isYearLike = (t) => isPlain(t) && /^\d{4}$/.test(t.digits) && t.integer >= 1900 && t.integer <= 2100;
+
+// The exemption that applies to a token from its own words, or null.
+function exemptionOf(t, p) {
+  if (!isPlain(t)) return null;
+  if (isYearLike(t) && (p.yearBefore.test(t.before) || (t.before.endsWith("(") && t.after.startsWith(")")))) return "year";
+  if (p.labelBefore.test(t.before)) return "label";
+  if (p.nameBefore.test(t.before)) return "name";
+  if (p.suffixAfter.test(t.after)) return "suffix";
+  return null;
+}
+
+// Spans of text inside quotation marks.
+function quotedSpans(text) {
+  return [...text.matchAll(/"[^"]*"|\u201c[^\u201d]*\u201d/g)].map((m) => [m.index, m.index + m[0].length]);
+}
+
+const readable = (claim) => claim.values === undefined
+  || (Array.isArray(claim.values) && claim.values.every((v) => typeof v?.value === "number" && Number.isFinite(v.value)));
+
+const UNIT_NAMES = { sentence: "sentence", "list-item": "list item", quote: "quote", heading: "heading", table: "table" };
+
+export function check(content, ctx) {
+  const numbers = ctx.standard?.numbers;
+  if (!numbers) return [];
+  const p = patterns(numbers);
+  const findings = [];
+  for (const c of content.contributions) checkContribution(c, p, findings);
+  return findings;
+}
+
+function checkContribution(c, p, findings) {
+  const body = c.body ?? "";
+  const offset = lineOffset(c);
+  const claims = new Map();
+  for (const e of c.evidence?.claims ?? []) {
+    if (e !== null && typeof e === "object" && typeof e.id === "string" && !claims.has(e.id)) claims.set(e.id, e);
+  }
+  const rawLines = String(body).split(/\r\n|\r|\n/);
+
+  for (const unit of proseUnits(body)) {
+    if (unit.section && p.sections.has(lower(unit.section))) continue;
+    const markers = unit.kind === "table"
+      ? [...new Set([...unit.markers, ...[...unit.text.matchAll(MARKER_RE)].map((m) => m[1])])]
+      : unit.markers;
+    // Left to C-S3: a table claim (not supported yet) and a marker with no entry.
+    if (unit.kind === "table" && markers.some((id) => claims.get(id)?.table)) continue;
+    // A marker with no entry, or a claim whose values are not all numbers, is already a C-S3 or
+    // schema finding; its numbers are not reported a second time.
+    const unresolved = markers.some((id) => !claims.has(id) || !readable(claims.get(id)));
+    const cites = markers.some((id) => claims.get(id)?.kind === "citation");
+    if (unit.kind === "quote" && cites) continue;
+    const values = markers.flatMap((id) => (Array.isArray(claims.get(id)?.values) ? claims.get(id).values : []))
+      .map((v) => v?.value).filter((v) => typeof v === "number");
+    const registered = (x) => values.some((v) => sameNumber(v, x));
+    const covered = (t) => registered(t.value) && (t.denominator === null || registered(t.denominator));
+
+    const report = (t, reason, line) => {
+      if (unresolved) return;
+      const what = UNIT_NAMES[unit.kind];
+      const shown = t.raw.trim();
+      const plain = t.denominator === null ? String(t.value) : `${t.value} and ${t.denominator}`;
+      const message = markers.length === 0
+        ? `"${shown}" on line ${line} is read as a measured number (${reason}), and this ${what} carries no claim marker`
+        : `"${shown}" on line ${line} is read as a measured number (${reason}), but no claim under ${markers.map((id) => `[claim:${id}]`).join(", ")} in this ${what} registers ${plain}`;
+      const where = unit.kind === "table" ? "the table's caption (the line directly above or below it, with no blank line between)" : `this ${what}`;
+      const ways = [
+        markers.length === 0
+          ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml`
+          : `register it: list ${plain} among the values of one of those claims in evidence/claims.yaml`,
+        `if the number comes from a source, cite it with a citation claim that registers ${plain}`,
+        "if it is a setting rather than a result, write it as inline code (for example `seed=42`)"
+      ];
+      const hints = [];
+      if (isYearLike(t)) hints.push(`if it is a year, write it directly after ${p.yearWords.join(", ")} or a month name, or alone in parentheses`);
+      if (p.monthAfter.test(t.after)) hints.push("if it is part of a date, write the date as an ISO date (2026-11-20)");
+      if (isPlain(t) && !isYearLike(t) && /\p{Lu}[\p{L}.-]*[ \u00a0]$/u.test(t.before)) hints.push("if it is a version, write it with a v prefix (v3.1) or as inline code");
+      findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...ways, ...hints].join("; ") });
+    };
+
+    const checkText = (text, line, exemptSpans = []) => {
+      // A marker's id may hold digits ([claim:run-2024]); it is not prose.
+      for (const t of tokensIn(text.replace(MARKER_RE, (m) => " ".repeat(m.length)), p)) {
+        const reason = measuredReason(t);
+        if (!reason || exemptionOf(t, p) || covered(t)) continue;
+        if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;
+        report(t, reason, line);
+      }
+    };
+
+    if (unit.kind !== "table") {
+      checkText(unit.text, unit.line + offset, cites ? quotedSpans(unit.text) : []);
+      continue;
+    }
+    // A table: each cell on its own source line, the header row included, exempt columns skipped.
+    const rowLines = [];
+    for (let i = unit.line - 1; i < rawLines.length && rowLines.length < unit.cells.length; i++) {
+      if (/^[ \t|:-]+$/.test(rawLines[i]) && rawLines[i].includes("-")) continue;
+      rowLines.push(i + 1);
+    }
+    const header = unit.cells[0] ?? [];
+    unit.cells.forEach((row, r) => {
+      row.forEach((cell, col) => {
+        if (r > 0 && p.columns.has(lower(header[col] ?? ""))) return;
+        checkText(cell, (rowLines[r] ?? unit.line) + offset);
+      });
+    });
+  }
+}

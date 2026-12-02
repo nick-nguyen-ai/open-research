@@ -21,7 +21,9 @@ const REQUIRED_FILES = [
   "version.json", "releases.json", "dimensions.yaml", "common.yaml", "numbers.yaml", "safety.yaml", "reviewer-prompt.md"
 ];
 const DIMENSIONS = ["soundness", "evidence", "clarity", "usefulness"];
-const NUMBER_LISTS = ["units", "count_nouns", "labels", "names", "suffixes"];
+const NUMBER_LISTS = [
+  "units", "count_nouns", "currency_symbols", "labels", "names", "suffixes", "year_words", "months", "exempt_columns", "exempt_sections"
+];
 const SAFETY_LISTS = ["restricted_markers", "example_email_domains"];
 const VERSION = /^\d{4}\.\d{1,2}\.\d+$/;
 
@@ -90,7 +92,7 @@ function readLists(path, names) {
   return Object.fromEntries(names.map((n) => [n, data[n]]));
 }
 
-// numbers.yaml: the five lists, plus `unit_forms`, a map from a unit to the written forms it is
+// numbers.yaml: the lists C-S4 reads (NUMBER_LISTS), plus `unit_forms`, a map from a unit to the written forms it is
 // accepted in, each with {n} standing for the number (spec 5.3 rule 6).
 function readNumbers(path) {
   const { unit_forms: forms, ...lists } = read(path) ?? {};
@@ -217,7 +219,7 @@ const name = (type, plural) => TYPE_NAMES[type]?.[plural ? 1 : 0] ?? String(type
 
 // The one message every skill and the script checks give for a type the standard does not have
 // (spec 6.1, "Available types"), for example "Technical reports are not available in version
-// 2026.12.2 of the A4E standard. Available types: Note."
+// 2026.12.3 of the A4E standard. Available types: Note."
 export function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => (order.includes(t) ? order.indexOf(t) : order.length);

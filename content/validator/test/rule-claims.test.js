@@ -537,6 +537,14 @@ test("formatValue takes the unit forms from the standard as data", () => {
   assert.deepEqual(formatValue(240, 0, "ms"), ["240 ms", "240ms"]);
 });
 
+test("a negative value with a prefix form is accepted with the sign before the prefix: -$0.42", () => {
+  const forms = formatValue(-0.42, 2, "USD", standard.numbers.unit_forms);
+  assert.ok(forms.includes("-$0.42"), forms.join(" | "));
+  assert.ok(forms.includes("-US$0.42"), forms.join(" | "));
+  assert.ok(forms.includes("-0.42 dollars"), forms.join(" | "));
+  assert.deepEqual(shownAs("The saving was -$0.42 per case.", -0.42, "USD"), []);
+});
+
 test("the right number with the wrong unit is named as such", () => {
   const findings = shownAs("Accuracy was 78% here.", 78, "ms", 0);
   assert.equal(findings.length, 1);
