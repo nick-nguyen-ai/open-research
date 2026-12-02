@@ -8,17 +8,20 @@ import { isBinary, resolveInside } from "./files.js";
 // number, and a string it does not know is not found. A hit is not appealable.
 //
 // Known limits: a secret split over two lines is not found; an unquoted value is found only when the key names a secret
-// and the value has a digit or mixed case; a secret in a format not listed above is not found.
+// and the value has a digit (10 or more characters) or mixed case (16 or more); a secret in a format not listed above is not found.
 //
 // A hit carries only its kind and line, so no caller can print the matched text by accident.
 
 // Values that are references or placeholders, not secrets: <your-password>, $VAR, ${VAR}, {{ x }}, %VAR%,
 // process.env.X, os.environ[...], os.getenv(...), ENV[...].
 const PLACEHOLDER_RE = /^(?:<[^>]*>|\$\{?\w[^\s]*|\{\{.*\}\}|%\w+%|(?:process\.env|os\.environ|os\.getenv|ENV|env)\b.*)$/i;
-// A value holding one of these words (any letter case) is an example, not a secret; "here" counts only as a trailing word.
-const PLACEHOLDER_WORDS = /your|example|changeme|placeholder|redacted|dummy|xxxx|(?:^|[^a-z])here$/i;
-// A date or timestamp, an ISBN or a version string is a value that can follow a key such as token, not a secret.
-const PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|[\d-]{10,17}|v?\d+(?:\.\d+)+(?:[+-][\w.]+)?)$/;
+// A value holding one of these words is an example, not a secret, but only as a whole word: bounded on both sides by the
+// start or end of the value or a separator (_ - . space < >), so "Gx7kLmYOURq2pZ8wN4" is not skipped. A value that starts
+// with "changeme" is a placeholder, a run of four or more x after a boundary is a mask, and "here" counts only as a last word.
+const PLACEHOLDER_WORDS = /^changeme|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}|here$)/i;
+// A date or timestamp, an ISBN (10 or 13 digits with hyphens, or 978/979 and 10 digits) or a version string (suffix of at most
+// 20 characters) is a value that can follow a key such as token, not a secret.
+const PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|97[89]\d{10}|97[89]-\d{1,5}-\d{1,7}-\d{1,7}-\d|\d{1,5}-\d{1,7}-\d{1,7}-[\dXx]|v?\d+(?:\.\d+)+(?:[+-][\w.]{1,20})?)$/;
 const isPlaceholder = (v) => {
   const value = v.trim().replace(/^["']|["']$/g, "");
   return PLACEHOLDER_RE.test(value) || PLACEHOLDER_WORDS.test(value) || PLAIN_VALUE_RE.test(value);
@@ -35,10 +38,10 @@ function luhn(digits) {
   return sum % 10 === 0;
 }
 
-// An unquoted value is a secret only when it looks like one: 12 or more characters, no placeholder, not a hash or a
+// An unquoted value is a secret only when it looks like one: 10 or more characters, no placeholder, not a hash or a
 // UUID, and either a digit in it or a mix of upper and lower case at 16 or more characters.
 function looksSecret(v) {
-  if (v.length < 12 || isPlaceholder(v) || isHashOrUuid(v)) return false;
+  if (v.length < 10 || isPlaceholder(v) || isHashOrUuid(v)) return false;
   return /\d/.test(v) || (v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v));
 }
 
@@ -57,7 +60,7 @@ const SECRET_PATTERNS = [
   { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
   { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, accept: (m) => !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{12,})["']`, "gi"), accept: (m) => !isPlaceholder(m[1]) },
-  { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{12,})`, "gi"), accept: (m) => looksSecret(m[1]) },
+  { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{10,})`, "gi"), accept: (m) => looksSecret(m[1]) },
   { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, accept: (m) => luhn(m[0].replace(/\D/g, "")) }
 ];
 

@@ -225,3 +225,19 @@ test("a date, timestamp, ISBN or version after a secret keyword is not a secret"
   ].join("\n");
   assert.deepEqual(scanText(text, safety), []);
 });
+
+test("a placeholder word inside a longer token does not exempt a real-looking secret", () => {
+  for (const text of [
+    "DB_PASSWORD=Gx7kLmYOURq2pZ8wN4", 'token = "Hk3exampleZ9q8w7e6r5t"', "password: Pa55xxxxword9", "DB_PASSWORD=Summer2026here"
+  ]) {
+    assert.deepEqual(scanText(text, safety), [{ kind: "secret", line: 1 }], text);
+  }
+  assert.deepEqual(scanText("password: <your-password-here>\npassword: changeme123456\ntoken: your_api_key_here_123", safety), []);
+});
+
+test("an all-digit value or a long version suffix after a secret keyword is still a secret", () => {
+  for (const text of ["password: 4829173650", "DB_PASSWORD=73920184657201", "token: 1.2.3-a8Fk29dLq0Zx77PqLm3xx"]) {
+    assert.deepEqual(scanText(text, safety), [{ kind: "secret", line: 1 }], text);
+  }
+  assert.deepEqual(scanText("secret: 9781234567897\ntoken: 0-306-40615-2", safety), []);
+});
