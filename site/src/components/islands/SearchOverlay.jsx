@@ -106,7 +106,7 @@ export default function SearchOverlay() {
                className={i === active ? "shit sh-active" : "shit"} href={r.url}
                onMouseEnter={() => setActive(i)}>
               <h4 dangerouslySetInnerHTML={{ __html: r.excerpt }} />
-              <div className="sm">{r.meta?.tier ?? ""} {r.meta?.category ? `· ${r.meta.category}` : ""} {r.meta?.evidence ? `· ${r.meta.evidence}` : ""}</div>
+              <div className="sm">{r.meta?.type ?? ""} {r.meta?.category ? `· ${r.meta.category}` : ""} {r.meta?.evidence ? `· ${r.meta.evidence}` : ""}</div>
             </a>
           ))}
         </div>

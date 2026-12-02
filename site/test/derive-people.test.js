@@ -6,7 +6,7 @@ const now = () => new Date("2026-07-14T00:00:00Z");
 const content = {
   contributions: [
     { dirName: "c1", dir: "/x/c1", file: "/x/c1/index.md", body: "", raw: "",
-      frontmatter: { id: "c1", title: "C1", tier: "note", status: "published", result: null,
+      frontmatter: { id: "c1", title: "C1", type: "note", lifecycle: "published",
         authors: [{ name: "Ann Lee", team: "t1", division: "D1" }] } }
   ],
   errors: []
@@ -28,5 +28,5 @@ test("rank 1 is the top of the individuals board and the profile shape is frozen
   assert.equal(people[arena.individuals[0].handle].rank, 1);
   assert.deepEqual(Object.keys(people["ann-lee"]).sort(),
     ["breakdown", "contributions", "division", "handle", "name", "rank", "received", "replicationsPerformed", "reviewsPerformed", "score", "team"]);
-  assert.deepEqual(people["ann-lee"].contributions, [{ slug: "c1", title: "C1", tier: "note", result: null }]);
+  assert.deepEqual(people["ann-lee"].contributions, [{ slug: "c1", title: "C1", type: "note" }]);
 });

@@ -14,7 +14,8 @@ if (findings.length === 0) {
 }
 
 for (const f of findings) {
-  console.error(`${relative(process.cwd(), f.file)}  [${f.rule}]  ${f.message}`);
+  console.error(`${relative(process.cwd(), f.file)}  [${f.check ?? f.rule}]  ${f.message}`);
+  if (f.fix) console.error(`    fix: ${f.fix}`);
 }
 console.error(`\n✗ ${findings.length} problem(s) found`);
 process.exit(1);

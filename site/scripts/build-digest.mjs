@@ -20,7 +20,7 @@ export function buildDigest(content, { now = () => new Date() } = {}) {
     const lines = content.errors.map((e) => `${e.file} · ${e.rule} · ${e.message}`);
     throw new Error(`build-digest: content has errors — run npm run validate\n${lines.join("\n")}`);
   }
-  const published = content.contributions.filter((c) => c.frontmatter.status === "published");
+  const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
 
   const dates = [];
   for (const c of published) dates.push(c.frontmatter.updated);
@@ -31,7 +31,7 @@ export function buildDigest(content, { now = () => new Date() } = {}) {
 
   const contributions = published
     .filter((c) => inWindow(c.frontmatter.updated))
-    .map((c) => ({ slug: c.dirName, title: c.frontmatter.title, tier: c.frontmatter.tier, date: c.frontmatter.updated }))
+    .map((c) => ({ slug: c.dirName, title: c.frontmatter.title, type: c.frontmatter.type, date: c.frontmatter.updated }))
     .sort((a, b) => b.date.localeCompare(a.date));
 
   // Replication and adoption records are retired; Stage 5 rebuilds these sections from verification records.

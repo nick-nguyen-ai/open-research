@@ -1,13 +1,14 @@
 ---
 id: reranker-demo
 title: A demo reranker contribution
-tier: finding
+type: note
 authors:
   - name: Demo Author
+    handle: demo-author
     team: demo-team
 category: rag
 tags: [retrieval]
-status: published
+lifecycle: published
 created: "2026-07-01"
 updated: "2026-07-10"
 ---

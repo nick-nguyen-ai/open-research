@@ -66,7 +66,7 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
     throw new Error(`derive: content has errors — run npm run validate\n${lines.join("\n")}`);
   }
 
-  const published = content.contributions.filter((c) => c.frontmatter.status === "published");
+  const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
   // The replication, endorsement, adoption and review records are retired; the verification
   // records that replace them arrive in Stage 5. Until then these stay empty so the page data keeps its shape.
   const reps = [];
@@ -89,14 +89,13 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
     return {
       slug: c.dirName,
       title: fm.title,
-      tier: fm.tier,
+      type: fm.type,
       category: fm.category,
       tags: fm.tags,
       date: fm.updated,
       summary: summaryOf(c),
       replications: verified.length,
       teams: new Set(verified.map((r) => r.replicator.team)).size,
-      result: fm.result ?? null,
       authors: fm.authors.map((a) => a.name),
       reviewStatus: reviewStatusOf(fm.id)
     };
@@ -111,7 +110,7 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
   };
 
   const filters = {
-    tiers: countSorted(cards.map((c) => c.tier)),
+    types: countSorted(cards.map((c) => c.type)),
     categories: countSorted(cards.map((c) => c.category)),
     tags: countSorted(cards.flatMap((c) => c.tags))
   };
@@ -210,7 +209,7 @@ export function buildScoreModel(content) {
     throw new Error(`buildScoreModel: content has errors — run npm run validate\n${lines.join("\n")}`);
   }
 
-  const published = content.contributions.filter((c) => c.frontmatter.status === "published");
+  const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
   const people = new Map(); // name -> detail
   const teams = new Map();  // team -> { team, division, score, members:Set, repCount }
 
@@ -231,9 +230,10 @@ export function buildScoreModel(content) {
   // Credit points to a person AND to the team they were on at event time.
   const credit = (name, team, division, points, repDelta = 0) => {
     const p = person(name);
-    if (p.team === null) { p.team = team; p.division = division ?? null; } // home team = first crediting event
+    if (p.team === null && team != null) { p.team = team; p.division = division ?? null; } // home team = first crediting event
     p.score += points;
     p.repCount += repDelta;
+    if (team == null) return; // team is optional on an author; no team, no team score
     const tm = teamOf(team);
     tm.score += points;
     tm.repCount += repDelta;
@@ -247,7 +247,7 @@ export function buildScoreModel(content) {
   // 1. Authored
   for (const c of sortedPub) {
     const fm = c.frontmatter;
-    const card = { slug: c.dirName, title: fm.title, tier: fm.tier, result: fm.result ?? null };
+    const card = { slug: c.dirName, title: fm.title, type: fm.type };
     for (const a of fm.authors) {
       credit(a.name, a.team, a.division, POINTS.authored);
       const p = person(a.name);
@@ -349,7 +349,7 @@ export function deriveWatchlist(content) {
 
 // ---- Benchmark registry (Cycle 4, CP-D). Additive derive output. ----
 export function deriveBenchmarks(content) {
-  const published = content.contributions.filter((c) => c.frontmatter.status === "published");
+  const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
   return content.benchmarks.map((b) => {
     const bm = b.data;
     const contributions = published

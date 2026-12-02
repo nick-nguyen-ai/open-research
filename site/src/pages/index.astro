@@ -8,9 +8,9 @@ import cards from "../data/cards.json";
 import arena from "../data/arena.json";
 import toolkit from "../data/toolkit.json";
 import evidence from "../data/evidence.json";
-import { tierLabel, fmtDate } from "../lib/format.mjs";
+import { typeLabel, fmtDate } from "../lib/format.mjs";
 
-const featured = cards.find((c) => c.replications > 0 && c.result) ?? cards[0] ?? null;
+const featured = cards.find((c) => c.replications > 0) ?? cards[0] ?? null;
 const latest = cards.filter((c) => c.replications > 0 && c.slug !== featured?.slug).slice(0, 3);
 
 // The evidence specimen is real: heading-aware-chunking's live records,
@@ -33,7 +33,7 @@ const shipped = toolkit.skills.filter((s) => !s.shipsIn);
 const steps = [
   { n: "01", t: "Read", copy: "Open any finding and its evidence is already in the margin: who replicated it, on which benchmark, what measurably changed. No claim stands alone.", href: "/browse", link: "Browse the record" },
   { n: "02", t: "Try", copy: "Every contribution ships a replication bundle - a protocol you can run against your own workflow this afternoon. Partial and failed outcomes publish too; honesty is the house style.", href: "/toolkit", link: "See the toolkit" },
-  { n: "03", t: "Publish", copy: "Copy a tier template, or hand the publish skill a braindump. A machine referee reviews every submission before the merge — publish clean, or over its objection with your reason on the record.", href: "/contribute", link: "The 15-minute flow" },
+  { n: "03", t: "Publish", copy: "Hand the publish skill a braindump and it drafts the contribution as a paper, technical report, tutorial or note. Reviewers check it before it is published.", href: "/contribute", link: "The 15-minute flow" },
 ];
 ---
 <Base>
@@ -62,9 +62,8 @@ const steps = [
         </div>
       </div>
       {featured && (
-      <a class="rv hero-proof" href={`/contributions/${featured.slug}`} data-tier={featured.tier}>
-        <span class="caps proof-eyebrow"><span class="proof-tier">{tierLabel(featured.tier)}</span> · verified by {featured.teams} team{featured.teams === 1 ? "" : "s"}</span>
-        <div class="proof-result font-display">{featured.result}</div>
+      <a class="rv hero-proof" href={`/contributions/${featured.slug}`} data-type={featured.type}>
+        <span class="caps proof-eyebrow"><span class="proof-type">{typeLabel(featured.type)}</span> · verified by {featured.teams} team{featured.teams === 1 ? "" : "s"}</span>
         <div class="proof-title font-display">{featured.title}</div>
         <span class="proof-more caps">Read the evidence →</span>
         <span class="stamp proof-stamp">evidence attached</span>
@@ -128,7 +127,7 @@ const steps = [
             turn a rerun into a replication record, get an advisory review, publish as a pull request.</p>
           <a class="rv step-link caps" href="/toolkit">See it in action →</a>
         </div>
-        <div class="rv tkterm" data-tier="tutorial">
+        <div class="rv tkterm" data-type="tutorial">
           <div class="tkbar"><span></span><span></span><span></span></div>
           <div class="tkline"><span class="tkprompt">$</span> {toolkit.install.init}<span class="caret"></span></div>
           <div class="tkskills">
@@ -204,16 +203,11 @@ const steps = [
                 display: block; font-variant-numeric: tabular-nums; color: var(--ink); }
 
   .hero-proof { position: relative; display: block; text-decoration: none; color: inherit;
-                border-top: 3px solid var(--tier, var(--ink));
+                border-top: 3px solid var(--type-hue, var(--ink));
                 background: var(--soft); padding: 22px 24px 20px; margin-top: 34px;
                 transition: background .3s; }
   .hero-proof:hover { background: color-mix(in srgb, var(--soft) 60%, var(--paper)); }
-  .proof-tier { color: var(--tier, var(--slate)); }
-  .proof-result { font-weight: 600; font-size: clamp(28px, 3vw, 36px); line-height: 1.05;
-                  margin: 12px 0 10px; font-variant-numeric: tabular-nums;
-                  transition: clip-path 1s cubic-bezier(.2,.6,.2,1) .35s; }
-  :global(html.js) .hero-proof:not(.on) .proof-result { clip-path: inset(0 100% 0 0); }
-  .hero-proof.on .proof-result { clip-path: inset(-2px 0); }
+  .proof-type { color: var(--type-hue, var(--slate)); }
   .proof-title { font-weight: 600; font-size: 17px; line-height: 1.3; margin: 0 0 14px;
                  text-wrap: balance; transition: color .25s; }
   .hero-proof:hover .proof-title { color: var(--oxblood); }
@@ -270,7 +264,7 @@ const steps = [
 
   /* ── toolkit terminal ── */
   .tkgrid, .argrid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, 1fr); gap: 48px; align-items: center; }
-  .tkterm { border: 1px solid var(--hairline); border-top: 3px solid var(--tier, var(--ink));
+  .tkterm { border: 1px solid var(--hairline); border-top: 3px solid var(--type-hue, var(--ink));
             background: var(--soft); padding: 0 0 16px; }
   .tkbar { display: flex; gap: 6px; padding: 12px 16px 10px; border-bottom: 1px solid var(--hairline); }
   .tkbar span { width: 9px; height: 9px; border-radius: 50%; background: var(--hairline); }

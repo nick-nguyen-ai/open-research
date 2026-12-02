@@ -9,18 +9,16 @@ import { slugifyHeading } from "../src/lib/format.mjs";
 // frontmatter + one chunk per H2 section. Pure — depends only on loaded content.
 export function chunkContent(content) {
   const corpus = [];
-  const published = content.contributions.filter((c) => c.frontmatter.status === "published");
+  const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
   for (const c of published) {
     const fm = c.frontmatter;
     const slug = c.dirName;
     const summaryParts = [fm.title];
-    if (fm.result) summaryParts.push(fm.result);
-    if (fm.result_detail) summaryParts.push(fm.result_detail);
     // Ids must be unique — Task 3's MCP server resolves chunks by id. The
     // frontmatter chunk always keeps plain #summary; a colliding section id
     // (e.g. a "## Summary" H2, or duplicate headings) gets -2, -3, ...
     const used = new Set([`${slug}#summary`]);
-    corpus.push({ id: `${slug}#summary`, slug, tier: fm.tier, section: "Summary", text: summaryParts.join(". ") });
+    corpus.push({ id: `${slug}#summary`, slug, type: fm.type, section: "Summary", text: summaryParts.join(". ") });
     for (const sec of splitSections(c.body)) {
       const base = `${slug}#${slugifyHeading(sec.heading)}`;
       let id = base;
@@ -28,7 +26,7 @@ export function chunkContent(content) {
       used.add(id);
       corpus.push({
         id,
-        slug, tier: fm.tier, section: sec.heading,
+        slug, type: fm.type, section: sec.heading,
         text: `${sec.heading}. ${sec.text}`
       });
     }

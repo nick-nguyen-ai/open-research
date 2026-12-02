@@ -5,8 +5,8 @@ import { deriveBenchmarks } from "../scripts/derive.mjs";
 function content() {
   return {
     contributions: [
-      { dirName: "reranker", frontmatter: { id: "reranker", title: "Reranker", status: "published", benchmarks: ["rerank-eval-set"] } },
-      { dirName: "draft", frontmatter: { id: "draft", title: "Draft", status: "draft", benchmarks: ["rerank-eval-set"] } }
+      { dirName: "reranker", frontmatter: { id: "reranker", title: "Reranker", lifecycle: "published", benchmarks: ["rerank-eval-set"] } },
+      { dirName: "old", frontmatter: { id: "old", title: "Old", lifecycle: "superseded", superseded_by: "reranker", benchmarks: ["rerank-eval-set"] } }
     ],
     benchmarks: [
       { file: "rerank-eval-set.yaml", data: {

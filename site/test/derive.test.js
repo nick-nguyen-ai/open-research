@@ -12,7 +12,7 @@ test("stats count published contributions; record-based counts are zero until St
   assert.deepEqual(stats, { contributions: 1, replications: 0, teams: 0 });
 });
 
-test("cards: draft excluded; summary is first sentence of Summary; record counts are zero", () => {
+test("cards: superseded excluded; summary is first sentence of Summary; record counts are zero", () => {
   const { cards } = derive(root, { rev: fakeRev });
   assert.equal(cards.length, 1);
   const c = cards[0];
@@ -20,14 +20,13 @@ test("cards: draft excluded; summary is first sentence of Summary; record counts
   assert.equal(c.summary, "Caching the shared prefix halved eval spend.");
   assert.equal(c.replications, 0);
   assert.equal(c.teams, 0);
-  assert.equal(c.result, "−50% cost");
   assert.deepEqual(c.authors, ["Ada"]);
   assert.equal(c.date, "2026-07-10");
 });
 
 test("filters carry counts over published contributions", () => {
   const { filters } = derive(root, { rev: fakeRev });
-  assert.deepEqual(filters.tiers, [{ value: "finding", count: 1 }]);
+  assert.deepEqual(filters.types, [{ value: "note", count: 1 }]);
   assert.deepEqual(filters.categories, [{ value: "evals", count: 1 }]);
   assert.deepEqual(filters.tags, [{ value: "caching", count: 1 }]);
 });

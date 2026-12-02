@@ -2,7 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import Masthead from "../../components/Masthead.astro";
 import Footer from "../../components/Footer.astro";
-import { fmtDate, tierLabel } from "../../lib/format.mjs";
+import { fmtDate, typeLabel } from "../../lib/format.mjs";
 import people from "../../data/people.json";
 
 export function getStaticPaths() {
@@ -32,9 +32,8 @@ const { p } = Astro.props;
         <div class="cards">
           {p.contributions.map((c) => (
             <a class="pcard" href={`/contributions/${c.slug}`}>
-              <span class="pk">{tierLabel(c.tier)}</span>
+              <span class="pk">{typeLabel(c.type)}</span>
               <span class="pt">{c.title}</span>
-              {c.result && <span class="pr">{c.result}</span>}
             </a>
           ))}
         </div>
@@ -82,7 +81,6 @@ const { p } = Astro.props;
   .pcard:hover { border-color: var(--oxblood); }
   .pk { font-family: system-ui, sans-serif; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--oxblood); }
   .pt { font-weight: 600; color: var(--ink); line-height: 1.25; }
-  .pr { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--slate); }
   .prow { display: flex; justify-content: space-between; gap: 16px; align-items: baseline;
           text-decoration: none; color: inherit; padding: 10px 4px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
   .prow:hover { background: var(--soft); }

@@ -1,13 +1,14 @@
 ---
 id: prompt-cache-evals
 title: Prompt caching cut our eval suite cost by 60%
-tier: finding
+type: note
 authors:
   - name: Nick
+    handle: nick-l
     team: Model Validation
 category: evals
 tags: [caching, cost]
-status: published
+lifecycle: published
 created: 2026-07-13
 updated: 2026-07-13
 benchmarks: [internal-eval-suite]

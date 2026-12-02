@@ -33,10 +33,3 @@ test("link escaping the content root is flagged", () => {
   assert.equal(findings.length, 1);
   assert.match(findings[0].message, /escapes/);
 });
-
-test("declared replication_bundle must exist", () => {
-  assert.deepEqual(check(contribution("body", { replication_bundle: "bundle/" })), []);
-  const findings = check(contribution("body", { replication_bundle: "bundle/missing/" }));
-  assert.equal(findings.length, 1);
-  assert.match(findings[0].message, /replication_bundle/);
-});

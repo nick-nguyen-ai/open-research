@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { deriveArena, buildScoreModel } from "../scripts/derive.mjs";
 
 // Minimal content builder — mirrors the loader's shape.
-function contrib(id, authors, { status = "published", title = id, tier = "finding", result = null } = {}) {
+function contrib(id, authors, { lifecycle = "published", title = id, type = "note" } = {}) {
   return { dirName: id, dir: `/x/${id}`, file: `/x/${id}/index.md`,
-    frontmatter: { id, title, tier, status, result, authors }, body: "", raw: "" };
+    frontmatter: { id, title, type, lifecycle, authors }, body: "", raw: "" };
 }
 const A = (name, team, division) => ({ name, team, ...(division ? { division } : {}) });
 
@@ -32,8 +32,8 @@ test("authored: multi-author contribution gives the full 10 to each author, not 
   assert.equal(a.individuals.find((i) => i.name === "Cal").score, 10);
 });
 
-test("draft contributions do not score", () => {
-  const a = deriveArena(content({ contributions: [contrib("c1", [A("Ann", "t1")], { status: "draft" })] }), { now });
+test("superseded contributions do not score", () => {
+  const a = deriveArena(content({ contributions: [contrib("c1", [A("Ann", "t1")], { lifecycle: "superseded" })] }), { now });
   assert.deepEqual(a.individuals, []);
 });
 

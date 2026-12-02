@@ -1,8 +1,8 @@
 ---
-import { fmtDate, tierLabel } from "../lib/format.mjs";
+import { fmtDate, typeLabel } from "../lib/format.mjs";
 const { fm, slug, rev } = Astro.props;
 const authors = fm.authors.map((a) => `${a.name} (${a.team})`).join(", ");
-const line = `${authors}. ${fm.title}. OpenResearch, ${tierLabel(fm.tier).toLowerCase()}/${fm.category}, ${fmtDate(fm.updated, "long")}.`;
+const line = `${authors}. ${fm.title}. OpenResearch, ${typeLabel(fm.type).toLowerCase()}/${fm.category}, ${fmtDate(fm.updated, "long")}.`;
 const ref = `/contributions/${slug}${rev ? ` · rev ${rev}` : ""}`;
 ---
 <div class="cite rv">

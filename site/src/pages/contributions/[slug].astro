@@ -4,7 +4,6 @@ import Base from "../../layouts/Base.astro";
 import Masthead from "../../components/Masthead.astro";
 import Footer from "../../components/Footer.astro";
 import ActionRow from "../../components/ActionRow.astro";
-import ResultBand from "../../components/ResultBand.astro";
 import CitationBlock from "../../components/CitationBlock.astro";
 import ContentsList from "../../components/ContentsList.astro";
 import Rail from "../../components/Rail.astro";
@@ -12,17 +11,17 @@ import PeerReview from "../../components/PeerReview.astro";
 import Changelog from "../../components/Changelog.astro";
 import Discussions from "../../components/Discussions.astro";
 import evidence from "../../data/evidence.json";
-import { fmtDate, readTime, tierLabel, slugifyName } from "../../lib/format.mjs";
+import { fmtDate, readTime, typeLabel, slugifyName } from "../../lib/format.mjs";
 
 export async function getStaticPaths() {
-  const entries = await getCollection("contributions", (e) => e.data.status === "published");
+  const entries = await getCollection("contributions", (e) => e.data.lifecycle === "published");
   return entries.map((entry) => ({ params: { slug: entry.id.split("/")[0] }, props: { entry } }));
 }
 
 const { entry } = Astro.props;
 const slug = entry.id.split("/")[0];
 const fm = entry.data;
-const tier = fm.tier;
+const type = fm.type;
 const { Content, headings } = await render(entry);
 const h2s = headings.filter((h) => h.depth === 2);
 const ev = evidence[slug] ?? { replications: [], endorsements: [], adoptions: [], reviews: [], changelog: [], rev: null };
@@ -30,28 +29,26 @@ const adoptions = ev.adoptions ?? [];
 const reviews = ev.reviews ?? [];
 const reviewWord = reviews.some((r) => r.reviewer.kind === "human")
   ? "Peer-reviewed" : reviews.length > 0 ? "Machine-reviewed" : null;
-const isNote = tier === "note";
-const showBand = Boolean(fm.result) && (tier === "finding" || tier === "technical-report" || tier === "research-paper");
+const isNote = type === "note";
 const verified = ev.replications.filter((r) => r.outcome === "replicated").length;
 ---
 <Base title={`${fm.title} · OpenResearch`} description={fm.title}>
   <main class="max-w-[1080px] mx-auto px-6 pt-8">
     <Masthead active="browse" />
     <div class={`rgrid ${isNote ? "rgrid-note" : ""}`}>
-      <article class={`art tier-${tier}`} data-tier={tier} data-pagefind-body
-               data-pagefind-meta={`tier:${tierLabel(tier)}, category:${fm.category}, evidence:${verified} replications`}>
+      <article class={`art type-${type}`} data-type={type} data-pagefind-body
+               data-pagefind-meta={`type:${typeLabel(type)}, category:${fm.category}, evidence:${verified} replications`}>
         <span class="caps">
-          <span class="tierword">{tierLabel(tier)}</span> · {fm.category}{isNote && ` · ${fmtDate(fm.updated, "full")}`}
+          <span class="typeword">{typeLabel(type)}</span> · {fm.category}{isNote && ` · ${fmtDate(fm.updated, "full")}`}
           {reviewWord && <Fragment> · <span class="revword">{reviewWord}</span></Fragment>}
         </span>
         <h1 class="font-display rt" transition:name={`title-${slug}`}>{fm.title}</h1>
         <p class="byline">
-          {fm.authors.map((a, i) => <Fragment>{i > 0 && ", "}<a class="pl" href={`/people/${slugifyName(a.name)}`}><b>{a.name}</b></a> · {a.team}</Fragment>)}
+          {fm.authors.map((a, i) => <Fragment>{i > 0 && ", "}<a class="pl" href={`/people/${slugifyName(a.name)}`}><b>{a.name}</b></a>{a.team && ` · ${a.team}`}</Fragment>)}
           {" "}· {fmtDate(fm.updated, "long")}{!isNote && ` · ${readTime(entry.body)}`}
         </p>
-        {!isNote && <ActionRow slug={slug} bundle={fm.replication_bundle} benchmarks={fm.benchmarks ?? []} />}
-        {showBand && <ResultBand result={fm.result} detail={fm.result_detail} />}
-        {(tier === "technical-report" || tier === "research-paper") && <ContentsList headings={h2s} />}
+        {!isNote && <ActionRow benchmarks={fm.benchmarks ?? []} />}
+        {(type === "technical-report" || type === "paper") && <ContentsList headings={h2s} />}
         <div class="article-body">
           <Content />
         </div>
@@ -80,7 +77,7 @@ const verified = ev.replications.filter((r) => r.outcome === "replicated").lengt
   .rgrid-note { grid-template-columns: minmax(0, 640px); justify-content: center; }
   @media (max-width: 760px) { .rgrid { grid-template-columns: 1fr; } }
   .rt { font-weight: 600; font-size: 30px; line-height: 1.15; margin: 10px 0 8px; text-wrap: balance; }
-  .tierword { color: var(--tier, var(--slate)); }
+  .typeword { color: var(--type-hue, var(--slate)); }
   .revword { color: var(--verified); }
   .byline { font-family: system-ui, sans-serif; font-size: 12.5px; color: var(--slate); margin-bottom: 20px; }
   .byline b { color: var(--ink); }

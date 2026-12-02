@@ -15,7 +15,7 @@ test("loads contributions with parsed frontmatter and body", () => {
   assert.equal(content.contributions.length, 1);
   const c = content.contributions[0];
   assert.equal(c.dirName, "prompt-cache-evals");
-  assert.equal(c.frontmatter.tier, "finding");
+  assert.equal(c.frontmatter.type, "note");
   assert.match(c.body, /## Summary/);
 });
 

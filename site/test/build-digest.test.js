@@ -5,8 +5,8 @@ import { buildDigest } from "../scripts/build-digest.mjs";
 function content() {
   return {
     contributions: [
-      { dirName: "new-one", frontmatter: { id: "new-one", title: "New one", tier: "finding", status: "published", updated: "2026-07-14", authors: [{ name: "Ann", team: "t1", division: "D1" }] } },
-      { dirName: "old-one", frontmatter: { id: "old-one", title: "Old one", tier: "note", status: "published", updated: "2026-06-01", authors: [{ name: "Old", team: "t9" }] } }
+      { dirName: "new-one", frontmatter: { id: "new-one", title: "New one", type: "note", lifecycle: "published", updated: "2026-07-14", authors: [{ name: "Ann", team: "t1", division: "D1" }] } },
+      { dirName: "old-one", frontmatter: { id: "old-one", title: "Old one", type: "note", lifecycle: "published", updated: "2026-06-01", authors: [{ name: "Old", team: "t9" }] } }
     ],
     errors: []
   };

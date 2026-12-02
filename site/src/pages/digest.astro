@@ -28,7 +28,7 @@ const empty = digest.contributions.length === 0 && digest.replications.length ==
         {digest.contributions.map((c) => (
           <a class="item" href={`/contributions/${c.slug}`}>
             <span class="it-title">{c.title}</span>
-            <span class="it-meta">{c.tier} · {fmtDate(c.date, "short")}</span>
+            <span class="it-meta">{c.type} · {fmtDate(c.date, "short")}</span>
           </a>
         ))}
       </section>

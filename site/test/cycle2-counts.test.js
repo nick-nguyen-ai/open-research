@@ -14,7 +14,7 @@ test("derive on the shipped content (no contributions yet) returns zero counts a
   const { stats, cards, filters, evidence } = derive(contentRoot, { rev: () => "test" });
   assert.deepEqual(stats, { contributions: 0, replications: 0, teams: 0 });
   assert.deepEqual(cards, []);
-  assert.deepEqual(filters, { tiers: [], categories: [], tags: [] });
+  assert.deepEqual(filters, { types: [], categories: [], tags: [] });
   assert.deepEqual(evidence, {});
 });
 

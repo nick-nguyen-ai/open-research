@@ -11,13 +11,14 @@ Registry maintained per [`docs/superpowers/plans/2026-07-14-m2-m8-master-plan.md
 | Contract | Definition lives at | Notes |
 |---|---|---|
 | Contribution frontmatter schema | `content/schemas/contribution.schema.json` | 5 tiers (`finding`, `technical-report`, `research-paper`, `tutorial`, `note` — `research-paper` added post-CP-E, additive); optional `result` (3–80 chars) / `result_detail` (≤160) **Withdrawn by ADR 0001: the five tiers are replaced by contribution types. Replaced, see docs/upstream-changes.md** |
+| Contribution frontmatter, v2 | `content/schemas/contribution.schema.json` | `{ id, title, type(paper\|technical-report\|tutorial\|note), paper_kind?(empirical\|survey; required for paper only), compares_items?(note only), authors[{name,handle,team?}], category, tags, lifecycle(published\|superseded), superseded_by?(required when superseded only), created, updated, tools?[{name,version?}], tools_not_applicable?(min 20 chars; excludes tools), methods?, datasets?, benchmarks?, related? }`; schema findings carry `check: "C-S1"` and a `fix` |
 | Replication record shape | `content/schemas/replication.schema.json` | `anyOf benchmark_id \| workflow` **Withdrawn by ADR 0001. Replaced, see docs/upstream-changes.md** |
 | Endorsement record shape | `content/schemas/endorsement.schema.json` | **Withdrawn by ADR 0001. Replaced, see docs/upstream-changes.md** |
 | Benchmark registry entry shape | `content/schemas/benchmark.schema.json` | `id/owner{name,team}/description/data_pointer/metrics[]` |
 | Tutorial required headings | `content/validator/src/rules/template.js` | `You'll need`, `You'll build`, `Steps`, `Wrap-up` |
 | Validator loader API | `@openresearch/validator/load` → `loadContent(root)` | Returns `{contributions, replications, endorsements, benchmarks, errors}`; the only content parser — site and CI both consume it |
-| Derive output shapes | `site/scripts/derive.mjs` → `site/src/data/*.json` | `stats {contributions, replications, teams}`; `cards[]` (slug/tier/category/title/summary/date/replications/teams/result); `filters {tiers,categories,tags}[{value,count}]`; `evidence[slug] {replications[], endorsements[], rev}` |
-| Stats semantics | derive | Count only `outcome: "replicated"` replications and `status: "published"` contributions |
+| Derive output shapes | `site/scripts/derive.mjs` → `site/src/data/*.json` | `stats {contributions, replications, teams}`; `cards[]` (slug/type/category/title/summary/date/replications/teams); `filters {types,categories,tags}[{value,count}]`; `evidence[slug] {replications[], endorsements[], rev}` |
+| Stats semantics | derive | Count only `outcome: "replicated"` replications and `lifecycle: "published"` contributions |
 | Routes | `site/src/pages/` | `/`, `/browse`, `/contributions/<id>`, `/tags/<t>`, `/categories/<c>`, `/contribute`, `/benchmarks`, `/arena`, `/toolkit`, `404` |
 | Design-token *mechanism* | `site/src/styles/global.css` `:root` custom properties | Token names (`--paper`, `--ink`, `--oxblood`, `--slate`, `--hairline`, `--soft`) are contract; their hex values are design |
 | Search open contract | `[data-search-open]` click / ⌘K / Ctrl+K | Any element carrying the attribute opens the overlay |
@@ -50,7 +51,7 @@ Registry maintained per [`docs/superpowers/plans/2026-07-14-m2-m8-master-plan.md
 
 | Contract | Definition lives at | Notes |
 |---|---|---|
-| Corpus index artifact | `site/scripts/build-index.mjs` → `site/public/qa-index.json` | `{ chunks:[{id,slug,tier,section,text,tokens}], model:{df,avgdl,docs,N} }`; one Summary chunk per published contribution + one per H2 section; published raw with the site |
+| Corpus index artifact | `site/scripts/build-index.mjs` → `site/public/qa-index.json` | `{ chunks:[{id,slug,type,section,text,tokens}], model:{df,avgdl,docs,N} }`; one Summary chunk per published contribution + one per H2 section; built at build time and git-ignored |
 | BM25 search seam | `site/src/lib/bm25.mjs` | `buildIndex(corpus)` + `search(index, query, k)` (pure, zero-dep); the organisation swaps Bedrock embeddings behind the same `search(index, query, k)` signature |
 | Q&A MCP tools | `toolkit/plugins/openresearch/mcp/server.mjs` | stdio JSON-RPC 2.0 (initialize / notifications/initialized / tools/list / tools/call, newline-delimited). Tools: `openresearch_search {query, k?}` → `{content,structuredContent{query,results[]}}`; `openresearch_answer {question}` → `{content,structuredContent{question,chunks[],citations[]}}`. Server never calls an LLM |
 | Watchlist YAML shape | `content/schemas/watchlist.schema.json` | `{ id, title, source_url, venue?, added_by{person}, status(watching\|claimed\|tested), claimed_by{person}?, resulting_contribution? }`; crossref: `resulting_contribution` resolves when present |

@@ -15,7 +15,7 @@ export function tokenize(text) {
     .filter((t) => t.length > 1 && !STOPWORDS.has(t));
 }
 
-// corpus: [{ id, slug, tier, section, text }] → serializable index.
+// corpus: [{ id, slug, type, section, text }] → serializable index.
 export function buildIndex(corpus) {
   const chunks = [];
   const docs = [];      // parallel to chunks: { tf: { term: count } }
@@ -28,7 +28,7 @@ export function buildIndex(corpus) {
     const tf = Object.create(null);
     for (const t of terms) tf[t] = (tf[t] ?? 0) + 1;
     for (const t of Object.keys(tf)) df[t] = (df[t] ?? 0) + 1;
-    chunks.push({ id: c.id, slug: c.slug, tier: c.tier, section: c.section, text: c.text, tokens: terms.length });
+    chunks.push({ id: c.id, slug: c.slug, type: c.type, section: c.section, text: c.text, tokens: terms.length });
     docs.push({ tf });
     totalTokens += terms.length;
   }
@@ -58,7 +58,7 @@ export function search(index, query, k = 5) {
     if (score > 0) {
       const c = chunks[i];
       results.push({
-        id: c.id, slug: c.slug, tier: c.tier, section: c.section,
+        id: c.id, slug: c.slug, type: c.type, section: c.section,
         score: Number(score.toFixed(6)), text: c.text,
         path: `content/contributions/${c.slug}/index.md`
       });

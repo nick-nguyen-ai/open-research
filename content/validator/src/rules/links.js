@@ -20,11 +20,6 @@ export function check(content) {
         findings.push({ file: c.file, rule: "links", message: `relative link "${target}" does not resolve to a file` });
       }
     }
-
-    const bundle = c.frontmatter.replication_bundle;
-    if (bundle && !existsSync(resolve(c.dir, bundle))) {
-      findings.push({ file: c.file, rule: "links", message: `replication_bundle "${bundle}" does not exist` });
-    }
   }
   return findings;
 }

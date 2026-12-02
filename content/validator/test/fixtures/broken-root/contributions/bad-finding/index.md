@@ -1,13 +1,14 @@
 ---
 id: bad-finding
 title: Too short body
-tier: paper
+type: paper
 authors:
   - name: Sam
+    handle: sam-s
     team: Somewhere
 category: evals
 tags: [oops]
-status: published
+lifecycle: published
 created: 2026-07-01
 updated: 2026-07-01
 benchmarks: [ghost-benchmark]

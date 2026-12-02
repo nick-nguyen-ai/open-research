@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { tokenize, buildIndex, search } from "../src/lib/bm25.mjs";
 
 const corpus = [
-  { id: "reranker#summary", slug: "reranker", tier: "finding", section: "Summary",
+  { id: "reranker#summary", slug: "reranker", type: "paper", section: "Summary",
     text: "A lite cross encoder reranker lifts research retrieval without the latency tax" },
-  { id: "reranker#method", slug: "reranker", tier: "finding", section: "Method",
+  { id: "reranker#method", slug: "reranker", type: "paper", section: "Method",
     text: "We rerank the top candidates with a distilled cross encoder scoring model" },
-  { id: "chunking#summary", slug: "chunking", tier: "tutorial", section: "Summary",
+  { id: "chunking#summary", slug: "chunking", type: "tutorial", section: "Summary",
     text: "Heading aware chunking beats fixed windows on policy documents for retrieval" },
-  { id: "caching#summary", slug: "caching", tier: "finding", section: "Summary",
+  { id: "caching#summary", slug: "caching", type: "paper", section: "Summary",
     text: "Prompt prefix caching cut our eval suite cost in half with no quality change" }
 ];
 
@@ -21,7 +21,7 @@ test("buildIndex produces the frozen shape", () => {
   const index = buildIndex(corpus);
   assert.deepEqual(Object.keys(index).sort(), ["chunks", "model"]);
   assert.equal(index.chunks.length, 4);
-  assert.deepEqual(Object.keys(index.chunks[0]).sort(), ["id", "section", "slug", "text", "tier", "tokens"]);
+  assert.deepEqual(Object.keys(index.chunks[0]).sort(), ["id", "section", "slug", "text", "tokens", "type"]);
   assert.equal(typeof index.chunks[0].tokens, "number");
   assert.deepEqual(Object.keys(index.model).sort(), ["N", "avgdl", "df", "docs"]);
   assert.equal(index.model.N, 4);
@@ -49,7 +49,7 @@ test("search returns [] when no query term matches any chunk", () => {
 test("prototype-named tokens (e.g. 'constructor') index and score correctly", () => {
   const idx = buildIndex([
     ...corpus,
-    { id: "proto#summary", slug: "proto", tier: "finding", section: "Summary",
+    { id: "proto#summary", slug: "proto", type: "paper", section: "Summary",
       text: "Override the constructor to inject the tokenizer into the class" }
   ]);
   const hits = search(idx, "constructor", 5);
@@ -61,5 +61,5 @@ test("prototype-named tokens (e.g. 'constructor') index and score correctly", ()
 test("results carry only the frozen keys", () => {
   const index = buildIndex(corpus);
   const [hit] = search(index, "reranker", 1);
-  assert.deepEqual(Object.keys(hit).sort(), ["id", "path", "score", "section", "slug", "text", "tier"]);
+  assert.deepEqual(Object.keys(hit).sort(), ["id", "path", "score", "section", "slug", "text", "type"]);
 });
