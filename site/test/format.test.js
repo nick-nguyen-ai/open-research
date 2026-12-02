@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fmtDate, readTime, typeLabel, firstSentence, slugifyHeading } from "../src/lib/format.mjs";
+import { fmtDate, readTime, typeLabel, authorLabel, firstSentence, slugifyHeading } from "../src/lib/format.mjs";
 
 test("fmtDate long and short from string and Date", () => {
   assert.equal(fmtDate("2026-07-13", "long"), "July 2026");
@@ -19,6 +19,11 @@ test("typeLabel maps all four types", () => {
   assert.equal(typeLabel("paper"), "Paper");
   assert.equal(typeLabel("tutorial"), "Tutorial");
   assert.equal(typeLabel("note"), "Note");
+});
+
+test("authorLabel omits the parentheses for an author without a team", () => {
+  assert.equal(authorLabel({ name: "Ann", team: "Payments" }), "Ann (Payments)");
+  assert.equal(authorLabel({ name: "Ann", handle: "ann" }), "Ann");
 });
 
 test("firstSentence stops at first terminator, caps at 200 chars", () => {

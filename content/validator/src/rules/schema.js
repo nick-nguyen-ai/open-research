@@ -58,6 +58,20 @@ function explain(e) {
     };
   }
 
+  if (e.keyword === "pattern" && /\/authors\/\d+\/handle$/.test(at)) {
+    return {
+      message: `${at} ${e.message}`,
+      fix: "use 1 to 39 letters, digits or hyphens for the handle, with no spaces or underscores"
+    };
+  }
+
+  if (e.keyword === "minLength" && at === "/tools_not_applicable") {
+    return {
+      message: `${at} ${e.message}`,
+      fix: "write at least 20 characters saying why no tools apply, or list the tools in \"tools\" instead"
+    };
+  }
+
   return { message: `${at} ${e.message}`, fix: `correct ${at} so that it ${e.message}` };
 }
 

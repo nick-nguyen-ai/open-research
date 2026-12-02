@@ -1,7 +1,7 @@
 ---
-import { fmtDate, typeLabel } from "../lib/format.mjs";
+import { fmtDate, typeLabel, authorLabel } from "../lib/format.mjs";
 const { fm, slug, rev } = Astro.props;
-const authors = fm.authors.map((a) => `${a.name} (${a.team})`).join(", ");
+const authors = fm.authors.map(authorLabel).join(", ");
 const line = `${authors}. ${fm.title}. OpenResearch, ${typeLabel(fm.type).toLowerCase()}/${fm.category}, ${fmtDate(fm.updated, "long")}.`;
 const ref = `/contributions/${slug}${rev ? ` · rev ${rev}` : ""}`;
 ---

@@ -185,6 +185,13 @@ test("validates records against their schemas", () => {
   assert.ok(findings.every((f) => f.rule === "schema"));
 });
 
+test("handle and tools_not_applicable failures get their own fix text", () => {
+  const bad = run({ ...goodFm, authors: [{ name: "N", handle: "has space" }] });
+  assert.match(bad[0].fix, /39 letters, digits or hyphens/);
+  const short = run({ ...goodFm, tools_not_applicable: "too short" });
+  assert.match(short[0].fix, /at least 20 characters/);
+});
+
 test("every finding carries the check id and a non-empty fix", () => {
   const bad = [
     { ...without(goodFm, "type"), tier: "note" },

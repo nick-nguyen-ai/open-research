@@ -35,7 +35,7 @@ export function chunkContent(content) {
 }
 
 function splitSections(body) {
-  // Normalize line endings: the committed index must not depend on whether
+  // Normalize line endings: the built index must not depend on whether
   // the working tree was checked out with LF or CRLF.
   const lines = body.replace(/\r\n/g, "\n").split("\n");
   const out = [];

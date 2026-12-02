@@ -5,6 +5,11 @@ const TYPE_LABELS = {
   note: "Note"
 };
 
+// "Name (team)", or just "Name" for an author without a team.
+export function authorLabel(a) {
+  return a.team ? `${a.name} (${a.team})` : a.name;
+}
+
 export function typeLabel(type) {
   return TYPE_LABELS[type] ?? type;
 }
