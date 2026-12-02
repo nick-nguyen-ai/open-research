@@ -366,3 +366,24 @@ test("a Unicode minus is a sign, in the number and in an exponent", () => {
   assertClean("The change was −3.5 points [claim:d]", [result("d", [[-3.5, "points"]])]);
   assertFlags("The rate was 4e−5 per call.", "4e−5");
 });
+
+test("code: a bare URL is a link target, and the text around it is still checked", () => {
+  assertClean("The dashboard is at http://localhost:8080/runs/4521 for every run.");
+  assertFlags("The dashboard at https://example.com/runs shows 240 ms.", "240 ms");
+});
+
+// ---- limits found in self-review, pinned so they stay documented ---------------------------------------
+
+test("limit: coverage is by value, so a registered 100% also covers 100 samples in the same sentence", () => {
+  assertClean("Across 100 samples accuracy was 100% [claim:acc]", [result("acc", [[100, "%"]])]);
+});
+
+test("limit: a plain four-digit number after by or from reads as a year (spec 5.3)", () => {
+  assertClean("Throughput improved by 2000.");
+  assertClean("Latency fell from 2000 to 1500 ms [claim:l]", [result("l", [[1500, "ms"]])]);
+});
+
+test("limit: the second year of a range is flagged, with the year hint", () => {
+  const f = assertFlags("The survey covers papers from 2019 to 2024.", "2024");
+  assert.match(f.fix, /if it is a year/);
+});

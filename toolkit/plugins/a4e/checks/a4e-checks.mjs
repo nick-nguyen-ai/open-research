@@ -20793,10 +20793,11 @@ var EXEMPTIONS = [
   { id: "list-numbering", text: "The number that starts a numbered list item." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
-  { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target." },
+  { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521." },
   { id: "quotation", text: "A number inside quotation marks, or in a block quote, that carries the marker of a citation claim." }
 ];
 var MARKER_RE2 = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
+var BARE_URL_RE = /\b(?:https?|ftp):\/\/[^\s<>()]+/g;
 var escapeRe2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe2).join("|");
 var lower = (s) => s.trim().toLowerCase();
@@ -20829,7 +20830,7 @@ function patterns(numbers) {
 }
 var toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
 function tokensIn(text, p) {
-  const masked = text.replace(p.isoDate, (d) => " ".repeat(d.length));
+  const masked = text.replace(p.isoDate, (d) => " ".repeat(d.length)).replace(BARE_URL_RE, (u) => " ".repeat(u.length));
   const tokens = [];
   for (const m of masked.matchAll(p.token)) {
     const [, whole, fraction, bare, exponent, denominator, mark, unit] = m;

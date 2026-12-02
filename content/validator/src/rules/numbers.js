@@ -30,11 +30,12 @@ export const EXEMPTIONS = [
   { id: "list-numbering", text: "The number that starts a numbered list item." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
-  { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target." },
+  { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521." },
   { id: "quotation", text: "A number inside quotation marks, or in a block quote, that carries the marker of a citation claim." }
 ];
 
 const MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
+const BARE_URL_RE = /\b(?:https?|ftp):\/\/[^\s<>()]+/g;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
 const lower = (s) => s.trim().toLowerCase();
@@ -78,7 +79,8 @@ const toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
 
 // Every number token in `text`, with what makes it measured and what an exemption needs to know.
 function tokensIn(text, p) {
-  const masked = text.replace(p.isoDate, (d) => " ".repeat(d.length));
+  // A bare URL is a link target (prose.js removes only the targets of [text](url) and <url>).
+  const masked = text.replace(p.isoDate, (d) => " ".repeat(d.length)).replace(BARE_URL_RE, (u) => " ".repeat(u.length));
   const tokens = [];
   for (const m of masked.matchAll(p.token)) {
     const [, whole, fraction, bare, exponent, denominator, mark, unit] = m;
