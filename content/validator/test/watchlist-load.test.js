@@ -37,7 +37,7 @@ test("loader exposes content.watchlist additively; frozen keys intact", () => {
   const content = loadContent(root);
   assert.ok(Array.isArray(content.watchlist));
   assert.equal(content.watchlist.length, 2);
-  for (const k of ["contributions", "replications", "endorsements", "benchmarks", "adoptions", "errors"]) {
+  for (const k of ["contributions", "benchmarks", "errors"]) {
     assert.ok(k in content, `content.${k} must still exist`);
   }
 });

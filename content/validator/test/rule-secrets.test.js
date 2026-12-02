@@ -9,7 +9,7 @@ const dotfileRoot = fileURLToPath(new URL("./fixtures/secrets-dotfile-root/", im
 const nestedValidatorRoot = fileURLToPath(new URL("./fixtures/secrets-nested-validator-root/", import.meta.url));
 
 const bare = (root) => ({
-  root, contributions: [], replications: [], endorsements: [], benchmarks: [], errors: []
+  root, contributions: [], benchmarks: [], errors: []
 });
 
 test("clean tree produces no findings", () => {

@@ -67,10 +67,12 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
   }
 
   const published = content.contributions.filter((c) => c.frontmatter.status === "published");
-  const reps = content.replications.map((r) => r.data);
-  const endos = content.endorsements.map((e) => e.data);
-  const adopts = content.adoptions.map((a) => a.data);
-  const revws = (content.reviews ?? []).map((r) => r.data);
+  // The replication, endorsement, adoption and review records are retired; the verification
+  // records that replace them arrive in Stage 5. Until then these stay empty so the page data keeps its shape.
+  const reps = [];
+  const endos = [];
+  const adopts = [];
+  const revws = [];
 
   // Review status ladder: human review outranks machine review outranks none.
   const reviewStatusOf = (id) => {
@@ -100,8 +102,7 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
     };
   }).sort((a, b) => b.date.localeCompare(a.date));
 
-  const publishedIds = new Set(published.map((c) => c.frontmatter.id));
-  const verifiedAll = reps.filter((r) => r.outcome === "replicated" && publishedIds.has(r.contribution_id));
+  const verifiedAll = reps;
 
   const stats = {
     contributions: published.length,
@@ -198,16 +199,8 @@ export function deriveToolkit(toolkitDir, { repo = null, host = "github.com" } =
   };
 }
 
-// ---- Arena scoring (Cycle 3, CP-C). Point values are contract; see the plan's Global Constraints. ----
-const POINTS = {
-  authored: 10,
-  replicationReceived: 15,
-  replicationPerformed: 12,
-  adoption: 8,
-  adoptionImpactBonus: 4,
-  endorsement: 3,
-  reviewPerformed: 5
-};
+// ---- Arena scoring. Only authoring scores until Stage 5 rebuilds scoring from verification records. ----
+const POINTS = { authored: 10 };
 
 // Builds the full scored model (individuals with detail + counts, teams, divisions), sorted.
 // Exported so derivePeople reuses the exact same scoring. Fails loud on loader errors.
@@ -218,8 +211,6 @@ export function buildScoreModel(content) {
   }
 
   const published = content.contributions.filter((c) => c.frontmatter.status === "published");
-  const byId = new Map(published.map((c) => [c.frontmatter.id, c]));
-
   const people = new Map(); // name -> detail
   const teams = new Map();  // team -> { team, division, score, members:Set, repCount }
 
@@ -250,9 +241,8 @@ export function buildScoreModel(content) {
     if (division != null && tm.division == null) tm.division = division;
   };
 
-  // Deterministic processing order: authored (by id), then replications, adoptions, endorsements (by file).
+  // Deterministic processing order: authored, by id. Scoring from records is retired; Stage 5 rebuilds it.
   const sortedPub = [...published].sort((a, b) => a.frontmatter.id.localeCompare(b.frontmatter.id));
-  const byFile = (arr) => [...arr].sort((x, y) => x.file.localeCompare(y.file));
 
   // 1. Authored
   for (const c of sortedPub) {
@@ -264,78 +254,6 @@ export function buildScoreModel(content) {
       p.breakdown.authored += 1;
       p.contributions.push(card);
     }
-  }
-
-  // 2. Replications (only outcome=replicated, cross-team score)
-  for (const r of byFile(content.replications)) {
-    const rec = r.data;
-    const c = byId.get(rec.contribution_id);
-    if (!c) continue;
-    if (rec.outcome !== "replicated") continue;
-    const authorTeams = new Set(c.frontmatter.authors.map((a) => a.team));
-    if (authorTeams.has(rec.replicator.team)) continue; // self-team → 0 both sides
-    const benchmark = rec.benchmark_id ?? "own workflow";
-    for (const a of c.frontmatter.authors) {
-      credit(a.name, a.team, a.division, POINTS.replicationReceived, 1);
-      person(a.name).breakdown.replicationsReceived += 1;
-    }
-    credit(rec.replicator.name, rec.replicator.team, rec.replicator.division, POINTS.replicationPerformed, 1);
-    const rp = person(rec.replicator.name);
-    rp.breakdown.replicationsPerformed += 1;
-    rp.replicationsPerformed.push({
-      slug: c.dirName, title: c.frontmatter.title, team: rec.replicator.team,
-      outcome: rec.outcome, delta: rec.measured_delta ?? null, benchmark, date: rec.date
-    });
-  }
-
-  // 3. Adoptions (first-class records)
-  for (const a of byFile(content.adoptions)) {
-    const rec = a.data;
-    const c = byId.get(rec.contribution_id);
-    if (!c) continue;
-    if (rec.status === "retired") continue; // scores 0, not counted
-    const pts = POINTS.adoption + (rec.impact ? POINTS.adoptionImpactBonus : 0);
-    for (const au of c.frontmatter.authors) {
-      credit(au.name, au.team, au.division, pts);
-      const p = person(au.name);
-      p.breakdown.adoptions += 1;
-      p.received.push({
-        kind: "adoption", slug: c.dirName, title: c.frontmatter.title,
-        by: `${rec.adopter.name} · ${rec.adopter.team}`,
-        note: rec.impact ? rec.impact : `${rec.pipeline} · ${rec.status}`, date: rec.date
-      });
-    }
-  }
-
-  // 4. Endorsements (type endorsement = 3; type adoption = 8, counts as adoption)
-  for (const e of byFile(content.endorsements)) {
-    const rec = e.data;
-    const c = byId.get(rec.contribution_id);
-    if (!c) continue;
-    const isAdoption = rec.type === "adoption";
-    const pts = isAdoption ? POINTS.adoption : POINTS.endorsement;
-    for (const au of c.frontmatter.authors) {
-      credit(au.name, au.team, au.division, pts);
-      const p = person(au.name);
-      if (isAdoption) p.breakdown.adoptions += 1; else p.breakdown.endorsements += 1;
-      p.received.push({
-        kind: isAdoption ? "adoption" : "endorsement", slug: c.dirName, title: c.frontmatter.title,
-        by: `${rec.by.name} · ${rec.by.team}`, note: rec.statement, date: rec.date
-      });
-    }
-  }
-
-  // 5. Reviews (human only — the machine referee is staff, not faculty; self-review scores 0)
-  for (const rv of byFile(content.reviews ?? [])) {
-    const rec = rv.data;
-    if (rec.reviewer.kind !== "human") continue;
-    const c = byId.get(rec.contribution_id);
-    if (!c) continue;
-    if (c.frontmatter.authors.some((a) => a.name === rec.reviewer.name)) continue;
-    credit(rec.reviewer.name, rec.reviewer.team, rec.reviewer.division, POINTS.reviewPerformed);
-    const p = person(rec.reviewer.name);
-    p.breakdown.reviewsPerformed += 1;
-    p.reviewsPerformed.push({ slug: c.dirName, title: c.frontmatter.title, date: rec.date });
   }
 
   const byScore = (keyName) => (a, b) =>
@@ -432,16 +350,12 @@ export function deriveWatchlist(content) {
 // ---- Benchmark registry (Cycle 4, CP-D). Additive derive output. ----
 export function deriveBenchmarks(content) {
   const published = content.contributions.filter((c) => c.frontmatter.status === "published");
-  const publishedIds = new Set(published.map((c) => c.frontmatter.id));
   return content.benchmarks.map((b) => {
     const bm = b.data;
     const contributions = published
       .filter((c) => (c.frontmatter.benchmarks ?? []).includes(bm.id))
       .map((c) => ({ slug: c.dirName, title: c.frontmatter.title }));
-    const replications = content.replications
-      .map((r) => r.data)
-      .filter((r) => r.benchmark_id === bm.id && publishedIds.has(r.contribution_id))
-      .map((r) => ({ slug: r.contribution_id, team: r.replicator.team, outcome: r.outcome, delta: r.measured_delta ?? null, date: r.date }));
+    const replications = []; // replication records are retired; Stage 5 rebuilds this join
     return {
       id: bm.id,
       owner: { name: bm.owner.name, team: bm.owner.team },

@@ -7,11 +7,7 @@ export function loadContent(root) {
   const content = {
     root,
     contributions: [],
-    replications: [],
-    endorsements: [],
     benchmarks: [],
-    adoptions: [],
-    reviews: [],
     watchlist: [],
     errors: []
   };
@@ -51,10 +47,6 @@ export function loadContent(root) {
     }
   }
 
-  loadYamlDir(content, join(root, "records", "replications"), "replications");
-  loadYamlDir(content, join(root, "records", "endorsements"), "endorsements");
-  loadYamlDir(content, join(root, "records", "adoptions"), "adoptions");
-  loadYamlDir(content, join(root, "records", "reviews"), "reviews");
   loadYamlDir(content, join(root, "watchlist"), "watchlist");
   loadYamlDir(content, join(root, "benchmarks"), "benchmarks");
   return content;

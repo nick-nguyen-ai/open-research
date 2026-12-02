@@ -11,10 +11,8 @@ The site in `site/` renders this directory; run `npm run site:build` at the repo
 |------|-----------------|
 | `schemas/` | JSON Schemas — **the public API**. Site, skills, and MCP are thin clients over these contracts. |
 | `contributions/<id>/index.md` | One contribution per directory; frontmatter `id` must equal the directory name. Replication bundle under `bundle/`. |
-| `records/replications/` | Replication records (YAML), one file per replication. |
-| `records/endorsements/` | Endorsement/adoption records (YAML). |
 | `benchmarks/` | Shared benchmark registry entries (YAML). |
-| `templates/` | Copy one of these to start a contribution (`finding`, `technical-report`, `research-paper`, `tutorial`, `note`). |
+| `watchlist/` | Papers the community is watching, claiming or has tested (YAML). |
 | `validator/` | The validation CLI used by both CI and the publish skill. |
 
 ## Validating locally

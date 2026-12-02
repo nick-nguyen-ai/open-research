@@ -18,8 +18,6 @@ function content(overrides = {}) {
   return {
     root: "/fake",
     contributions: [],
-    replications: [],
-    endorsements: [],
     benchmarks: [],
     errors: [],
     ...overrides
@@ -59,8 +57,8 @@ test("flags id/directory mismatch", () => {
 
 test("validates records against their schemas", () => {
   const c = content({
-    replications: [{ file: "r.yaml", data: { contribution_id: "x" } }],
-    benchmarks: [{ file: "b.yaml", data: { id: "not valid caps" } }]
+    benchmarks: [{ file: "b.yaml", data: { id: "not valid caps" } }],
+    watchlist: [{ file: "w.yaml", data: { id: "x" } }]
   });
   const findings = check(c);
   assert.equal(findings.length, 2);

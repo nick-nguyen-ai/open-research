@@ -10,8 +10,8 @@ import toolkit from "../data/toolkit.json";
 import evidence from "../data/evidence.json";
 import { tierLabel, fmtDate } from "../lib/format.mjs";
 
-const featured = cards.find((c) => c.replications > 0 && c.result) ?? cards[0];
-const latest = cards.filter((c) => c.replications > 0 && c.slug !== featured.slug).slice(0, 3);
+const featured = cards.find((c) => c.replications > 0 && c.result) ?? cards[0] ?? null;
+const latest = cards.filter((c) => c.replications > 0 && c.slug !== featured?.slug).slice(0, 3);
 
 // The evidence specimen is real: heading-aware-chunking's live records,
 // including the partial — the honesty is the pitch.
@@ -32,7 +32,7 @@ const shipped = toolkit.skills.filter((s) => !s.shipsIn);
 
 const steps = [
   { n: "01", t: "Read", copy: "Open any finding and its evidence is already in the margin: who replicated it, on which benchmark, what measurably changed. No claim stands alone.", href: "/browse", link: "Browse the record" },
-  { n: "02", t: "Try", copy: "Every contribution ships a replication bundle — a protocol you can run against your own workflow this afternoon. Partial and failed outcomes publish too; honesty is the house style.", href: `/contributions/using-openresearch`, link: "Follow the tutorial" },
+  { n: "02", t: "Try", copy: "Every contribution ships a replication bundle - a protocol you can run against your own workflow this afternoon. Partial and failed outcomes publish too; honesty is the house style.", href: "/toolkit", link: "See the toolkit" },
   { n: "03", t: "Publish", copy: "Copy a tier template, or hand the publish skill a braindump. A machine referee reviews every submission before the merge — publish clean, or over its objection with your reason on the record.", href: "/contribute", link: "The 15-minute flow" },
 ];
 ---
@@ -51,7 +51,7 @@ const steps = [
         <p class="rv stand">Nothing here is a claim. Every technique carries its evidence — who replicated it,
           on which benchmark, what it measurably changed — so you adopt results, not opinions.</p>
         <div class="rv cta-row">
-          <a class="abtn abtn-primary" href={`/contributions/${featured.slug}`}>Read a verified finding</a>
+          <a class="abtn abtn-primary" href={featured ? `/contributions/${featured.slug}` : "/browse"}>{featured ? "Read a verified finding" : "Browse the record"}</a>
           <a class="abtn" href="/contribute">Contribute in 15 minutes</a>
           <a class="abtn" href="/toolkit">Install the toolkit</a>
         </div>
@@ -61,6 +61,7 @@ const steps = [
           <div><b data-count-to={stats.teams}>0</b><span>teams verifying</span></div>
         </div>
       </div>
+      {featured && (
       <a class="rv hero-proof" href={`/contributions/${featured.slug}`} data-tier={featured.tier}>
         <span class="caps proof-eyebrow"><span class="proof-tier">{tierLabel(featured.tier)}</span> · verified by {featured.teams} team{featured.teams === 1 ? "" : "s"}</span>
         <div class="proof-result font-display">{featured.result}</div>
@@ -68,6 +69,7 @@ const steps = [
         <span class="proof-more caps">Read the evidence →</span>
         <span class="stamp proof-stamp">evidence attached</span>
       </a>
+      )}
     </section>
 
     <!-- ── The loop ─────────────────────────────────────────── -->
@@ -86,6 +88,8 @@ const steps = [
       </div>
     </section>
 
+    {specimen.length > 0 && (
+    <>
     <!-- ── The culture ──────────────────────────────────────── -->
     <section class="lsec">
       <div class="rv lsec-head"><span class="caps" style="color: var(--oxblood)">The culture</span></div>
@@ -111,6 +115,8 @@ const steps = [
         </div>
       </div>
     </section>
+    </>
+    )}
 
     <!-- ── The toolkit ──────────────────────────────────────── -->
     <section class="lsec">

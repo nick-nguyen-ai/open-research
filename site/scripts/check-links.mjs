@@ -43,15 +43,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dist = process.argv[2] ?? fileURLToPath(new URL("../dist", import.meta.url));
   const problems = checkDist(dist, {
     requiredRoutes: [
-      "/", "/browse/", "/contribute/", "/benchmarks/", "/arena/", "/toolkit/", "/watchlist/", "/digest/", "/404.html",
-      "/contributions/prompt-cache-evals/", "/contributions/heading-aware-chunking/",
-      "/contributions/structured-output-kyc/", "/contributions/temperature-drift-evals/",
-      "/contributions/retrieval-reranker-lite/", "/contributions/pii-scrubber-prompts/",
-      "/contributions/batch-inference-queueing/", "/contributions/prompt-regression-harness/",
-      "/contributions/context-window-budgeting/", "/contributions/eval-rubric-drift/",
-      "/contributions/using-openresearch/", "/contributions/openwiki-repo-indexing/",
-      "/contributions/speculative-decoding-latency/", "/contributions/prompt-compression-long-context/",
-      "/people/sofia-marchetti/", "/people/fable/",
+      "/", "/browse/", "/contribute/", "/benchmarks/", "/arena/", "/toolkit/", "/watchlist/", "/digest/", "/404.html"
     ]
   });
   if (problems.length > 0) {

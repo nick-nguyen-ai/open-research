@@ -71,7 +71,7 @@ Registry maintained per [`docs/superpowers/plans/2026-07-14-m2-m8-master-plan.md
 | Extended evidence + cards | `site/scripts/derive.mjs` | `evidence[slug]` gains `reviews[]` (both reviewer kinds, override attribution); `cards[]` gains `reviewStatus: none\|machine\|human` (human = ≥1 human review) — both additive |
 | Review scoring input | `site/scripts/derive.mjs` `buildScoreModel` | `reviewPerformed 5` — human reviews only (judge 0), published contributions only, self-review 0; `breakdown` gains `reviewsPerformed`; people profiles gain `reviewsPerformed[]` **Withdrawn by ADR 0001. Replaced, see docs/upstream-changes.md** |
 | Editorial soft gate | `toolkit/plugins/openresearch/skills/publish/SKILL.md` | Validator hard-gates; judge referees and writes `<id>--judge.yaml` but never blocks; publish pauses on any `needs-work` for revise **or** contributor override-with-reason (20–500 chars, appended to the record, rendered on the page). `judge.ci` stays `false` **Withdrawn by ADR 0001: reviewers now gate publication. Replaced, see docs/upstream-changes.md** |
-| Record templates | `content/templates/` | `review.yaml`, `replication.yaml` join `adoption.yaml`/`watchlist.yaml` |
+| Record templates | `content/templates/` | `review.yaml`, `replication.yaml` join `adoption.yaml`/`watchlist.yaml` **Withdrawn: the folder is deleted, the Note template moves into the plugin standard. Replaced, see docs/upstream-changes.md** |
 | Masthead CTA | `site/src/components/Masthead.astro` | Nav stays 4 reading items + search; `Contribute` is the single CTA (oxblood), not a fifth nav item |
 
 ## Planned freezes

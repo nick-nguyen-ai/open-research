@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { runValidation } from "../src/runner.js";
 
@@ -20,4 +21,9 @@ test("broken fixture tree reports each expected rule", () => {
 test("real repo content validates clean", () => {
   const realRoot = fileURLToPath(new URL("../..", import.meta.url));
   assert.deepEqual(runValidation(realRoot), []);
+});
+
+test("the validate command exits 0 on the real content tree", () => {
+  const bin = fileURLToPath(new URL("../bin/validate.js", import.meta.url));
+  assert.doesNotThrow(() => execFileSync(process.execPath, [bin], { stdio: "pipe" }));
 });

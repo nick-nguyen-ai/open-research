@@ -34,7 +34,7 @@ function driveServer(requests, expected) {
   });
 }
 
-test("initialize → tools/list → tools/call search over the real corpus", async () => {
+test("initialize → tools/list → tools/call search over the (currently empty) real corpus", async () => {
   const requests = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "0" } } },
     { jsonrpc: "2.0", method: "notifications/initialized" },
@@ -54,9 +54,7 @@ test("initialize → tools/list → tools/call search over the real corpus", asy
 
   assert.equal(call.id, 3);
   assert.ok(Array.isArray(call.result.structuredContent.results));
-  assert.ok(call.result.structuredContent.results.length >= 1);
-  assert.equal(call.result.structuredContent.results[0].slug, "heading-aware-chunking");
-  assert.match(call.result.content[0].text, /heading-aware-chunking/);
+  assert.deepEqual(call.result.structuredContent.results, []); // no contributions in the corpus yet
 });
 
 test("openresearch_answer returns citations; unknown tool errors -32602", async () => {

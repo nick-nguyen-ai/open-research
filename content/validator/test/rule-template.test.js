@@ -19,7 +19,7 @@ function contribution(tier, bodyText) {
   return {
     root: "/fake",
     contributions: [{ dirName: "x", dir: "d", file: "f", frontmatter: { tier }, body: bodyText, raw: "" }],
-    replications: [], endorsements: [], benchmarks: [], errors: []
+    benchmarks: [], errors: []
   };
 }
 

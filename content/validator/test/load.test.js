@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadContent } from "../src/load.js";
 
@@ -21,17 +24,27 @@ test("normalizes unquoted YAML dates to strings", () => {
   assert.equal(content.contributions[0].frontmatter.created, "2026-07-13");
 });
 
-test("loads replication and benchmark records", () => {
+test("loads benchmark records", () => {
   const content = loadContent(root);
-  assert.equal(content.replications.length, 1);
-  assert.equal(content.replications[0].data.outcome, "replicated");
   assert.equal(content.benchmarks.length, 1);
   assert.equal(content.benchmarks[0].data.id, "internal-eval-suite");
 });
 
-test("missing directories yield empty arrays, not errors", () => {
+test("an empty content root yields empty collections and no errors", () => {
+  const empty = mkdtempSync(join(tmpdir(), "empty-content-"));
+  try {
+    const content = loadContent(empty);
+    assert.deepEqual(content, { root: empty, contributions: [], benchmarks: [], watchlist: [], errors: [] });
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test("the retired record collections are no longer loaded", () => {
   const content = loadContent(root);
-  assert.deepEqual(content.endorsements, []);
+  for (const key of ["replications", "endorsements", "adoptions", "reviews"]) {
+    assert.equal(key in content, false, `content.${key} must not exist`);
+  }
 });
 
 test("missing index.md yields a structure finding", () => {

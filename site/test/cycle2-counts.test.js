@@ -1,32 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { derive } from "../scripts/derive.mjs";
-import { loadContent } from "@openresearch/validator/load";
 
 const contentRoot = fileURLToPath(new URL("../../content", import.meta.url));
+const deriveScript = fileURLToPath(new URL("../scripts/derive.mjs", import.meta.url));
 
-test("record has reached 10 published contributions", () => {
-  const { stats, cards } = derive(contentRoot, { rev: () => "test" });
-  // CP-B floor: the soft-launch content bar is >=10 published contributions; later cycles add more.
-  assert.ok(stats.contributions >= 10, `expected >=10 contributions, got ${stats.contributions}`);
-  assert.ok(cards.length >= 10, `expected >=10 cards, got ${cards.length}`);
+test("derive on the shipped content (no contributions yet) returns zero counts and empty collections", () => {
+  const { stats, cards, filters, evidence } = derive(contentRoot, { rev: () => "test" });
+  assert.deepEqual(stats, { contributions: 0, replications: 0, teams: 0 });
+  assert.deepEqual(cards, []);
+  assert.deepEqual(filters, { tiers: [], categories: [], tags: [] });
+  assert.deepEqual(evidence, {});
 });
 
-test("author team + division spread: >=4 teams across >=3 divisions", () => {
-  const { contributions } = loadContent(contentRoot);
-  const published = contributions.filter((c) => c.frontmatter.status === "published");
-  const teams = new Set();
-  const divisions = new Set();
-  for (const c of published) {
-    for (const a of c.frontmatter.authors) {
-      teams.add(a.team);
-      if (a.division) divisions.add(a.division);
-    }
+test("the derive command on empty content writes stats.json with zero counts and does not throw", () => {
+  const empty = mkdtempSync(join(tmpdir(), "empty-content-"));
+  const out = mkdtempSync(join(tmpdir(), "derive-out-"));
+  try {
+    execFileSync(process.execPath, [deriveScript, empty, out], { stdio: "pipe" });
+    const stats = JSON.parse(readFileSync(join(out, "stats.json"), "utf8"));
+    assert.deepEqual(stats, { contributions: 0, replications: 0, teams: 0 });
+    assert.deepEqual(JSON.parse(readFileSync(join(out, "cards.json"), "utf8")), []);
+    assert.deepEqual(JSON.parse(readFileSync(join(out, "evidence.json"), "utf8")), {});
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
   }
-  assert.ok(teams.size >= 4, `expected >=4 author teams, got ${teams.size}`);
-  assert.ok(divisions.size >= 3, `expected >=3 divisions, got ${divisions.size}`);
 });
 
 test("toolkit.json shape matches plugin.json version and skill roster", () => {

@@ -12,7 +12,7 @@ function contribution(body, frontmatter = {}) {
   return {
     root,
     contributions: [{ dirName: "prompt-cache-evals", dir, file, frontmatter, body, raw: "" }],
-    replications: [], endorsements: [], benchmarks: [], errors: []
+    benchmarks: [], errors: []
   };
 }
 
