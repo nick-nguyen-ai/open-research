@@ -19391,7 +19391,7 @@ var session_schema_default = {
     },
     type: { enum: ["paper", "technical-report", "tutorial", "note"] },
     dimension_minimums: {
-      type: "object",
+      type: ["object", "null"],
       additionalProperties: false,
       required: ["soundness", "evidence", "clarity", "usefulness"],
       properties: {

@@ -452,6 +452,12 @@ test("a session with mode judge, or without manifest, standard_sha256, type or d
   }
 });
 
+test("a Note session validates: a Note has no dimension minimums, so it carries null", () => {
+  assert.equal(sessionOk({ ...session, type: "note", dimension_minimums: null }), true);
+  assert.equal(sessionOk({ ...session, dimension_minimums: "none" }), false);
+  assert.equal(sessionOk({ ...session, dimension_minimums: { soundness: 3 } }), false);
+});
+
 test("a session previous needs diff, and role and reviewers are checked", () => {
   const { diff, ...noDiff } = session.previous;
   assert.equal(sessionOk({ ...session, previous: noDiff }), false);

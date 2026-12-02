@@ -11,7 +11,7 @@ dimensions:
   - id: evidence
     question: "Could someone else reproduce it from what is provided?"
     anchors:
-      1: "Another team could not repeat any part of the main result from what is provided"
+      1: "Another team with access could not repeat any part of the main result from what is provided"
       2: "Another team with access could repeat part of the main result, but not all of it, from what is provided"
       3: "Another team with access could repeat the main result"
       4: "Another team with access could repeat every reported result, not only the main one"

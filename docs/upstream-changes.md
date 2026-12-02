@@ -158,3 +158,13 @@ Three rules govern this file:
 4. Set `A4E_RELEASE_CHECK=final` in the job that runs the tests on your main branch and on pull requests into it.
 5. Run `npm run bundle:checks` and commit the bundle.
 **Check:** `npm test` passes from the repository root; `node content/validator/bin/validate.js --standard missing/` exits 2 naming the folder; adding one byte to `standard/common.yaml` without a new release fails the release test with "the standard changed: add a release to standard/releases.json, bump criteria_version and the plugin version".
+
+## 2026-12-03 - Session accepts a Note's null dimension minimums; Evidence score 1 anchor
+**What and why:** A Note has no dimension minimums (its type file says `dimension_minimums: null`), so the session schema now accepts null there and a Note's review session can validate. The Evidence dimension's score 1 anchor now says "with access", as its scores 2, 3 and 4 do, so the scale measures one thing. The anchor change is a change to the standard, so it ships as release `2026.12.1`.
+**Contracts affected:** `content/schemas/session.schema.json` (`dimension_minimums` is an object with the four dimensions, or null); `toolkit/plugins/a4e/standard/dimensions.yaml` (Evidence score 1 anchor); release `2026.12.1` in `version.json`, `releases.json` and `plugin.json`.
+**Files:** `content/schemas/session.schema.json`, `content/validator/test/record-schemas.test.js`, `toolkit/plugins/a4e/standard/{dimensions.yaml,version.json,releases.json}`, `toolkit/plugins/a4e/.claude-plugin/plugin.json`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`
+**Porting steps:**
+1. Make the one-line change in `session.schema.json` and add the test.
+2. Apply the anchor change, add the release entry with the new `standardHash`, bump `criteria_version` and the plugin version together.
+3. Run `npm run bundle:checks` and commit the bundle.
+**Check:** `npm test` passes from the repository root; a session with `type: "note"` and `dimension_minimums: null` validates.
