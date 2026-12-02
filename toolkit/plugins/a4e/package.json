@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "The a4e Claude Code plugin: skills, agents, checks and the standard.",
+  "bin": { "a4e": "bin/a4e.mjs" },
   "engines": { "node": ">=20" },
   "scripts": { "test": "node --test" }
 }

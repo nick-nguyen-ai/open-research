@@ -30,3 +30,4 @@ content/**/*.jpeg binary
 content/**/*.gif binary
 content/**/*.webp binary
 toolkit/plugins/a4e/checks/a4e-checks.mjs text eol=lf
+toolkit/plugins/a4e/bin/a4e.mjs text eol=lf

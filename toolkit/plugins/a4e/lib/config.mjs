@@ -1,0 +1,119 @@
+// The a4e command's configuration and helpers. Everything that touches the machine takes it as a
+// parameter: `home` (default: A4E_HOME, else the user's home folder) and `exec` (default: node's
+// execFile). Tests inject a temp folder and a fake, so nothing here needs the real gh, git or claude.
+import { execFile } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
+export class ConfigError extends Error {}
+export class HandleError extends Error {}
+
+const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Runs a command and resolves { stdout }; rejects when it cannot start or exits non-zero.
+export const defaultExec = (cmd, args = [], options = {}) => execFileAsync(cmd, args, { encoding: "utf8", windowsHide: true, ...options });
+
+// A4E_HOME lets the command's tests (and a user who wants it) keep the configuration somewhere else.
+export function defaultHome() {
+  return process.env.A4E_HOME || homedir();
+}
+
+const configFile = (home) => join(home ?? defaultHome(), ".a4e", "config.json");
+
+// Imports the plugin's own bundle by file URL: nothing is fetched or cloned to check a contribution.
+export function loadChecks(pluginDir = PLUGIN_DIR) {
+  return import(pathToFileURL(join(pluginDir, "checks", "a4e-checks.mjs")).href);
+}
+
+export async function loadPluginStandard(pluginDir = PLUGIN_DIR) {
+  const checks = await loadChecks(pluginDir);
+  return checks.loadStandard(join(pluginDir, "standard"));
+}
+
+// ~/.a4e/config.json: { platform?: string }. An absent file is an empty configuration.
+export async function readConfig({ home } = {}) {
+  const file = configFile(home);
+  let text;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (err) {
+    if (err.code === "ENOENT") return {};
+    throw err;
+  }
+  let config;
+  try {
+    config = JSON.parse(text);
+  } catch (err) {
+    throw new ConfigError(`${file} is not valid JSON (${err.message}); fix or delete the file`);
+  }
+  if (config === null || typeof config !== "object" || Array.isArray(config)) {
+    throw new ConfigError(`${file} must hold a JSON object; fix or delete the file`);
+  }
+  return config;
+}
+
+export async function writeConfig({ home } = {}, patch) {
+  const next = { ...(await readConfig({ home })), ...patch };
+  const file = configFile(home);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, `${JSON.stringify(next, null, 2)}\n`);
+  return next;
+}
+
+// Refuses a path that is not a git repository with an origin remote, naming the path.
+export async function checkPlatform(path, exec = defaultExec) {
+  try {
+    const { stdout } = await exec("git", ["-C", path, "remote", "get-url", "origin"]);
+    if (String(stdout).trim() !== "") return;
+  } catch {
+    // falls through to the refusal
+  }
+  throw new ConfigError(`${path} is not a git repository with an origin remote; give the folder where you cloned the platform repository`);
+}
+
+// The platform repository folder: the configured path, or ask once through `ask` and store the answer.
+export async function platformDir({ home, ask, exec = defaultExec } = {}) {
+  const stored = (await readConfig({ home })).platform;
+  if (typeof stored === "string" && stored !== "") {
+    await checkPlatform(stored, exec);
+    return stored;
+  }
+  const answer = String((await ask?.()) ?? "").trim();
+  if (answer === "") throw new ConfigError("no platform repository folder given; run a4e config set platform <path>");
+  const path = resolve(answer);
+  await checkPlatform(path, exec);
+  await writeConfig({ home }, { platform: path });
+  return path;
+}
+
+// --handle, else git config a4e.handle, else the signed-in gh user; nothing else is guessed.
+export async function resolveHandle({ flag, exec = defaultExec } = {}) {
+  if (typeof flag === "string" && flag.trim() !== "") return flag.trim();
+  for (const [cmd, args] of [["git", ["config", "--get", "a4e.handle"]], ["gh", ["api", "user", "--jq", ".login"]]]) {
+    try {
+      const { stdout } = await exec(cmd, args);
+      if (String(stdout).trim() !== "") return String(stdout).trim();
+    } catch {
+      // not set, or the tool is not installed or not signed in: try the next source
+    }
+  }
+  throw new HandleError("set your handle with --handle or git config a4e.handle");
+}
+
+// The Claude Code the user runs, against the one the plugin was tested with (compat.json).
+export async function claudeCodeVersion({ exec = defaultExec, pluginDir = PLUGIN_DIR } = {}) {
+  const supported = JSON.parse(await readFile(join(pluginDir, "compat.json"), "utf8")).claude_code;
+  let running = "unknown";
+  try {
+    const { stdout } = await exec("claude", ["--version"]);
+    running = String(stdout).match(/\d+\.\d+\.\d+/)?.[0] ?? "unknown";
+  } catch {
+    // claude is not on the PATH
+  }
+  return { running, supported, matches: running === supported };
+}
