@@ -137,3 +137,341 @@ test("a pointer may be a JSON pointer, the empty pointer or a CSV cell", () => {
   assert.equal(claimsOk(withPointer("accuracy")), false);
   assert.equal(claimsOk(withPointer("row:x,col:a")), false);
 });
+
+// ---- run record (spec 5.4) ---------------------------------------------------------------------
+
+const H = "a".repeat(64);
+const liveRecord = {
+  id: "treat-01",
+  recorded: "live",
+  role: "treatment",
+  experiment_plan: { path: "plan.md", sha256: H },
+  observed: {
+    command: "python eval.py --config configs/treatment.yaml",
+    code: { repository: "https://example.org/r.git", commit: "abc123", dirty: false },
+    runtime: "python 3.12.4",
+    environment: { setup_command: "uv sync --frozen", path: ".venv", lockfile: { path: "uv.lock", sha256: H } },
+    config: [{ path: "code/configs/treatment.yaml", sha256: H }],
+    started: "2026-11-20T09:14:00Z",
+    ended: "2026-11-20T09:52:10Z",
+    exit_code: 0,
+    outputs: [{ path: "results/treat-01/scores.json", sha256: H }]
+  },
+  supplied: {
+    models: ["claude-opus-5-5"],
+    settings: { temperature: 0 },
+    seeds: [0, 1, 2],
+    data: [{ name: "d", version: "1", access: "ask the data team", classification: "internal" }],
+    hardware: "1 GPU",
+    environment_clean: false,
+    synthetic: { generator: "scripts/make_sample.py", seed: 7 }
+  }
+};
+const afterRecord = {
+  id: "base-01",
+  recorded: "after-the-fact",
+  role: "baseline",
+  observed: { outputs: [{ path: "results/base-01/s.json", sha256: H }], recorded_at: "2026-12-02T10:00:00Z" },
+  supplied: { command: "python old.py", exit_code: 0 }
+};
+
+function runOk(record) {
+  return getValidator("run-record")(record);
+}
+function liveWith(patch) {
+  return { ...liveRecord, observed: { ...liveRecord.observed, ...patch } };
+}
+function liveWithout(key) {
+  const { [key]: _gone, ...observed } = liveRecord.observed;
+  return { ...liveRecord, observed };
+}
+
+test("a complete live record validates", () => {
+  assert.equal(runOk(liveRecord), true);
+});
+
+test("a live record with exit_code 2 and no outputs validates", () => {
+  assert.equal(runOk(liveWith({ exit_code: 2, outputs: [] })), true);
+});
+
+test("a live record without exit_code, command or outputs fails", () => {
+  assert.equal(runOk(liveWithout("exit_code")), false);
+  assert.equal(runOk(liveWithout("command")), false);
+  assert.equal(runOk(liveWithout("outputs")), false);
+  assert.equal(runOk(liveWithout("code")), false);
+});
+
+test("a live record cannot carry the after-the-fact fields, and exit_code must be an integer", () => {
+  assert.equal(runOk(liveWith({ exit_code: "unknown" })), false);
+  assert.equal(runOk(liveWith({ exit_code: 0.5 })), false);
+  assert.equal(runOk(liveWith({ started: "unknown" })), false);
+  assert.equal(runOk({ ...liveRecord, supplied: { command: "x" } }), false);
+});
+
+test("an after-the-fact record with command only in supplied validates", () => {
+  assert.equal(runOk(afterRecord), true);
+});
+
+test("an after-the-fact record with exit_code unknown validates, and its unknowns are allowed", () => {
+  const supplied = { command: "unknown", exit_code: "unknown", code: "unknown", runtime: "unknown", started: "unknown", ended: "unknown" };
+  assert.equal(runOk({ ...afterRecord, supplied }), true);
+  assert.equal(runOk({ ...afterRecord, supplied: { command: "x", exit_code: "later" } }), false);
+});
+
+test("an after-the-fact record needs command and exit_code in supplied, and recorded_at in observed", () => {
+  assert.equal(runOk({ ...afterRecord, supplied: { exit_code: 0 } }), false);
+  assert.equal(runOk({ ...afterRecord, supplied: { command: "x" } }), false);
+  assert.equal(runOk({ ...afterRecord, observed: { outputs: [] } }), false);
+  assert.equal(runOk({ ...afterRecord, observed: { ...afterRecord.observed, command: "x" } }), false);
+  assert.equal(runOk({ ...afterRecord, observed: { recorded_at: "2026-12-02T10:00:00Z" } }), false);
+});
+
+test("a run record needs both parts, a known role and a recorded value from the list", () => {
+  assert.equal(runOk({ ...liveRecord, recorded: "later" }), false);
+  assert.equal(runOk({ ...liveRecord, role: "control" }), false);
+  const { supplied, ...noSupplied } = liveRecord;
+  assert.equal(runOk(noSupplied), false);
+  const { role, ...noRole } = liveRecord;
+  assert.equal(runOk(noRole), false);
+  assert.equal(runOk({ ...liveRecord, extra: 1 }), false);
+});
+
+test("a data entry needs name, version, access and classification", () => {
+  for (const key of ["name", "version", "access", "classification"]) {
+    const entry = { name: "d", version: "1", access: "ask", classification: "internal" };
+    delete entry[key];
+    assert.equal(runOk({ ...liveRecord, supplied: { data: [entry] } }), false, key);
+  }
+});
+
+test("dirty code needs exactly one of patch and unrebuildable", () => {
+  const code = { repository: "r", commit: "c", dirty: true };
+  assert.equal(runOk(liveWith({ code })), false);
+  assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "patch over 5 MB" } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H, unrebuildable: "x" } })), false);
+  assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch" } })), false);
+  const untracked = [{ path: "helper.py", sha256: H }];
+  assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H, untracked } })), true);
+});
+
+test("a synthetic declaration needs a generator; a conversion needs all four parts", () => {
+  assert.equal(runOk({ ...liveRecord, supplied: { synthetic: { seed: 7 } } }), false);
+  assert.equal(runOk({ ...liveRecord, supplied: { synthetic: { generator: "g.py" } } }), true);
+  assert.equal(runOk({ ...liveRecord, supplied: { synthetic: { generator: "g.py", seed: 1.5 } } }), false);
+  const conversion = { original: "old.xlsx", original_sha256: H, method: "saved as csv", lost: ["formatting"] };
+  assert.equal(runOk({ ...liveRecord, supplied: { conversion } }), true);
+  assert.equal(runOk({ ...liveRecord, supplied: { conversion: { ...conversion, lost: undefined } } }), false);
+});
+
+test("an output with derived_from needs path, sha256, size and method", () => {
+  const derived_from = { path: "big.csv", sha256: H, size: 9000000, method: "python summarise.py" };
+  const out = (d) => liveWith({ outputs: [{ path: "results/treat-01/summary.json", sha256: H, derived_from: d }] });
+  assert.equal(runOk(out(derived_from)), true);
+  const { method, ...noMethod } = derived_from;
+  assert.equal(runOk(out(noMethod)), false);
+  const { size, ...noSize } = derived_from;
+  assert.equal(runOk(out(noSize)), false);
+});
+
+test("a hash must be 64 lowercase hex characters", () => {
+  assert.equal(runOk(liveWith({ outputs: [{ path: "results/treat-01/a.json", sha256: "1" }] })), false);
+  assert.equal(runOk({ ...liveRecord, experiment_plan: { path: "plan.md", sha256: "A".repeat(64) } }), false);
+});
+
+// ---- scorecard, reviewer output (spec 5.5) -----------------------------------------------------
+
+const answerPass = {
+  id: "T1",
+  interpretation: "The check asks for a baseline run.",
+  expects: "a baseline run record",
+  shows: "evidence/runs/base-01.yaml",
+  pass: true,
+  evidence: ["index.md#results"]
+};
+const answerFail = {
+  ...answerPass,
+  id: "T4",
+  pass: false,
+  what: "The table has no baseline.",
+  where: "index.md#results",
+  fix: "Add the baseline row."
+};
+const dim = { score: 3, rationale: "Sound enough overall.", improvement: "Add one more ablation." };
+const reviewerOutput = {
+  n: 1,
+  checks: [answerPass, answerFail],
+  dimensions: { soundness: dim, evidence: dim, clarity: { ...dim, score: 4 }, usefulness: dim },
+  summary: "Close, one gap."
+};
+const scorecard = {
+  schema: "a4e/scorecard@1",
+  contribution: "eval-cost-note",
+  type: "technical-report",
+  round: 1,
+  fingerprint: "v1:" + "b".repeat(64),
+  manifest: [{ path: "index.md", sha256: H }],
+  standard_sha256: "c".repeat(64),
+  criteria_version: "2026.12.0",
+  reviewer_version: { requested_model_id: "claude-opus-5-5", prompt_sha256: H, claude_code_version: "2.1.0" },
+  run_by: { handle: "nick-l", role: "author" },
+  session: "s-1",
+  isolation: "fresh subagent per reviewer; read-only tools; saw only a sandbox copy of the contribution",
+  created: "2026-12-02T10:00:00Z",
+  reviewers: [reviewerOutput],
+  combined: {
+    checks: [
+      { id: "T1", must_pass: true, result: "pass" },
+      { id: "T4", must_pass: true, result: "fail" }
+    ],
+    dimensions: { soundness: 3, evidence: 3, clarity: 4, usefulness: 3 }
+  },
+  failed: [{ id: "T4", kind: "check", what: "w", where: "index.md#results", fix: "f" }],
+  decision: "fail"
+};
+
+function cardOk(card) {
+  return getValidator("scorecard")(card);
+}
+function cardWithout(key) {
+  const { [key]: _gone, ...rest } = scorecard;
+  return rest;
+}
+
+test("a complete scorecard validates, and so does round 2 with previous_round", () => {
+  assert.equal(cardOk(scorecard), true);
+  const two = { ...scorecard, round: 2, previous_round: { round: 1, failed: ["T4"], diff: "available" } };
+  assert.equal(cardOk(two), true);
+  assert.equal(cardOk({ ...two, previous_round: { round: 1, failed: [], diff: "unknown" } }), true);
+  assert.equal(cardOk({ ...scorecard, calibration: false }), true);
+});
+
+test("round 2 without previous_round fails, and a previous_round diff must be known", () => {
+  assert.equal(cardOk({ ...scorecard, round: 2 }), false);
+  assert.equal(cardOk({ ...scorecard, round: 2, previous_round: { round: 1, failed: [], diff: "maybe" } }), false);
+  assert.equal(cardOk({ ...scorecard, round: 0 }), false);
+});
+
+test("a dimension score of 5 or 0 fails; a dimension without rationale fails", () => {
+  const withDim = (d) => ({ ...scorecard, reviewers: [{ ...reviewerOutput, dimensions: { ...reviewerOutput.dimensions, soundness: d } }] });
+  assert.equal(cardOk(withDim({ ...dim, score: 5 })), false);
+  assert.equal(cardOk(withDim({ ...dim, score: 0 })), false);
+  assert.equal(cardOk(withDim({ ...dim, score: 2.5 })), false);
+  assert.equal(cardOk(withDim({ score: 3, improvement: dim.improvement })), false);
+  assert.equal(cardOk(withDim({ ...dim, rationale: "short" })), false);
+});
+
+test("an answer with empty evidence fails, and a failing answer needs what, where and fix", () => {
+  const withAnswers = (checks) => ({ ...scorecard, reviewers: [{ ...reviewerOutput, checks }] });
+  assert.equal(cardOk(withAnswers([{ ...answerPass, evidence: [] }])), false);
+  for (const key of ["what", "where", "fix"]) {
+    const bad = { ...answerFail };
+    delete bad[key];
+    assert.equal(cardOk(withAnswers([bad])), false, key);
+  }
+  assert.equal(cardOk(withAnswers([{ ...answerPass, interpretation: "short" }])), false);
+});
+
+test("an unknown role, calibration true, a sha256 fingerprint and a missing standard hash fail", () => {
+  assert.equal(cardOk({ ...scorecard, run_by: { handle: "nick-l", role: "editor" } }), false);
+  assert.equal(cardOk({ ...scorecard, calibration: true }), false);
+  assert.equal(cardOk({ ...scorecard, fingerprint: "sha256:" + "b".repeat(64) }), false);
+  assert.equal(cardOk({ ...cardWithout("standard_sha256"), trusted_commit: "abc" }), false);
+  assert.equal(cardOk(cardWithout("standard_sha256")), false);
+  assert.equal(cardOk({ ...scorecard, trusted_commit: "abc" }), false);
+});
+
+test("a scorecard needs its required fields and known enums", () => {
+  for (const key of ["schema", "contribution", "type", "manifest", "reviewers", "combined", "failed", "decision", "isolation", "session"]) {
+    assert.equal(cardOk(cardWithout(key)), false, key);
+  }
+  assert.equal(cardOk({ ...scorecard, decision: "maybe" }), false);
+  assert.equal(cardOk({ ...scorecard, decision: "needs-editor" }), true);
+  assert.equal(cardOk({ ...scorecard, schema: "a4e/scorecard@2" }), false);
+  assert.equal(cardOk({ ...scorecard, type: "finding" }), false);
+  assert.equal(cardOk({ ...scorecard, failed: [{ id: "T4", kind: "rule", what: "w", where: "x", fix: "f" }] }), false);
+  assert.equal(cardOk({ ...scorecard, combined: { ...scorecard.combined, checks: [{ id: "T4", must_pass: true, result: "maybe" }] } }), false);
+  assert.equal(cardOk({ ...scorecard, reviewers: [{ ...reviewerOutput, n: 0 }] }), false);
+});
+
+test("getValidator('reviewer-output') accepts one reviewer object and rejects a bad one", () => {
+  const v = getValidator("reviewer-output");
+  assert.equal(v(reviewerOutput), true);
+  assert.equal(v({ ...reviewerOutput, checks: [{ ...answerFail, fix: undefined }] }), false);
+  assert.equal(v({ ...reviewerOutput, dimensions: { ...reviewerOutput.dimensions, clarity: { ...dim, score: 9 } } }), false);
+  assert.equal(v(scorecard), false);
+  const { summary, ...noSummary } = reviewerOutput;
+  assert.equal(v(noSummary), false);
+});
+
+// ---- session manifest (spec 6.4) and work manifest ---------------------------------------------
+
+const session = {
+  session_id: "s-20261202-1",
+  mode: "review",
+  role: "author",
+  handle: "nick-l",
+  contribution_id: "eval-cost-note",
+  contribution_dir: "/work/contributions/eval-cost-note",
+  manifest: [{ path: "index.md", sha256: H }],
+  fingerprint: "v1:" + "b".repeat(64),
+  criteria_version: "2026.12.0",
+  standard_sha256: "c".repeat(64),
+  prompt_sha256: H,
+  requested_model_id: "claude-opus-5-5",
+  plugin_dir: "/plugin",
+  standard_dir: "/plugin/standard",
+  applicable: [{ id: "T1", kind: "check", must_pass: true }],
+  reviewers: 2,
+  round: 2,
+  previous: { round: 1, failed: [{ id: "T4", kind: "check", what: "w", where: "x", fix: "f" }], diff: "unknown" },
+  type: "technical-report",
+  dimension_minimums: { soundness: 3, evidence: 3, clarity: 2, usefulness: 2 },
+  sandbox_dir: "/tmp/sandbox",
+  created: "2026-12-02T10:00:00Z"
+};
+
+function sessionOk(s) {
+  return getValidator("session")(s);
+}
+function sessionWithout(key) {
+  const { [key]: _gone, ...rest } = session;
+  return rest;
+}
+
+test("a session manifest validates, with null role, round and previous, and with a run_dir", () => {
+  assert.equal(sessionOk(session), true);
+  assert.equal(sessionOk({ ...session, mode: "calibration", role: null, round: null, previous: null, run_dir: "/runs/1" }), true);
+  assert.equal(sessionOk({ ...session, mode: "review", role: "rerun" }), true);
+});
+
+test("a session with mode judge, or without manifest, standard_sha256, type or dimension_minimums, fails", () => {
+  assert.equal(sessionOk({ ...session, mode: "judge" }), false);
+  for (const key of ["manifest", "standard_sha256", "type", "dimension_minimums", "fingerprint", "sandbox_dir", "applicable", "previous", "round"]) {
+    assert.equal(sessionOk(sessionWithout(key)), false, key);
+  }
+});
+
+test("a session previous needs diff, and role and reviewers are checked", () => {
+  const { diff, ...noDiff } = session.previous;
+  assert.equal(sessionOk({ ...session, previous: noDiff }), false);
+  assert.equal(sessionOk({ ...session, previous: { ...session.previous, diff: "later" } }), false);
+  assert.equal(sessionOk({ ...session, role: "editor" }), false);
+  assert.equal(sessionOk({ ...session, reviewers: 0 }), false);
+  assert.equal(sessionOk({ ...session, round: 0 }), false);
+  assert.equal(sessionOk({ ...session, dimension_minimums: { soundness: 3 } }), false);
+});
+
+test("a work manifest validates and needs a contribution", () => {
+  const v = getValidator("work-manifest");
+  const manifest = { contribution: "eval-cost-note", type: "paper", paper_kind: "empirical", briefs: ["briefs/a.md"], runs: ["treat-01"] };
+  assert.equal(v(manifest), true);
+  const pr = { number: 12, url: "https://example.org/pull/12", branch: "a4e/x", head_commit: "abc123" };
+  assert.equal(v({ ...manifest, pull_request: pr }), true);
+  assert.equal(v({ ...manifest, pull_request: { ...pr, head_repo: "me/fork" } }), true);
+  const { contribution, ...rest } = manifest;
+  assert.equal(v(rest), false);
+  assert.equal(v({ ...manifest, type: "finding" }), false);
+  assert.equal(v({ ...manifest, pull_request: { number: 0, url: "u", branch: "b", head_commit: "c" } }), false);
+  assert.equal(v({ ...manifest, runs: "treat-01" }), false);
+});

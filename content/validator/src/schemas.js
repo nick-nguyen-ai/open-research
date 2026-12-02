@@ -4,17 +4,39 @@ import benchmark from "../../schemas/benchmark.schema.json" with { type: "json" 
 import claims from "../../schemas/claims.schema.json" with { type: "json" };
 import contribution from "../../schemas/contribution.schema.json" with { type: "json" };
 import references from "../../schemas/references.schema.json" with { type: "json" };
+import runRecord from "../../schemas/run-record.schema.json" with { type: "json" };
+import scorecard from "../../schemas/scorecard.schema.json" with { type: "json" };
+import session from "../../schemas/session.schema.json" with { type: "json" };
 import watchlist from "../../schemas/watchlist.schema.json" with { type: "json" };
+import workManifest from "../../schemas/work-manifest.schema.json" with { type: "json" };
 
-const SCHEMAS = { benchmark, claims, contribution, references, watchlist };
+const SCHEMAS = {
+  benchmark,
+  claims,
+  contribution,
+  references,
+  "run-record": runRecord,
+  scorecard,
+  session,
+  watchlist,
+  "work-manifest": workManifest
+};
 
-const ajv = new Ajv({ allErrors: true, strict: true });
+const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
 addFormats(ajv);
 
 const validators = {};
 for (const [name, schema] of Object.entries(SCHEMAS)) {
   validators[name] = ajv.compile(schema);
 }
+
+// One reviewer's output alone (the "reviewer" definition of the scorecard), used by `finish`.
+validators["reviewer-output"] = ajv.compile({
+  $schema: scorecard.$schema,
+  title: "Reviewer output",
+  ...scorecard.definitions.reviewer,
+  definitions: scorecard.definitions
+});
 
 export function getValidator(name) {
   const v = validators[name];

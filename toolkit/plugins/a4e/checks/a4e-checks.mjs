@@ -18127,7 +18127,7 @@ __export(schema_exports, {
   CHECKS: () => CHECKS,
   check: () => check
 });
-import { join as join3 } from "node:path";
+import { join as join3, posix as posix3 } from "node:path";
 
 // content/validator/src/schemas.js
 var import_ajv = __toESM(require_ajv(), 1);
@@ -18422,6 +18422,814 @@ var references_schema_default = {
   }
 };
 
+// content/schemas/run-record.schema.json
+var run_record_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Run record (evidence/runs/<run-id>.yaml)",
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "id",
+    "recorded",
+    "role",
+    "observed",
+    "supplied"
+  ],
+  properties: {
+    id: {
+      $ref: "#/definitions/name"
+    },
+    recorded: {
+      enum: [
+        "live",
+        "after-the-fact"
+      ]
+    },
+    role: {
+      enum: [
+        "baseline",
+        "treatment",
+        "other"
+      ]
+    },
+    experiment_plan: {
+      $ref: "#/definitions/fileHash"
+    },
+    observed: {
+      type: "object"
+    },
+    supplied: {
+      type: "object"
+    }
+  },
+  allOf: [
+    {
+      if: {
+        properties: {
+          recorded: {
+            const: "live"
+          }
+        },
+        required: [
+          "recorded"
+        ]
+      },
+      then: {
+        properties: {
+          observed: {
+            $ref: "#/definitions/liveObserved"
+          },
+          supplied: {
+            $ref: "#/definitions/liveSupplied"
+          }
+        }
+      }
+    },
+    {
+      if: {
+        properties: {
+          recorded: {
+            const: "after-the-fact"
+          }
+        },
+        required: [
+          "recorded"
+        ]
+      },
+      then: {
+        properties: {
+          observed: {
+            $ref: "#/definitions/afterObserved"
+          },
+          supplied: {
+            $ref: "#/definitions/afterSupplied"
+          }
+        }
+      }
+    }
+  ],
+  definitions: {
+    name: {
+      type: "string",
+      pattern: "^[a-z0-9][a-z0-9-]*$"
+    },
+    text: {
+      type: "string",
+      minLength: 1
+    },
+    hash: {
+      type: "string",
+      pattern: "^[0-9a-f]{64}$"
+    },
+    time: {
+      type: "string",
+      format: "date-time"
+    },
+    fileHash: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "path",
+        "sha256"
+      ],
+      properties: {
+        path: {
+          $ref: "#/definitions/text"
+        },
+        sha256: {
+          $ref: "#/definitions/hash"
+        }
+      }
+    },
+    unknown: {
+      const: "unknown"
+    },
+    output: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "path",
+        "sha256"
+      ],
+      properties: {
+        path: {
+          $ref: "#/definitions/text"
+        },
+        sha256: {
+          $ref: "#/definitions/hash"
+        },
+        derived_from: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "path",
+            "sha256",
+            "size",
+            "method"
+          ],
+          properties: {
+            path: {
+              $ref: "#/definitions/text"
+            },
+            sha256: {
+              $ref: "#/definitions/hash"
+            },
+            size: {
+              type: "integer",
+              minimum: 0
+            },
+            method: {
+              $ref: "#/definitions/text"
+            }
+          }
+        }
+      }
+    },
+    outputs: {
+      type: "array",
+      items: {
+        $ref: "#/definitions/output"
+      }
+    },
+    code: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "repository",
+        "commit",
+        "dirty"
+      ],
+      properties: {
+        repository: {
+          $ref: "#/definitions/text"
+        },
+        commit: {
+          $ref: "#/definitions/text"
+        },
+        dirty: {
+          type: "boolean"
+        },
+        patch: {
+          $ref: "#/definitions/text"
+        },
+        patch_sha256: {
+          $ref: "#/definitions/hash"
+        },
+        untracked: {
+          type: "array",
+          items: {
+            $ref: "#/definitions/fileHash"
+          }
+        },
+        unrebuildable: {
+          $ref: "#/definitions/text"
+        }
+      },
+      dependencies: {
+        patch: [
+          "patch_sha256"
+        ],
+        patch_sha256: [
+          "patch"
+        ]
+      },
+      if: {
+        properties: {
+          dirty: {
+            const: true
+          }
+        },
+        required: [
+          "dirty"
+        ]
+      },
+      then: {
+        oneOf: [
+          { properties: { patch: true }, required: ["patch"] },
+          { properties: { unrebuildable: true }, required: ["unrebuildable"] }
+        ]
+      }
+    },
+    environment: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "setup_command",
+        "path",
+        "lockfile"
+      ],
+      properties: {
+        setup_command: {
+          $ref: "#/definitions/text"
+        },
+        path: {
+          $ref: "#/definitions/text"
+        },
+        lockfile: {
+          $ref: "#/definitions/fileHash"
+        }
+      }
+    },
+    liveObserved: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "command",
+        "code",
+        "runtime",
+        "started",
+        "ended",
+        "exit_code",
+        "outputs"
+      ],
+      properties: {
+        command: {
+          $ref: "#/definitions/text"
+        },
+        code: {
+          $ref: "#/definitions/code"
+        },
+        runtime: {
+          $ref: "#/definitions/text"
+        },
+        environment: {
+          $ref: "#/definitions/environment"
+        },
+        config: {
+          type: "array",
+          items: {
+            $ref: "#/definitions/fileHash"
+          }
+        },
+        started: {
+          $ref: "#/definitions/time"
+        },
+        ended: {
+          $ref: "#/definitions/time"
+        },
+        exit_code: {
+          type: "integer"
+        },
+        outputs: {
+          $ref: "#/definitions/outputs"
+        }
+      }
+    },
+    afterObserved: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "outputs",
+        "recorded_at"
+      ],
+      properties: {
+        outputs: {
+          $ref: "#/definitions/outputs"
+        },
+        recorded_at: {
+          $ref: "#/definitions/time"
+        }
+      }
+    },
+    liveSupplied: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        models: {
+          $ref: "#/definitions/models"
+        },
+        settings: {
+          $ref: "#/definitions/settings"
+        },
+        seeds: {
+          $ref: "#/definitions/seeds"
+        },
+        data: {
+          $ref: "#/definitions/data"
+        },
+        hardware: {
+          $ref: "#/definitions/hardware"
+        },
+        environment_clean: {
+          $ref: "#/definitions/environmentClean"
+        },
+        synthetic: {
+          $ref: "#/definitions/synthetic"
+        },
+        conversion: {
+          $ref: "#/definitions/conversion"
+        }
+      }
+    },
+    afterSupplied: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "command",
+        "exit_code"
+      ],
+      properties: {
+        command: {
+          $ref: "#/definitions/text"
+        },
+        exit_code: {
+          anyOf: [
+            {
+              type: "integer"
+            },
+            {
+              $ref: "#/definitions/unknown"
+            }
+          ]
+        },
+        code: {
+          anyOf: [
+            {
+              $ref: "#/definitions/code"
+            },
+            {
+              $ref: "#/definitions/unknown"
+            }
+          ]
+        },
+        runtime: {
+          $ref: "#/definitions/text"
+        },
+        started: {
+          anyOf: [
+            {
+              $ref: "#/definitions/time"
+            },
+            {
+              $ref: "#/definitions/unknown"
+            }
+          ]
+        },
+        ended: {
+          anyOf: [
+            {
+              $ref: "#/definitions/time"
+            },
+            {
+              $ref: "#/definitions/unknown"
+            }
+          ]
+        },
+        models: {
+          $ref: "#/definitions/models"
+        },
+        settings: {
+          $ref: "#/definitions/settings"
+        },
+        seeds: {
+          $ref: "#/definitions/seeds"
+        },
+        data: {
+          $ref: "#/definitions/data"
+        },
+        hardware: {
+          $ref: "#/definitions/hardware"
+        },
+        environment_clean: {
+          $ref: "#/definitions/environmentClean"
+        },
+        synthetic: {
+          $ref: "#/definitions/synthetic"
+        },
+        conversion: {
+          $ref: "#/definitions/conversion"
+        }
+      }
+    },
+    models: {
+      type: "array",
+      items: {
+        $ref: "#/definitions/text"
+      }
+    },
+    settings: {
+      type: "object"
+    },
+    seeds: {
+      type: "array",
+      items: {
+        type: "integer"
+      }
+    },
+    data: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "name",
+          "version",
+          "access",
+          "classification"
+        ],
+        properties: {
+          name: {
+            $ref: "#/definitions/text"
+          },
+          version: {
+            $ref: "#/definitions/text"
+          },
+          access: {
+            $ref: "#/definitions/text"
+          },
+          classification: {
+            $ref: "#/definitions/text"
+          }
+        }
+      }
+    },
+    hardware: {
+      $ref: "#/definitions/text"
+    },
+    environmentClean: {
+      type: "boolean"
+    },
+    synthetic: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "generator"
+      ],
+      properties: {
+        generator: {
+          $ref: "#/definitions/text"
+        },
+        seed: {
+          type: "integer"
+        }
+      }
+    },
+    conversion: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "original",
+        "original_sha256",
+        "method",
+        "lost"
+      ],
+      properties: {
+        original: {
+          $ref: "#/definitions/text"
+        },
+        original_sha256: {
+          $ref: "#/definitions/hash"
+        },
+        method: {
+          $ref: "#/definitions/text"
+        },
+        lost: {
+          type: "array",
+          items: {
+            $ref: "#/definitions/text"
+          }
+        }
+      }
+    }
+  }
+};
+
+// content/schemas/scorecard.schema.json
+var scorecard_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Scorecard (reviews/round-NN.json)",
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "schema",
+    "contribution",
+    "type",
+    "round",
+    "fingerprint",
+    "manifest",
+    "standard_sha256",
+    "criteria_version",
+    "reviewer_version",
+    "run_by",
+    "session",
+    "isolation",
+    "created",
+    "reviewers",
+    "combined",
+    "failed",
+    "decision"
+  ],
+  properties: {
+    schema: { const: "a4e/scorecard@1" },
+    contribution: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 80 },
+    type: { enum: ["paper", "technical-report", "tutorial", "note"] },
+    round: { type: "integer", minimum: 1 },
+    fingerprint: { type: "string", pattern: "^v1:[0-9a-f]{64}$" },
+    manifest: { type: "array", minItems: 1, items: { $ref: "#/definitions/fileHash" } },
+    standard_sha256: { $ref: "#/definitions/hash" },
+    criteria_version: { $ref: "#/definitions/text" },
+    reviewer_version: {
+      type: "object",
+      additionalProperties: false,
+      required: ["requested_model_id", "prompt_sha256", "claude_code_version"],
+      properties: {
+        requested_model_id: { $ref: "#/definitions/text" },
+        prompt_sha256: { $ref: "#/definitions/hash" },
+        claude_code_version: { $ref: "#/definitions/text" }
+      }
+    },
+    run_by: {
+      type: "object",
+      additionalProperties: false,
+      required: ["handle", "role"],
+      properties: {
+        handle: { type: "string", pattern: "^[A-Za-z0-9-]{1,39}$" },
+        role: { enum: ["author", "independent"] }
+      }
+    },
+    session: { $ref: "#/definitions/text" },
+    isolation: { $ref: "#/definitions/text" },
+    created: { type: "string", format: "date-time" },
+    previous_round: {
+      type: "object",
+      additionalProperties: false,
+      required: ["round", "failed", "diff"],
+      properties: {
+        round: { type: "integer", minimum: 1 },
+        failed: { type: "array", items: { $ref: "#/definitions/text" } },
+        diff: { enum: ["available", "unknown"] }
+      }
+    },
+    calibration: { const: false },
+    reviewers: { type: "array", minItems: 1, items: { $ref: "#/definitions/reviewer" } },
+    combined: {
+      type: "object",
+      additionalProperties: false,
+      required: ["checks", "dimensions"],
+      properties: {
+        checks: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["id", "must_pass", "result"],
+            properties: {
+              id: { $ref: "#/definitions/text" },
+              must_pass: { type: "boolean" },
+              result: { enum: ["pass", "fail", "split"] }
+            }
+          }
+        },
+        dimensions: {
+          type: "object",
+          additionalProperties: false,
+          required: ["soundness", "evidence", "clarity", "usefulness"],
+          properties: {
+            soundness: { $ref: "#/definitions/combinedScore" },
+            evidence: { $ref: "#/definitions/combinedScore" },
+            clarity: { $ref: "#/definitions/combinedScore" },
+            usefulness: { $ref: "#/definitions/combinedScore" }
+          }
+        }
+      }
+    },
+    failed: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "kind", "what", "where", "fix"],
+        properties: {
+          id: { $ref: "#/definitions/text" },
+          kind: { enum: ["check", "dimension"] },
+          what: { $ref: "#/definitions/text" },
+          where: { $ref: "#/definitions/text" },
+          fix: { $ref: "#/definitions/text" }
+        }
+      }
+    },
+    decision: { enum: ["pass", "fail", "needs-editor"] }
+  },
+  if: { properties: { round: { type: "integer", minimum: 2 } }, required: ["round"] },
+  then: { properties: { previous_round: true }, required: ["previous_round"] },
+  definitions: {
+    text: { type: "string", minLength: 1 },
+    hash: { type: "string", pattern: "^[0-9a-f]{64}$" },
+    fileHash: {
+      type: "object",
+      additionalProperties: false,
+      required: ["path", "sha256"],
+      properties: { path: { $ref: "#/definitions/text" }, sha256: { $ref: "#/definitions/hash" } }
+    },
+    combinedScore: { type: "number", minimum: 1, maximum: 4 },
+    answer: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "interpretation", "expects", "shows", "pass", "evidence"],
+      properties: {
+        id: { $ref: "#/definitions/text" },
+        interpretation: { type: "string", minLength: 10 },
+        expects: { $ref: "#/definitions/text" },
+        shows: { $ref: "#/definitions/text" },
+        pass: { type: "boolean" },
+        evidence: { type: "array", minItems: 1, items: { $ref: "#/definitions/text" } },
+        what: { $ref: "#/definitions/text" },
+        where: { $ref: "#/definitions/text" },
+        fix: { $ref: "#/definitions/text" }
+      },
+      if: { properties: { pass: { const: false } }, required: ["pass"] },
+      then: { properties: { what: true, where: true, fix: true }, required: ["what", "where", "fix"] }
+    },
+    dimension: {
+      type: "object",
+      additionalProperties: false,
+      required: ["score", "rationale", "improvement"],
+      properties: {
+        score: { type: "integer", minimum: 1, maximum: 4 },
+        rationale: { type: "string", minLength: 10 },
+        improvement: { type: "string", minLength: 10 }
+      }
+    },
+    reviewer: {
+      type: "object",
+      additionalProperties: false,
+      required: ["n", "checks", "dimensions", "summary"],
+      properties: {
+        n: { type: "integer", minimum: 1 },
+        checks: { type: "array", items: { $ref: "#/definitions/answer" } },
+        dimensions: {
+          type: "object",
+          additionalProperties: false,
+          required: ["soundness", "evidence", "clarity", "usefulness"],
+          properties: {
+            soundness: { $ref: "#/definitions/dimension" },
+            evidence: { $ref: "#/definitions/dimension" },
+            clarity: { $ref: "#/definitions/dimension" },
+            usefulness: { $ref: "#/definitions/dimension" }
+          }
+        },
+        summary: { $ref: "#/definitions/text" }
+      }
+    }
+  }
+};
+
+// content/schemas/session.schema.json
+var session_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Review session manifest (~/.a4e/sessions/<session-id>.json)",
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "session_id",
+    "mode",
+    "role",
+    "handle",
+    "contribution_id",
+    "contribution_dir",
+    "manifest",
+    "fingerprint",
+    "criteria_version",
+    "standard_sha256",
+    "prompt_sha256",
+    "requested_model_id",
+    "plugin_dir",
+    "standard_dir",
+    "applicable",
+    "reviewers",
+    "round",
+    "previous",
+    "type",
+    "dimension_minimums",
+    "sandbox_dir",
+    "created"
+  ],
+  properties: {
+    session_id: { $ref: "#/definitions/text" },
+    mode: { enum: ["review", "evaluator", "calibration"] },
+    role: { enum: ["author", "independent", "rerun", null] },
+    handle: { $ref: "#/definitions/text" },
+    contribution_id: { $ref: "#/definitions/text" },
+    contribution_dir: { $ref: "#/definitions/text" },
+    manifest: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["path", "sha256"],
+        properties: { path: { $ref: "#/definitions/text" }, sha256: { $ref: "#/definitions/hash" } }
+      }
+    },
+    fingerprint: { type: "string", pattern: "^v1:[0-9a-f]{64}$" },
+    criteria_version: { $ref: "#/definitions/text" },
+    standard_sha256: { $ref: "#/definitions/hash" },
+    prompt_sha256: { $ref: "#/definitions/hash" },
+    requested_model_id: { $ref: "#/definitions/text" },
+    plugin_dir: { $ref: "#/definitions/text" },
+    standard_dir: { $ref: "#/definitions/text" },
+    applicable: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "kind", "must_pass"],
+        properties: {
+          id: { $ref: "#/definitions/text" },
+          kind: { $ref: "#/definitions/text" },
+          must_pass: { type: "boolean" }
+        }
+      }
+    },
+    reviewers: { type: "integer", minimum: 1 },
+    round: { type: ["integer", "null"], minimum: 1 },
+    previous: {
+      type: ["object", "null"],
+      additionalProperties: false,
+      required: ["round", "failed", "diff"],
+      properties: {
+        round: { type: "integer", minimum: 1 },
+        failed: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["id", "kind", "what", "where", "fix"],
+            properties: {
+              id: { $ref: "#/definitions/text" },
+              kind: { enum: ["check", "dimension"] },
+              what: { $ref: "#/definitions/text" },
+              where: { $ref: "#/definitions/text" },
+              fix: { $ref: "#/definitions/text" }
+            }
+          }
+        },
+        diff: { enum: ["available", "unknown"] }
+      }
+    },
+    type: { enum: ["paper", "technical-report", "tutorial", "note"] },
+    dimension_minimums: {
+      type: "object",
+      additionalProperties: false,
+      required: ["soundness", "evidence", "clarity", "usefulness"],
+      properties: {
+        soundness: { $ref: "#/definitions/minimum" },
+        evidence: { $ref: "#/definitions/minimum" },
+        clarity: { $ref: "#/definitions/minimum" },
+        usefulness: { $ref: "#/definitions/minimum" }
+      }
+    },
+    sandbox_dir: { $ref: "#/definitions/text" },
+    created: { type: "string", format: "date-time" },
+    run_dir: { $ref: "#/definitions/text" }
+  },
+  definitions: {
+    text: { type: "string", minLength: 1 },
+    hash: { type: "string", pattern: "^[0-9a-f]{64}$" },
+    minimum: { type: "integer", minimum: 1, maximum: 4 }
+  }
+};
+
 // content/schemas/watchlist.schema.json
 var watchlist_schema_default = {
   $schema: "http://json-schema.org/draft-07/schema#",
@@ -18454,14 +19262,58 @@ var watchlist_schema_default = {
   }
 };
 
+// content/schemas/work-manifest.schema.json
+var work_manifest_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Work manifest (a4e.yaml)",
+  type: "object",
+  additionalProperties: false,
+  required: ["contribution", "type", "briefs", "runs"],
+  properties: {
+    contribution: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 80 },
+    type: { enum: ["paper", "technical-report", "tutorial", "note"] },
+    paper_kind: { enum: ["empirical", "survey"] },
+    briefs: { type: "array", items: { type: "string", minLength: 1 } },
+    runs: { type: "array", items: { type: "string", minLength: 1 } },
+    pull_request: {
+      type: "object",
+      additionalProperties: false,
+      required: ["number", "url", "branch", "head_commit"],
+      properties: {
+        number: { type: "integer", minimum: 1 },
+        url: { type: "string", minLength: 1 },
+        branch: { type: "string", minLength: 1 },
+        head_commit: { type: "string", minLength: 1 },
+        head_repo: { type: "string", minLength: 1 }
+      }
+    }
+  }
+};
+
 // content/validator/src/schemas.js
-var SCHEMAS = { benchmark: benchmark_schema_default, claims: claims_schema_default, contribution: contribution_schema_default, references: references_schema_default, watchlist: watchlist_schema_default };
-var ajv = new import_ajv.default({ allErrors: true, strict: true });
+var SCHEMAS = {
+  benchmark: benchmark_schema_default,
+  claims: claims_schema_default,
+  contribution: contribution_schema_default,
+  references: references_schema_default,
+  "run-record": run_record_schema_default,
+  scorecard: scorecard_schema_default,
+  session: session_schema_default,
+  watchlist: watchlist_schema_default,
+  "work-manifest": work_manifest_schema_default
+};
+var ajv = new import_ajv.default({ allErrors: true, strict: true, allowUnionTypes: true });
 (0, import_ajv_formats.default)(ajv);
 var validators = {};
 for (const [name, schema] of Object.entries(SCHEMAS)) {
   validators[name] = ajv.compile(schema);
 }
+validators["reviewer-output"] = ajv.compile({
+  $schema: scorecard_schema_default.$schema,
+  title: "Reviewer output",
+  ...scorecard_schema_default.definitions.reviewer,
+  definitions: scorecard_schema_default.definitions
+});
 function getValidator(name) {
   const v = validators[name];
   if (!v) throw new Error(`No schema named "${name}" in content/schemas/`);
@@ -18470,6 +19322,7 @@ function getValidator(name) {
 
 // content/validator/src/rules/schema.js
 var CHECKS = ["C-S1", "C-S3", "C-S5"];
+var PLACE_RUN = "the run record";
 var RENAMED = { tier: "type", status: "lifecycle" };
 var REMOVED = {
   replication_bundle: "delete it; a verification record replaces the replication bundle",
@@ -18480,6 +19333,21 @@ function explain(e, place) {
   const at = e.instancePath || "/";
   if (e.keyword === "if") return null;
   if (e.keyword === "required" && e.schemaPath.includes("/oneOf/")) return null;
+  if (e.schemaPath.includes("/anyOf/")) return null;
+  if (e.keyword === "anyOf") {
+    const field = (e.instancePath || "/").split("/").filter(Boolean).pop();
+    const accepted = ANY_OF[field];
+    return {
+      message: `${e.instancePath || "/"} is not an accepted value${accepted ? `; ${accepted}` : ""}`,
+      fix: `correct ${e.instancePath || "/"}${accepted ? `: ${accepted}` : ""}`
+    };
+  }
+  if (e.keyword === "oneOf" && (e.instancePath || "/").endsWith("/code")) {
+    return {
+      message: `${e.instancePath} has dirty: true, so it must have exactly one of "patch" or "unrebuildable"`,
+      fix: 'add "patch" with its "patch_sha256" (the saved git diff), or "unrebuildable" with the reason the diff could not be saved, but not both'
+    };
+  }
   if (e.keyword === "oneOf") {
     return {
       message: `${at} must have exactly one of "values" or "table"`,
@@ -18536,6 +19404,12 @@ function explain(e, place) {
   }
   return { message: `${at} ${e.message}`, fix: `correct ${at} so that it ${e.message}` };
 }
+var ANY_OF = {
+  exit_code: 'an integer, or "unknown"',
+  code: 'a code object, or "unknown"',
+  started: 'a date-time such as 2026-11-20T09:14:00Z, or "unknown"',
+  ended: 'a date-time such as 2026-11-20T09:52:10Z, or "unknown"'
+};
 function requiredFix(field, place) {
   if (field === "paper_kind") return 'add paper_kind: "empirical" or "survey" for a paper';
   if (field === "superseded_by") return "add superseded_by with the id of the contribution that replaces this one";
@@ -18586,9 +19460,17 @@ function checkGroup(items, schemaName, findings) {
 function checkEvidence(content, findings) {
   const claims = getValidator("claims");
   const references = getValidator("references");
+  const runRecord = getValidator("run-record");
   for (const c of content.contributions) {
     const evidence = c.evidence;
     if (!evidence) continue;
+    for (const run of evidence.runs) {
+      if (!runRecord(run.data)) {
+        findings.push(findingFor(run.file, runRecord.errors, { check: "C-S3", place: PLACE_RUN }));
+      } else {
+        checkOutputPrefix(run, findings);
+      }
+    }
     const evidenceDir = join3(c.dir, "evidence");
     if (evidence.claims.length > 0 && !claims(evidence.claims)) {
       findings.push(findingFor(join3(evidenceDir, "claims.yaml"), claims.errors, { check: "C-S3", place: "the claim" }));
@@ -18598,6 +19480,20 @@ function checkEvidence(content, findings) {
         findingFor(join3(evidenceDir, "references.yaml"), references.errors, { check: "C-S5", place: "the reference" })
       );
     }
+  }
+}
+function checkOutputPrefix(run, findings) {
+  const prefix = `results/${run.data.id}/`;
+  for (const o of run.data.observed.outputs) {
+    const path = posix3.normalize(o.path);
+    if (path.startsWith(prefix)) continue;
+    findings.push({
+      file: run.file,
+      rule: "schema",
+      check: "C-S3",
+      message: `output path "${o.path}" of run "${run.data.id}" must start with ${prefix}`,
+      fix: `rerun with a separate output folder so the run writes under evidence/${prefix}, or correct the path in the record`
+    });
   }
 }
 
@@ -19277,6 +20173,17 @@ function wordCount(text) {
   const t = String(text).trim();
   return t === "" ? 0 : t.split(/\s+/).length;
 }
+
+// content/validator/src/runs.js
+var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
+function runField(record, name) {
+  if (!RUN_FIELDS.includes(name)) {
+    throw new Error(`"${name}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
+  }
+  const observed = record?.observed?.[name];
+  if (observed !== void 0) return observed;
+  return record?.supplied?.[name];
+}
 export {
   BINARY_EXTENSIONS,
   DATA_EXTENSIONS,
@@ -19300,6 +20207,7 @@ export {
   proseUnits,
   renderReport,
   resolveInside,
+  runField,
   runValidation,
   sectionOf,
   wordCount

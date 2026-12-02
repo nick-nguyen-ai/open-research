@@ -4,3 +4,7 @@ role: treatment
 observed:
   outputs:
     - { path: results/eval-01/scores.json, sha256: "f20f7604e53946bc507eca3e28599c5e5e6b5cf71f52e6c3079b9f062149a83c" }
+  recorded_at: "2026-12-02T10:00:00Z"
+supplied:
+  command: python eval.py
+  exit_code: 0

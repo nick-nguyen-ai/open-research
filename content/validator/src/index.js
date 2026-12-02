@@ -9,3 +9,4 @@ export {
 } from "./files.js";
 export { hashFile, manifest, fingerprint, FingerprintError } from "./fingerprint.js";
 export { proseUnits, parseMarkers, sectionOf, wordCount } from "./prose.js";
+export { runField } from "./runs.js";

@@ -232,3 +232,80 @@ test("the fixture's run hash is the real hash and every claim has a marker", () 
     s.done();
   }
 });
+
+// ---- run records through runValidation (C-S3, spec 5.4) ---------------------------------------
+
+function withRun(text) {
+  return scratch((evidence) => writeFileSync(join(evidence, "runs", "eval-01.yaml"), text));
+}
+const RUN_HEAD = "id: eval-01\nrecorded: after-the-fact\nrole: treatment\n";
+const HASH = "f20f7604e53946bc507eca3e28599c5e5e6b5cf71f52e6c3079b9f062149a83c";
+
+test("runValidation: an invalid run record gives a C-S3 finding on the run file with a fix", () => {
+  const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n`);
+  try {
+    const findings = runValidation(s.root, {});
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].check, "C-S3");
+    assert.match(findings[0].file, /runs[\\/]eval-01\.yaml$/);
+    assert.match(findings[0].message, /exit_code/);
+    assert.ok(findings[0].fix.length > 0);
+  } finally {
+    s.done();
+  }
+});
+
+test("runValidation: an exit_code that is neither an integer nor unknown is explained", () => {
+  const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: later\n`);
+  try {
+    const findings = runValidation(s.root, {});
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /exit_code is not an accepted value; an integer, or "unknown"/);
+  } finally {
+    s.done();
+  }
+});
+
+test("runValidation: dirty code without patch or unrebuildable is explained", () => {
+  const live = [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    "  code: { repository: r, commit: c, dirty: true }",
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 0", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const s = withRun(live);
+  try {
+    const findings = runValidation(s.root, {}).filter((f) => f.check === "C-S3");
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /dirty: true.*"patch" or "unrebuildable"/);
+  } finally {
+    s.done();
+  }
+});
+
+test("runValidation: an output path outside results/<run-id>/ gives a C-S3 finding (R13)", () => {
+  const s = withRun(
+    `${RUN_HEAD}observed:\n  outputs:\n    - { path: results/other-run/scores.json, sha256: "${HASH}" }\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`
+  );
+  try {
+    const findings = runValidation(s.root, {});
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].check, "C-S3");
+    assert.match(findings[0].message, /results\/other-run\/scores\.json.*must start with results\/eval-01\//);
+    assert.ok(findings[0].fix.length > 0);
+  } finally {
+    s.done();
+  }
+});
+
+test("runValidation: ./results/<id>/ and nested output paths pass the prefix check", () => {
+  const s = withRun(
+    `${RUN_HEAD}observed:\n  outputs:\n    - { path: ./results/eval-01/a/b.json, sha256: "${HASH}" }\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`
+  );
+  try {
+    assert.deepEqual(runValidation(s.root, {}).filter((f) => f.check === "C-S3"), []);
+  } finally {
+    s.done();
+  }
+});

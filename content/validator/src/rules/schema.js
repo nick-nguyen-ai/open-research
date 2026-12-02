@@ -1,7 +1,9 @@
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { getValidator } from "../schemas.js";
 
 export const CHECKS = ["C-S1", "C-S3", "C-S5"];
+
+const PLACE_RUN = "the run record";
 
 // Fields that were renamed: using the old name is answered with the new one.
 const RENAMED = { tier: "type", status: "lifecycle" };
@@ -19,6 +21,22 @@ function explain(e, place) {
   if (e.keyword === "if") return null;
   // The branches of a "one of" each fail on their own "required"; the "oneOf" error says it once.
   if (e.keyword === "required" && e.schemaPath.includes("/oneOf/")) return null;
+  // The branches of an "any of" each fail on their own; the "anyOf" error says it once.
+  if (e.schemaPath.includes("/anyOf/")) return null;
+  if (e.keyword === "anyOf") {
+    const field = (e.instancePath || "/").split("/").filter(Boolean).pop();
+    const accepted = ANY_OF[field];
+    return {
+      message: `${e.instancePath || "/"} is not an accepted value${accepted ? `; ${accepted}` : ""}`,
+      fix: `correct ${e.instancePath || "/"}${accepted ? `: ${accepted}` : ""}`
+    };
+  }
+  if (e.keyword === "oneOf" && (e.instancePath || "/").endsWith("/code")) {
+    return {
+      message: `${e.instancePath} has dirty: true, so it must have exactly one of "patch" or "unrebuildable"`,
+      fix: 'add "patch" with its "patch_sha256" (the saved git diff), or "unrebuildable" with the reason the diff could not be saved, but not both'
+    };
+  }
   if (e.keyword === "oneOf") {
     return {
       message: `${at} must have exactly one of "values" or "table"`,
@@ -84,6 +102,14 @@ function explain(e, place) {
   return { message: `${at} ${e.message}`, fix: `correct ${at} so that it ${e.message}` };
 }
 
+// What an "any of" field accepts, by field name, for the run record.
+const ANY_OF = {
+  exit_code: 'an integer, or "unknown"',
+  code: 'a code object, or "unknown"',
+  started: 'a date-time such as 2026-11-20T09:14:00Z, or "unknown"',
+  ended: 'a date-time such as 2026-11-20T09:52:10Z, or "unknown"'
+};
+
 function requiredFix(field, place) {
   if (field === "paper_kind") return 'add paper_kind: "empirical" or "survey" for a paper';
   if (field === "superseded_by") return "add superseded_by with the id of the contribution that replaces this one";
@@ -144,9 +170,17 @@ function checkGroup(items, schemaName, findings) {
 function checkEvidence(content, findings) {
   const claims = getValidator("claims");
   const references = getValidator("references");
+  const runRecord = getValidator("run-record");
   for (const c of content.contributions) {
     const evidence = c.evidence;
     if (!evidence) continue;
+    for (const run of evidence.runs) {
+      if (!runRecord(run.data)) {
+        findings.push(findingFor(run.file, runRecord.errors, { check: "C-S3", place: PLACE_RUN }));
+      } else {
+        checkOutputPrefix(run, findings);
+      }
+    }
     const evidenceDir = join(c.dir, "evidence");
     if (evidence.claims.length > 0 && !claims(evidence.claims)) {
       findings.push(findingFor(join(evidenceDir, "claims.yaml"), claims.errors, { check: "C-S3", place: "the claim" }));
@@ -156,5 +190,22 @@ function checkEvidence(content, findings) {
         findingFor(join(evidenceDir, "references.yaml"), references.errors, { check: "C-S5", place: "the reference" })
       );
     }
+  }
+}
+
+// Each run writes to its own folder, evidence/results/<run-id>/ (spec 5.4). The prefix depends on
+// the record's own id, so a JSON Schema cannot say it.
+function checkOutputPrefix(run, findings) {
+  const prefix = `results/${run.data.id}/`;
+  for (const o of run.data.observed.outputs) {
+    const path = posix.normalize(o.path);
+    if (path.startsWith(prefix)) continue;
+    findings.push({
+      file: run.file,
+      rule: "schema",
+      check: "C-S3",
+      message: `output path "${o.path}" of run "${run.data.id}" must start with ${prefix}`,
+      fix: `rerun with a separate output folder so the run writes under evidence/${prefix}, or correct the path in the record`
+    });
   }
 }
