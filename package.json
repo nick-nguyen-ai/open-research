@@ -5,10 +5,12 @@
   "engines": { "node": ">=20" },
   "workspaces": ["content/validator", "site", "toolkit/installer", "toolkit/plugins/a4e"],
   "scripts": {
-    "validate": "node content/validator/bin/validate.js",
+    "validate": "node toolkit/plugins/a4e/checks/validate.mjs content",
     "test": "npm test --workspaces",
     "derive": "node site/scripts/derive.mjs",
     "site:dev": "npm run dev -w site",
-    "site:build": "npm run build -w site"
-  }
+    "site:build": "npm run build -w site",
+    "bundle:checks": "node scripts/bundle-checks.mjs"
+  },
+  "devDependencies": { "esbuild": "^0.27.7" }
 }

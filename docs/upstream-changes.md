@@ -80,3 +80,14 @@ Three rules govern this file:
 2. Replace `src/runner.js` and add `loadContribution` to `src/load.js`; add `export const CHECKS = []` and a `fix` on every finding to your own rules.
 3. Call `validate.js` with `--changed-files` and `--base-root` in CI only when you want scoped runs; a plain `node content/validator/bin/validate.js` is unchanged.
 **Check:** `npm test` passes from the repository root and `npm run validate` exits 0.
+
+## 2026-12-02 - Script checks bundled into the plugin
+**What and why:** The validator's script checks now ship inside the plugin as one committed ESM bundle, so the plugin, `npm run validate` and CI all run the same code. The bundle is generated: port the source under `content/validator/src` and regenerate it, never edit it.
+**Contracts affected:** `content/validator/src/index.js` re-exports `runValidation`, `loadContent`, `loadContribution`, `getValidator` and `main` (each later public module adds its export line); `package.json` of the validator exposes `./index` and requires Node `>=20.10`. `src/schemas.js` imports each schema with `import x from "../../schemas/<name>.schema.json" with { type: "json" }` (each new schema adds an import and a `SCHEMAS` entry). `npm run bundle:checks` (`scripts/bundle-checks.mjs [--out <file>]`) runs esbuild (bundle, node, ESM, target node20, no minify, LF) and writes `toolkit/plugins/a4e/checks/a4e-checks.mjs`; its banner adds a `createRequire` line so bundled CommonJS dependencies (gray-matter) can require Node built-ins. `checks/validate.mjs` calls `main` and adds `--standard <plugin>/standard` only when that folder exists and `--standard` was not given. `npm run validate` now runs `checks/validate.mjs content`. `.gitattributes` pins the bundle to LF.
+**Files:** `content/validator/{package.json,src/{index,schemas}.js,test/bundle.test.js}`, `scripts/bundle-checks.mjs`, `toolkit/plugins/a4e/checks/{a4e-checks.mjs,validate.mjs}`, `package.json`, `package-lock.json`, `.gitattributes`
+**Porting steps:**
+1. Add `esbuild` as a root devDependency, run `npm install` and commit `package-lock.json`.
+2. Switch `schemas.js` to static JSON imports and add `src/index.js`.
+3. Add `scripts/bundle-checks.mjs`, the `bundle:checks` script and `checks/validate.mjs`; run `npm run bundle:checks` and commit the output.
+4. Re-run `npm run bundle:checks` after every change under `content/validator/src` or `content/schemas`; the bundle test fails when the committed file is stale.
+**Check:** `npm test` passes from the repository root and `npm run validate` exits 0.

@@ -1,17 +1,17 @@
-import { readFileSync, readdirSync } from "node:fs";
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
+import benchmark from "../../schemas/benchmark.schema.json" with { type: "json" };
+import contribution from "../../schemas/contribution.schema.json" with { type: "json" };
+import watchlist from "../../schemas/watchlist.schema.json" with { type: "json" };
 
-const SCHEMA_DIR = new URL("../../schemas/", import.meta.url);
+const SCHEMAS = { benchmark, contribution, watchlist };
 
 const ajv = new Ajv({ allErrors: true, strict: true });
 addFormats(ajv);
 
 const validators = {};
-for (const file of readdirSync(SCHEMA_DIR)) {
-  if (!file.endsWith(".schema.json")) continue;
-  const schema = JSON.parse(readFileSync(new URL(file, SCHEMA_DIR), "utf8"));
-  validators[file.replace(".schema.json", "")] = ajv.compile(schema);
+for (const [name, schema] of Object.entries(SCHEMAS)) {
+  validators[name] = ajv.compile(schema);
 }
 
 export function getValidator(name) {
