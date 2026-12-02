@@ -9,7 +9,7 @@ Everything not covered here inherits the parent specs and `CONTRACTS.md`.
 ### Corpus index (build artifact)
 
 - `site/scripts/build-index.mjs` → `site/public/qa-index.json` (published with the site, consumable as a raw artifact): chunked contributions (per h2 section, plus frontmatter summary chunk) with `{id, slug, tier, section, text, tokens}` + a plain BM25 postings model `{df, avgdl, docs}` computed at build.
-- Indexer behind an interface: `buildIndex(content)` + `search(index, query, k)` in `site/src/lib/bm25.mjs` (pure functions, zero deps — CBA swaps in Bedrock embeddings behind the same search signature).
+- Indexer behind an interface: `buildIndex(content)` + `search(index, query, k)` in `site/src/lib/bm25.mjs` (pure functions, zero deps — the organisation swaps in Bedrock embeddings behind the same search signature).
 - Emitted by the existing derive step chain (`npm run derive` stays contract-frozen; the index build is a separate `npm run index` script wired into `site` build like pagefind — order: derive → astro build → pagefind → index? No: index needs only content/, so it runs alongside derive in the site `build` script BEFORE astro so the artifact lands in `public/`).
 
 ### Q&A MCP server (F12)
@@ -32,7 +32,7 @@ Everything not covered here inherits the parent specs and `CONTRACTS.md`.
 - **Watchlist (F14):** `content/schemas/watchlist.schema.json` + `content/watchlist/*.yaml` (`{id, title, source_url, venue?, added_by{person}, status: watching|claimed|tested, claimed_by{person}?, resulting_contribution?}` — crossref: `resulting_contribution` resolves when present). `/watchlist` page: table of papers with status chips; claim flow = PR editing status→claimed (documented on the page); nav gains Watchlist under Browse? No — masthead stays; watchlist links from /benchmarks page section and footer (nav is frozen at 5 items + search).
 - **Benchmark registry page (F15):** `/benchmarks` placeholder becomes real: renders `content/benchmarks/*.yaml` (id, owner, description, metrics table, which contributions/replications reference it — joined at derive). New derive emission `benchmarks.json` (additive).
 - **Discussions (F16):** giscus embed component on contribution pages, rendered ONLY when `platform.config.json.discussions.enabled` (new key, default false) — locally a styled stub panel ("Discussions light up when connected to GitHub Discussions — see platform.config.json") in its place. No external requests when disabled (CSP-safe locally).
-- **Digest (F17):** `site/scripts/build-digest.mjs` → `site/src/data/digest.json` (last 7 days by `updated`/record dates: new contributions, new replications/adoptions, arena movers) + `/digest` page (Imprint newsletter anatomy; the "weekly" cadence is the CI cron's job at CBA — locally it builds on demand). Footer links Digest.
+- **Digest (F17):** `site/scripts/build-digest.mjs` → `site/src/data/digest.json` (last 7 days by `updated`/record dates: new contributions, new replications/adoptions, arena movers) + `/digest` page (Imprint newsletter anatomy; the "weekly" cadence is the CI cron's job at the organisation — locally it builds on demand). Footer links Digest.
 
 ## Testing
 

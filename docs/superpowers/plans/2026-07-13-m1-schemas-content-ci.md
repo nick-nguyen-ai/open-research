@@ -67,7 +67,7 @@ dist/
 *.log
 ```
 
-Create `platform.config.json` (the portability seam — nothing consumes it yet; CBA port edits only this file):
+Create `platform.config.json` (the portability seam — nothing consumes it yet; the port edits only this file):
 
 ```json
 {

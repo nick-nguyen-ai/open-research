@@ -13,7 +13,7 @@ changed).
   and renders it.
 - `toolkit/` — the Claude Code plugin marketplace + `openresearch` installer. See
   [`toolkit/README.md`](toolkit/README.md). Install with `npx openresearch init`.
-- `platform.config.json` — portability seam (host / repo / site / judge / mcp).
+- `platform.config.json` — portability seam (host / repo / site / mcp).
   `repo: null` = no-remote mode.
 - `CONTRACTS.md` — frozen feature contracts. Designs are flexible; contracts are not.
 

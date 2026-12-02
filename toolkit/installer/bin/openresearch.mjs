@@ -139,7 +139,7 @@ export function doctor({
   checks.push({
     name: "bedrock (probe stub)",
     status: "warn",
-    detail: "not probed — real Bedrock verification is CBA-port work"
+    detail: "not probed — real Bedrock verification is port work"
   });
 
   const mcpPresent = repoRoot

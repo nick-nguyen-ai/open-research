@@ -1,5 +1,5 @@
 // BM25 lexical index — pure functions, zero dependencies. The Q&A search seam.
-// buildIndex(corpus) + search(index, query, k) freeze at CP-D; CBA swaps Bedrock
+// buildIndex(corpus) + search(index, query, k) freeze at CP-D; the organisation swaps Bedrock
 // embeddings behind the same search(index, query, k) signature.
 
 const STOPWORDS = new Set(

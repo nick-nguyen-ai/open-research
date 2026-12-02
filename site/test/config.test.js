@@ -9,12 +9,12 @@ test("deriveRepoUrl composes host + repo, or null in no-remote mode", () => {
 });
 
 test("config reflects the repo-root platform.config.json (no-remote defaults)", () => {
-  assert.equal(platformConfig.name, "OpenResearch");
-  assert.equal(config.name, "OpenResearch");
+  assert.equal(platformConfig.name, "A4E");
+  assert.equal(config.name, "A4E");
   assert.equal(config.host, "github.com");
   assert.equal(config.repo, null);
   assert.equal(config.repoUrl, null); // no-remote mode
   assert.equal(config.baseUrl, null);
-  assert.equal(config.judgeCi, false);
+  assert.equal(config.judgeCi, undefined);
   assert.equal(config.mcpEnabled, false);
 });

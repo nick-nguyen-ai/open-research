@@ -1,4 +1,4 @@
-// Portability seam (CP-B): the single source of truth for host/repo/site/judge/mcp.
+// Portability seam (CP-B): the single source of truth for host/repo/site/mcp.
 // Reads platform.config.json at the repo root. config.repoUrl stays the public field
 // that ActionRow.astro consumes; it is now derived from host + repo.
 //
@@ -34,7 +34,6 @@ export const config = {
   repo: platform.repo,
   repoUrl: deriveRepoUrl(platform),
   baseUrl: platform.site?.baseUrl ?? null,
-  judgeCi: platform.judge?.ci ?? false,
   mcpEnabled: platform.mcp?.enabled ?? false,
   discussionsEnabled: platform.discussions?.enabled ?? false
 };

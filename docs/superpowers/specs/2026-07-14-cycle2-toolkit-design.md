@@ -40,7 +40,7 @@ All skills are instruction documents (SKILL.md) that drive the session's own mod
 - `init`: detect `claude` CLI → `claude plugin marketplace add <toolkit path or repo URL from platform.config.json>` → `claude plugin install openresearch@openresearch` → print verification steps. Without `claude` CLI: print manual install instructions (copy path, marketplace add command). Idempotent (re-running repairs).
 - `update`: re-resolve marketplace, reinstall pinned version; `--version <semver>` pins explicitly (checks `plugin.json` version).
 - `doctor`: checks node ≥20, `claude` CLI presence, `gh` presence + auth (warn-only), validator runs.
-- Bedrock verification from the parent spec is a `doctor` warn-only probe stub (real probe is CBA-port work).
+- Bedrock verification from the parent spec is a `doctor` warn-only probe stub (real probe is port work).
 - Pure Node, no dependencies; testable via `node --test` (arg parsing, config resolution, command planning — the `claude`/`gh` invocations behind a `--dry-run` flag that prints the exact commands, which the tests assert).
 
 ### `platform.config.json` (repo root — the portability seam, contract at CP-B)

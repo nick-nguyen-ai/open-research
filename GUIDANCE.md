@@ -261,10 +261,7 @@ the diff.
   doesn't exist; three similar lines beat a premature helper. This codebase
   stayed simple across eight milestones because nobody reached for cleverness
   early.
-- Commit trailer: this repo's history uses
-  `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`. You are not me —
-  use your own model identity in the trailer. Accurate attribution beats
-  cosmetic consistency.
+- Commit messages carry no co-author trailer and no agent attribution.
 - Content is fictional-but-plausible on purpose (fake teams, mock benchmarks
   with internally consistent numbers). If you write seed content, keep the
   numbers self-consistent end to end — the judge and the reviewers check

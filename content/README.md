@@ -25,5 +25,6 @@ From the repo root:
 
 Checks (all mechanical, all blocking in CI): schema validation, required
 template sections, cross-references, relative links, secrets/PII patterns.
-CI runs the same CLI plus a full-repo gitleaks scan. An LLM judge never
-blocks a merge — that is a design rule, not a gap.
+CI runs the same CLI plus a full-repo gitleaks scan. Reviewers gate
+publication; see docs/superpowers/specs/2026-12-02-a4e-plugin-design.md until
+docs/governance.md exists.

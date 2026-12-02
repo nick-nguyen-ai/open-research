@@ -2,7 +2,7 @@
 
 > **For agentic workers:** This is the program-level plan for completing the platform. Each execution cycle below expands into a code-level implementation plan (superpowers:writing-plans, complete code, TDD) written just-in-time against the real repo, then executed with superpowers:subagent-driven-development. Do not execute milestones from this document directly — it defines contracts, sequencing, and gates, not file contents.
 
-**Goal:** Complete the OpenResearch platform (features F2–F17 of `cba-ai-research-platform-spec.md`) as a world-class AI research platform — made by Fable — with every feature implemented, visually observed at checkpoints, and proven by a final acceptance test in which Fable uses the platform's own flows to contribute real content.
+**Goal:** Complete the OpenResearch platform (features F2–F17 of the retired platform spec) as a world-class AI research platform — made by Fable — with every feature implemented, visually observed at checkpoints, and proven by a final acceptance test in which Fable uses the platform's own flows to contribute real content.
 
 **Date:** 2026-07-14 · **Status:** Active · **Parents:** [`2026-07-13-openresearch-prototype-design.md`](../specs/2026-07-13-openresearch-prototype-design.md) (milestone map), [`2026-07-13-m2-site-design.md`](../specs/2026-07-13-m2-site-design.md) (M2 design), [`2026-07-13-m2-site-mvp.md`](2026-07-13-m2-site-mvp.md) (M2 task plan, in flight)
 
@@ -94,7 +94,7 @@ Merged because both are derive-script + page work over the same records, and are
 ## 6. Cycle 4 — M7 Q&A + M8 platform completeness · Gate CP-D
 
 **M7 features (contracts added):**
-- Corpus index build artifact: chunked contributions + BM25 lexical search (indexer behind an interface so CBA can swap Bedrock embeddings) (F12).
+- Corpus index build artifact: chunked contributions + BM25 lexical search (indexer behind an interface so the organisation can swap Bedrock embeddings) (F12).
 - Q&A MCP server in `toolkit/plugins/openresearch/mcp/`, consumed by Claude Code locally. **MCP tool names/signatures freeze at CP-D.**
 - `try-this-paper` + `write-replication` skills (F13) — the read→implement→evidence loop.
 
