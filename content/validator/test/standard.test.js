@@ -40,7 +40,7 @@ test("the standard loads with its version, the four dimensions and the lists", (
   }
   assert.deepEqual(Object.keys(standard.numbers).sort(), [
     "count_nouns", "currency_symbols", "exempt_columns", "exempt_sections", "labels", "months", "names", "suffixes", "unit_forms",
-    "units", "year_words"
+    "units"
   ]);
   assert.deepEqual(Object.keys(standard.safety).sort(), ["example_email_domains", "restricted_markers"]);
   assert.match(standard.promptSha256, /^[0-9a-f]{64}$/);

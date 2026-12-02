@@ -5,8 +5,20 @@
 // The rule is bounded on purpose: the number token, the measured definition and the exemptions
 // below are spec 5.3 and nothing more. Every word list comes from the standard's numbers.yaml, so
 // adding a unit, label or name is a standard release with a test in both directions, not a code
-// change. What it does not catch is stated in the governance document: spelled-out numbers, a number
-// written as inline code, and a small integer with no unit or count noun ("improved by 8").
+// change.
+//
+// Known limits of C-S4 (the governance document lists the same):
+// - Spelled-out numbers are not detected: "errors fell from nine to two" passes.
+// - A number written as inline code escapes the check: `98%` passes.
+// - A small integer with no unit or count noun escapes: "improved by 8" passes.
+// - Coverage is by value, not by unit: a registered `100 %` also covers "100 samples" in the
+//   same sentence.
+// - A plain integer from 1900 to 2100 reads as a year: "improved by 2000", "from 2000" and
+//   "throughput was 2000" pass.
+// - A version after a name that is neither in `names` nor in the frontmatter `tools` is flagged
+//   ("Llama 3.1"), as is a day before a month ("20 November 2026"); each finding says how to write it.
+// C-S4 is an evidence-discipline aid, not a proof; reviewers check that no claim is stronger than
+// its evidence (C-R4).
 //
 // Each finding names the number, the line and why it was read as measured, and its fix gives the
 // three ways out: register it under a marker, cite it, or write a setting as code.
@@ -22,9 +34,9 @@ export const CHECKS = ["C-S4"];
 // numbers.yaml's.
 export const EXEMPTIONS = [
   { id: "iso-date", text: "An ISO date: 2026-11-20." },
-  { id: "year", text: "A year from 1900 to 2100 directly after a word in `year_words` (in, since, from, until, by, during) or a month in `months`, or alone in parentheses: in 2025, November 2025, (2025). A decade such as 1990s is not a number." },
+  { id: "year", text: "An integer from 1900 to 2100 with no unit or count noun after it, read as a year: in 2025, (Lewis et al., 2020), from 2019 to 2024, 2019-2024. A decade such as 1990s is not a number. `2024 samples` is still measured." },
   { id: "label", text: "A plain numeral directly after a label in `labels`: section 3, figure 2, port 8080, status 404." },
-  { id: "name", text: "A plain numeral directly after a name in `names`, joined by a space, hyphen or slash: Python 3.12, GPT-4, CIFAR-100, ISO 27001, TLS 1.3, HTTP/2." },
+  { id: "name", text: "A plain numeral directly after a name in `names` or in the contribution's own frontmatter `tools`, joined by a space, hyphen or slash: Python 3.12, GPT-4, CIFAR-100, ISO 27001, TLS 1.3, HTTP/2, and Node 20 when `tools` lists Node." },
   { id: "suffix", text: "A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit." },
   { id: "version", text: "A version with a v prefix or two or more dots (v2.1.0, 3.12.1), and any digits joined to letters (a commit such as 0e9b8fb9, a line reference such as L217): none of these is a number token." },
   { id: "list-numbering", text: "The number that starts a numbered list item." },
@@ -41,6 +53,9 @@ const anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).m
 const lower = (s) => s.trim().toLowerCase();
 const SIGNS = "+-\u2212";
 const isWordChar = (ch) => ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
+
+// A numeral directly after one of `names`, joined by a space, hyphen or slash.
+const nameBefore = (names) => new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${anyOf(names)})[  \/-]$`, "iu");
 
 // The patterns built from numbers.yaml. A unit counts whether it is in `units` or in `unit_forms`
 // (the unit itself or a written form after the number), so `5 percent` and `4 sec` are measured.
@@ -64,12 +79,11 @@ function patterns(numbers) {
     countNoun: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),
     currency: [...numbers.currency_symbols].sort((a, b) => b.length - a.length),
     isoDate: /(?<![\p{L}\p{N}_])\d{4}-\d{2}-\d{2}(?!\d)/gu,
-    yearBefore: new RegExp(String.raw`${word}(?:${anyOf([...numbers.year_words, ...numbers.months])})[ \u00a0]+$`, "iu"),
     labelBefore: new RegExp(String.raw`${word}(?:${anyOf(numbers.labels)})[ \u00a0]+$`, "iu"),
-    nameBefore: new RegExp(String.raw`${word}(?:${anyOf(numbers.names)})[ \u00a0\/-]$`, "iu"),
+    nameBefore: nameBefore(numbers.names),
+    names: [...numbers.names],
     suffixAfter: new RegExp(String.raw`^-(?:${anyOf(numbers.suffixes)})(?![\p{L}\p{N}_])`, "iu"),
     monthAfter: new RegExp(String.raw`^[ \u00a0]+(?:${anyOf(numbers.months)})(?![\p{L}\p{N}_])`, "iu"),
-    yearWords: [...numbers.year_words],
     columns: new Set(numbers.exempt_columns.map(lower)),
     sections: new Set(numbers.exempt_sections.map(lower))
   };
@@ -136,12 +150,13 @@ function measuredReason(t) {
 // A plain numeral: nothing on it says it is a measurement. Only a plain numeral can be exempted by
 // what stands before or after it, so `status 99.5%` and `by 2000 samples` stay measured.
 const isPlain = (t) => !t.percent && !t.multiplier && !t.currency && t.denominator === null && !t.exponent && !t.unit && !t.noun;
-const isYearLike = (t) => isPlain(t) && /^\d{4}$/.test(t.digits) && t.integer >= 1900 && t.integer <= 2100;
+// An integer from 1900 to 2100 with no unit or count noun is read as a year, wherever it stands.
+const isYearLike = (t) => isPlain(t) && t.value === t.integer && /^\d{4}$/.test(t.digits) && t.integer >= 1900 && t.integer <= 2100;
 
 // The exemption that applies to a token from its own words, or null.
 function exemptionOf(t, p) {
   if (!isPlain(t)) return null;
-  if (isYearLike(t) && (p.yearBefore.test(t.before) || (t.before.endsWith("(") && t.after.startsWith(")")))) return "year";
+  if (isYearLike(t)) return "year";
   if (p.labelBefore.test(t.before)) return "label";
   if (p.nameBefore.test(t.before)) return "name";
   if (p.suffixAfter.test(t.after)) return "suffix";
@@ -167,8 +182,12 @@ export function check(content, ctx) {
   return findings;
 }
 
-function checkContribution(c, p, findings) {
+function checkContribution(c, standardPatterns, findings) {
   const body = c.body ?? "";
+  // A tool the contribution names in its frontmatter `tools` counts as a name for its versions.
+  const tools = (Array.isArray(c.frontmatter?.tools) ? c.frontmatter.tools : [])
+    .map((t) => t?.name).filter((n) => typeof n === "string" && n.trim() !== "").map((n) => n.trim());
+  const p = tools.length === 0 ? standardPatterns : { ...standardPatterns, nameBefore: nameBefore([...standardPatterns.names, ...tools]) };
   const offset = lineOffset(c);
   const claims = new Map();
   for (const e of c.evidence?.claims ?? []) {
@@ -201,7 +220,7 @@ function checkContribution(c, p, findings) {
       const message = markers.length === 0
         ? `"${shown}" on line ${line} is read as a measured number (${reason}), and this ${what} carries no claim marker`
         : `"${shown}" on line ${line} is read as a measured number (${reason}), but no claim under ${markers.map((id) => `[claim:${id}]`).join(", ")} in this ${what} registers ${plain}`;
-      const where = unit.kind === "table" ? "the table's caption (the line directly above or below it, with no blank line between)" : `this ${what}`;
+      const where = unit.kind === "table" ? "the table's caption (the line above or below it)" : `this ${what}`;
       const ways = [
         markers.length === 0
           ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml`
@@ -210,9 +229,10 @@ function checkContribution(c, p, findings) {
         "if it is a setting rather than a result, write it as inline code (for example `seed=42`)"
       ];
       const hints = [];
-      if (isYearLike(t)) hints.push(`if it is a year, write it directly after ${p.yearWords.join(", ")} or a month name, or alone in parentheses`);
       if (p.monthAfter.test(t.after)) hints.push("if it is part of a date, write the date as an ISO date (2026-11-20)");
-      if (isPlain(t) && !isYearLike(t) && /\p{Lu}[\p{L}.-]*[ \u00a0]$/u.test(t.before)) hints.push("if it is a version, write it with a v prefix (v3.1) or as inline code");
+      if (isPlain(t) && /\p{Lu}[\p{L}.-]*[ \u00a0]$/u.test(t.before)) {
+        hints.push("if it is a version, list the tool with its version in the frontmatter `tools`, or write it with a v prefix (v3.1) or as inline code");
+      }
       findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...ways, ...hints].join("; ") });
     };
 

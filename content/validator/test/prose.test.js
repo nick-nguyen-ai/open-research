@@ -117,8 +117,19 @@ test("a table carries the markers of its caption line, above or below", () => {
   const below = "| a | b |\n|---|---|\n| 1 | 2 |\nTable 2: size [claim:size]\n";
   assert.deepEqual(proseUnits(below).find((x) => x.kind === "table").markers, ["size"]);
 
-  const none = "| a |\n|---|\n| 1 |\n\nTable 3: far [claim:far]\n";
+  const none = "| a |\n|---|\n| 1 |\n\n\nTable 3: far [claim:far]\n";
   assert.deepEqual(proseUnits(none).find((x) => x.kind === "table").markers, []);
+});
+
+test("a caption separated from its table by exactly one blank line still attaches; two blank lines do not", () => {
+  const below = "| a |\n|---|\n| 1 |\n\nTable 1: near [claim:near]\n";
+  assert.deepEqual(proseUnits(below).find((x) => x.kind === "table").markers, ["near"]);
+  const above = "Table 1: near [claim:near]\n\n| a |\n|---|\n| 1 |\n";
+  assert.deepEqual(proseUnits(above).find((x) => x.kind === "table").markers, ["near"]);
+  const farBelow = "| a |\n|---|\n| 1 |\n\n\nTable 1: far [claim:far]\n";
+  assert.deepEqual(proseUnits(farBelow).find((x) => x.kind === "table").markers, []);
+  const farAbove = "Table 1: far [claim:far]\n\n\n| a |\n|---|\n| 1 |\n";
+  assert.deepEqual(proseUnits(farAbove).find((x) => x.kind === "table").markers, []);
 });
 
 test("list items are their own units, wrapped lines join", () => {

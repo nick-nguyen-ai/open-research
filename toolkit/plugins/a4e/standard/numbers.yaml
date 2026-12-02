@@ -1,29 +1,28 @@
-# The lists C-S4 uses to tell a measured number from an exempt one (spec 5.3). Each list holds
-# exactly the entries the spec names, except `exempt_sections`, which adds References (see its
-# comment). A new entry is a standard release, added with a test in both directions.
-# A number followed by one of these units is measured: `240 ms`, `3 GB`. The units and written
-# forms in `unit_forms` below count too, so `5 percent` and `4 sec` are measured.
+# The lists C-S4 uses to tell a measured number from an exempt one (spec 5.3). A new entry is a
+# standard release, added with a test in both directions.
+# A number followed by one of these units is measured: `240 ms`, `3 GB`, and `240ms` with no space.
+# The units and written forms in `unit_forms` below count too, so `5 percent` and `4 sec` are measured.
 units: [ms, s, seconds, min, minutes, h, hours, GB, MB, tokens]
-# An integer directly followed by one of these nouns is measured: `5 errors`.
-count_nouns: [points, samples, records, rows, correct, errors]
+# An integer directly followed by one of these nouns is measured: `5 errors`, `2024 samples`. An
+# integer from 1900 to 2100 is read as a year unless a unit or one of these nouns follows it.
+count_nouns: [points, correct, samples, rows, records, documents, predictions, tokens, examples, users, requests, items, cases, runs, steps, epochs, files, lines, errors, failures]
 # A number directly after one of these symbols is measured: `$0.40`, `US$5`.
 currency_symbols: ["$", "US$", "€", "£", "¥"]
 # A numeral directly after one of these labels is exempt: `section 3`, `port 8080`.
 labels: [section, figure, table, step, equation, appendix, page, line, port, status, round]
 # A numeral directly after one of these names is a version and exempt: `Python 3.12`, `GPT-4`,
-# `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`.
+# `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`. The names in a contribution's own frontmatter
+# `tools` list count too.
 names: [Python, GPT, CIFAR, ISO, TLS, HTTP]
 # A numeral joined by a hyphen to one of these suffixes is an identifier and exempt: `128-bit`.
 suffixes: [bit]
-# A year from 1900 to 2100 directly after one of these words, or after a month name, is exempt:
-# `in 2025`, `since 2019`, `November 2025`.
-year_words: [in, since, from, until, by, during]
+# A number directly before a month name is read as part of a date, and its finding suggests an ISO
+# date (`20 November 2026` becomes `2026-11-20`).
 months: [January, February, March, April, May, June, July, August, September, October, November, December]
 # Every cell in a table column headed by one of these is exempt.
 exempt_columns: [Year, Date]
-# Everything in a `##` section with one of these titles is exempt. Spec 5.3 names Prerequisites and
-# Tested on; References is added because every type's template lists its sources there with their
-# years, volumes and identifiers, which are bibliographic data, not measured results.
+# Everything in a `##` section with one of these titles is exempt. References holds sources with
+# their years, volumes and identifiers, which are bibliographic data, not measured results.
 exempt_sections: [Prerequisites, Tested on, References]
 # How a registered value may be written in the text (spec 5.3 rule 6). Each unit lists the forms it
 # is accepted in, with {n} standing for the number; a form is added to the literal ones (`{n}%` for

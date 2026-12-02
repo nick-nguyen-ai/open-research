@@ -22,7 +22,7 @@ const REQUIRED_FILES = [
 ];
 const DIMENSIONS = ["soundness", "evidence", "clarity", "usefulness"];
 const NUMBER_LISTS = [
-  "units", "count_nouns", "currency_symbols", "labels", "names", "suffixes", "year_words", "months", "exempt_columns", "exempt_sections"
+  "units", "count_nouns", "currency_symbols", "labels", "names", "suffixes", "months", "exempt_columns", "exempt_sections"
 ];
 const SAFETY_LISTS = ["restricted_markers", "example_email_domains"];
 const VERSION = /^\d{4}\.\d{1,2}\.\d+$/;

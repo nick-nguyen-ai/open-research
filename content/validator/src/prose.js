@@ -2,8 +2,9 @@
 // sentences"). The style, numbers and claims checks and the governance document
 // test all read prose through this module.
 //
-// Known overlap: a caption line directly above or below a table is both a sentence
-// unit and the table's caption, so a marker on it appears on both units. A rule that
+// Known overlap: a caption line (directly above or below a table, or beyond exactly one
+// blank line) is both a sentence unit and the table's caption, so a marker on it appears
+// on both units. A rule that
 // consumes sentence and table units together must de-duplicate such markers.
 
 const MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
@@ -156,7 +157,12 @@ export function proseUnits(body) {
       }
       const captionLine = (k) => (k >= 0 && k < lines.length && lines[k].trim() !== "" && !TABLE_RE.test(lines[k])
         && !HEADING_RE.test(lines[k]) && !BREAK_RE.test(lines[k]) ? cleanInline(lines[k]) : "");
-      const markers = [...markersIn(captionLine(i - 1)), ...markersIn(captionLine(j))];
+      // The caption is the line directly above or below the table, or the line beyond exactly one
+      // blank line (Markdown needs a blank line after a table, and the templates put one there).
+      const blank = (k) => k >= 0 && k < lines.length && lines[k].trim() === "";
+      const above = blank(i - 1) ? captionLine(i - 2) : captionLine(i - 1);
+      const below = blank(j) ? captionLine(j + 1) : captionLine(j);
+      const markers = [...markersIn(above), ...markersIn(below)];
       units.push({
         kind: "table", text: rows.map((r) => r.join(" ")).join("\n"), line: first, section,
         markers: [...new Set(markers)], cells: rows
