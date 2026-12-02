@@ -33,14 +33,23 @@ export class SessionError extends Error {
 }
 
 const sessionsDir = (home) => join(home, ".a4e", "sessions");
-const sandboxPath = (sessionId) => join(tmpdir(), `a4e-sandbox-${sessionId}`);
+const MAX_ID_TRIES = 5;
+
+// The one place a sandbox path comes from: <os.tmpdir()>/a4e-sandbox-<session-id>. Anything that is not a
+// session id is refused, so a path built here can never point anywhere else (check a recorded sandbox_dir
+// against it before removing a folder).
+export function sandboxPath(sessionId) {
+  if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) throw new SessionError(`${JSON.stringify(sessionId)} is not a session id`);
+  return join(tmpdir(), `a4e-sandbox-${sessionId}`);
+}
 const two = (n) => String(n).padStart(2, "0");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 // <yyyymmddThhmmssZ>-<6 hex>: the time sorts, the random part (node:crypto) keeps two sessions apart.
-function newSessionId(now) {
+const cryptoHex = () => randomBytes(3).toString("hex");
+function newSessionId(now, randomHex = cryptoHex) {
   const stamp = now.toISOString().replace(/\.\d{3}Z$/, "Z").replace(/[-:]/g, "");
-  return `${stamp}-${randomBytes(3).toString("hex")}`;
+  return `${stamp}-${randomHex()}`;
 }
 
 function sessionTime(sessionId) {
@@ -165,14 +174,41 @@ function copyContribution(checks, dir, target, manifest) {
   }
 }
 
+// The folder's manifest and fingerprint, or null when it cannot be fingerprinted (the checks report why).
+function contentNow(checks, dir) {
+  try {
+    return { manifest: checks.manifest(dir), fingerprint: checks.fingerprint(dir) };
+  } catch (err) {
+    if (err instanceof checks.FingerprintError) return null;
+    throw err;
+  }
+}
+
+// A new session id whose sandbox folder this call created (mode 0o700) and whose session file does not exist
+// yet. A taken id (EEXIST) is replaced by a fresh one, at most MAX_ID_TRIES times.
+function claimSession(home, now, randomHex) {
+  for (let attempt = 0; attempt < MAX_ID_TRIES; attempt++) {
+    const sessionId = newSessionId(now, randomHex);
+    if (existsSync(join(sessionsDir(home), `${sessionId}.json`))) continue;
+    try {
+      mkdirSync(sandboxPath(sessionId), { mode: 0o700 });
+      return sessionId;
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+    }
+  }
+  throw new SessionError(`no unused session id after ${MAX_ID_TRIES} tries; prepare again`);
+}
+
 function finding(file, message, fix) {
   return { file, rule: "scorecard", message, fix };
 }
 
-// prepare({ dir, mode, role?, handle, home?, pluginDir?, now? }) -> one of
+// prepare({ dir, mode, role?, handle, home?, pluginDir?, now?, randomHex? }) -> one of (randomHex is for tests;
+// the default draws the id's random part from node:crypto)
 //   { status: "unavailable-type", message } | { status: "script-findings", findings }
 //   | { status: "cached", scorecard, file } | { status: "ready", sessionId, sandboxDir, promptPath, reviewers }
-export async function prepare({ dir, mode, role = "author", handle, home = defaultHome(), pluginDir = PLUGIN_DIR, now = new Date() } = {}) {
+export async function prepare({ dir, mode, role = "author", handle, home = defaultHome(), pluginDir = PLUGIN_DIR, now = new Date(), randomHex = cryptoHex } = {}) {
   if (mode !== "review" && mode !== "evaluator") throw new SessionError(`mode ${JSON.stringify(mode)} is not available; use review or evaluator`);
   if (mode === "review" && !ROLES.includes(role)) throw new SessionError(`role ${JSON.stringify(role)} is not available yet; reviews run as author`);
   if (typeof handle !== "string" || !HANDLE.test(handle)) {
@@ -193,14 +229,26 @@ export async function prepare({ dir, mode, role = "author", handle, home = defau
   if (typeof type === "string" && !checks.typeConfig(standard, type)) {
     return { status: "unavailable-type", message: checks.unavailableTypeMessage(standard, type) };
   }
+  // The content is fixed before the checks and compared after them, so what is frozen is what was checked.
+  const before = contentNow(checks, contributionDir);
   const findings = scriptFindings(checks, contributionDir, standardDir);
   if (findings.length > 0) return { status: "script-findings", findings };
+  const after = contentNow(checks, contributionDir);
+  if (before === null || after === null || !isDeepStrictEqual(before, after)) {
+    return {
+      status: "script-findings",
+      findings: [{
+        file: contributionDir, rule: "prepare",
+        message: "the contribution changed while the checks ran, so what was checked is not what would be reviewed",
+        fix: "wait until nothing is editing the folder, then prepare again"
+      }]
+    };
+  }
 
   const typeCfg = checks.typeConfig(standard, type);
   const id = loaded.dirName;
   const sessionRole = mode === "review" ? role : null;
-  const manifest = checks.manifest(contributionDir);
-  const fingerprint = checks.fingerprint(contributionDir);
+  const { manifest, fingerprint } = after;
 
   let round = null;
   let previous = null;
@@ -224,25 +272,23 @@ export async function prepare({ dir, mode, role = "author", handle, home = defau
     }
   }
 
-  const sessionId = newSessionId(now);
-  const sandboxDir = sandboxPath(sessionId);
   const reviewers = mode === "review" ? typeCfg.reviewers : 1;
   const applicable = checks.applicableChecks(standard, loaded.frontmatter);
-  const session = {
-    session_id: sessionId, mode, role: sessionRole, handle, contribution_id: id, contribution_dir: contributionDir,
-    manifest, fingerprint,
-    criteria_version: standard.version.criteria_version, standard_sha256: standard.sha256, prompt_sha256: standard.promptSha256,
-    requested_model_id: standard.version.model_id, plugin_dir: pluginRoot, standard_dir: standardDir,
-    applicable: applicable.map((c) => ({ id: c.id, kind: c.kind, must_pass: c.must_pass })),
-    reviewers, round, previous: previous?.session ?? null, type, dimension_minimums: typeCfg.dimension_minimums ?? null,
-    sandbox_dir: sandboxDir, created: now.toISOString()
-  };
-  const validate = checks.getValidator("session");
-  if (!validate(session)) throw new SessionError(`the session cannot be written: ${JSON.stringify(validate.errors)}`);
-
-  // The sandbox folder is created without `recursive`, so an existing folder is never reused.
-  mkdirSync(sandboxDir);
+  // The sandbox folder is created without `recursive` (and only for the user), so an existing folder is never reused.
+  const sessionId = claimSession(home, now, randomHex);
+  const sandboxDir = sandboxPath(sessionId);
   try {
+    const session = {
+      session_id: sessionId, mode, role: sessionRole, handle, contribution_id: id, contribution_dir: contributionDir,
+      manifest, fingerprint,
+      criteria_version: standard.version.criteria_version, standard_sha256: standard.sha256, prompt_sha256: standard.promptSha256,
+      requested_model_id: standard.version.model_id, plugin_dir: pluginRoot, standard_dir: standardDir,
+      applicable: applicable.map((c) => ({ id: c.id, kind: c.kind, must_pass: c.must_pass })),
+      reviewers, round, previous: previous?.session ?? null, type, dimension_minimums: typeCfg.dimension_minimums ?? null,
+      sandbox_dir: sandboxDir, created: now.toISOString()
+    };
+    const validate = checks.getValidator("session");
+    if (!validate(session)) throw new SessionError(`the session cannot be written: ${JSON.stringify(validate.errors)}`);
     copyContribution(checks, contributionDir, join(sandboxDir, "contribution"), manifest);
     if (checks.fingerprint(join(sandboxDir, "contribution")) !== fingerprint) {
       throw new SessionError("the contribution changed while it was being copied for review; prepare again");
@@ -252,8 +298,8 @@ export async function prepare({ dir, mode, role = "author", handle, home = defau
     writeFileSync(join(sandboxDir, "dimensions.json"), json(standard.dimensions));
     copyFileSync(join(standardDir, "reviewer-prompt.md"), join(sandboxDir, "reviewer-prompt.md"));
     if (previous) writeFileSync(join(sandboxDir, "previous.json"), json(previous.file));
-    mkdirSync(sessionsDir(home), { recursive: true });
-    writeFileSync(join(sessionsDir(home), `${sessionId}.json`), json(session), { flag: "wx" });
+    mkdirSync(sessionsDir(home), { recursive: true, mode: 0o700 });
+    writeFileSync(join(sessionsDir(home), `${sessionId}.json`), json(session), { flag: "wx", mode: 0o600 });
   } catch (err) {
     rmSync(sandboxDir, { recursive: true, force: true });
     throw err;
@@ -263,7 +309,8 @@ export async function prepare({ dir, mode, role = "author", handle, home = defau
 
 // Removes every session older than 24 hours with its sandbox; returns how many were removed. The age comes
 // from the session id and the sandbox path is derived from it, so no path read from a session file is ever
-// removed; a file whose name is not a session id is left alone.
+// removed; an entry whose name is not a session id, or that is not a file, is left alone, and an entry that
+// cannot be removed is skipped and not counted.
 export function cleanSessions({ home = defaultHome(), now = new Date() } = {}) {
   const folder = sessionsDir(home);
   if (!existsSync(folder)) return 0;
@@ -272,9 +319,15 @@ export function cleanSessions({ home = defaultHome(), now = new Date() } = {}) {
     const sessionId = name.endsWith(".json") ? name.slice(0, -".json".length) : null;
     const created = sessionId === null ? null : sessionTime(sessionId);
     if (created === null || now.getTime() - created <= SESSION_LIFETIME_MS) continue;
-    rmSync(sandboxPath(sessionId), { recursive: true, force: true });
-    rmSync(join(folder, name), { force: true });
-    removed += 1;
+    const file = join(folder, name);
+    try {
+      if (!lstatSync(file).isFile()) continue;
+      rmSync(sandboxPath(sessionId), { recursive: true, force: true });
+      rmSync(file, { force: true });
+      removed += 1;
+    } catch {
+      // removed by another process meanwhile, or not removable: leave it for a later clean
+    }
   }
   return removed;
 }

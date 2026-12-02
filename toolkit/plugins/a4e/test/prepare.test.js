@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync
+  appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync
 } from "node:fs";
 import { randomInt } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { cleanSessions, prepare, SessionError, unifiedDiff } from "../lib/session.mjs";
+import { cleanSessions, prepare, sandboxPath, SessionError, unifiedDiff } from "../lib/session.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const FIXTURES = fileURLToPath(new URL("../../../../content/validator/test/fixtures/", import.meta.url));
@@ -443,4 +443,88 @@ test("unifiedDiff writes removed lines before added ones, ignores line endings a
   assert.match(far, /^@@ -1,4 \+1,4 @@$/m);
   assert.match(far, /^@@ -13,4 \+13,4 @@$/m);
   assert.equal(unifiedDiff("", "x\n"), "--- a\n+++ b\n@@ -0,0 +1,1 @@\n+x\n");
+});
+
+// ---- fix round 1 ---------------------------------------------------------------------------------------
+
+test("sandboxPath is <os.tmpdir()>/a4e-sandbox-<session-id> and refuses anything that is not a session id", () => {
+  assert.equal(sandboxPath("20261203T101530Z-abc123"), join(tmpdir(), "a4e-sandbox-20261203T101530Z-abc123"));
+  for (const bad of ["", "../x", "20261203T101530Z-abc123/..", "20261203T101530Z-ABC123", "x".repeat(23), undefined]) {
+    assert.throws(() => sandboxPath(bad), SessionError, String(bad));
+  }
+});
+
+test("cleanSessions skips an entry it cannot remove and counts only what it removed", async () => {
+  const { dir, home } = setup();
+  const now = new Date();
+  const old = await prep({ dir, mode: "review", home, now: new Date(now.getTime() - 25 * 3600 * 1000) });
+  const folderNamedLikeASession = join(sessionsDir(home), "20010101T000000Z-abcdef.json");
+  mkdirSync(folderNamedLikeASession);
+  assert.equal(cleanSessions({ home, now }), 1);
+  assert.ok(!existsSync(old.sandboxDir));
+  assert.ok(existsSync(folderNamedLikeASession), "a folder is not a session file and is left alone");
+});
+
+test("a session id already in use is replaced by a new one, and after five tries prepare refuses", async () => {
+  const { dir, home } = setup();
+  const now = uniqueNow();
+  const taken = `${stampOf(now)}-aaaaaa`;
+  mkdirSync(sandboxPath(taken));
+  sandboxes.add(sandboxPath(taken));
+  const ids = ["aaaaaa", "bbbbbb"];
+  const r = await prep({ dir, mode: "review", home, now, randomHex: () => ids.shift() });
+  assert.equal(r.sessionId, `${stampOf(now)}-bbbbbb`);
+  await assert.rejects(prep({ dir, mode: "review", home, now, randomHex: () => "aaaaaa" }), SessionError);
+  assert.deepEqual(sessionFiles(home), [`${r.sessionId}.json`]);
+});
+
+test("the sandbox and the sessions folder are private to the user, the session file too", { skip: process.platform === "win32" && "Windows does not keep POSIX permission bits; CI on Linux runs this test" }, async () => {
+  const { dir, home } = setup();
+  const r = await prep({ dir, mode: "review", home });
+  assert.equal(statSync(r.sandboxDir).mode & 0o777, 0o700);
+  assert.equal(statSync(sessionsDir(home)).mode & 0o777, 0o700);
+  assert.equal(statSync(join(sessionsDir(home), `${r.sessionId}.json`)).mode & 0o777, 0o600);
+});
+
+// A copy of the plugin whose bundle edits the contribution while the script checks run.
+function pluginThatEditsDuringChecks() {
+  const plugin = temp("a4e-plugin-");
+  cpSync(join(PLUGIN, "standard"), join(plugin, "standard"), { recursive: true });
+  mkdirSync(join(plugin, "checks"));
+  const real = pathToFileURL(join(PLUGIN, "checks", "a4e-checks.mjs")).href;
+  writeFileSync(join(plugin, "checks", "a4e-checks.mjs"), [
+    `import { appendFileSync } from "node:fs";`,
+    `import { join } from "node:path";`,
+    `import { runValidation as real } from ${JSON.stringify(real)};`,
+    `export * from ${JSON.stringify(real)};`,
+    `export function runValidation(root, opts) {`,
+    `  const findings = real(root, opts);`,
+    `  appendFileSync(join(opts.contributionDir, "index.md"), "\\nEdited during the checks.\\n");`,
+    `  return findings;`,
+    `}`
+  ].join("\n"));
+  return plugin;
+}
+
+test("content edited while the checks run is refused, never frozen unchecked", async () => {
+  const { dir, home } = setup();
+  const now = uniqueNow();
+  const r = await prep({ dir, mode: "review", home, now, pluginDir: pluginThatEditsDuringChecks() });
+  assert.equal(r.status, "script-findings");
+  assert.equal(r.findings.length, 1);
+  assert.match(r.findings[0].message, /changed while the checks ran/);
+  assert.ok(r.findings[0].fix);
+  assert.deepEqual(sessionFiles(home), []);
+  assert.deepEqual(sandboxesFor(now), []);
+});
+
+test("an unexpected error in review prepare exits 2 with one line on stderr and nothing on stdout", () => {
+  const { dir } = setup();
+  const notAFolder = join(temp(), "home-is-a-file");
+  writeFileSync(notAFolder, "x");
+  const r = a4e(["review", "prepare", dir, "--handle", HANDLE], notAFolder);
+  assert.equal(r.code, 2);
+  assert.equal(r.out, "");
+  assert.equal(r.err.trim().split("\n").length, 1, r.err);
+  assert.match(r.err, /^a4e: review failed unexpectedly: /);
 });

@@ -59,6 +59,11 @@ const REJECTED_BLOCKS = {
 };
 
 const ACCEPTED_BLOCKS = {
+  "the wrapped continuation of a 10. ordered item": "10. The last step of the list mentions\n    the a4e plugin in prose.\n",
+  "a wrapped nested bullet": "- Item\n  - Nested item about the checks and\n    then the a4e plugin checks every node\n",
+  "a 3-level nested item": "- One\n  - Two\n    - Three, about\n      the node runtime\n",
+  "an indented table row under a paragraph": "The table:\n    | node | a4e |\n    |---|---|\n",
+  "an indented HTML comment under a paragraph": "Some text\n    <!-- the node and a4e notes -->\n",
   "an accepted command after shell keywords": fence('if node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x; then echo ok; fi\nwhile ! node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x; do sleep 1; done'),
   "an accepted command continued over two lines": fence('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" \\\n  check x'),
   "an accepted command in an indented block nested in a list": '1. Check the folder:\n\n      node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check dir\n'
@@ -71,6 +76,13 @@ for (const [name, text] of Object.entries(REJECTED_BLOCKS)) {
 for (const [name, text] of Object.entries(ACCEPTED_BLOCKS)) {
   test(`accepted: ${name}`, () => assert.deepEqual(commandProblems(text), []));
 }
+
+test("every message of the rule says how to mention a command acceptably", () => {
+  const texts = [...REJECTED.map((cmd) => fence(cmd)), ...Object.values(REJECTED_BLOCKS)];
+  for (const text of texts) {
+    for (const problem of commandProblems(text)) assert.match(problem, /name the sub-command \(for example `check`\)/, problem);
+  }
+});
 
 test("an inline code span that only mentions node or a4e says how to mention a command acceptably", () => {
   for (const text of ["The `node` runtime runs it.", "The `a4e` command checks it."]) {

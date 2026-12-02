@@ -224,7 +224,17 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
       return 0;
     }
     if (command === "config") return await config(args, io, { home, exec });
-    if (command === "review" || command === "evaluate") return await session(command, args, io, { home, exec });
+    if (command === "review" || command === "evaluate") {
+      try {
+        return await session(command, args, io, { home, exec });
+      } catch (err) {
+        if (await isUserError(err)) throw err;
+        // A caller reads stdout as JSON and exit 1 as findings, so an unexpected failure prints nothing on
+        // stdout and one line on stderr, and exits 2.
+        stderr.write(`a4e: ${command} failed unexpectedly: ${String(err?.message ?? err).split(/\r?\n/)[0]}\n`);
+        return 2;
+      }
+    }
     const handlers = { check, show, fingerprint, scan };
     if (!Object.hasOwn(handlers, command)) throw new UsageError(`unknown command "${command}"; run a4e --help`);
     return await handlers[command](args, io, await loadChecks(PLUGIN_DIR));

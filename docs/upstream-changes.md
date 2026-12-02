@@ -327,3 +327,10 @@ Three rules govern this file:
 2. A deployment that keeps sessions or snapshots elsewhere sets `A4E_HOME`; the sandbox always lives under the system temp folder.
 3. Copy `test/prepare.test.js`; every test injects `home` and removes the sandboxes it creates.
 **Check:** `npm test` passes; `node toolkit/plugins/a4e/bin/a4e.mjs review prepare <a clean Note folder> --handle <login>` prints `"status": "ready"` and a session file appears under `~/.a4e/sessions/`.
+
+## 2026-12-03 - Review fixes for review prepare and the command rule
+**What and why:** `lib/session.mjs` exports `sandboxPath(sessionId)` (`<os.tmpdir()>/a4e-sandbox-<session-id>`, a `SessionError` for anything that is not a session id), so whatever removes a sandbox can check a recorded `sandbox_dir` against it first. `prepare` fixes the folder's manifest and fingerprint before the script checks and compares them after; content changed in between is refused as `script-findings` with one `rule: "prepare"` finding, never frozen unchecked. A session id already in use is replaced by a fresh one up to five times, then `SessionError`. The sandbox and the sessions folder are created with mode `0o700`, the session file with `0o600`. `cleanSessions` skips an entry that is not a file or cannot be removed and counts only what it removed. In the command, an unexpected error in `review` or `evaluate` prints one line on stderr, nothing on stdout, and exits 2. In `lib/command-problems.mjs` an indented block starts only after a blank line (CommonMark), so wrapped list items and indented lines under a paragraph are prose, and every message says how to mention a command acceptably.
+**Contracts affected:** `sandboxPath` export; the `rule: "prepare"` finding; file modes of the sandbox and session files; exit 2 for unexpected errors in `review` and `evaluate`.
+**Files:** `toolkit/plugins/a4e/{lib/session.mjs,lib/command-problems.mjs,bin/a4e.mjs}`, `toolkit/plugins/a4e/test/{prepare,command-problems}.test.js`
+**Porting steps:** copy the files above.
+**Check:** `npm test` passes; a Note list item wrapped onto a line indented four spaces that says "the a4e plugin" gives no command problem.

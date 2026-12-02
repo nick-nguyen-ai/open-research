@@ -2,7 +2,8 @@
 //   node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <args>
 // (the quotes optional, node the first word of its command, no node option before the script, none through
 // the environment). commandProblems(text) returns one message per violation. What it reads: inline code spans,
-// indented code blocks (4 or more spaces or a tab, so a block nested in a list is read too), and every fenced
+// indented code blocks (4 or more spaces or a tab after a blank line, as CommonMark reads them, so a block nested in a
+// list is read but a wrapped list item is prose), and every fenced
 // block whose language is not on a short list of non-command languages (json, yaml, markdown, text ... and the
 // example-code languages js, ts and python), so an unknown or unlabelled fence counts as a possible command.
 // A line ending in a backslash is joined to the next, as a shell would. Each line is split at | || && ; & $( (
@@ -11,7 +12,7 @@
 // dlx and yarn dlx are refused outright, and so is any mention of NODE_OPTIONS. Wrappers (sudo, env, exec,
 // sh -c, xargs, X=1, cd x & ...) therefore cannot hide a call.
 // Limits: a command written in plain prose without code formatting is not seen; any code span that mentions
-// node or a4e as a word, even in explanation, is flagged on purpose, and its message says how to write it.
+// node or a4e as a word, even in explanation, is flagged on purpose; every message says how to write it.
 export const ACCEPTED = "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs";
 const NON_COMMAND_FENCES = new Set([
   "json", "jsonc", "yaml", "yml", "markdown", "md", "text", "txt", "csv", "tsv", "toml", "xml", "html", "diff", "mermaid", "output",
@@ -45,6 +46,8 @@ function codeLines(text) {
   const lines = [];
   let fence = null;
   let block = [];
+  let inBlock = false;
+  let previousBlank = true;
   const flush = () => {
     for (const line of joinContinued(block)) lines.push({ text: line, inline: false });
     block = [];
@@ -54,17 +57,28 @@ function codeLines(text) {
     if (fence === null && open) {
       flush();
       fence = { mark: open[1], command: !NON_COMMAND_FENCES.has(open[2].toLowerCase()) };
+      inBlock = false;
       continue;
     }
     if (fence !== null) {
       if (raw.trim().startsWith(fence.mark)) {
         flush();
         fence = null;
+        previousBlank = false;
       } else if (fence.command) block.push(raw);
       continue;
     }
-    if (/^(?: {4,}|\t)\s*\S/.test(raw)) block.push(raw);
-    else flush();
+    // An indented block cannot interrupt a paragraph (CommonMark): it starts only after a blank line and goes on
+    // while lines stay indented, so a wrapped list item or an indented line under a paragraph is prose.
+    const indented = /^(?: {4,}|\t)\s*\S/.test(raw);
+    if (indented && (inBlock || previousBlank)) {
+      block.push(raw);
+      inBlock = true;
+    } else if (raw.trim() !== "" || !inBlock) {
+      flush();
+      inBlock = false;
+    }
+    previousBlank = raw.trim() === "";
     for (const m of raw.matchAll(/`([^`]+)`/g)) lines.push({ text: m[1], inline: true });
   }
   flush();
@@ -73,9 +87,8 @@ function codeLines(text) {
 
 export function commandProblems(text) {
   const problems = [];
-  for (const { text: line, inline } of codeLines(text)) {
+  for (const { text: line } of codeLines(text)) {
     const shown = line.trim();
-    const hint = inline ? MENTION_HINT : "";
     for (const part of line.split(/\|\||&&|\||;|&|\$\(|\(|`/)) {
       const words = part.replace(/["']/g, " ").trim().split(/\s+/).filter(Boolean);
       words.forEach((word, i) => {
@@ -83,13 +96,13 @@ export function commandProblems(text) {
         // node is the first word of its command (after an optional "$" prompt and shell keywords such as if, then,
         // while, do or !), so no assignment or wrapper before it can set an option.
         const first = words.slice(0, i).every((w, k) => (k === 0 && w === "$") || SHELL_KEYWORDS.has(w));
-        if (/NODE_OPTIONS/i.test(word)) problems.push(`node options may not be set through NODE_OPTIONS: ${shown}`);
+        if (/NODE_OPTIONS/i.test(word)) problems.push(`node options may not be set through NODE_OPTIONS${MENTION_HINT}: ${shown}`);
         else if (isNode(word) && !(first && next === ACCEPTED && !word.endsWith("\\"))) {
-          problems.push(`node must be the first word and run ${ACCEPTED} with no options before it${hint}: ${shown}`);
+          problems.push(`node must be the first word and run ${ACCEPTED} with no options before it${MENTION_HINT}: ${shown}`);
         } else if (isA4e(word) && !(word === ACCEPTED && i > 0 && isNode(words[i - 1]))) {
-          problems.push(`a4e must be run as node "${ACCEPTED}"${hint}: ${shown}`);
+          problems.push(`a4e must be run as node "${ACCEPTED}"${MENTION_HINT}: ${shown}`);
         } else if (/^(?:npx|bunx|deno|bun)(?:\.cmd|\.exe)?$/i.test(base(word)) || (/^(?:npm|pnpm|yarn)$/i.test(base(word)) && /^(?:exec|dlx)$/.test(next ?? ""))) {
-          problems.push(`${word} is not allowed: ${shown}`);
+          problems.push(`${word} is not allowed${MENTION_HINT}: ${shown}`);
         }
       });
     }
