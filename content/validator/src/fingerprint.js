@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readSync } from "node:fs";
 import { inventories, isBinary, isText } from "./files.js";
 
 export class FingerprintError extends Error {
@@ -11,14 +11,13 @@ export class FingerprintError extends Error {
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-// Text is hashed as a reader sees it: no leading byte-order mark, and every line break (CRLF or
-// a lone CR) is LF. Done on bytes so no decoding step can alter the content.
-function normalizeText(bytes) {
-  let start = 0;
-  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) start = 3;
-  const out = Buffer.allocUnsafe(bytes.length - start);
+// Text is hashed as a reader sees it: no leading byte-order mark (hashFile drops it), and every line
+// break (CRLF or a lone CR) is LF. Done on bytes so no decoding step can alter the content. A CR as the
+// last byte becomes LF, so a caller holds back a final CR whose next byte is not known yet.
+function normalizeLineBreaks(bytes) {
+  const out = Buffer.allocUnsafe(bytes.length);
   let n = 0;
-  for (let i = start; i < bytes.length; i++) {
+  for (let i = 0; i < bytes.length; i++) {
     const b = bytes[i];
     if (b === 0x0d) {
       out[n++] = 0x0a;
@@ -30,11 +29,46 @@ function normalizeText(bytes) {
   return out.subarray(0, n);
 }
 
+const CHUNK_BYTES = 1024 * 1024;
+
 // The one artifact-hashing function. Every hash of a contribution file uses it, so a file checked
-// out with CRLF on Windows hashes the same as its LF copy on Linux.
+// out with CRLF on Windows hashes the same as its LF copy on Linux. It reads the file in chunks, so a
+// file of any size is hashed without being held in memory; the digest is that of the normalised text over the
+// whole file (text) or of the raw bytes (anything else).
 export function hashFile(abs) {
-  const bytes = readFileSync(abs);
-  return sha256(isText(abs) ? normalizeText(bytes) : bytes);
+  const text = isText(abs);
+  const hash = createHash("sha256");
+  const chunk = Buffer.allocUnsafe(CHUNK_BYTES);
+  const fd = openSync(abs, "r");
+  try {
+    let first = true;
+    let carry = Buffer.alloc(0); // bytes held back: a possible start of the BOM, or a CR whose next byte decides
+    for (;;) {
+      const n = readSync(fd, chunk, 0, CHUNK_BYTES, null);
+      if (!text) {
+        if (n === 0) break;
+        hash.update(chunk.subarray(0, n));
+        continue;
+      }
+      let bytes = Buffer.concat([carry, chunk.subarray(0, n)]);
+      const end = n === 0;
+      if (first) {
+        if (bytes.length < 3 && !end) {
+          carry = bytes;
+          continue;
+        }
+        if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) bytes = bytes.subarray(3);
+        first = false;
+      }
+      // A final CR is held back until the next byte shows whether it starts a CRLF.
+      carry = !end && bytes.length > 0 && bytes[bytes.length - 1] === 0x0d ? bytes.subarray(bytes.length - 1) : Buffer.alloc(0);
+      hash.update(normalizeLineBreaks(bytes.subarray(0, bytes.length - carry.length)));
+      if (end) break;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
 }
 
 export function manifest(contributionDir) {

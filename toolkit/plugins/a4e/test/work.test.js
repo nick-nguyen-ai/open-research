@@ -1,7 +1,7 @@
 // The work folder (.a4e/work/<id>/) and its manifest a4e.yaml (spec M39). Everything is built in temp folders.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -67,7 +67,7 @@ test("initWork keeps a .gitignore's CRLF line endings, accepts an existing /.a4e
 
     const plain = join(root, "plain");
     mkdirSync(plain);
-    initWork({ projectDir: plain, id: "a", type: "note", standard });
+    initWork({ projectDir: plain, id: "a", type: "note", standard, gitCeiling: root });
     assert.ok(!existsSync(join(plain, ".gitignore")), "no .gitignore outside a repository");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -143,6 +143,75 @@ test("updateWork validates against the schema on every write and keeps the file 
     writeFileSync(join(dir, "a4e.yaml"), "contribution: cache-notes\ntype: note\n");
     assert.throws(() => readWork(dir), (err) => err instanceof WorkError && /briefs/.test(err.message));
     assert.throws(() => readWork(join(root, "nowhere")), (err) => err instanceof WorkError && /no a4e\.yaml/.test(err.message));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- fix round 1
+
+test("a .gitignore line with leading spaces does not ignore .a4e/ in git, so the entry is still added; trailing spaces do", () => {
+  const root = temp();
+  try {
+    const lead = join(root, "lead");
+    mkdirSync(join(lead, ".git"), { recursive: true });
+    writeFileSync(join(lead, ".gitignore"), "  .a4e/\n");
+    initWork({ projectDir: lead, id: "a", type: "note", standard, gitCeiling: root });
+    assert.equal(readFileSync(join(lead, ".gitignore"), "utf8"), "  .a4e/\n.a4e/\n");
+    const trail = join(root, "trail");
+    mkdirSync(join(trail, ".git"), { recursive: true });
+    writeFileSync(join(trail, ".gitignore"), ".a4e/  \n");
+    initWork({ projectDir: trail, id: "a", type: "note", standard, gitCeiling: root });
+    assert.equal(readFileSync(join(trail, ".gitignore"), "utf8"), ".a4e/  \n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a failure part way through initWork leaves no work folder, so a retry works", () => {
+  const root = temp();
+  try {
+    mkdirSync(join(root, ".git"));
+    mkdirSync(join(root, ".gitignore")); // a folder, so writing the entry fails
+    assert.throws(() => initWork({ projectDir: root, id: "a", type: "note", standard, gitCeiling: root }));
+    assert.ok(!existsSync(join(root, ".a4e", "work", "a")), "no half-made work folder");
+    assert.deepEqual(readdirSync(join(root, ".a4e", "work")), [], "no staging folder left");
+    rmSync(join(root, ".gitignore"), { recursive: true });
+    const dir = initWork({ projectDir: root, id: "a", type: "note", standard, gitCeiling: root });
+    assert.equal(readWork(dir).contribution, "a");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a contribution id that is a Windows device name is refused; an existing id is a refusal (exit 1 in the command)", () => {
+  const root = temp();
+  try {
+    for (const id of ["con", "nul", "aux", "prn", "com1", "lpt9"]) {
+      assert.throws(() => initWork({ projectDir: root, id, type: "note", standard }), (err) => err instanceof WorkError && /device name/.test(err.message), id);
+    }
+    initWork({ projectDir: root, id: "a", type: "note", standard });
+    assert.throws(() => initWork({ projectDir: root, id: "a", type: "note", standard }), (err) => err instanceof WorkError && err.refusal === true);
+    assert.throws(() => initWork({ projectDir: root, id: "b", type: "tutorial", standard }), (err) => err instanceof UnavailableTypeError && err.refusal === true);
+    assert.throws(() => initWork({ projectDir: root, id: "Bad", type: "note", standard }), (err) => err instanceof WorkError && !err.refusal);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the walk up for .git stops at the ceiling given, and a .git file (a worktree or submodule) counts as a repository", () => {
+  const root = temp();
+  try {
+    mkdirSync(join(root, ".git"));
+    const below = join(root, "below");
+    mkdirSync(below);
+    initWork({ projectDir: below, id: "a", type: "note", standard, gitCeiling: below });
+    assert.ok(!existsSync(join(below, ".gitignore")), "the .git above the ceiling is not seen");
+    const worktree = join(root, "worktree");
+    mkdirSync(worktree);
+    writeFileSync(join(worktree, ".git"), "gitdir: ../elsewhere\n");
+    initWork({ projectDir: worktree, id: "a", type: "note", standard, gitCeiling: worktree });
+    assert.equal(readFileSync(join(worktree, ".gitignore"), "utf8"), ".a4e/\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

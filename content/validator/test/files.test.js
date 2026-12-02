@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   TEXT_EXTENSIONS, TEXT_FILENAMES, BINARY_EXTENSIONS, DATA_EXTENSIONS,
-  isText, imageHeaderOk, resolveInside, listFiles, inventories
+  isText, imageHeaderOk, imageHeaderMatches, resolveInside, listFiles, inventories
 } from "../src/files.js";
 
 function tmp() {
@@ -159,4 +159,13 @@ test("a directory or symlink named a4e.yaml is not excluded", () => {
   } finally {
     rmSync(dir2, { recursive: true, force: true });
   }
+});
+
+test("imageHeaderMatches checks bytes in memory against the signature of a name's extension", () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  assert.equal(imageHeaderMatches("a.png", png), true);
+  assert.equal(imageHeaderMatches("a.jpg", png), false, "a PNG is not a JPEG");
+  assert.equal(imageHeaderMatches("a.png", Buffer.from('{"key": 1}')), false);
+  assert.equal(imageHeaderMatches("a.json", png), false, "not an image name");
+  assert.equal(imageHeaderMatches("a.png", Buffer.alloc(0)), false);
 });

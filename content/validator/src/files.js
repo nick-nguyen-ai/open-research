@@ -37,16 +37,22 @@ export function isBinary(path) {
 }
 
 // True when the file is non-empty and starts with the signature of its extension (N09).
-export function imageHeaderOk(abs) {
-  const signature = SIGNATURES[extensionOf(abs)];
+// True when `bytes` (a file's content, or at least its first 12 bytes) start with the signature of the image type
+// that `name`'s extension names. False for a name that is not an image name.
+export function imageHeaderMatches(name, bytes) {
+  const signature = SIGNATURES[extensionOf(name)];
   if (!signature) return false;
+  return signature.every(([offset, sig]) => bytes.length >= offset + sig.length && sig.every((b, i) => bytes[offset + i] === b));
+}
+
+export function imageHeaderOk(abs) {
+  if (!SIGNATURES[extensionOf(abs)]) return false;
   let fd;
   try {
     fd = openSync(abs, "r");
     const head = Buffer.alloc(12);
     const n = readSync(fd, head, 0, 12, 0);
-    if (n === 0) return false;
-    return signature.every(([offset, bytes]) => n >= offset + bytes.length && bytes.every((b, i) => head[offset + i] === b));
+    return imageHeaderMatches(abs, head.subarray(0, n));
   } catch {
     return false;
   } finally {

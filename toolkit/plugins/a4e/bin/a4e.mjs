@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 import {
   ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadPluginStandard, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
-import { RecordError, SafetyError, TooLargeError, recordAfterTheFact } from "../lib/record.mjs";
+import { RecordError, SafetyError, recordAfterTheFact } from "../lib/record.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
-import { UnavailableTypeError, WorkError, initWork } from "../lib/work.mjs";
+import { WorkError, initWork, shown } from "../lib/work.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -35,17 +35,19 @@ usage:
   a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]
                                   create the work folder <project-dir>/.a4e/work/<id>/ with a4e.yaml,
                                   evidence/ and figures/, and add .a4e/ to the project's .gitignore
-                                  in a git repository; prints the folder; a type the standard does
-                                  not have exits 1
+                                  in a git repository; prints the folder; an id whose folder
+                                  exists, or a type the standard does not have, exits 1
   a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
              [--derived-from <summary>=<original> --method <text>]
                                   record a run done before the plugin was used: copies each output
                                   to evidence/results/<run-id>/ and writes evidence/runs/<run-id>.yaml
                                   (recorded: after-the-fact) with the input file's fields as given;
-                                  --work-dir is required; a run id is never reused; an output the
-                                  safety scan flags, one over 5 MB, or a data file over 200 KB not
-                                  declared synthetic exits 1 and nothing is copied; record a
-                                  summary instead with --derived-from and --method
+                                  --work-dir is required; every output and the input file pass
+                                  the safety scan before anything is written; a run id already
+                                  used, a scan hit, an output over 5 MB, or a data file over
+                                  200 KB not declared synthetic exits 1 and nothing is copied
+                                  (record a summary instead with --derived-from and --method);
+                                  a bad option, input file or output name exits 2
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>]
@@ -448,7 +450,8 @@ async function config(args, { stdout }, { home, exec }) {
   throw new UsageError("usage: a4e config set platform <path> | a4e config get");
 }
 
-// work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]: prints the new work folder.
+// work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]: prints the new work folder. A refusal of
+// a well-formed request (the id exists, the type is not available) exits 1.
 async function work(args, { stdout, stderr }) {
   const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]";
   const [verb, ...rest] = args;
@@ -461,7 +464,7 @@ async function work(args, { stdout, stderr }) {
     stdout.write(`${dir}\n`);
     return 0;
   } catch (err) {
-    if (!(err instanceof UnavailableTypeError)) throw err;
+    if (!err?.refusal) throw err;
     stderr.write(`a4e: ${err.message}\n`);
     return 1;
   }
@@ -478,8 +481,12 @@ function filePair(value) {
   return splits.length === 1 ? splits[0] : null;
 }
 
+export const RECORD_INPUT_MAX_BYTES = 1024 * 1024;
+
 // record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
-// [--derived-from <summary>=<original> --method <text>]. The destination is never inferred (N12).
+// [--derived-from <summary>=<original> --method <text>]. The destination is never inferred (N12). The input file
+// is safety-scanned before it is parsed, so neither a hit nor a YAML error can print a line of it. Exit 1 for a
+// refusal (run id taken, a safety hit, an output too large), 2 for usage and input errors.
 async function record(args, { stdout, stderr }, checks) {
   const usage = "usage: a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...] [--derived-from <summary>=<original> --method <text>]";
   const { positionals, values } = parseArgs(args, [], ["--work-dir", "--id", "--from", "--derived-from", "--method"], ["--output"]);
@@ -489,38 +496,47 @@ async function record(args, { stdout, stderr }, checks) {
   if ((values["--derived-from"] === undefined) !== (values["--method"] === undefined)) {
     throw new UsageError("--derived-from and --method go together: name the summary and its original, and how the summary was made");
   }
-  const workDir = resolve(values["--work-dir"]);
-  if (!stat(workDir)?.isDirectory()) throw new UsageError(`${values["--work-dir"]}: ${workDir} is not a folder`);
-  const inputFile = resolve(values["--from"]);
-  if (!stat(inputFile)?.isFile()) throw new UsageError(`${values["--from"]}: ${inputFile} is not a file`);
-  let input;
-  try {
-    input = checks.parseYaml(readFileSync(inputFile, "utf8"));
-  } catch (err) {
-    throw new UsageError(`${values["--from"]} is not valid YAML: ${String(err?.message ?? err).split(/\r?\n/)[0]}`);
-  }
-  // An output is a file path, or a path, "=" and the name to give the copy (split at the last "=").
-  const outputs = (values["--output"] ?? []).map((value) => {
-    const at = value.lastIndexOf("=");
-    return stat(resolve(value))?.isFile() || at <= 0 ? { from: value } : { from: value.slice(0, at), name: value.slice(at + 1) };
-  });
-  if (values["--derived-from"] !== undefined) {
-    const pair = filePair(values["--derived-from"]);
-    if (pair === null) throw new UsageError("--derived-from takes <summary>=<original>, two files that exist");
-    const [summary, original] = pair;
-    const derivedFrom = { from: original, method: values["--method"] };
-    const listed = outputs.find((o) => resolve(o.from) === resolve(summary));
-    if (listed) listed.derivedFrom = derivedFrom;
-    else outputs.push({ from: summary, derivedFrom });
-  }
   const standard = await loadPluginStandard(PLUGIN_DIR);
+  const safety = standard.safety;
+  const workDir = resolve(values["--work-dir"]);
+  if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
+  const inputFile = resolve(values["--from"]);
+  const inputLabel = shown(values["--from"], safety);
+  const info = stat(inputFile);
+  if (!info?.isFile()) throw new UsageError(`--from: ${shown(inputFile, safety)} is not a file`);
+  if (info.size > RECORD_INPUT_MAX_BYTES) throw new UsageError(`--from: ${inputLabel} is ${info.size} bytes; a run input file is at most ${RECORD_INPUT_MAX_BYTES} bytes`);
   try {
-    const written = await recordAfterTheFact({ workDir, id: values["--id"], input, outputs, checks, safety: standard.safety });
+    const text = readFileSync(inputFile, "utf8");
+    const hits = checks.scanText(text, safety);
+    if (hits.length) throw new SafetyError(hits.map((h) => ({ path: inputLabel, kind: h.kind, line: h.line })));
+    let input;
+    try {
+      input = checks.parseYaml(text);
+    } catch (err) {
+      // The parser's message quotes the line it stopped at, so only its position is given.
+      const at = err?.linePos?.[0];
+      throw new UsageError(`${inputLabel} is not valid YAML${at ? ` (line ${at.line}, column ${at.col})` : ""}`);
+    }
+    // An output is a file path, or a path, "=" and the name to give the copy (split at the last "=").
+    const outputs = (values["--output"] ?? []).map((value) => {
+      const at = value.lastIndexOf("=");
+      return stat(resolve(value))?.isFile() || at <= 0 ? { from: value } : { from: value.slice(0, at), name: value.slice(at + 1) };
+    });
+    if (values["--derived-from"] !== undefined) {
+      const pair = filePair(values["--derived-from"]);
+      if (pair === null) throw new UsageError("--derived-from takes <summary>=<original>, two files that exist");
+      const [summary, original] = pair;
+      const derivedFrom = { from: original, method: values["--method"] };
+      const listed = outputs.find((o) => resolve(o.from) === resolve(summary));
+      if (listed) listed.derivedFrom = derivedFrom;
+      else outputs.push({ from: summary, derivedFrom });
+    }
+    const written = await recordAfterTheFact({ workDir, id: values["--id"], input, outputs, checks, safety });
     const n = written.observed.outputs.length;
     stdout.write(`recorded run ${written.id}: evidence/runs/${written.id}.yaml, ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/\n`);
     return 0;
   } catch (err) {
-    if (!(err instanceof SafetyError || err instanceof TooLargeError)) throw err;
+    if (!err?.refusal) throw err;
     stderr.write(`a4e: ${err.message}\n`);
     return 1;
   }
@@ -580,6 +596,15 @@ async function session(command, args, { stdout }, { home, exec }) {
 // reviewer may be run against it.
 export const REJECTED_PREFIX = "reviewer output rejected (session kept):";
 
+// A message for stderr with every line the safety scan flags replaced by what it found. Messages quote what the
+// person typed (an option, a path), so this is the last guard before anything is printed.
+export function withheldLines(message, checks) {
+  const lines = String(message).split("\n");
+  const kinds = new Map();
+  for (const h of checks.scanText(lines.join("\n"))) kinds.set(h.line, [...new Set([...(kinds.get(h.line) ?? []), h.kind])]);
+  return lines.map((line, i) => (kinds.has(i + 1) ? `<line withheld: safety scan found ${kinds.get(i + 1).join(" and ")}>` : line)).join("\n");
+}
+
 // Errors that are the person's input or setup, not a bug: exit 2 with the message. The bundle's own
 // ConfigError, FingerprintError and ReviewOutputError are other classes than the ones in lib/, so they are
 // checked as well.
@@ -616,7 +641,8 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         if (await isUserError(err)) throw err;
         // A caller reads stdout as JSON and exit 1 as findings, so an unexpected failure prints nothing on
         // stdout and one line on stderr, and exits 2.
-        stderr.write(`a4e: ${command} failed unexpectedly: ${String(err?.message ?? err).split(/\r?\n/)[0]}\n`);
+        const line = String(err?.message ?? err).split(/\r?\n/)[0];
+        stderr.write(`a4e: ${command} failed unexpectedly: ${withheldLines(line, await loadChecks(PLUGIN_DIR))}\n`);
         return 2;
       }
     }
@@ -627,8 +653,9 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (await isUserError(err)) {
       // A rejected reviewer output leaves the session open for a retry; the fixed prefix lets the Review skill
       // tell it from every other exit 2 without matching message wording.
-      const rejected = err instanceof (await loadChecks(PLUGIN_DIR)).ReviewOutputError;
-      stderr.write(`a4e: ${rejected ? `${REJECTED_PREFIX} ` : ""}${err.message}\n`);
+      const checks = await loadChecks(PLUGIN_DIR);
+      const rejected = err instanceof checks.ReviewOutputError;
+      stderr.write(`a4e: ${rejected ? `${REJECTED_PREFIX} ` : ""}${withheldLines(err.message, checks)}\n`);
       return 2;
     }
     throw err;

@@ -2,7 +2,8 @@
 // Everything is built in temp folders; nothing touches a real project or the real home.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -271,7 +272,7 @@ test("a4e work init and a4e record: a folder, a record, and plain refusals with 
     const workDir = join(proj, ".a4e", "work", "cache-notes");
     assert.equal(init.out, `${workDir}\n`);
     const again = a4e(["work", "init", ".", "--id", "cache-notes", "--type", "note"], proj, home);
-    assert.equal(again.code, 2);
+    assert.equal(again.code, 1, "an existing work id is a refusal");
     assert.match(again.err, /^a4e: .*already exists/);
     const tutorial = a4e(["work", "init", ".", "--id", "guide", "--type", "tutorial"], proj, home);
     assert.equal(tutorial.code, 1);
@@ -292,7 +293,7 @@ test("a4e work init and a4e record: a folder, a record, and plain refusals with 
     assert.ok(existsSync(join(workDir, "evidence", "results", "base-01", "scores-a.json")));
 
     const reused = a4e(["record", "--work-dir", workDir, "--id", "base-01", "--from", "run.yaml", "--output", "out/a/scores.json"], proj, home);
-    assert.equal(reused.code, 2);
+    assert.equal(reused.code, 1, "an existing run id is a refusal");
     assert.match(reused.err, /base-01 already exists/);
 
     const large = a4e(["record", "--work-dir", workDir, "--id", "base-02", "--from", "run.yaml", "--output", "out/a/big.txt"], proj, home);
@@ -321,6 +322,196 @@ test("a4e work init and a4e record: a folder, a record, and plain refusals with 
     assert.equal(methodAlone.code, 2);
     assert.deepEqual(readWork(workDir).runs, ["base-01", "base-02"]);
     for (const r of [again, tutorial, noWorkDir, reused, large, leak, missing, methodAlone]) assert.ok(!/\n\s+at /.test(r.err), "no stack trace");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- fix round 1
+
+// Deterministic bytes that look like compressed image data: a SHA-256 chain.
+function noise(bytes) {
+  const out = Buffer.alloc(bytes);
+  let block = Buffer.from("seed");
+  for (let at = 0; at < bytes; at += 32) {
+    block = createHash("sha256").update(block).digest();
+    block.copy(out, at);
+  }
+  return out;
+}
+const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+
+test("every output is scanned before any byte is written under the work folder", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const results = join(workDir, "evidence", "results");
+    const seen = [];
+    const watching = { ...checks, scanText: (text, safety) => {
+      if (text === "first output\n" || text === "second output\n") seen.push(listing(results).length + listing(join(workDir, "evidence", "runs")).length);
+      return checks.scanText(text, safety);
+    } };
+    const a = file("out/a/scores.json", "first output\n");
+    const b = file("out/b/more.json", "second output\n");
+    await recordAfterTheFact({ workDir, id: "base-01", input: input(), outputs: [{ from: a }, { from: b }], checks: watching, now: NOW });
+    assert.equal(seen.length, 2, "both outputs were scanned");
+    assert.deepEqual(seen, [0, 0], "nothing was under evidence/results or evidence/runs when either output was scanned");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a staging folder left by an interrupted run never blocks or stays in a later record", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const results = join(workDir, "evidence", "results");
+    const runs = join(workDir, "evidence", "runs");
+    mkdirSync(join(results, ".base-01.partial-aaaaaaaaaaaa"), { recursive: true });
+    writeFileSync(join(results, ".base-01.partial-aaaaaaaaaaaa", "scores.json"), "half\n");
+    mkdirSync(join(results, ".other-01.partial-bbbbbbbbbbbb"));
+    mkdirSync(join(results, ".old-01.partial-cccccccccccc"));
+    const hourAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    utimesSync(join(results, ".old-01.partial-cccccccccccc"), hourAgo, hourAgo);
+    mkdirSync(runs, { recursive: true });
+    writeFileSync(join(runs, "base-01.yaml.dddddddddddd.partial"), "id: base-01\n");
+    await record(workDir, "base-01", input(), [{ from: file("out/a/scores.json", "1\n") }]);
+    assert.deepEqual(listing(results), [".other-01.partial-bbbbbbbbbbbb", "base-01"],
+      "the same id's leftover and an old one are removed; a fresh one of another id may belong to a run in progress");
+    assert.deepEqual(listing(runs), ["base-01.yaml"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an image name is trusted only for content with that image's header: a renamed text file is refused, never copied unscanned", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const leak = file("out/a/leak.json", `{"api_key": "${KEY}"}\n`);
+    await assert.rejects(record(workDir, "p1", input(), [{ from: leak, name: "leak.png" }]), (err) => {
+      assert.ok(err instanceof SafetyError || err instanceof RecordError);
+      assert.ok(!err.message.includes(KEY));
+      return true;
+    });
+    const plain = file("out/a/plain.txt", "just text\n");
+    await assert.rejects(record(workDir, "p1", input(), [{ from: plain, name: "plot.png" }]), (err) => err instanceof RecordError && /not a PNG|is not .*image/i.test(err.message));
+    const jpegAsPng = file("out/a/photo.jpg", Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), noise(1000)]));
+    await assert.rejects(record(workDir, "p1", input(), [{ from: jpegAsPng, name: "photo.png" }]), RecordError);
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("text after a real image header is still scanned, and a real image's binary data gives no false hit", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const appended = file("out/a/plot.png", Buffer.concat([PNG_HEADER, noise(4096), Buffer.from(`\napi_key = "${KEY}"\n`)]));
+    await assert.rejects(record(workDir, "p1", input(), [{ from: appended }]), (err) => {
+      assert.ok(err instanceof SafetyError);
+      assert.equal(err.hits[0].kind, "secret");
+      assert.ok(!err.message.includes(KEY));
+      return true;
+    });
+    const real = file("out/b/plot.png", Buffer.concat([PNG_HEADER, noise(4 * 1024 * 1024)]));
+    const r = await record(workDir, "p2", input(), [{ from: real }]);
+    assert.equal(r.observed.outputs[0].path, "results/p2/plot.png");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("no message quotes unscanned input: a key as a YAML key, in an output name, a run id, a path or a type is withheld", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    const checkNoKey = (err) => {
+      assert.ok(err instanceof RecordError, String(err));
+      assert.ok(!err.message.includes(KEY) && !err.message.includes("Zq7Lm2Vx9TpR4wYb8"), err.message);
+      return true;
+    };
+    await assert.rejects(record(workDir, "base-01", { ...input(), [KEY]: 1 }, [{ from: scores }]), checkNoKey);
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: scores, name: `${KEY}?.json` }]), checkNoKey);
+    await assert.rejects(record(workDir, `run-${KEY.toLowerCase()}`, input(), [{ from: scores }]), checkNoKey);
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: join(root, `token=${KEY}`) }]), checkNoKey);
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: scores, derivedFrom: { from: join(root, `x-${KEY}`), method: "m" } }]), checkNoKey);
+    assert.throws(() => initWork({ projectDir: root, id: "w", type: KEY, standard }), (err) => !err.message.includes(KEY));
+    assert.throws(() => initWork({ projectDir: join(root, KEY), id: "w", type: "note", standard }), (err) => !err.message.includes(KEY));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a secret in the run input is reported by field, with no line of a file that was never written", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    await assert.rejects(record(workDir, "base-01", input({ hardware: `gpu ${KEY}` }), [{ from: scores }]), (err) => {
+      assert.deepEqual(err.hits, [{ path: "run input field hardware", kind: "secret", line: null }]);
+      assert.ok(!/on line/.test(err.message));
+      return true;
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("unknown is allowed only for command, exit_code, code, runtime, started and ended; an empty optional field says to remove it", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    for (const extra of [{ hardware: "unknown" }, { models: ["unknown"] }, { seeds: "unknown" }]) {
+      await assert.rejects(record(workDir, "base-01", input(extra), [{ from: scores }]), (err) => err instanceof RecordError && /unknown/.test(err.message) && /leave .* out|remove/.test(err.message), JSON.stringify(extra));
+    }
+    await assert.rejects(record(workDir, "base-01", input({ hardware: null }), [{ from: scores }]), (err) => err instanceof RecordError && /hardware is empty; remove/.test(err.message));
+    const r = await record(workDir, "base-01", input({ environment_clean: true }), [{ from: scores }]);
+    assert.equal(r.supplied.environment_clean, true, "every after-the-fact supplied field of the schema is accepted");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a run id that is a Windows device name is refused; the size refusal gives exact bytes", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    for (const id of ["con", "nul", "aux", "prn", "com1", "lpt9"]) {
+      await assert.rejects(record(workDir, id, input(), [{ from: scores }]), (err) => err instanceof RecordError && /device name/.test(err.message), id);
+    }
+    const over = file("out/a/big.txt", Buffer.alloc(5 * 1024 * 1024 + 1, 0x61));
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: over }]), (err) => err instanceof TooLargeError && /5242881 bytes/.test(err.message) && /5242880 bytes/.test(err.message));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a4e record scans the input file before reading it: a key in it, even in broken YAML, exits 1 naming file and line only", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-record-cli-")));
+  const home = join(root, "home");
+  const proj = join(root, "proj");
+  try {
+    mkdirSync(home);
+    mkdirSync(proj);
+    const workDir = initWork({ projectDir: proj, id: "w", type: "note", standard });
+    writeFileSync(join(proj, "out.json"), "1\n");
+    writeFileSync(join(proj, "run.yaml"), `command: python eval.py\nexit_code: 0\nrole: baseline\n"${KEY}: [\n`);
+    const r = a4e(["record", "--work-dir", workDir, "--id", "r1", "--from", "run.yaml", "--output", "out.json"], proj, home);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /run\.yaml: secret on line 4/);
+    assert.ok(!r.err.includes(KEY) && !r.out.includes(KEY));
+    writeFileSync(join(proj, "bad.yaml"), "command: [unclosed\n  secret_like: value\n");
+    const bad = a4e(["record", "--work-dir", workDir, "--id", "r1", "--from", "bad.yaml", "--output", "out.json"], proj, home);
+    assert.equal(bad.code, 2);
+    assert.match(bad.err, /bad\.yaml is not valid YAML \(line \d+, column \d+\)/);
+    assert.ok(!bad.err.includes("unclosed") && !bad.err.includes("secret_like"), "no line of the file is quoted");
+    const name = a4e(["record", "--work-dir", workDir, "--id", "r1", "--from", "run.yaml", "--output", `out.json=${KEY}?.json`], proj, home);
+    assert.ok(!name.err.includes(KEY));
+    // The last guard: an unknown option is quoted by the usage error, so the printed line is withheld.
+    const option = a4e(["record", `--${KEY}`], proj, home);
+    assert.equal(option.code, 2);
+    assert.match(option.err, /<line withheld: safety scan found secret>/);
+    assert.ok(!option.err.includes(KEY));
+    const work = a4e(["work", "init", join(proj, KEY), "--id", "w2", "--type", "note"], proj, home);
+    assert.equal(work.code, 2);
+    assert.ok(!work.err.includes(KEY));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -151,3 +151,29 @@ test("a CSV written with CRLF hashes the same with hashFile as its LF copy", () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// hashFile reads in chunks of 1 MiB, so a file of any size is hashed without being held in memory. A BOM, a CRLF
+// or a lone CR must hash the same whichever chunk boundary it falls on.
+test("hashFile streams: CRLF across a chunk boundary, a final CR, a BOM and short files hash as their normalised bytes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-fp-"));
+  const sha = (data) => createHash("sha256").update(data).digest("hex");
+  const put = (name, data) => {
+    writeFileSync(join(dir, name), data);
+    return join(dir, name);
+  };
+  try {
+    const chunk = 1024 * 1024;
+    // 3 BOM bytes and chunk - 4 letters put the CR of the CRLF on the last byte of the first read.
+    assert.equal(hashFile(put("edge.txt", "﻿" + "a".repeat(chunk - 4) + "\r\nb\r")), sha("a".repeat(chunk - 4) + "\nb\n"));
+    const line = "x".repeat(1023) + "\r\n";
+    assert.equal(hashFile(put("big.txt", line.repeat(5000) + "end\r")), sha(("x".repeat(1023) + "\n").repeat(5000) + "end\n"));
+    const raw = Buffer.from("﻿" + line.repeat(5000));
+    assert.equal(hashFile(put("big.bin", raw)), sha(raw), "a binary file is hashed over its raw bytes");
+    assert.equal(hashFile(put("e.txt", "")), sha(""));
+    assert.equal(hashFile(put("b.txt", "﻿")), sha(""));
+    assert.equal(hashFile(put("two.txt", Buffer.from([0xef, 0xbb]))), sha(Buffer.from([0xef, 0xbb])));
+    assert.equal(hashFile(put("cr.txt", "\r")), sha("\n"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

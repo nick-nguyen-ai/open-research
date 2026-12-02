@@ -17722,7 +17722,7 @@ var require_dist2 = __commonJS({
 // content/validator/src/load.js
 var import_gray_matter = __toESM(require_gray_matter(), 1);
 var import_yaml = __toESM(require_dist(), 1);
-import { readdirSync as readdirSync2, readFileSync as readFileSync2, existsSync, statSync } from "node:fs";
+import { readdirSync as readdirSync2, readFileSync, existsSync, statSync } from "node:fs";
 import { basename, join as join2, posix as posix2 } from "node:path";
 
 // content/validator/src/files.js
@@ -17773,16 +17773,19 @@ function isText(path) {
 function isBinary(path) {
   return BINARY_EXTENSIONS.includes(extensionOf(path));
 }
-function imageHeaderOk(abs) {
-  const signature = SIGNATURES[extensionOf(abs)];
+function imageHeaderMatches(name2, bytes) {
+  const signature = SIGNATURES[extensionOf(name2)];
   if (!signature) return false;
+  return signature.every(([offset, sig]) => bytes.length >= offset + sig.length && sig.every((b, i) => bytes[offset + i] === b));
+}
+function imageHeaderOk(abs) {
+  if (!SIGNATURES[extensionOf(abs)]) return false;
   let fd;
   try {
     fd = openSync(abs, "r");
     const head = Buffer.alloc(12);
     const n = readSync(fd, head, 0, 12, 0);
-    if (n === 0) return false;
-    return signature.every(([offset, bytes]) => n >= offset + bytes.length && bytes.every((b, i) => head[offset + i] === b));
+    return imageHeaderMatches(abs, head.subarray(0, n));
   } catch {
     return false;
   } finally {
@@ -17845,7 +17848,7 @@ function inventories(contributionDir) {
 
 // content/validator/src/fingerprint.js
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { closeSync as closeSync2, openSync as openSync2, readSync as readSync2 } from "node:fs";
 var FingerprintError = class extends Error {
   constructor(message) {
     super(message);
@@ -17853,12 +17856,10 @@ var FingerprintError = class extends Error {
   }
 };
 var sha256 = (data) => createHash("sha256").update(data).digest("hex");
-function normalizeText(bytes) {
-  let start = 0;
-  if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) start = 3;
-  const out = Buffer.allocUnsafe(bytes.length - start);
+function normalizeLineBreaks(bytes) {
+  const out = Buffer.allocUnsafe(bytes.length);
   let n = 0;
-  for (let i = start; i < bytes.length; i++) {
+  for (let i = 0; i < bytes.length; i++) {
     const b = bytes[i];
     if (b === 13) {
       out[n++] = 10;
@@ -17869,9 +17870,40 @@ function normalizeText(bytes) {
   }
   return out.subarray(0, n);
 }
+var CHUNK_BYTES = 1024 * 1024;
 function hashFile(abs) {
-  const bytes = readFileSync(abs);
-  return sha256(isText(abs) ? normalizeText(bytes) : bytes);
+  const text = isText(abs);
+  const hash = createHash("sha256");
+  const chunk = Buffer.allocUnsafe(CHUNK_BYTES);
+  const fd = openSync2(abs, "r");
+  try {
+    let first = true;
+    let carry = Buffer.alloc(0);
+    for (; ; ) {
+      const n = readSync2(fd, chunk, 0, CHUNK_BYTES, null);
+      if (!text) {
+        if (n === 0) break;
+        hash.update(chunk.subarray(0, n));
+        continue;
+      }
+      let bytes = Buffer.concat([carry, chunk.subarray(0, n)]);
+      const end = n === 0;
+      if (first) {
+        if (bytes.length < 3 && !end) {
+          carry = bytes;
+          continue;
+        }
+        if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) bytes = bytes.subarray(3);
+        first = false;
+      }
+      carry = !end && bytes.length > 0 && bytes[bytes.length - 1] === 13 ? bytes.subarray(bytes.length - 1) : Buffer.alloc(0);
+      hash.update(normalizeLineBreaks(bytes.subarray(0, bytes.length - carry.length)));
+      if (end) break;
+    }
+  } finally {
+    closeSync2(fd);
+  }
+  return hash.digest("hex");
 }
 function manifest(contributionDir) {
   return inventories(contributionDir).fingerprint.map((file) => {
@@ -17926,7 +17958,7 @@ function loadFolder(content, dir, name2) {
   }
   let contribution;
   try {
-    const raw = readFileSync2(file, "utf8");
+    const raw = readFileSync(file, "utf8");
     const { data, content: body } = (0, import_gray_matter.default)(raw);
     contribution = { dirName: name2, dir, file, frontmatter: normalizeDates(data), body, raw };
   } catch (err) {
@@ -17948,7 +17980,7 @@ function loadYamlDir(content, dir, key) {
     if (!name2.endsWith(".yaml") && !name2.endsWith(".yml")) continue;
     const file = join2(dir, name2);
     try {
-      content[key].push({ file, data: (0, import_yaml.parse)(readFileSync2(file, "utf8")) });
+      content[key].push({ file, data: (0, import_yaml.parse)(readFileSync(file, "utf8")) });
     } catch (err) {
       content.errors.push({
         file,
@@ -17973,7 +18005,7 @@ function loadError(content, file, message, fix) {
 }
 function readYamlFile(content, file) {
   try {
-    return { ok: true, data: (0, import_yaml.parse)(readFileSync2(file, "utf8")) };
+    return { ok: true, data: (0, import_yaml.parse)(readFileSync(file, "utf8")) };
   } catch (err) {
     content.errors.push({
       file,
@@ -18106,7 +18138,7 @@ function readRounds(content, dir, into) {
     if (!m) continue;
     const file = join2(dir, name2);
     if (!statSync(file).isFile()) continue;
-    const bytes = readFileSync2(file);
+    const bytes = readFileSync(file);
     try {
       into.push({ file, round: Number(m[1]), data: JSON.parse(bytes.toString("utf8")), bytes });
     } catch (err) {
@@ -18124,7 +18156,7 @@ function readRounds(content, dir, into) {
 // content/validator/src/standard.js
 var import_yaml2 = __toESM(require_dist(), 1);
 import { createHash as createHash2 } from "node:crypto";
-import { readFileSync as readFileSync3, readdirSync as readdirSync3, statSync as statSync2 } from "node:fs";
+import { readFileSync as readFileSync2, readdirSync as readdirSync3, statSync as statSync2 } from "node:fs";
 import { basename as basename2, join as join3, resolve as resolve2 } from "node:path";
 
 // content/validator/src/schemas.js
@@ -19564,7 +19596,7 @@ var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var isText2 = (v) => typeof v === "string" && v.trim().length > 0;
 var isTextList = (v) => Array.isArray(v) && v.every(isText2);
 function read(path) {
-  const text = readFileSync3(path, "utf8");
+  const text = readFileSync2(path, "utf8");
   try {
     return path.endsWith(".json") ? JSON.parse(text) : (0, import_yaml2.parse)(text);
   } catch (err) {
@@ -20281,10 +20313,10 @@ __export(safety_exports, {
   CHECKS: () => CHECKS5,
   check: () => check5
 });
-import { readFileSync as readFileSync5 } from "node:fs";
+import { readFileSync as readFileSync4 } from "node:fs";
 
 // content/validator/src/scan.js
-import { readFileSync as readFileSync4 } from "node:fs";
+import { readFileSync as readFileSync3 } from "node:fs";
 var PLACEHOLDER_RE = /^(?:<[^>]*>|\$\{?\w[^\s]*|\{\{.*\}\}|%\w+%|(?:process\.env|os\.environ|os\.getenv|ENV|env)\b.*)$/i;
 var PLACEHOLDER_WORDS = /^changeme|^x{4,}[0-9]{0,4}$|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}(?=$|[_\-. <>])|here$)/i;
 var PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|v?\d+(?:\.\d+)+(?:[+-][\w.]{1,20})?)$/;
@@ -20429,7 +20461,7 @@ function scanFiles(baseDir, paths, safety) {
       out.push({ path, kind: "unscanned-binary", line: null });
       continue;
     }
-    for (const hit of scanText(readFileSync4(resolved.abs, "utf8"), safety)) out.push({ path, kind: hit.kind, line: hit.line });
+    for (const hit of scanText(readFileSync3(resolved.abs, "utf8"), safety)) out.push({ path, kind: hit.kind, line: hit.line });
   }
   return out;
 }
@@ -20467,7 +20499,7 @@ function check5(content, ctx) {
   for (const c of content.contributions) {
     for (const f of inventories(c.dir).scan) {
       if (f.symlink || isBinary(f.path)) continue;
-      const text = readFileSync5(f.abs, "utf8");
+      const text = readFileSync4(f.abs, "utf8");
       const inAuthors = f.path === "index.md" ? authorLines(text) : /* @__PURE__ */ new Set();
       for (const hit of scanDetailed(text, ctx.standard.safety)) {
         if (inAuthors.has(hit.line) && (hit.kind === "email" || hit.kind === "phone")) continue;
@@ -20513,7 +20545,7 @@ __export(files_exports, {
   DATA_FILE_BYTES: () => DATA_FILE_BYTES,
   check: () => check6
 });
-import { readFileSync as readFileSync6 } from "node:fs";
+import { readFileSync as readFileSync5 } from "node:fs";
 import { posix as posix4 } from "node:path";
 
 // content/validator/src/runs.js
@@ -20573,7 +20605,7 @@ function check6(content) {
       if (text) {
         if (oversize) continue;
         try {
-          utf8.decode(readFileSync6(f.abs));
+          utf8.decode(readFileSync5(f.abs));
         } catch {
           problem(`${f.path} is not valid UTF-8 text`, `save ${f.path} as UTF-8, or delete it if it is not text`);
         }
@@ -20598,7 +20630,7 @@ __export(claims_exports, {
   sameNumber: () => sameNumber
 });
 var import_yaml3 = __toESM(require_dist(), 1);
-import { readFileSync as readFileSync7 } from "node:fs";
+import { readFileSync as readFileSync6 } from "node:fs";
 import { join as join5, posix as posix5 } from "node:path";
 var CHECKS7 = ["C-S3"];
 var POINTER_EXTENSIONS = [".json", ".yaml", ".yml"];
@@ -20723,7 +20755,7 @@ function checkContribution(c, ctx, findings) {
   const readData = (abs, ext) => {
     if (!dataFiles.has(abs)) {
       try {
-        const text = readFileSync7(abs, "utf8");
+        const text = readFileSync6(abs, "utf8");
         dataFiles.set(abs, { ok: true, doc: ext === ".json" ? JSON.parse(text) : (0, import_yaml3.parse)(text) });
       } catch (err) {
         dataFiles.set(abs, { ok: false, error: String(err.message).split("\n")[0] });
@@ -20891,7 +20923,7 @@ function checkContribution(c, ctx, findings) {
     if (isText(claim.artifact)) {
       let text;
       try {
-        text = readFileSync7(resolved.abs, "utf8");
+        text = readFileSync6(resolved.abs, "utf8");
       } catch {
         text = "";
       }
@@ -21216,7 +21248,7 @@ __export(references_exports, {
   check: () => check9
 });
 var import_yaml4 = __toESM(require_dist(), 1);
-import { readFileSync as readFileSync8 } from "node:fs";
+import { readFileSync as readFileSync7 } from "node:fs";
 import { join as join6 } from "node:path";
 var CHECKS9 = ["C-S5"];
 var IDENTIFIER_PATTERNS = {
@@ -21290,7 +21322,7 @@ function identifierProblem(kind, value) {
 function keyLines(file, list) {
   try {
     const lineCounter = new import_yaml4.LineCounter();
-    const doc = (0, import_yaml4.parseDocument)(readFileSync8(file, "utf8"), { lineCounter });
+    const doc = (0, import_yaml4.parseDocument)(readFileSync7(file, "utf8"), { lineCounter });
     return list.map((_, i) => {
       const node = doc.contents?.items?.[i]?.get?.("key", true);
       return node?.range ? lineCounter.linePos(node.range[0]).line : void 0;
@@ -21510,7 +21542,7 @@ __export(note_exports, {
   CHECKS: () => CHECKS11,
   check: () => check11
 });
-import { readFileSync as readFileSync9 } from "node:fs";
+import { readFileSync as readFileSync8 } from "node:fs";
 import { join as join7 } from "node:path";
 var CHECKS11 = ["N1.s", "N3.s", "N7"];
 var MARKER_RE4 = /\[claim:[a-z0-9][a-z0-9-]*\]/g;
@@ -21522,7 +21554,7 @@ function unusable(evidenceDir, path) {
   if (isText(path)) {
     let text = "";
     try {
-      text = readFileSync9(resolved.abs, "utf8");
+      text = readFileSync8(resolved.abs, "utf8");
     } catch {
     }
     return /\S/.test(text) ? null : "has no non-blank line";
@@ -21636,7 +21668,7 @@ __export(scorecard_exports, {
   CHECKS: () => CHECKS12,
   check: () => check12
 });
-import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync3 } from "node:fs";
+import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { basename as basename3, join as join8 } from "node:path";
 
@@ -21765,7 +21797,7 @@ function immutability(content, ctx, findings) {
       let problem = null;
       if (!existsSync3(now)) problem = "deleted";
       else if (!statSync3(now).isFile()) problem = "replaced by something that is not a file";
-      else if (!readFileSync10(abs).equals(readFileSync10(now))) problem = "modified";
+      else if (!readFileSync9(abs).equals(readFileSync9(now))) problem = "modified";
       if (problem) {
         findings.push({
           file: now,
@@ -21949,7 +21981,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync4, readFileSync as readFileSync11, statSync as statSync4, writeFileSync } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync10, statSync as statSync4, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -22079,13 +22111,13 @@ function readPathList(value) {
   if (!existsSync4(path) || !statSync4(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync11(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync10(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync11(path, "utf8"));
+    rule = JSON.parse(readFileSync10(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -22192,6 +22224,7 @@ export {
   fingerprint,
   getValidator,
   hashFile,
+  imageHeaderMatches,
   imageHeaderOk,
   imageReferences,
   inventories,
