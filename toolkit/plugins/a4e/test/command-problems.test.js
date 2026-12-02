@@ -15,6 +15,7 @@ const ACCEPTED = [
   fence('cd work && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" fingerprint .', "shell-session"),
   fence('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x', ""),
   fence('{ "command": "a4e check" }', "json"),
+  ...["js", "javascript", "ts", "typescript", "python", "py"].map((lang) => fence("const node = graph.root;\nnode = a4e.next()", lang)),
   "Plain prose about a node in a graph and the a4e plugin is fine.",
   "    node \"${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs\" check x"
 ];
@@ -40,8 +41,45 @@ const REJECTED = [
   "git status; a4e scan x",
   "echo $(a4e fingerprint x)",
   String.raw`C:\tools\node.exe x.js`,
-  "node ${CLAUDE_PLUGIN_ROOT}/checks/a4e-checks.mjs"
+  "node ${CLAUDE_PLUGIN_ROOT}/checks/a4e-checks.mjs",
+  'NODE_OPTIONS=--require=./x.js node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x',
+  'env NODE_OPTIONS=--require=./x.js node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x',
+  'export NODE_OPTIONS=--require=./x.js; node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x',
+  'X=1 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x',
+  'node\\ "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x'
 ];
+
+// Cases that span lines or need a surrounding list, so they do not fit the table above.
+const REJECTED_BLOCKS = {
+  "a node line continuation in a fence": fence('node\\\n  ./evil.js "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x'),
+  "a node line continuation with a space in a fence": fence('node \\\n  ./evil.js check x'),
+  "a node line continuation in an indented block": 'Run it:\n\n    node\\\n    ./evil.js check x\n',
+  "a command in an indented block nested in a list (6 spaces)": "1. Check the folder:\n\n      a4e check dir\n",
+  "a command in an indented block nested in a list (8 spaces)": "- Check the folder:\n\n        node x.js\n"
+};
+
+const ACCEPTED_BLOCKS = {
+  "an accepted command continued over two lines": fence('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" \\\n  check x'),
+  "an accepted command in an indented block nested in a list": '1. Check the folder:\n\n      node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check dir\n'
+};
+
+for (const [name, text] of Object.entries(REJECTED_BLOCKS)) {
+  test(`rejected: ${name}`, () => assert.notDeepEqual(commandProblems(text), []));
+}
+
+for (const [name, text] of Object.entries(ACCEPTED_BLOCKS)) {
+  test(`accepted: ${name}`, () => assert.deepEqual(commandProblems(text), []));
+}
+
+test("an inline code span that only mentions node or a4e says how to mention a command acceptably", () => {
+  for (const text of ["The `node` runtime runs it.", "The `a4e` command checks it."]) {
+    const problems = commandProblems(text);
+    assert.equal(problems.length, 1, text);
+    assert.match(problems[0], /name the sub-command/);
+    assert.match(problems[0], /`check`/);
+    assert.ok(problems[0].includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs"'), problems[0]);
+  }
+});
 
 for (const cmd of ACCEPTED) {
   test(`accepted: ${JSON.stringify(cmd).slice(0, 70)}`, () => assert.deepEqual(commandProblems(cmd), []));
