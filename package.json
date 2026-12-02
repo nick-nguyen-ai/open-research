@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
-  "workspaces": ["content/validator", "site", "toolkit/installer"],
+  "workspaces": ["content/validator", "site", "toolkit/installer", "toolkit/plugins/a4e"],
   "scripts": {
     "validate": "node content/validator/bin/validate.js",
     "test": "npm test --workspaces",

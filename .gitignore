@@ -11,3 +11,7 @@ site/src/data/
 
 # Built at build time by site/scripts/build-index.mjs
 site/public/qa-index.json
+
+# a4e plugin local state
+toolkit/plugins/a4e/evals/results/
+.a4e/

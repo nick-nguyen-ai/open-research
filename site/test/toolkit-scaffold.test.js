@@ -1,31 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const toolkit = (rel) => fileURLToPath(new URL(`../../toolkit/${rel}`, import.meta.url));
 
 test("marketplace.json parses and the plugin source path exists on disk", () => {
-  const mk = JSON.parse(readFileSync(toolkit("marketplace.json"), "utf8"));
-  assert.equal(mk.name, "openresearch");
-  const entry = mk.plugins.find((p) => p.name === "openresearch");
-  assert.ok(entry, "marketplace must list the openresearch plugin");
-  assert.equal(entry.source, "./plugins/openresearch");
+  const mk = JSON.parse(readFileSync(toolkit(".claude-plugin/marketplace.json"), "utf8"));
+  assert.equal(mk.name, "a4e");
+  const entry = mk.plugins.find((p) => p.name === "a4e");
+  assert.ok(entry, "marketplace must list the a4e plugin");
+  assert.equal(entry.source, "./plugins/a4e");
   // source path resolves to a real directory containing the plugin manifest
   assert.ok(existsSync(toolkit(`${entry.source}/.claude-plugin/plugin.json`)));
 });
 
-test("plugin.json pins version 0.4.0 (the installer's pinning anchor)", () => {
-  const pl = JSON.parse(readFileSync(toolkit("plugins/openresearch/.claude-plugin/plugin.json"), "utf8"));
-  assert.equal(pl.name, "openresearch");
-  assert.equal(pl.version, "0.4.0");
+test("plugin.json pins version 2026.12.0 (the installer's pinning anchor)", () => {
+  const pl = JSON.parse(readFileSync(toolkit("plugins/a4e/.claude-plugin/plugin.json"), "utf8"));
+  assert.equal(pl.name, "a4e");
+  assert.equal(pl.version, "2026.12.0");
+  assert.doesNotMatch(pl.description, /openresearch/i);
 });
 
-test("marketplace skills roster: all five skills shipped, none upcoming", () => {
-  const mk = JSON.parse(readFileSync(toolkit("marketplace.json"), "utf8"));
-  const skills = mk.plugins.find((p) => p.name === "openresearch").skills;
-  const shipped = skills.filter((s) => !s.shipsIn).map((s) => s.name).sort();
-  const upcoming = skills.filter((s) => s.shipsIn).map((s) => s.name).sort();
-  assert.deepEqual(shipped, ["judge", "paper-reader", "publish", "try-this-paper", "write-replication"]);
-  assert.deepEqual(upcoming, []);
+test("marketplace lists no skills (Claude Code rejects a custom roster); the plugin folder is the roster", () => {
+  const mk = JSON.parse(readFileSync(toolkit(".claude-plugin/marketplace.json"), "utf8"));
+  assert.equal(mk.plugins.find((p) => p.name === "a4e").skills, undefined);
+  const dirs = readdirSync(toolkit("plugins/a4e/skills"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  assert.deepEqual(dirs, ["contribute", "implement", "read", "review", "write"]);
 });

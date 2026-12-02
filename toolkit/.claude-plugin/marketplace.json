@@ -1,0 +1,15 @@
+{
+  "name": "a4e",
+  "owner": {
+    "name": "A4E",
+    "url": "https://github.com/openresearch/openresearch"
+  },
+  "plugins": [
+    {
+      "name": "a4e",
+      "source": "./plugins/a4e",
+      "description": "A4E contributor toolkit: read, implement, write, review and contribute applied-AI research from inside Claude Code."
+    }
+  ],
+  "description": "A4E: read, implement, write, review and contribute applied-AI research from inside Claude Code."
+}

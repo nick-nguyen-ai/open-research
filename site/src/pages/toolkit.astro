@@ -14,7 +14,7 @@ const upcoming = toolkit.skills.filter((s) => s.shipsIn);
     <section class="rv" style="padding: 40px 0 8px; max-width: 60ch;">
       <p class="caps" style="color: var(--oxblood)">Toolkit v{toolkit.version}</p>
       <h1 class="font-display" style="font-weight: 600; font-size: clamp(28px,4vw,40px); line-height: 1.12; margin: 10px 0 12px; text-wrap: balance;">
-        Publish, read, and judge from inside <em>Claude Code.</em>
+        Read, implement, write, review and contribute from inside <em>Claude Code.</em>
       </h1>
       <p style="color: var(--slate); margin: 0;">{toolkit.description}</p>
     </section>
@@ -42,7 +42,7 @@ const upcoming = toolkit.skills.filter((s) => s.shipsIn);
         <div class="skill skill-upcoming">
           <div class="skill-name font-display">{s.name}</div>
           <div class="skill-purpose">{s.purpose}</div>
-          <span class="stamp skill-tag">ships in {s.shipsIn}</span>
+          <span class="stamp skill-tag">{s.shipsIn}</span>
         </div>
       ))}
     </div>

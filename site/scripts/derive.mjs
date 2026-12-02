@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -160,9 +160,29 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
   return { stats, cards, filters, evidence };
 }
 
+// The skill roster is read from the plugin's own skills folder, so it cannot drift from what ships.
+// A SKILL.md with no body after its frontmatter is a stub and is reported as not yet available.
+function readSkillRoster(skillsDir) {
+  if (!existsSync(skillsDir)) return [];
+  return readdirSync(skillsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(skillsDir, d.name, "SKILL.md")))
+    .map((d) => {
+      const text = readFileSync(join(skillsDir, d.name, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
+      const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+      if (!m) throw new Error(`derive: ${d.name}/SKILL.md has no frontmatter`);
+      const field = (key) => {
+        const kv = m[1].match(new RegExp(`^${key}:\s*(.*)$`, "m"));
+        return kv ? kv[1].trim().replace(/^"(.*)"$/, "$1") : "";
+      };
+      return { name: field("name") || d.name, purpose: field("description"), shipsIn: m[2].trim() ? null : "not yet available" };
+    })
+    .sort((x, y) => x.name.localeCompare(y.name));
+}
+
 export function deriveToolkit(toolkitDir, { repo = null, host = "github.com" } = {}) {
-  const mkPath = join(toolkitDir, "marketplace.json");
-  const plPath = join(toolkitDir, "plugins", "openresearch", ".claude-plugin", "plugin.json");
+  const mkPath = join(toolkitDir, ".claude-plugin", "marketplace.json");
+  const plDir = join(toolkitDir, "plugins", "a4e");
+  const plPath = join(plDir, ".claude-plugin", "plugin.json");
   if (!existsSync(mkPath)) throw new Error(`derive: missing ${mkPath}`);
   if (!existsSync(plPath)) throw new Error(`derive: missing ${plPath}`);
 
@@ -170,19 +190,18 @@ export function deriveToolkit(toolkitDir, { repo = null, host = "github.com" } =
   try {
     marketplace = JSON.parse(readFileSync(mkPath, "utf8"));
   } catch (err) {
-    throw new Error(`derive: malformed ${mkPath} — ${err.message}`);
+    throw new Error(`derive: malformed ${mkPath} - ${err.message}`);
   }
   try {
     plugin = JSON.parse(readFileSync(plPath, "utf8"));
   } catch (err) {
-    throw new Error(`derive: malformed ${plPath} — ${err.message}`);
+    throw new Error(`derive: malformed ${plPath} - ${err.message}`);
   }
 
   const entry = (marketplace.plugins ?? []).find((p) => p.name === plugin.name);
   if (!entry) throw new Error(`derive: marketplace.json has no plugin named "${plugin.name}"`);
-  if (!Array.isArray(entry.skills)) {
-    throw new Error(`derive: plugin "${plugin.name}" has no skills[] in marketplace.json`);
-  }
+  const skills = readSkillRoster(join(plDir, "skills"));
+  if (skills.length === 0) throw new Error(`derive: plugin "${plugin.name}" has no skills in ${join(plDir, "skills")}`);
 
   const marketplaceAdd = repo
     ? `claude plugin marketplace add https://${host}/${repo}`
@@ -193,7 +212,7 @@ export function deriveToolkit(toolkitDir, { repo = null, host = "github.com" } =
     version: plugin.version,
     description: plugin.description ?? entry.description ?? "",
     source: entry.source,
-    skills: entry.skills.map((s) => ({ name: s.name, purpose: s.purpose, shipsIn: s.shipsIn ?? null })),
+    skills,
     install: { init: "npx openresearch init", marketplaceAdd }
   };
 }

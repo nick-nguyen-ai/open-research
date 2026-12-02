@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+const plugin = (rel) => fileURLToPath(new URL(`../${rel}`, import.meta.url));
+const read = (rel) => readFileSync(plugin(rel), "utf8");
+const repoFile = (rel) => fileURLToPath(new URL(`../../../../${rel}`, import.meta.url));
+
+function frontmatter(text) {
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  assert.ok(m, "file must start with a frontmatter block");
+  const out = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = line.match(/^([A-Za-z_-]+):\s*(.*)$/);
+    if (kv) out[kv[1]] = kv[2].replace(/^"(.*)"$/, "$1").trim();
+  }
+  return out;
+}
+
+test("the plugin ships exactly the five skills, each a frontmatter-only stub with name and description", () => {
+  const dirs = readdirSync(plugin("skills"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  assert.deepEqual(dirs, ["contribute", "implement", "read", "review", "write"]);
+  for (const name of dirs) {
+    const fm = frontmatter(read(`skills/${name}/SKILL.md`));
+    assert.equal(fm.name, name);
+    assert.ok(fm.description && fm.description.length > 0, `${name} needs a description`);
+  }
+});
+
+for (const [file, name] of [["agents/reviewer.md", "reviewer"], ["agents/evaluator.md", "evaluator"]]) {
+  test(`${file} has name, description, model and read-only tools`, () => {
+    const fm = frontmatter(read(file));
+    assert.equal(fm.name, name);
+    for (const key of ["name", "description", "model", "tools"]) {
+      assert.ok(fm[key] && fm[key].length > 0, `${file} needs a non-empty ${key}`);
+    }
+    assert.equal(fm.model, "claude-opus-5-5");
+    const tools = fm.tools.split(",").map((t) => t.trim());
+    for (const banned of ["Bash", "Write", "Edit"]) assert.ok(!tools.includes(banned), `${file} must not grant ${banned}`);
+    assert.deepEqual(tools, ["Read", "Glob", "Grep"]);
+  });
+}
+
+test("lib/bm25.mjs is byte-identical to site/src/lib/bm25.mjs", () => {
+  assert.ok(readFileSync(plugin("lib/bm25.mjs")).equals(readFileSync(repoFile("site/src/lib/bm25.mjs"))));
+});
+
+test("mcp/server.mjs imports only from inside the plugin folder", () => {
+  const src = read("mcp/server.mjs");
+  const specs = [...src.matchAll(/(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g)].map((m) => m[1]);
+  assert.ok(specs.length > 0);
+  for (const s of specs) {
+    assert.doesNotMatch(s, /site\//, `import path must not reach into site/: ${s}`);
+    if (s.startsWith(".")) assert.ok(!s.startsWith("../.."), `import must stay inside the plugin: ${s}`);
+  }
+  assert.doesNotMatch(src, /build-index/);
+});
+
+test("deployment.json names platform_repo and a non-empty reference_hosts list", () => {
+  const d = JSON.parse(read("deployment.json"));
+  assert.ok("platform_repo" in d);
+  assert.equal(d.platform_repo, null);
+  assert.ok(Array.isArray(d.reference_hosts) && d.reference_hosts.length > 0);
+  assert.deepEqual(d.reference_hosts, ["api.crossref.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]);
+});
+
+test("compat.json records the supported Claude Code version", () => {
+  const c = JSON.parse(read("compat.json"));
+  assert.match(c.claude_code, /^\d+\.\d+\.\d+$/);
+});
+
+test("plugin package.json runs node --test", () => {
+  const p = JSON.parse(read("package.json"));
+  assert.equal(p.scripts.test, "node --test");
+});
+
+test("THIRD_PARTY.md has the required columns and both sections", () => {
+  const t = read("THIRD_PARTY.md");
+  assert.match(t, /^## Pinned, not yet used$/m);
+  assert.match(t, /^## Used$/m);
+  assert.match(t, /\| repository \| full commit \| path \| file licence \| form \| destination file \| what changed \| notices \|/);
+  assert.match(t, /withastro\/astro/);
+  assert.match(t, /pattern only, nothing copied/);
+});
+
+test("every pinned commit in THIRD_PARTY.md is a full 40-character SHA", () => {
+  const rows = read("THIRD_PARTY.md").split("\n").filter((l) => /^\| [\w.-]+\/[\w.-]+ \|/.test(l));
+  assert.ok(rows.length > 5);
+  for (const r of rows) assert.match(r.split("|")[2].trim(), /^[0-9a-f]{40}$/, r);
+});
+
+test("registration-check.md records the commands and the Claude Code version", () => {
+  const t = read("docs/registration-check.md");
+  assert.match(t, /claude plugin validate/);
+  assert.match(t, /claude --version/);
+  assert.ok(existsSync(plugin("docs/registration-check.md")));
+});
+
+test("no file in the plugin folder uses an em dash", () => {
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === "node_modules" ? [] : walk(join(d, e.name))) : [join(d, e.name)]);
+  for (const f of walk(plugin("."))) {
+    if (/\.(png|jpg|woff2?)$/.test(f)) continue;
+    assert.ok(!readFileSync(f, "utf8").includes(String.fromCharCode(0x2014)), `${f} contains an em dash`);
+  }
+});

@@ -38,15 +38,15 @@ export function loadPlatformConfig(repoRoot, read = (p) => readFileSync(p, "utf8
 }
 
 export function pluginJsonPath(repoRoot) {
-  return join(repoRoot, "toolkit", "plugins", "openresearch", ".claude-plugin", "plugin.json");
+  return join(repoRoot, "toolkit", "plugins", "a4e", ".claude-plugin", "plugin.json");
 }
 
 export function mcpServerPath(repoRoot) {
-  return join(repoRoot, "toolkit", "plugins", "openresearch", "mcp", "server.mjs");
+  return join(repoRoot, "toolkit", "plugins", "a4e", "mcp", "server.mjs");
 }
 
 export function mcpJsonPath(repoRoot) {
-  return join(repoRoot, "toolkit", "plugins", "openresearch", ".mcp.json");
+  return join(repoRoot, "toolkit", "plugins", "a4e", ".mcp.json");
 }
 
 // Flip mcp.enabled true in platform.config.json, preserving every other key.
@@ -69,7 +69,7 @@ export function resolveSource(platform, repoRoot) {
 export function planInit(source) {
   return [
     ["claude", "plugin", "marketplace", "add", source],
-    ["claude", "plugin", "install", "openresearch@openresearch"]
+    ["claude", "plugin", "install", "a4e@a4e"]
   ];
 }
 
@@ -78,8 +78,8 @@ export function planUpdate(source, { version = null, pluginVersion } = {}) {
     throw new Error(`openresearch update: --version ${version} does not match plugin.json version ${pluginVersion}`);
   }
   return [
-    ["claude", "plugin", "marketplace", "update", "openresearch"],
-    ["claude", "plugin", "install", "openresearch@openresearch"]
+    ["claude", "plugin", "marketplace", "update", "a4e"],
+    ["claude", "plugin", "install", "a4e@a4e"]
   ];
 }
 

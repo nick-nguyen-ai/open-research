@@ -35,13 +35,14 @@ test("the derive command on empty content writes stats.json with zero counts and
 
 test("toolkit.json shape matches plugin.json version and skill roster", () => {
   const toolkit = JSON.parse(readFileSync(fileURLToPath(new URL("../src/data/toolkit.json", import.meta.url)), "utf8"));
-  const plugin = JSON.parse(readFileSync(fileURLToPath(new URL("../../toolkit/plugins/openresearch/.claude-plugin/plugin.json", import.meta.url)), "utf8"));
-  assert.equal(toolkit.name, "openresearch");
+  const plugin = JSON.parse(readFileSync(fileURLToPath(new URL("../../toolkit/plugins/a4e/.claude-plugin/plugin.json", import.meta.url)), "utf8"));
+  assert.equal(toolkit.name, "a4e");
   assert.equal(toolkit.version, plugin.version);
-  assert.equal(toolkit.version, "0.4.0");
+  assert.equal(toolkit.version, "2026.12.0");
   assert.equal(toolkit.skills.length, 5);
-  assert.equal(toolkit.skills.filter((s) => !s.shipsIn).length, 5);
-  assert.equal(toolkit.skills.filter((s) => s.shipsIn === "M7").length, 0);
+  assert.equal(toolkit.skills.filter((s) => !s.shipsIn).length, 0);
+  assert.equal(toolkit.skills.filter((s) => s.shipsIn === "not yet available").length, 5);
+  assert.deepEqual(toolkit.skills.map((s) => s.name), ["contribute", "implement", "read", "review", "write"]);
   assert.equal(toolkit.install.init, "npx openresearch init");
   assert.equal(toolkit.install.marketplaceAdd, "claude plugin marketplace add ./toolkit");
 });

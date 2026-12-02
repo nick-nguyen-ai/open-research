@@ -1,4 +1,4 @@
-# OpenResearch toolkit
+# A4E toolkit
 
 A standard Claude Code plugin marketplace plus a zero-dependency installer.
 
@@ -12,36 +12,46 @@ or add the marketplace by hand:
 
 ```
 claude plugin marketplace add ./toolkit
-claude plugin install openresearch@openresearch
+claude plugin install a4e@a4e
 ```
 
-`npx openresearch doctor` checks node ≥20, the `claude`/`gh` CLIs, and the validator.
+`npx openresearch doctor` checks node >=20, the `claude`/`gh` CLIs, and the validator.
 `npx openresearch update [--version <semver>]` re-resolves and reinstalls the pinned
 plugin version. Every command accepts `--dry-run` to print the exact commands it would run.
 
-## Plugin: `openresearch` (v0.4.0)
+## Plugin: `a4e` (v2026.12.0)
 
-Instruction-only skills (they name exact shell commands; no API keys, no provider code):
+Five skills, invoked as `a4e:<name>`. Each is a stub until its task lands in Stage 1.
 
 | skill | what it does | status |
 |---|---|---|
-| `judge` | Advisory three-axis review (clarity / claims-vs-evidence / reproducibility), never blocking. | ready |
-| `paper-reader` | Structured read of one contribution and its evidence. | ready |
-| `publish` | Validate → judge → branch `contribute/<id>` → PR (or no-remote fallback). | ready |
-| `try-this-paper` | Run a contribution's bundle against your workflow. | ready |
-| `write-replication` | Turn a replication run into a record. | ready |
+| `read` | Read a paper or a contribution into a context brief with located evidence. | stub |
+| `implement` | Reproduce or apply a method in your project and record the runs. | stub |
+| `write` | Draft a contribution with a claim registry. | stub |
+| `review` | Independent review against the standard, ending in scorecards. | stub |
+| `contribute` | Take a reviewed draft to a pull request. | stub |
+
+Two agents ship with the plugin: `reviewer` (independent review) and `evaluator` (the Write
+skill's advisory checker). Both are read-only (`Read`, `Glob`, `Grep`).
+
+The Q&A MCP server exposes `a4e_search` and `a4e_answer`. It reads `site/public/qa-index.json`
+when `npm run site:build` has built one.
 
 ## Layout
 
 ```
 toolkit/
-├─ marketplace.json                 # marketplace manifest + skill roster
-├─ plugins/openresearch/
+├─ .claude-plugin/marketplace.json  # marketplace manifest (the skill roster is the plugin skills folder)
+├─ plugins/a4e/
 │  ├─ .claude-plugin/plugin.json    # name, version (pinning anchor), description
-│  ├─ mcp/server.mjs                # Q&A MCP server (stdio JSON-RPC 2.0) + DEMO.md transcript
-│  └─ skills/{judge,paper-reader,publish,try-this-paper,write-replication}/{SKILL.md,walkthrough.md}
+│  ├─ agents/{reviewer,evaluator}.md
+│  ├─ skills/{read,implement,write,review,contribute}/SKILL.md
+│  ├─ lib/bm25.mjs                  # byte-identical copy of site/src/lib/bm25.mjs
+│  ├─ mcp/server.mjs                # Q&A MCP server (stdio JSON-RPC 2.0)
+│  ├─ compat.json  deployment.json  THIRD_PARTY.md
+│  └─ docs/registration-check.md
 └─ installer/                       # npm package `openresearch` (bin: openresearch)
 ```
 
-Portability is governed by `platform.config.json` at the repo root (`repo: null` =
-no-remote mode: publish prints exact push/PR commands instead of calling `gh`).
+Portability is governed by `platform.config.json` at the repo root and by the plugin's
+`deployment.json` (`platform_repo`, `reference_hosts`), which a deploying organisation sets in its copy.
