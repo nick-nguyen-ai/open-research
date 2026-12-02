@@ -128,3 +128,12 @@ test("a reference needs a known identifier kind, a title and a checked block", (
   assert.equal(v([rest]), false);
   assert.equal(v([{ ...reference, year: "2020" }]), false);
 });
+
+test("a pointer may be a JSON pointer, the empty pointer or a CSV cell", () => {
+  const withPointer = (pointer) => ({ ...result, values: [{ ...result.values[0], pointer }] });
+  assert.equal(claimsOk(withPointer("/a/b~1c")), true);
+  assert.equal(claimsOk(withPointer("")), true);
+  assert.equal(claimsOk(withPointer("row:3,col:cost_usd")), true);
+  assert.equal(claimsOk(withPointer("accuracy")), false);
+  assert.equal(claimsOk(withPointer("row:x,col:a")), false);
+});

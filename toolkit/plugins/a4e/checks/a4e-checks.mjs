@@ -11282,9 +11282,9 @@ var require_codegen = __commonJS({
       }
     };
     var Label = class extends Node {
-      constructor(label) {
+      constructor(label2) {
         super();
-        this.label = label;
+        this.label = label2;
         this.names = {};
       }
       render({ _n }) {
@@ -11292,14 +11292,14 @@ var require_codegen = __commonJS({
       }
     };
     var Break = class extends Node {
-      constructor(label) {
+      constructor(label2) {
         super();
-        this.label = label;
+        this.label = label2;
         this.names = {};
       }
       render({ _n }) {
-        const label = this.label ? ` ${this.label}` : "";
-        return `break${label};` + _n;
+        const label2 = this.label ? ` ${this.label}` : "";
+        return `break${label2};` + _n;
       }
     };
     var Throw = class extends Node {
@@ -11711,12 +11711,12 @@ var require_codegen = __commonJS({
         return this._endBlockNode(For);
       }
       // `label` statement
-      label(label) {
-        return this._leafNode(new Label(label));
+      label(label2) {
+        return this._leafNode(new Label(label2));
       }
       // `break` statement
-      break(label) {
-        return this._leafNode(new Break(label));
+      break(label2) {
+        return this._leafNode(new Break(label2));
       }
       // `return` statement
       return(value) {
@@ -17723,7 +17723,7 @@ var require_dist2 = __commonJS({
 var import_gray_matter = __toESM(require_gray_matter(), 1);
 var import_yaml = __toESM(require_dist(), 1);
 import { readdirSync as readdirSync2, readFileSync as readFileSync2, existsSync, statSync } from "node:fs";
-import { basename, join as join2 } from "node:path";
+import { basename, join as join2, posix as posix2 } from "node:path";
 
 // content/validator/src/files.js
 import { closeSync, lstatSync, openSync, readSync, readdirSync } from "node:fs";
@@ -17968,8 +17968,8 @@ function normalizeDates(value) {
   return value;
 }
 var FIX_CLAIM_PATH = "write the path relative to evidence/, inside the contribution folder, with forward slashes and no .. segments";
-function loadError(content, file, message, fix, rule = "load") {
-  content.errors.push({ file, rule, check: rule === "load" ? "C-S3" : void 0, message, fix });
+function loadError(content, file, message, fix) {
+  content.errors.push({ file, rule: "load", check: "C-S3", message, fix });
 }
 function readYamlFile(content, file) {
   try {
@@ -18059,6 +18059,9 @@ function checkClaimPaths(content, file, evidenceDir, claims) {
     }
   }
 }
+function label(id, file) {
+  return typeof id === "string" ? `run "${id}"` : `the run record ${basename(file)}`;
+}
 function checkRuns(content, runs) {
   const ids = /* @__PURE__ */ new Map();
   const outputs = /* @__PURE__ */ new Map();
@@ -18075,16 +18078,17 @@ function checkRuns(content, runs) {
     if (!Array.isArray(listed)) continue;
     for (const o of listed) {
       if (typeof o?.path !== "string") continue;
-      const first = outputs.get(o.path);
+      const path = posix2.normalize(o.path);
+      const first = outputs.get(path);
       if (first && first.file !== run.file) {
         loadError(
           content,
           run.file,
-          `output path "${o.path}" is listed by run "${id}" and by run "${first.id}"`,
+          `output path "${path}" is listed by ${label(id, run.file)} and by ${first.label}`,
           "each run writes to its own folder evidence/results/<run-id>/; remove the path from one record or rerun with a separate output folder"
         );
       } else if (!first) {
-        outputs.set(o.path, { file: run.file, id });
+        outputs.set(path, { file: run.file, label: label(id, run.file) });
       }
     }
   }
@@ -18181,7 +18185,7 @@ var claims_schema_default = {
   definitions: {
     name: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*$" },
     path: { type: "string", minLength: 1 },
-    pointer: { type: "string", pattern: "^(/([^/~]|~[01])*)+$" },
+    pointer: { type: "string", pattern: "^(/([^/~]|~[01])*)*$|^row:[0-9]+,col:.+$" },
     unit: { type: "string", minLength: 1 },
     resultValue: {
       type: "object",

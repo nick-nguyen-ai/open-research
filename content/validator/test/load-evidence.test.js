@@ -209,3 +209,26 @@ test("runValidation: a bad reference gives a C-S5 finding", () => {
     s.done();
   }
 });
+
+test("./a and a count as the same output path, and a run with no id does not print undefined", () => {
+  const { content } = loaded((evidence) => {
+    writeFileSync(join(evidence, "runs", "eval-01.yaml"), "id: eval-01\nobserved:\n  outputs:\n    - { path: ./results/x.json, sha256: \"1\" }\n");
+    writeFileSync(join(evidence, "runs", "noid.yaml"), "observed:\n  outputs:\n    - { path: results/x.json, sha256: \"1\" }\n");
+  });
+  const errs = content.errors.filter((e) => /output path/.test(e.message));
+  assert.equal(errs.length, 1);
+  assert.doesNotMatch(errs[0].message, /undefined/);
+  assert.match(errs[0].message, /noid\.yaml/);
+});
+
+test("the fixture's run hash is the real hash and every claim has a marker", () => {
+  const s = scratch();
+  try {
+    const { evidence, body } = loadContent(s.root).contributions[0];
+    const output = evidence.runs[0].data.observed.outputs[0];
+    assert.equal(output.sha256, evidence.files.find((f) => f.path === output.path).sha256);
+    for (const c of evidence.claims) assert.ok(body.includes(`[claim:${c.id}]`));
+  } finally {
+    s.done();
+  }
+});

@@ -3,4 +3,4 @@ recorded: after-the-fact
 role: treatment
 observed:
   outputs:
-    - { path: results/eval-01/scores.json, sha256: "0000" }
+    - { path: results/eval-01/scores.json, sha256: "f20f7604e53946bc507eca3e28599c5e5e6b5cf71f52e6c3079b9f062149a83c" }

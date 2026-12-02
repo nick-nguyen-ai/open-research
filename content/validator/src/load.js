@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, posix } from "node:path";
 import matter from "gray-matter";
 import { parse as parseYaml } from "yaml";
 import { listFiles, resolveInside } from "./files.js";
@@ -100,8 +100,8 @@ function normalizeDates(value) {
 
 const FIX_CLAIM_PATH = "write the path relative to evidence/, inside the contribution folder, with forward slashes and no .. segments";
 
-function loadError(content, file, message, fix, rule = "load") {
-  content.errors.push({ file, rule, check: rule === "load" ? "C-S3" : undefined, message, fix });
+function loadError(content, file, message, fix) {
+  content.errors.push({ file, rule: "load", check: "C-S3", message, fix });
 }
 
 function readYamlFile(content, file) {
@@ -204,6 +204,11 @@ function checkClaimPaths(content, file, evidenceDir, claims) {
   }
 }
 
+// How a run is named in a message: by id when it has one, otherwise by its file.
+function label(id, file) {
+  return typeof id === "string" ? `run "${id}"` : `the run record ${basename(file)}`;
+}
+
 function checkRuns(content, runs) {
   const ids = new Map();
   const outputs = new Map();
@@ -220,16 +225,17 @@ function checkRuns(content, runs) {
     if (!Array.isArray(listed)) continue;
     for (const o of listed) {
       if (typeof o?.path !== "string") continue;
-      const first = outputs.get(o.path);
+      const path = posix.normalize(o.path);
+      const first = outputs.get(path);
       if (first && first.file !== run.file) {
         loadError(
           content,
           run.file,
-          `output path "${o.path}" is listed by run "${id}" and by run "${first.id}"`,
+          `output path "${path}" is listed by ${label(id, run.file)} and by ${first.label}`,
           "each run writes to its own folder evidence/results/<run-id>/; remove the path from one record or rerun with a separate output folder"
         );
       } else if (!first) {
-        outputs.set(o.path, { file: run.file, id });
+        outputs.set(path, { file: run.file, label: label(id, run.file) });
       }
     }
   }

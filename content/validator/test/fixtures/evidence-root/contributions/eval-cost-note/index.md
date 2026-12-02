@@ -19,7 +19,7 @@ Caching the shared prefix lowered the cost per case. [claim:cost-drop]
 
 ## Context
 
-The nightly suite repeats one long system prompt for every case.
+The nightly suite repeats one long system prompt for every case. Prefix caching avoids repeated work. [claim:prior-cache]
 
 ## Technique
 
