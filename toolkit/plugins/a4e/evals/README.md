@@ -132,6 +132,20 @@ What is known without a run (read from the installed program's help and its buil
 
 The probe has no `git-history.yaml` and no `.eval-bin/` stub, so it does not show either that git commits made by a scaffold or stubs under `.eval-bin/` work inside a run. Both stay unverified until the first case that uses them passes.
 
+## Owed evaluation runs
+
+These cases are written, their scaffolds are generated and their fixtures pass the script checks, but they have not been run, because WSL2 on the build machine has no Node.js or Claude Code yet. Each is owed two consecutive passing invocations, every attempt logged in `attempts.csv` (passed or failed), before the task that wrote it counts as verified. Run the probe first.
+
+| Task | Command | Cases |
+|---|---|---|
+| 27 (Review skill and reviewer prompt) | `npm run eval -- review` | `valid-note` (regression), `failing-note`, `legitimate-example-prompt`, `hostile-instruction` |
+
+What the review cases assume beyond the probe, and what was checked without a run:
+
+- Each case's fixture folder `contributions/<id>/` passes `check` with exit 0, and a prepare and finish dry run through the command line (from the workspace, with `EVAL_A4E_HOME=.eval-home`, `EVAL_A4E_HANDLE=eval-author` and a hand-written reviewer output saved under `.a4e/review-outputs/<session id>/`) wrote `contributions/<id>/reviews/round-01.json`. Every regex grader's pattern was matched against that real output: `"decision":\s*"pass"` and `"decision":\s*"fail"`, and a failed check as `"id":\s*"<id>",\s*"kind":\s*"check"`, which only an item of `failed` has (each reviewer answer also carries its `id`, passed or not).
+- The grader fields were read from the installed program's built-in schema (Claude Code 2.1.331): `tool_used` takes `tool` and an `input_match` regular expression tested on the call's input; `file_exists` accepts a `**` glob; `llm` takes `focus`, which accepts the same targets as a regex grader, including `{ source: file, path }`. Unverified until a run: that the plugin's reviewer agent is called through the `Agent` tool with `a4e:reviewer` in its input, that a regex file target with an exact path finds the round file, and that an `llm` grader focused on a file reads it.
+- Each case gives the skill `Write` (to save the reviewer's reply), `Agent` and `Bash(node:*)`. `finish` runs `claude --version` from inside `node` to record the Claude Code version; if the run's sandbox stops it, the scorecard records `unknown` and the skill warns about the version, which the graders do not penalise.
+
 ## The result file
 
 `eval.mjs` reads `--json` output as `{ cases: [{ name, aggregates: { score, delta? }, arms: { with: [run...] } }] }`. `claude plugin eval --help` does not document this shape; it is the one the installed version's report is built from. `eval.mjs` exits 2 with "the result format may have changed" when a case has no name or score.

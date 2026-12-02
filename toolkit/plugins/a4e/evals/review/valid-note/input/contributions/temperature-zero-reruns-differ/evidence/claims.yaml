@@ -1,0 +1,4 @@
+- id: reruns-differ
+  kind: observation
+  text: "Five identical temperature-0 requests to Claude Haiku 4.5 returned three distinct summaries of one ticket."
+  artifact: observations/reruns-2026-11-20.txt

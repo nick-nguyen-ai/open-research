@@ -19,7 +19,7 @@ claude plugin install a4e@a4e
 `npx openresearch update [--version <semver>]` re-resolves and reinstalls the pinned
 plugin version. Every command accepts `--dry-run` to print the exact commands it would run.
 
-## Plugin: `a4e` (v2026.12.4)
+## Plugin: `a4e` (v2026.12.5)
 
 Five skills, invoked as `a4e:<name>`. Each is a stub until its task lands in Stage 1.
 

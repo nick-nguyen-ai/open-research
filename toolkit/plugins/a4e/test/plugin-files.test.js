@@ -19,7 +19,7 @@ function frontmatter(text) {
   return out;
 }
 
-test("the plugin ships exactly the five skills, each a frontmatter-only stub with name and description", () => {
+test("the plugin ships exactly the five skills, each with a name and description in its frontmatter", () => {
   const dirs = readdirSync(plugin("skills"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
   assert.deepEqual(dirs, ["contribute", "implement", "read", "review", "write"]);
   for (const name of dirs) {

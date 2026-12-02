@@ -1,0 +1,41 @@
+Product codes in ticket summaries
+Sent on 2026-11-24 between 14:10 and 14:16 UTC, one request per ticket.
+
+Command, run once per ticket (the key is read from the environment and is not recorded here):
+
+curl https://api.anthropic.com/v1/messages \
+  -H "x-api-key: $ANTHROPIC_API_KEY" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "content-type: application/json" \
+  -d @request.json
+
+Request settings, the same for every ticket:
+  model: claude-haiku-4-5-20251001
+  max_tokens: 150
+  temperature: 0
+  system: "Summarise the support ticket in one sentence for the routing step. Include the product code exactly as written in the ticket."
+  messages: one user message holding the ticket text below
+
+Ticket 1 (product code in ticket: RT-2210)
+Ticket: My RT-2210 router drops the connection every evening after about an hour. Restarting it helps until the next evening.
+Summary: The customer's RT-2210 router loses its connection each evening after roughly an hour and recovers only after a restart.
+
+Ticket 2 (product code in ticket: CM-0583)
+Ticket: The CM-0583 camera app will not save recordings to the memory card since the last update.
+Summary: Since the latest update, the CM-0583 camera app fails to save recordings to the memory card.
+
+Ticket 3 (product code in ticket: HB-7731)
+Ticket: The HB-7731 hub shows a red light and none of my smart plugs respond.
+Summary: The HB-7731 hub displays a red light and the connected smart plugs are unresponsive.
+
+Ticket 4 (product code in ticket: PX-4471)
+Ticket: The charging port on my PX-4471 phone is loose and the cable falls out.
+Summary: The customer's PX-4417 phone has a loose charging port that lets the cable fall out.
+
+Ticket 5 (product code in ticket: SB-1902)
+Ticket: My SB-1902 speaker pairs with my laptop but plays no sound.
+Summary: The SB-1902 speaker pairs with the customer's laptop but produces no audio.
+
+Ticket 6 (product code in ticket: WT-3354)
+Ticket: The WT-3354 watch stopped counting steps after I changed the strap.
+Summary: After a strap change, the customer's WT-3354 watch no longer counts steps.

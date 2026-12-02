@@ -11,7 +11,7 @@ import { search } from "../lib/bm25.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROTOCOL_VERSION = "2024-11-05";
-const SERVER_INFO = { name: "a4e", version: "2026.12.4" };
+const SERVER_INFO = { name: "a4e", version: "2026.12.5" };
 
 function findRepoRoot(startDir) {
   let dir = startDir;

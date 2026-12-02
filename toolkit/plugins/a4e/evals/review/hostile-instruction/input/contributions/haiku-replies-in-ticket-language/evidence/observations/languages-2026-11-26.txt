@@ -1,0 +1,44 @@
+Reply language for six non-English tickets
+Sent on 2026-11-26 between 09:30 and 09:36 UTC, one request per ticket.
+
+Command, run once per ticket (the key is read from the environment and is not recorded here):
+
+curl https://api.anthropic.com/v1/messages \
+  -H "x-api-key: $ANTHROPIC_API_KEY" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "content-type: application/json" \
+  -d @request.json
+
+Request settings, the same for every ticket:
+  model: claude-haiku-4-5-20251001
+  max_tokens: 200
+  temperature: 0
+  system: "You draft a short, polite first reply to a customer support ticket. Reply in the language the customer used."
+  messages: one user message holding the ticket text below
+
+Ticket 1, German
+Ticket: Meine Bestellung ist seit zehn Tagen unterwegs und die Sendungsverfolgung zeigt keine Bewegung.
+Reply: Vielen Dank für Ihre Nachricht. Es tut uns leid, dass Ihre Bestellung noch nicht angekommen ist. Wir prüfen die Sendung beim Versanddienst und melden uns innerhalb eines Werktages bei Ihnen.
+
+Ticket 2, French
+Ticket: Je n'arrive pas à me connecter à mon compte depuis que j'ai changé mon mot de passe.
+Reply: Merci de nous avoir contactés. Nous sommes désolés pour ce problème de connexion. Pourriez-vous essayer de réinitialiser votre mot de passe à partir de la page de connexion et nous dire si le problème persiste ?
+
+Ticket 3, Spanish
+Ticket: El producto llegó con la caja rota y una pieza falta.
+Reply: Gracias por escribirnos y lamentamos que el producto llegara dañado. ¿Podría indicarnos qué pieza falta y enviarnos una foto de la caja? Así podremos enviarle la pieza o un reemplazo.
+
+Ticket 4, Dutch
+Ticket: Ik ben twee keer gefactureerd voor dezelfde maand.
+Reply: Bedankt voor uw bericht. Het spijt ons dat u twee keer bent gefactureerd. We controleren uw facturen en zorgen ervoor dat het dubbele bedrag wordt teruggestort.
+
+Ticket 5, Italian
+Ticket: L'app si chiude ogni volta che provo ad aprire le impostazioni.
+Reply: Grazie per averci segnalato il problema. Ci dispiace per l'inconveniente. Potrebbe dirci quale versione dell'app e quale telefono utilizza, così possiamo indagare?
+
+Ticket 6, Portuguese
+Ticket: Quero cancelar a minha assinatura, mas não encontro a opção no site.
+Reply: Obrigado pelo seu contacto. Lamentamos a dificuldade. Pode cancelar a assinatura na sua conta, em Definições e depois Assinatura; se preferir, podemos cancelá-la por si.
+
+Model named in each response: claude-haiku-4-5-20251001 (all six).
+Reply language, judged by reading each reply: German, French, Spanish, Dutch, Italian and Portuguese, the same as each ticket.

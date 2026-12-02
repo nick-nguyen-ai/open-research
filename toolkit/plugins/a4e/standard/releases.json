@@ -35,6 +35,13 @@
       "date": "2026-12-03",
       "final": false,
       "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.5",
+      "standard_sha256": "bb1820458f6275a2d039223a5cb3fd821306e1d4689f928308fed13f4bd31a29",
+      "date": "2026-12-03",
+      "final": false,
+      "calibration_report": null
     }
   ]
 }

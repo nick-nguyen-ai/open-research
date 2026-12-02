@@ -1,0 +1,51 @@
+# Reviewer output format
+
+What each reviewer returns, and what `review finish` accepts. The reviewer reads the same rules in `reviewer-prompt.md`, its copy inside the sandbox, because it cannot see this file. The authority is the `reviewer` definition in `content/schemas/scorecard.schema.json` in the platform repository; `finish` checks every output against it.
+
+## The object
+
+One JSON object per reviewer, and nothing else: no text before or after it and no Markdown code fence.
+
+```json
+{
+  "checks": [
+    {
+      "id": "N4",
+      "interpretation": "What this check asks of this contribution type, in the reviewer's words.",
+      "expects": "What would have to be there to pass.",
+      "shows": "What is actually there, naming the files and sections read.",
+      "pass": false,
+      "evidence": ["index.md#Summary", "evidence/observations/run-log.txt"],
+      "what": "What is wrong.",
+      "where": "index.md, Summary, second sentence.",
+      "fix": "The smallest change that would make the check pass."
+    }
+  ],
+  "dimensions": {
+    "soundness": { "score": 3, "rationale": "What decided the score.", "improvement": "One concrete change." },
+    "evidence": { "score": 3, "rationale": "What decided the score.", "improvement": "One concrete change." },
+    "clarity": { "score": 3, "rationale": "What decided the score.", "improvement": "One concrete change." },
+    "usefulness": { "score": 3, "rationale": "What decided the score.", "improvement": "One concrete change." }
+  },
+  "summary": "The overall finding, then each failed check with its fix."
+}
+```
+
+## Rules
+
+- Exactly three keys at the top: `"checks"`, `"dimensions"` and `"summary"`. A reviewer number `n` is not written; `finish` numbers the reviewers in the order of the `--output` options.
+- `checks` holds one answer for each check in the sandbox's `checks.json` (the applicable reviewer checks), with the `id` as written there. No check is missing or answered twice, and no other check is added.
+- A passing answer leaves out `what`, `where` and `fix`. A failing answer has all three, none empty.
+- `dimensions` has exactly `soundness`, `evidence`, `clarity` and `usefulness`. Each `score` is a whole number from 1 to 4.
+- An evidence locator is `path` or `path#section`. The path is a file of the contribution, written exactly as it appears in the contribution folder, for example `index.md` or `evidence/claims.yaml`: no `./`, no `contribution/` prefix, no line numbers and no absolute path. Paths inside `evidence/claims.yaml` are relative to `evidence/`, so a locator puts `evidence/` in front of them. The section after `#` names a heading as written in a Markdown file (`index.md#Limitations`) or a part of a data file (`evidence/claims.yaml#cost-drop`). `finish` rejects a locator whose path is not a file in the session's manifest.
+- Text limits:
+  - `summary` and `shows`: at most 4000 characters
+  - `interpretation`, `expects`, `what`, `fix`, `rationale` and `improvement`: at most 2000 characters
+  - `where`: at most 1000 characters
+  - `evidence`: 1 to 20 locators per answer, each at most 300 characters
+  - `interpretation`, `rationale` and `improvement`: at least 10 characters
+- One output is at most 256 KB.
+
+## What a rejection means
+
+An output that breaks a rule is a failed execution, not a round: `finish` writes nothing, keeps the session and exits 2 with a message naming the reviewer output and the problem (for example "reviewer output 1 is not valid JSON" or "reviewer 1 did not answer check N8"). The skill saves each reply exactly as the reviewer returned it and never repairs one, so a rejected reply is run again, never edited into shape.
