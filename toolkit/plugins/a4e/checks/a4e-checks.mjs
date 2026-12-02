@@ -11282,9 +11282,9 @@ var require_codegen = __commonJS({
       }
     };
     var Label = class extends Node {
-      constructor(label2) {
+      constructor(label3) {
         super();
-        this.label = label2;
+        this.label = label3;
         this.names = {};
       }
       render({ _n }) {
@@ -11292,14 +11292,14 @@ var require_codegen = __commonJS({
       }
     };
     var Break = class extends Node {
-      constructor(label2) {
+      constructor(label3) {
         super();
-        this.label = label2;
+        this.label = label3;
         this.names = {};
       }
       render({ _n }) {
-        const label2 = this.label ? ` ${this.label}` : "";
-        return `break${label2};` + _n;
+        const label3 = this.label ? ` ${this.label}` : "";
+        return `break${label3};` + _n;
       }
     };
     var Throw = class extends Node {
@@ -11711,12 +11711,12 @@ var require_codegen = __commonJS({
         return this._endBlockNode(For);
       }
       // `label` statement
-      label(label2) {
-        return this._leafNode(new Label(label2));
+      label(label3) {
+        return this._leafNode(new Label(label3));
       }
       // `break` statement
-      break(label2) {
-        return this._leafNode(new Break(label2));
+      break(label3) {
+        return this._leafNode(new Break(label3));
       }
       // `return` statement
       return(value) {
@@ -20722,11 +20722,11 @@ function checkContribution(c, ctx, findings) {
     );
   };
   const checkFileValue = (claim, v, rounding, withRun) => {
-    const label2 = `claim "${claim.id}": value ${v.value}${v.unit ? " " + v.unit : ""}`;
+    const label3 = `claim "${claim.id}": value ${v.value}${v.unit ? " " + v.unit : ""}`;
     const ext = extensionOf(v.file);
     if (!POINTER_EXTENSIONS.includes(ext)) {
       addClaim(
-        `${label2} points into "${v.file}", but only .json, .yaml and .yml files can carry a checked value`,
+        `${label3} points into "${v.file}", but only .json, .yaml and .yml files can carry a checked value`,
         "write a small JSON file with the number and point to it, or register the number as an observation with a locator"
       );
       return;
@@ -20740,7 +20740,7 @@ function checkContribution(c, ctx, findings) {
           record = null;
         } else {
           addClaim(
-            `${label2} names no run; a result value must name the run that wrote its file`,
+            `${label3} names no run; a result value must name the run that wrote its file`,
             "add run: <run-id> to the value and make sure evidence/runs/<run-id>.yaml lists the file"
           );
           return;
@@ -20749,7 +20749,7 @@ function checkContribution(c, ctx, findings) {
         record = runs.get(v.run);
         if (!record) {
           addClaim(
-            `${label2} names run "${v.run}", which has no record`,
+            `${label3} names run "${v.run}", which has no record`,
             `add evidence/runs/${v.run}.yaml (the run wrapper writes it), or correct the run id in the claim`
           );
           return;
@@ -20758,7 +20758,7 @@ function checkContribution(c, ctx, findings) {
         const exit = runField(record.data, "exit_code");
         if (exit !== 0) {
           addClaim(
-            exit === "unknown" ? `${label2} names run "${v.run}", which has exit code unknown; an unknown exit code cannot back a result` : `${label2} names run "${v.run}", which has exit code ${exit ?? "missing"}; a run that did not exit with code 0 cannot back a result`,
+            exit === "unknown" ? `${label3} names run "${v.run}", which has exit code unknown; an unknown exit code cannot back a result` : `${label3} names run "${v.run}", which has exit code ${exit ?? "missing"}; a run that did not exit with code 0 cannot back a result`,
             `rerun the command under the run wrapper so it records an exit code of 0, then register the new run, or remove the claim`
           );
           return;
@@ -20766,7 +20766,7 @@ function checkContribution(c, ctx, findings) {
       }
     }
     if (!resolved.ok) {
-      addClaim(`${label2} points into "${v.file}", which does not exist`, `write the file, or correct the path (relative to evidence/) in the claim`);
+      addClaim(`${label3} points into "${v.file}", which does not exist`, `write the file, or correct the path (relative to evidence/) in the claim`);
       return;
     }
     if (record) {
@@ -20775,7 +20775,7 @@ function checkContribution(c, ctx, findings) {
       const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix5.normalize(o.path) === wanted) : void 0;
       if (!listed) {
         addClaim(
-          `${label2}: run "${v.run}" does not list "${v.file}" among its outputs`,
+          `${label3}: run "${v.run}" does not list "${v.file}" among its outputs`,
           `rerun so the run writes the file under evidence/results/${v.run}/ and lists it, or name the run that wrote it`
         );
         return;
@@ -20783,7 +20783,7 @@ function checkContribution(c, ctx, findings) {
       const safe = resolveInside(evidenceDir, listed.path);
       if (!safe.ok) {
         addClaim(
-          `${label2}: run "${v.run}" lists the output path "${listed.path}", which is not allowed (${safe.reason})`,
+          `${label3}: run "${v.run}" lists the output path "${listed.path}", which is not allowed (${safe.reason})`,
           "write the output path relative to evidence/, with forward slashes and no .. segments"
         );
         return;
@@ -20791,7 +20791,7 @@ function checkContribution(c, ctx, findings) {
       const actual = hashFile(safe.abs);
       if (String(listed.sha256).toLowerCase() !== actual) {
         addClaim(
-          `${label2}: the SHA-256 of "${v.file}" is ${actual.slice(0, 12)}..., but run "${v.run}" recorded ${String(listed.sha256).slice(0, 12)}...; the file changed after the run`,
+          `${label3}: the SHA-256 of "${v.file}" is ${actual.slice(0, 12)}..., but run "${v.run}" recorded ${String(listed.sha256).slice(0, 12)}...; the file changed after the run`,
           `rerun the command to regenerate the file and its record, or restore the file the run wrote`
         );
         return;
@@ -20799,20 +20799,20 @@ function checkContribution(c, ctx, findings) {
     }
     const data = readData(resolved.abs, ext);
     if (!data.ok) {
-      addClaim(`${label2}: "${v.file}" cannot be parsed (${data.error})`, `correct the ${ext === ".json" ? "JSON" : "YAML"} syntax in the file, or rerun the command that wrote it`);
+      addClaim(`${label3}: "${v.file}" cannot be parsed (${data.error})`, `correct the ${ext === ".json" ? "JSON" : "YAML"} syntax in the file, or rerun the command that wrote it`);
       return;
     }
     const at = resolvePointer(data.doc, v.pointer);
     if (!at.found) {
       addClaim(
-        `${label2}: the pointer "${v.pointer}" resolves to nothing in "${v.file}"`,
+        `${label3}: the pointer "${v.pointer}" resolves to nothing in "${v.file}"`,
         "correct the pointer (a JSON Pointer such as /accuracy or /scores/0/f1), or register the file that holds the number"
       );
       return;
     }
     if (typeof at.value !== "number" || !Number.isFinite(at.value)) {
       addClaim(
-        `${label2}: the pointer "${v.pointer}" in "${v.file}" holds ${shown(at.value)}, which is not a number`,
+        `${label3}: the pointer "${v.pointer}" in "${v.file}" holds ${shown(at.value)}, which is not a number`,
         'write the number as a JSON or YAML number (78.9, not "78.9") in the file, or point to the field that holds it'
       );
       return;
@@ -20821,7 +20821,7 @@ function checkContribution(c, ctx, findings) {
     const expected = roundTo(at.value * scale, rounding);
     if (!sameNumber(expected, v.value)) {
       addClaim(
-        `${label2}: "${v.file}" holds ${at.value} at ${v.pointer}; times scale ${scale} and rounded to ${rounding} decimal place${rounding === 1 ? "" : "s"} that is ${expected}, not ${v.value}`,
+        `${label3}: "${v.file}" holds ${at.value} at ${v.pointer}; times scale ${scale} and rounded to ${rounding} decimal place${rounding === 1 ? "" : "s"} that is ${expected}, not ${v.value}`,
         `set value to ${expected}, or correct the scale, the rounding or the pointer, and make the text show the same number`
       );
     }
@@ -20866,13 +20866,13 @@ function checkContribution(c, ctx, findings) {
     return { kind: "other" };
   };
   const checkObservationValue = (claim, v, rounding, artifact) => {
-    const label2 = `claim "${claim.id}": value ${v.value}${v.unit ? " " + v.unit : ""}`;
+    const label3 = `claim "${claim.id}": value ${v.value}${v.unit ? " " + v.unit : ""}`;
     if (v.file !== void 0 && v.pointer !== void 0) checkFileValue(claim, v, rounding, false);
     if (!artifact || v.file !== void 0 && v.pointer !== void 0 && v.locator === void 0) return;
     const forms = formsOf(v, rounding);
     if (artifact.kind !== "text") {
       addClaim(
-        `${label2} cannot be found in "${claim.artifact}", which is not a text file`,
+        `${label3} cannot be found in "${claim.artifact}", which is not a text file`,
         "show the number in a text artifact and register that, point to a JSON file with file and pointer, or remove the value"
       );
       return;
@@ -20883,12 +20883,12 @@ function checkContribution(c, ctx, findings) {
       const n = Number(v.locator.slice(1));
       if (n < 1 || n > lines.length) {
         addClaim(
-          `${label2}: the locator ${v.locator} is outside "${claim.artifact}", which has only ${lines.length} line${lines.length === 1 ? "" : "s"}`,
+          `${label3}: the locator ${v.locator} is outside "${claim.artifact}", which has only ${lines.length} line${lines.length === 1 ? "" : "s"}`,
           `correct the locator to the line of the artifact that shows ${forms[0]}`
         );
       } else if (!appearsIn(lines[n - 1], forms)) {
         addClaim(
-          `${label2} is not on line ${n} of "${claim.artifact}"`,
+          `${label3} is not on line ${n} of "${claim.artifact}"`,
           `correct the locator to the line that shows ${forms[0]}, or correct the value`
         );
       }
@@ -20898,7 +20898,7 @@ function checkContribution(c, ctx, findings) {
       ctx.notices?.push(`${claim.id}: ${forms[0]} found in ${claim.artifact}; this is a presence check, not verification`);
     } else {
       addClaim(
-        `${label2} is not found in "${claim.artifact}"`,
+        `${label3} is not found in "${claim.artifact}"`,
         `add the line that shows ${forms[0]} to the artifact, give the value a locator (L<n>) or a file and pointer, or correct the value`
       );
     }
@@ -21302,15 +21302,15 @@ function checkContribution3(c, ctx, findings) {
     if (!isObject3(r) || typeof r.key !== "string") continue;
     const line = entryLines[index];
     const add2 = (file, message, fix) => addFinding(file, message, fix, line);
-    const label2 = `reference "${r.key}"`;
+    const label3 = `reference "${r.key}"`;
     const id = isObject3(r.identifier) ? r.identifier : null;
     const problem = id ? identifierProblem(id.kind, id.value) : null;
-    if (problem) add2(refsFile, `${label2}: ${problem.what}`, problem.fix);
+    if (problem) add2(refsFile, `${label3}: ${problem.what}`, problem.fix);
     const checked = isObject3(r.checked) ? r.checked : null;
     if (checked?.status === "not-found") {
       add2(
         refsFile,
-        `${label2} was recorded as not-found: the online check found no source for ${id ? `${id.kind} ${id.value}` : "its identifier"}`,
+        `${label3} was recorded as not-found: the online check found no source for ${id ? `${id.kind} ${id.value}` : "its identifier"}`,
         "correct the identifier if it has a typing error and record the check again; if you cannot find the source, remove the entry and the statements that rely on it"
       );
     }
@@ -21318,7 +21318,7 @@ function checkContribution3(c, ctx, findings) {
       const shown2 = [typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null);
       add2(
         refsFile,
-        `${label2}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry${shown2.length ? ` (${shown2.join(", ")})` : ""}`,
+        `${label3}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry${shown2.length ? ` (${shown2.join(", ")})` : ""}`,
         "correct the title and year in the entry to match the source, or the identifier if it points at the wrong source, and record the check again"
       );
     } else if (checked?.metadata === "uncertain") {
@@ -21327,7 +21327,7 @@ function checkContribution3(c, ctx, findings) {
     if (!used.has(r.key)) {
       add2(
         refsFile,
-        `${label2} is in evidence/references.yaml but is never cited in index.md`,
+        `${label3} is in evidence/references.yaml but is never cited in index.md`,
         numeric ? `the text cites with numbers such as [1], which this check does not read; cite the entry as [@${r.key}] after the statement it supports, or remove the entry` : `cite it with [@${r.key}] after the statement it supports, or remove the entry`
       );
     }
@@ -21819,6 +21819,86 @@ ${findings.length} problem(s) found
     throw err;
   }
 }
+
+// content/validator/src/combine.js
+var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
+var ReviewOutputError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ReviewOutputError";
+  }
+};
+var reviewerChecks = (applicable) => applicable.filter((c) => c.kind !== "script");
+var label2 = (r) => `reviewer ${r?.n}`;
+function validateAnswers(applicable, reviewers, expectedCount) {
+  if (!Array.isArray(reviewers)) throw new ReviewOutputError("the reviewer output is not a list of reviewers");
+  const numbers = reviewers.map((r) => r?.n);
+  const wanted = reviewers.map((_, i) => i + 1);
+  if ([...numbers].sort((a, b) => a - b).join() !== wanted.join()) {
+    const problem = new Set(numbers).size < numbers.length ? "reviewer numbers are duplicated" : "reviewer numbers are not exactly 1 to n";
+    throw new ReviewOutputError(`${problem}: got ${JSON.stringify(numbers)}, expected ${JSON.stringify(wanted)}`);
+  }
+  if (reviewers.length !== expectedCount) {
+    throw new ReviewOutputError(`expected ${expectedCount} reviewer${expectedCount === 1 ? "" : "s"}, got ${reviewers.length}`);
+  }
+  const expected = new Set(reviewerChecks(applicable).map((c) => c.id));
+  for (const r of reviewers) {
+    const seen = /* @__PURE__ */ new Set();
+    for (const answer of r.checks ?? []) {
+      if (seen.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} twice`);
+      if (!expected.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer?.id}, which is not an applicable reviewer check`);
+      seen.add(answer.id);
+    }
+    for (const id of expected) if (!seen.has(id)) throw new ReviewOutputError(`${label2(r)} did not answer check ${id}`);
+    for (const name2 of DIMENSIONS2) {
+      const d = r.dimensions?.[name2];
+      if (!d) throw new ReviewOutputError(`${label2(r)} did not score dimension ${name2}`);
+      if (!Number.isInteger(d.score) || d.score < 1 || d.score > 4) throw new ReviewOutputError(`${label2(r)} gave dimension ${name2} a score that is not 1, 2, 3 or 4`);
+    }
+  }
+}
+function readOne(typeConfig, applicable, reviewer) {
+  const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
+  const checks = [];
+  const failed = [];
+  for (const check12 of reviewerChecks(applicable)) {
+    const answer = answers.get(check12.id);
+    const result = answer.pass ? "pass" : "fail";
+    checks.push({ id: check12.id, must_pass: check12.must_pass, result });
+    if (check12.must_pass && result === "fail") failed.push({ id: check12.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
+  }
+  const dimensions = {};
+  const minimums = typeConfig.dimension_minimums ?? {};
+  for (const name2 of DIMENSIONS2) {
+    const { score, rationale, improvement } = reviewer.dimensions[name2];
+    dimensions[name2] = score;
+    const minimum = minimums[name2];
+    if (minimum != null && score < minimum) {
+      failed.push({
+        id: name2,
+        kind: "dimension",
+        what: `${name2} scored ${score}, below the minimum of ${minimum}: ${rationale}`,
+        where: `the contribution as a whole (dimension ${name2})`,
+        fix: improvement
+      });
+    }
+  }
+  return { checks, dimensions, failed };
+}
+function combine(typeConfig, applicable, reviewers) {
+  validateAnswers(applicable, reviewers, typeConfig.reviewers);
+  if (typeConfig.reviewers !== 1) throw new ReviewOutputError(`combining ${typeConfig.reviewers} reviewers is not available yet`);
+  const { checks, dimensions, failed } = readOne(typeConfig, applicable, reviewers[0]);
+  let decision = "pass";
+  if (failed.length > 0) decision = "fail";
+  else if (checks.some((c) => c.must_pass && c.result === "split")) decision = "needs-editor";
+  return { checks, dimensions, failed, decision };
+}
+function evaluate(typeConfig, applicable, reviewer) {
+  validateAnswers(applicable, [reviewer], 1);
+  const { checks, dimensions, failed } = readOne(typeConfig, applicable, reviewer);
+  return { checks, dimensions, failed, ready_by_checks: !checks.some((c) => c.must_pass && c.result === "fail") };
+}
 export {
   BINARY_EXTENSIONS,
   ConfigError,
@@ -21827,11 +21907,14 @@ export {
   FingerprintError,
   IDENTIFIER_PATTERNS,
   REPORT_MARKER,
+  ReviewOutputError,
   TEXT_EXTENSIONS,
   TEXT_FILENAMES,
   applicableChecks,
   appliesTo,
   autoMerge,
+  combine,
+  evaluate,
   fingerprint,
   getValidator,
   hashFile,
@@ -21856,5 +21939,6 @@ export {
   sectionOf,
   standardHash,
   unavailableTypeMessage,
+  validateAnswers,
   wordCount
 };
