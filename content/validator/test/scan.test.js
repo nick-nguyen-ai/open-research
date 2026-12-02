@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { scanText, scanDetailed, scanFiles } from "../src/scan.js";
+import { matchesIn, scanText, scanDetailed, scanFiles, SCAN_PATTERNS } from "../src/scan.js";
 import { loadStandard } from "../src/standard.js";
 import { STANDARD_DIR } from "./standard-dir.js";
 
@@ -259,19 +259,106 @@ test("a mask is x characters and at most four digits; a long digit tail after x 
   assert.deepEqual(kinds("password: XXXX482917365012"), ["secret"]);
 });
 
-// ---- long lines (Task 25 fix): every pattern runs in linear time ---------------------------------------
+// ---- long lines (Task 25 fix): bounded scan time on adversarial 1 MB lines --------------------------------
+//
+// What is tested: scanText on one-line 1 MB inputs built to make a pattern restart inside a long run (the shapes below
+// and, for every pattern in SCAN_PATTERNS, its own prefixes repeated with and without a separator), each within a
+// generous 10-second bound. A quadratic pattern takes minutes on such a line, so a failure here means one came back.
+// This is a timing bound on the shapes listed, not a proof of linear time for every input.
 
-// A one-line 1 MB value of each shape that made a pattern restart inside a long run of the characters it starts
-// with (e-mail local part, URL scheme). Each used to take minutes; the bound is generous so it never flakes.
-const LONG_FILLERS = ["a", "1", "a.", "a-", "aB1", "%a", "eyJa.", "sk-", "xoxz-", "AKIA", "x"];
+const MB = 1_000_000;
+const timedScan = (line, s = safety) => {
+  const started = Date.now();
+  const hits = scanText(line, s);
+  return { hits, ms: Date.now() - started };
+};
+
+// Shapes from the first two rounds of the fix: runs of e-mail local-part, URL-scheme and JWT characters.
+const LONG_FILLERS = ["a", "1", "a.", "a-", "aB1", "%a", "eyJa.", "sk-", "xoxz-", "AKIA", "x", "eyJ-", "-eyJ", "eyJa-eyJ"];
 for (const filler of LONG_FILLERS) {
   test(`a 1 MB line of ${JSON.stringify(filler)} is scanned in under 10 seconds`, () => {
-    const line = filler.repeat(Math.ceil(1_000_000 / filler.length));
-    const started = Date.now();
-    assert.deepEqual(scanText(line, safety), []);
-    assert.ok(Date.now() - started < 10_000, `took ${Date.now() - started} ms`);
+    const { hits, ms } = timedScan(filler.repeat(Math.ceil(MB / filler.length)));
+    assert.deepEqual(hits, []);
+    assert.ok(ms < 10_000, `took ${ms} ms`);
   });
 }
+
+// For each pattern, the prefixes that reach its first unbounded quantifier (and, for the assignments, values that
+// reach the placeholder and plain-value checks). Every pattern in SCAN_PATTERNS must have an entry here.
+const ADVERSARIAL_PREFIXES = {
+  "aws-access-key": ["AKIA", "ASIA"],
+  "aws-secret-key": ["aws_secret_key=", "aws_secret_access_key: \"", "aws_secret_key=a"],
+  "private-key": ["-----BEGIN ", "-----BEGIN RSA PRIVATE KEY"],
+  "github-token": ["ghp_a", "github_pat_a"],
+  "slack-token": ["xoxb-", "xoxb-a"],
+  "slack-webhook": ["hooks.slack.com/services/Ta", "hooks.slack.com/services/TA/Ba"],
+  "bearer-token": ["bearer a", "bearer 1", "Bearer "],
+  "provider-key": ["sk-ant-a", "sk-proj-a", "sk-a", "AIza", "sk_live_a"],
+  "jwt": ["eyJ", "eyJa", "eyJaaaaaaaa.eyJ", "eyJaaaaaaaa.eyJaaaaaaaa."],
+  "connection-string": ["a://", "a://b:", "a://b:c", "+a://"],
+  "assigned-secret": ["password=a", "key: \"a", "token: 'a", "secret: a", "password={{", "password=<", "password=1.", "password=xxxx", "token=978-"],
+  "card-number": ["4111", "4111 1111", "5500-"],
+  "email": ["a@", "a@a.", "a@example.com", "a@1x."],
+  "international-phone": ["+61", "+61 (1)", "+1 2"],
+  "area-code-phone": ["(12)", "(123) 456"],
+  "url-userinfo": ["a://b", "a://"]
+};
+const SEPARATORS = ["", "-", ".", " ", "_"];
+
+test("every pattern in SCAN_PATTERNS has adversarial prefixes in the timing table", () => {
+  assert.deepEqual([...new Set(SCAN_PATTERNS.map((p) => p.name))].sort(), Object.keys(ADVERSARIAL_PREFIXES).sort());
+});
+
+for (const [name, prefixes] of Object.entries(ADVERSARIAL_PREFIXES)) {
+  test(`${name}: each prefix repeated to 1 MB, with and without a separator, is scanned in under 10 seconds`, () => {
+    for (const prefix of prefixes) {
+      for (const sep of SEPARATORS) {
+        const unit = prefix + sep;
+        const { ms } = timedScan(unit.repeat(Math.ceil(MB / unit.length)));
+        assert.ok(ms < 10_000, `${JSON.stringify(unit)} took ${ms} ms`);
+      }
+    }
+  });
+}
+
+test("one 1 MB line mixing every adversarial prefix and filler is scanned in under 10 seconds", () => {
+  const unit = [...LONG_FILLERS, ...Object.values(ADVERSARIAL_PREFIXES).flat(), "PROJECT-ATLAS"].join("-");
+  const { ms } = timedScan(unit.repeat(Math.ceil(MB / unit.length)), withMarker);
+  assert.ok(ms < 10_000, `took ${ms} ms`);
+});
+
+// The optimised matching gives exactly what matchAll gives. Inputs: every quoted literal in this file and in
+// rule-safety.test.js (so a new test case is compared too), each adversarial prefix and filler repeated, and pairs.
+const literalsOf = (file) => {
+  const source = readFileSync(new URL(file, import.meta.url), "utf8");
+  const out = [];
+  for (const m of source.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) {
+    try {
+      out.push(JSON.parse(`"${m[1]}"`));
+    } catch {
+      // not a JSON string literal
+    }
+  }
+  return out;
+};
+
+test("matchesIn gives the matches of matchAll for every pattern", () => {
+  const units = [...LONG_FILLERS, ...Object.values(ADVERSARIAL_PREFIXES).flat()];
+  const inputs = [
+    ...literalsOf("./scan.test.js"), ...literalsOf("./rule-safety.test.js"),
+    ...units.flatMap((u) => SEPARATORS.map((sep) => (u + sep).repeat(12))),
+    ...units.flatMap((a) => units.map((b) => `${a} ${b}`))
+  ].flatMap((text) => text.split(/\r\n|\r|\n/));
+  const shape = (m) => ({ index: m.index, text: m[0], groups: [...m].slice(1) });
+  let compared = 0;
+  for (const p of SCAN_PATTERNS) {
+    for (const line of inputs) {
+      assert.deepEqual([...matchesIn(line, p.re, p.lead)].map(shape), [...line.matchAll(p.re)].map(shape), `${p.name} on ${JSON.stringify(line.slice(0, 80))}`);
+      compared += 1;
+    }
+  }
+  assert.ok(compared > 10_000, `compared ${compared} cases`);
+});
 
 test("a long run still finds the e-mail address or URL secret at its end", () => {
   const run = "a".repeat(200_000);

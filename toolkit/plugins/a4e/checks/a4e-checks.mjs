@@ -20317,6 +20317,7 @@ function looksSecret(v) {
 var isWordChar = (ch) => ch !== void 0 && /\w/.test(ch);
 var SCHEME_LEAD = { run: /[a-z0-9+.-]/i, start: (line, at) => /[a-z]/i.test(line[at]) && !isWordChar(line[at - 1]) };
 var EMAIL_LEAD = { run: /[A-Za-z0-9._%+-]/, start: (line, at) => /[A-Za-z0-9._%+-]/.test(line[at]) };
+var JWT_LEAD = { run: /[A-Za-z0-9_-]/, start: (line, at) => line.startsWith("eyJ", at) && !isWordChar(line[at - 1]) };
 var stickyCache = /* @__PURE__ */ new Map();
 var sticky = (re) => {
   if (!stickyCache.has(re)) stickyCache.set(re, new RegExp(re.source, `${re.flags.replace("g", "")}y`));
@@ -20364,7 +20365,7 @@ var SECRET_PATTERNS = [
   { name: "slack-webhook", re: /hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/g },
   { name: "bearer-token", re: /\bbearer\s+(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{20,}/gi },
   { name: "provider-key", re: /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,})/g },
-  { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
+  { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, lead: JWT_LEAD },
   { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, lead: SCHEME_LEAD, accept: (m) => !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{10,})["']`, "gi"), accept: (m) => (m[1].length >= 12 || /^\d+$/.test(m[1])) && !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{10,})`, "gi"), accept: (m) => looksSecret(m[1]) },
@@ -20375,6 +20376,13 @@ var EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2
 var INTERNATIONAL_RE = /(?<![\w+.])\+\d{1,3}(?:[ .-]?\(\d{1,4}\))?(?:[ .-]?\d{1,5}){2,5}(?!\d)/g;
 var AREA_CODE_RE = /(?<![\w)])\(\d{2,4}\)[ .-]?\d{3,4}[ .-]?\d{3,4}(?!\d)/g;
 var USERINFO_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]*@/gi;
+var SCAN_PATTERNS = [
+  ...SECRET_PATTERNS.map(({ name: name2, re, lead }) => ({ name: name2, re, lead })),
+  { name: "email", re: EMAIL_RE, lead: EMAIL_LEAD },
+  { name: "international-phone", re: INTERNATIONAL_RE },
+  { name: "area-code-phone", re: AREA_CODE_RE },
+  { name: "url-userinfo", re: USERINFO_RE, lead: SCHEME_LEAD }
+];
 var digitsIn = (s) => s.replace(/\D/g, "").length;
 var isYear = (s) => /^\(?(?:19|20)\d{2}\)/.test(s);
 function emailFound(rawLine, exampleDomains) {
