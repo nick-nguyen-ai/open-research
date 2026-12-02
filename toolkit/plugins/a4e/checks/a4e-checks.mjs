@@ -19930,7 +19930,7 @@ __export(template_exports, {
 
 // content/validator/src/prose.js
 var MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
-var ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr|Mrs|Ms|Prof|cf|Eq|Sec|Tab|Ref|approx)\.$/iu;
+var ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr|Mrs|Ms|Prof|cf|Eq|Sec|Tab|Ref|approx|pp?)\.$/iu;
 var INITIAL_RE = new RegExp("(?:^|[^\\p{L}\\p{N}.])\\p{Lu}\\.$", "u");
 var FENCE_RE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/;
 var CITATION_NUMBERS = String.raw`\[\d+(?:\s*[,–-]\s*\d+)*\]`;
@@ -21014,7 +21014,8 @@ var IDENTIFIER_PATTERNS = {
 };
 var KEY = String.raw`[A-Za-z0-9][A-Za-z0-9_-]*`;
 var BRACKET_RE = /\[(@[^[\]]*)\]/g;
-var SEGMENT_RE = new RegExp(String.raw`^\s*@(${KEY})(?![A-Za-z0-9_-])`);
+var SEGMENT_RE = new RegExp(String.raw`^\s*@(${KEY})(?=\s|,|$)`);
+var WRITTEN_KEY_RE = /^\s*@([^\s,]+)/;
 var isObject3 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 function lineOfCitation(lines, from, key) {
   const re = new RegExp(String.raw`[\[;]\s*@${key}(?![A-Za-z0-9_-])`);
@@ -21038,7 +21039,8 @@ function citationsIn(body) {
         if (k) {
           if (!keys.has(k[1])) keys.set(k[1], lineOfCitation(lines, unit.line, k[1]));
         } else if (!bad.has(m[0])) {
-          bad.set(m[0], { line: lineOfBracket(lines, unit.line), segment: segment.trim() });
+          const written = WRITTEN_KEY_RE.exec(segment)?.[1];
+          bad.set(m[0], { line: lineOfBracket(lines, unit.line), segment: segment.trim(), ...written && /^[A-Za-z0-9]/.test(written) ? { written: `@${written}` } : {} });
         }
       }
     }
@@ -21117,7 +21119,16 @@ function checkContribution3(c, ctx, findings) {
       line + offset
     );
   }
-  for (const [bracket, { line, segment }] of bad) {
+  for (const [bracket, { line, segment, written }] of bad) {
+    if (written) {
+      add(
+        c.file,
+        `the citation ${bracket} on line ${line + offset} has a malformed key: "${written}" (a key is letters, digits, hyphen or underscore, and starts with a letter or digit)`,
+        `rewrite "${written}" with only letters, digits, hyphen or underscore, for example ${written.replace(/[^A-Za-z0-9_@-]+/g, "-").replace(/-+$/, "")}, and use the same key in evidence/references.yaml`,
+        line + offset
+      );
+      continue;
+    }
     add(
       c.file,
       `the citation ${bracket} on line ${line + offset} is not a list of keys: "${segment}" does not start with @key`,
@@ -21144,7 +21155,7 @@ function checkContribution3(c, ctx, findings) {
     if (checked?.metadata === "mismatch") {
       add2(
         refsFile,
-        `${label2}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry ("${r.title}"${r.year === void 0 ? "" : `, ${r.year}`})`,
+        `${label2}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry${[typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null).length ? ` (${[typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null).join(", ")})` : ""}`,
         "correct the title and year in the entry to match the source, or the identifier if it points at the wrong source, and record the check again"
       );
     } else if (checked?.metadata === "uncertain") {

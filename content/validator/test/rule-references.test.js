@@ -233,3 +233,27 @@ test("the Note template itself gives no C-S5 finding once its example entries ex
   assert.match(template, /\[@lewis2020; @gao2023\]/);
   assert.match(template, /evidence\/references\.yaml/);
 });
+
+test("a key written with a character the key pattern does not allow is reported whole, not cut at the character", () => {
+  for (const [written, body] of [["@smith.2025", "A. [@smith.2025]"], ["@smith:2025", "A. [@smith:2025, p. 3]"], ["@jones/2026", "A. [@smith2025; @jones/2026]"]]) {
+    const { findings } = run({ body, refs: [ref("smith"), ref("smith2025")] });
+    const hit = findings.filter((f) => f.message.includes(written));
+    assert.equal(hit.length, 1, body);
+    assert.match(hit[0].message, /malformed key/);
+    assert.doesNotMatch(hit[0].message, /has no entry/);
+    assert.match(hit[0].fix, /letters, digits, hyphen or underscore/);
+    assert.equal(hit[0].line > 0, true);
+  }
+});
+
+test("a key followed by a locator is still a key", () => {
+  assert.deepEqual(run({ body: "A. [@smith2025, p. 3]\n\nB. [@smith2025 p. 3]", refs: [ref("smith2025")] }).findings, []);
+});
+
+test("a metadata mismatch on an entry with no title does not print undefined", () => {
+  const refs = [{ key: "a", identifier: { kind: "doi", value: "10.1234/abc.5" }, checked: { ...OK, metadata: "mismatch" } }];
+  const { findings } = run({ body: "X. [@a]", refs });
+  assert.equal(findings.length, 1);
+  assert.doesNotMatch(findings[0].message, /undefined/);
+  assert.match(findings[0].message, /different title or year/);
+});

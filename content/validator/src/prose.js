@@ -8,7 +8,7 @@
 // consumes sentence and table units together must de-duplicate such markers.
 
 const MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
-const ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr|Mrs|Ms|Prof|cf|Eq|Sec|Tab|Ref|approx)\.$/iu;
+const ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr|Mrs|Ms|Prof|cf|Eq|Sec|Tab|Ref|approx|pp?)\.$/iu;
 const INITIAL_RE = /(?:^|[^\p{L}\p{N}.])\p{Lu}\.$/u;
 // A fence may sit inside a list item or a block quote.
 const FENCE_RE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/;

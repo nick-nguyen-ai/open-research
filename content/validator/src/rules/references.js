@@ -31,7 +31,10 @@ export const IDENTIFIER_PATTERNS = {
 
 const KEY = String.raw`[A-Za-z0-9][A-Za-z0-9_-]*`;
 const BRACKET_RE = /\[(@[^[\]]*)\]/g;
-const SEGMENT_RE = new RegExp(String.raw`^\s*@(${KEY})(?![A-Za-z0-9_-])`);
+// A key ends at white space, a comma, or the end of the segment; anything else glued to it
+// (`@smith.2025`) means the author wrote a key the pattern does not allow.
+const SEGMENT_RE = new RegExp(String.raw`^\s*@(${KEY})(?=\s|,|$)`);
+const WRITTEN_KEY_RE = /^\s*@([^\s,]+)/;
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -65,7 +68,8 @@ function citationsIn(body) {
         if (k) {
           if (!keys.has(k[1])) keys.set(k[1], lineOfCitation(lines, unit.line, k[1]));
         } else if (!bad.has(m[0])) {
-          bad.set(m[0], { line: lineOfBracket(lines, unit.line), segment: segment.trim() });
+          const written = WRITTEN_KEY_RE.exec(segment)?.[1];
+          bad.set(m[0], { line: lineOfBracket(lines, unit.line), segment: segment.trim(), ...(written && /^[A-Za-z0-9]/.test(written) ? { written: `@${written}` } : {}) });
         }
       }
     }
@@ -156,7 +160,12 @@ function checkContribution(c, ctx, findings) {
       `add an entry with key "${key}" to evidence/references.yaml (title, identifier and the online check), or correct the key in the text`,
       line + offset);
   }
-  for (const [bracket, { line, segment }] of bad) {
+  for (const [bracket, { line, segment, written }] of bad) {
+    if (written) {
+      add(c.file, `the citation ${bracket} on line ${line + offset} has a malformed key: "${written}" (a key is letters, digits, hyphen or underscore, and starts with a letter or digit)`,
+        `rewrite "${written}" with only letters, digits, hyphen or underscore, for example ${written.replace(/[^A-Za-z0-9_@-]+/g, "-").replace(/-+$/, "")}, and use the same key in evidence/references.yaml`, line + offset);
+      continue;
+    }
     add(c.file, `the citation ${bracket} on line ${line + offset} is not a list of keys: "${segment}" does not start with @key`,
       "write each citation as [@key], and several as [@a; @b], with the keys from evidence/references.yaml", line + offset);
   }
@@ -177,7 +186,7 @@ function checkContribution(c, ctx, findings) {
         "correct the identifier if it has a typing error and record the check again; if you cannot find the source, remove the entry and the statements that rely on it");
     }
     if (checked?.metadata === "mismatch") {
-      add(refsFile, `${label}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry ("${r.title}"${r.year === undefined ? "" : `, ${r.year}`})`,
+      add(refsFile, `${label}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry${[typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null).length ? ` (${[typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null).join(", ")})` : ""}`,
         "correct the title and year in the entry to match the source, or the identifier if it points at the wrong source, and record the check again");
     } else if (checked?.metadata === "uncertain") {
       ctx.notices?.push(`${r.key}: title or year could not be confirmed; reviewers check it`);

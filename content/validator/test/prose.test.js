@@ -233,3 +233,8 @@ test("a table without leading pipes is a table", () => {
   assert.deepEqual(u[0].cells, [["a", "b"], ["1", "2"]]);
   assert.equal(u[1].text, "After.");
 });
+
+test("a page locator does not end a sentence", () => {
+  const units = proseUnits("It is shown in the paper [@smith2025, p. 3] and holds.");
+  assert.equal(units.length, 1);
+});
