@@ -36,7 +36,13 @@ Before asking anything, learn what the names and the history can tell you. List 
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
 ```
 
-`history` prints the repository's top level, the folder's path inside it, then the commits that touched the folder, newest first: each commit's short hash, date and subject, and the files it changed with their status (`A` added, `M` changed, `D` deleted, `R` renamed unchanged; a file renamed and edited in one commit shows as `D` for the old name and `A` for the new). It ends with the folder's files that are not committed (a submodule is listed only when its recorded commit changed, never for edits inside it) and a count of withheld lines. When that list says it was not listed, the uncommitted files are unknown: say so under "Not covered". A file handled by a git filter (for example Git LFS) can appear in the list after only its timestamps changed, because `history` does not run filters; for such a file, say its uncommitted state is uncertain rather than calling it `uncommitted` on that line alone. It shows the newest 50 commits; when it says older commits exist, add `--max <n>` (at most 500) if the older ones matter.
+`history` prints the repository's top level, the folder's path inside it, then the commits that touched the folder, newest first: each commit's short hash, date and subject, and the files it changed with their status (`A` added, `M` changed, `D` deleted, `R` renamed unchanged; a file renamed and edited in one commit shows as `D` for the old name and `A` for the new). It ends with the folder's files that are not committed, then any files under the heading `state not known (stored through a filter such as Git LFS, which this command does not run):`, then a count of withheld lines.
+
+- A submodule appears in the not-committed list (as ` M <path>`) only when the commit checked out inside it differs from the commit the project records. Edits and untracked files inside a submodule are never listed.
+- A file under the `state not known` heading is stored through a git filter (for example Git LFS). `history` does not run filters, so it cannot tell whether such a file changed. This is routine right after a clone or a checkout, not only after an edit. Its code version is `unknown`, never `uncommitted`; give the reason in the Gap column.
+- When the not-committed list says it was not listed, the uncommitted files are unknown: say so under "Not covered".
+
+It shows the newest 50 commits; when it says older commits exist, add `--max <n>` (at most 500) if the older ones matter.
 
 - Every path in the brief is relative to the repository's top level that `history` prints.
 - A line shown as `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it; mention it under "Not covered".

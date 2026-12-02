@@ -27,9 +27,10 @@ const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // True inside an evaluation run: only then are EVAL_A4E_HANDLE, EVAL_A4E_GH and EVAL_A4E_GIT_LOG honoured.
 const evaluating = (env) => Boolean(env.EVAL_A4E_HOME);
 
-// Runs a command and resolves { stdout }; rejects when it cannot start or exits non-zero. With
-// EVAL_A4E_GIT_LOG set (in `options.env`, else the process environment), a git command is logged first.
-export const defaultExec = (cmd, args = [], options = {}) => {
+// Runs a command and resolves { stdout }; rejects when it cannot start or exits non-zero. `options.input`, when
+// given, is written to the command's standard input. With EVAL_A4E_GIT_LOG set (in `options.env`, else the
+// process environment), a git command is logged first.
+export const defaultExec = (cmd, args = [], { input, ...options } = {}) => {
   const env = options.env ?? process.env;
   const log = evaluating(env) ? env.EVAL_A4E_GIT_LOG : undefined;
   if (cmd === "git" && log) {
@@ -37,7 +38,13 @@ export const defaultExec = (cmd, args = [], options = {}) => {
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, `${[cmd, ...args].join(" ")}\n`);
   }
-  return execFileAsync(cmd, args, { encoding: "utf8", windowsHide: true, ...options });
+  const running = execFileAsync(cmd, args, { encoding: "utf8", windowsHide: true, ...options });
+  if (input !== undefined) {
+    // A command that exits before reading all of it closes the pipe; its exit status reports the failure.
+    running.child.stdin.on("error", () => {});
+    running.child.stdin.end(input);
+  }
+  return running;
 };
 
 // The A4E home folder (config.json, sessions/, rounds/, reruns/). An injected `home` (tests) gives

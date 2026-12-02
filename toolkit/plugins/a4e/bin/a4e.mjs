@@ -24,8 +24,10 @@ usage:
   a4e scan <path...>              run the safety scan on files or folders; prints kind and line only
   a4e history <dir> [--max <n>]   the commits that touched a folder, newest first (default 50, at
                                   most 500): hash, date, subject and changed files, then the files
-                                  not committed; no content, no author; a line the safety scan
-                                  flags is withheld; exit 0, also outside a repository
+                                  not committed, then filtered files (Git LFS) whose state it
+                                  cannot know; runs nothing the project's git settings name; no
+                                  content, no author; a line the safety scan flags is withheld;
+                                  exit 0, also outside a repository
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>]
@@ -185,45 +187,57 @@ export const HISTORY_DEFAULT = 50;
 export const HISTORY_MAX = 500;
 const COMMIT_MARK = "\x1e";
 
+// A file name as git prints it with core.quotePath off: as it is, unless it holds a double quote, a backslash or a
+// control character, which are escaped C-style inside double quotes. Names read with -z come unquoted, so this keeps
+// one name on one printed line.
+const C_ESCAPES = { "\x07": "\\a", "\b": "\\b", "\t": "\\t", "\n": "\\n", "\v": "\\v", "\f": "\\f", "\r": "\\r", '"': '\\"', "\\": "\\\\" };
+export const quoteName = (name) => (/["\\\x00-\x1f\x7f]/.test(name)
+  ? `"${name.replace(/["\\\x00-\x1f\x7f]/g, (c) => C_ESCAPES[c] ?? `\\${c.charCodeAt(0).toString(8).padStart(3, "0")}`)}"`
+  : name);
+
 // git's refusal to use a repository another user account owns (the safe.directory check). git runs with
 // LC_ALL=C, so the message is not translated.
 export const isOwnershipRefusal = (stderr) => /detected dubious ownership in repository/.test(String(stderr ?? ""));
 
 // Every git call history makes goes through here. The folder is someone's project, so its repository's own config
 // and .gitattributes are untrusted, and no call may run a program they name or write to the repository. Settings
-// given on the command line outrank the repository's config:
+// given on the command line outrank the repository's config. Every call gets:
 // - --no-optional-locks: status does not refresh and rewrite the index, so no index hook can fire;
 // - core.fsmonitor=false: no file-system monitor command;
 // - core.hooksPath=/dev/null: no hook folder (git for Windows reads /dev/null as nul, which holds no file);
-// - every filter driver the config defines gets an empty clean, smudge and process and is not required, so
-//   status hashes files as they are (see safeFilters). That includes the person's own drivers: Git LFS's filter
-//   runs the commands a repository's lfs.extension settings name. The cost is that a filtered file whose
-//   timestamps changed can be listed as changed when it is not;
-// and in the environment:
+// the calls after safeFilters (check-attr and status; rev-parse, log and config come before it and run no filter)
+// also get:
+// - an empty clean, smudge and process, not required, for every filter driver the config defines, so status hashes
+//   files as they are. That includes the person's own drivers: Git LFS's filter runs the commands a repository's
+//   lfs.extension settings name. The cost is that git cannot tell whether a tracked filtered file changed, so
+//   history lists such a file under its own heading instead (see history);
+// and every call runs with, in the environment:
 // - GIT_NO_LAZY_FETCH=1 (git 2.45 and later) and GIT_ALLOW_PROTOCOL=none (any git): a partial clone fetches no
 //   missing object, so no transport, ssh command or credential helper runs;
 // - GIT_TERMINAL_PROMPT=0: git never waits for a password;
 // - LC_ALL=C: git's messages are not translated, so isOwnershipRefusal can read them.
 // log and status also find exact renames only (-M100%, --find-renames=100%), which needs no file content, and
-// status does not look inside submodules (--ignore-submodules=dirty; their own config would apply there). A pager, an external diff and textconv are not reached by
-// these sub-commands: git's output is not a terminal and no call prints a diff.
+// status does not look inside submodules (--ignore-submodules=dirty; their own config would apply there). A pager,
+// an external diff and textconv are not reached by these sub-commands: git's output is not a terminal and no call
+// prints a diff.
 const GIT_GUARDS = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=off", "-c", "color.ui=never"];
 const GIT_GUARD_ENV = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
 
 function guardedGit(exec, dir) {
   let filterGuards = [];
-  const git = async (gitArgs) => String((await exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
-    env: { ...process.env, ...GIT_GUARD_ENV }, maxBuffer: 64 * 1024 * 1024
+  // `input`, when given, goes to git's standard input.
+  const git = async (gitArgs, input) => String((await exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
+    env: { ...process.env, ...GIT_GUARD_ENV }, maxBuffer: 64 * 1024 * 1024, ...(input === undefined ? {} : { input })
   })).stdout);
-  // Switches off every filter driver the effective config defines, for the calls that follow. A driver is named
-  // by whoever wrote the repository's config, and a name holding "=" cannot be given with -c, so then (or when the
-  // config cannot be listed) this returns false and the caller must not run status.
+  // Switches off every filter driver the effective config defines, for the calls that follow, and returns their
+  // names. A driver is named by whoever wrote the repository's config, and a name holding "=" cannot be given with
+  // -c, so then (or when the config cannot be listed) this returns null and the caller must not run status.
   git.safeFilters = async () => {
     let listing;
     try {
       listing = await git(["config", "-z", "--get-regexp", "^filter\\."]);
     } catch (err) {
-      if (err?.code !== 1) return false;
+      if (err?.code !== 1) return null;
       listing = ""; // exit 1: no filter is defined
     }
     const drivers = new Set();
@@ -232,11 +246,49 @@ function guardedGit(exec, dir) {
       // filter.<name>.<setting>; the name may be empty (`[filter ""]`, used by `filter=` in .gitattributes).
       if (key.startsWith("filter.") && key.lastIndexOf(".") >= "filter.".length) drivers.add(key.slice("filter.".length, key.lastIndexOf(".")));
     }
-    if ([...drivers].some((name) => name.includes("="))) return false;
+    if ([...drivers].some((name) => name.includes("="))) return null;
     filterGuards = [...drivers].flatMap((name) => ["clean=", "smudge=", "process=", "required=false"].flatMap((setting) => ["-c", `filter.${name}.${setting}`]));
-    return true;
+    return drivers;
   };
   return git;
+}
+
+export const FILTERED_HEADING = "state not known (stored through a filter such as Git LFS, which this command does not run):";
+
+// The lines for the folder's uncommitted files, from status -z (names unquoted, so odd names parse safely).
+// history switches filters off, so for a tracked file under a filter driver git compares the working copy as it
+// is with the stored, filtered form: such a file shows as changed whenever git hashes it again, which happens right
+// after a clone or checkout (racily clean entries) or after its timestamps change, and history never refreshes the
+// index to stop it. So a file whose only change is in the working copy (" M") and whose filter attribute names a
+// configured driver is listed under FILTERED_HEADING instead. check-attr reads attributes and runs no filter; the
+// names go on its standard input, so there is no limit on how many. A staged change or an untracked file is not
+// committed whatever its filter, and stays in the plain list.
+async function uncommittedLines(git, prefix, drivers) {
+  const fields = (await git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--find-renames=100%", "--ignore-submodules=dirty", "--", "."])).split("\0");
+  const entries = [];
+  for (let i = 0; i < fields.length; i++) {
+    if (fields[i] === "") continue;
+    // "XY <path>", and for a rename or copy the old path in the next field.
+    const entry = { code: fields[i].slice(0, 2), path: fields[i].slice(3) };
+    if (/[RC]/.test(entry.code[0])) entry.from = fields[++i];
+    entries.push(entry);
+  }
+  // status prints paths from the repository's top level; check-attr reads them from the folder (inside `prefix`).
+  const inFolder = (path) => (prefix === "" ? path : path.slice(prefix.length + 1));
+  const candidates = entries.filter((e) => e.code === " M").map((e) => inFolder(e.path));
+  const filtered = new Set();
+  if (candidates.length > 0 && drivers.size > 0) {
+    const out = (await git(["check-attr", "-z", "--stdin", "filter"], candidates.map((p) => `${p}\0`).join(""))).split("\0");
+    // Triples: path, attribute, value. The value is a driver's name, or set, unset or unspecified.
+    for (let i = 0; i + 2 < out.length; i += 3) if (drivers.has(out[i + 2])) filtered.add(out[i]);
+  }
+  const unknown = (e) => e.code === " M" && filtered.has(inFolder(e.path));
+  const plain = entries.filter((e) => !unknown(e));
+  const lines = [plain.length ? "not committed:" : "not committed: none",
+    ...plain.map((e) => `  ${e.code} ${e.from === undefined ? "" : `${quoteName(e.from)} -> `}${quoteName(e.path)}`)];
+  const notKnown = entries.filter(unknown);
+  if (notKnown.length > 0) lines.push(FILTERED_HEADING, ...notKnown.map((e) => `  ${quoteName(e.path)}`));
+  return lines;
 }
 
 // history <dir> [--max <n>]: the commits that touched one folder, newest first, each with its short hash, date,
@@ -277,13 +329,12 @@ async function history(args, { stdout }, checks, exec) {
   }
   const commits = log.split(COMMIT_MARK).slice(1).map((block) => block.split("\n").filter((l) => l.trim() !== ""));
   let pendingLines;
-  if (!(await git.safeFilters())) {
+  const drivers = await git.safeFilters();
+  if (drivers === null) {
     pendingLines = ["not committed: not listed, because the repository's settings name a file filter that cannot be switched off safely"];
   } else {
     try {
-      const status = await git(["status", "--porcelain=v1", "--untracked-files=all", "--find-renames=100%", "--ignore-submodules=dirty", "--", "."]);
-      const pending = status.split("\n").filter((l) => l.trim() !== "");
-      pendingLines = [pending.length ? "not committed:" : "not committed: none", ...pending.map((l) => `  ${l}`)];
+      pendingLines = await uncommittedLines(git, prefix, drivers);
     } catch {
       pendingLines = ["not committed: not listed, because git could not read the folder's files"];
     }

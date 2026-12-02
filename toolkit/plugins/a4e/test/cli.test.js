@@ -3,12 +3,12 @@
 // with an injected fake exec.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isOwnershipRefusal, run } from "../bin/a4e.mjs";
+import { isOwnershipRefusal, quoteName, run } from "../bin/a4e.mjs";
 
 // A child environment without the caller's EVAL_A4E_* and A4E_HOME, so a developer's shell cannot redirect the A4E home.
 const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
@@ -570,7 +570,9 @@ function plainGit(cwd, home, args) {
   return spawnSync("git", args, { cwd, encoding: "utf8", env: gitEnv(home) });
 }
 
-test("a4e history runs no fsmonitor, hook or filter the repository configures, and does not rewrite its index", { skip: !hasGit && "git is not installed" }, () => {
+// --no-optional-locks alone already stops the index write that fires the hook, so this shows the hook does not
+// fire, not that core.hooksPath=/dev/null is needed on its own.
+test("a4e history runs no fsmonitor or filter the repository configures, fires no hook from its core.hooksPath, and leaves the index bytes unchanged", { skip: !hasGit && "git is not installed" }, () => {
   const home = temp();
   const repo = join(home, "proj");
   const markers = join(home, "markers");
@@ -639,6 +641,8 @@ test("a4e history lists no uncommitted files, and runs nothing, when a filter's 
   }
 });
 
+// GIT_NO_LAZY_FETCH and GIT_ALLOW_PROTOCOL are both set and each alone stops this fetch, so this shows the two
+// together, not either one.
 test("a4e history fetches nothing in a partial clone, so the repository's ssh command never runs", { skip: !hasGit && "git is not installed" }, () => {
   const home = temp();
   const src = join(home, "src");
@@ -674,7 +678,7 @@ test("a4e history fetches nothing in a partial clone, so the repository's ssh co
   }
 });
 
-test("a4e history does not look inside submodules, so a submodule's own filter never runs", { skip: !hasGit && "git is not installed" }, () => {
+test("a4e history runs no submodule's own filter, lists no edit inside a submodule, and lists a submodule whose checked-out commit differs from the recorded one", { skip: !hasGit && "git is not installed" }, () => {
   const home = temp();
   const sub = join(home, "sub");
   const top = join(home, "top");
@@ -694,14 +698,25 @@ test("a4e history does not look inside submodules, so a submodule's own filter n
     gitIn(top, home, ["commit", "-q", "-m", "Add the submodule"]);
     gitIn(join(top, "sub"), home, ["config", "filter.inner.clean", markerCommand(join(markers, "clean"))]);
     makeStatDirty(join(top, "sub", "data.dat"));
+    writeFileSync(join(top, "sub", "notes.txt"), "an untracked file inside the submodule\n");
 
     const r = history(["."], top, home);
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(markersIn(markers), []);
-    assert.match(r.out, /\nnot committed: none\n/);
+    assert.match(r.out, /\nnot committed: none\n/, "neither the stat-dirty file nor the untracked file inside is listed");
 
     plainGit(top, home, ["status", "--porcelain"]);
     assert.deepEqual(markersIn(markers), ["clean"], "plain git status does run the submodule's filter");
+
+    writeFileSync(join(top, "sub", "data.dat"), "an edit of a different size\n");
+    const edited = history(["."], top, home);
+    assert.match(edited.out, /\nnot committed: none\n/, "an edit inside the submodule is not listed");
+    gitIn(join(top, "sub"), home, ["-c", "filter.inner.clean=", "commit", "-q", "-a", "-m", "Inner edit"]);
+    rmSync(markers, { recursive: true, force: true });
+    mkdirSync(markers);
+    const moved = history(["."], top, home);
+    assert.deepEqual(markersIn(markers), []);
+    assert.match(moved.out, /\nnot committed:\n {3}M sub\n/, "a new commit inside, not recorded by the parent, is listed");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -758,7 +773,8 @@ test("a4e history does not run the person's own Git LFS filter, which would run 
     const r = history(["."], repo, home);
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(markersIn(markers), []);
-    assert.match(r.out, /\nnot committed:\n {2} M model\.bin\n/);
+    assert.match(r.out, /\nnot committed: none\nstate not known \(stored through a filter such as Git LFS, which this command does not run\):\n {2}model\.bin\n/,
+      "without the filter history cannot tell whether the file changed");
 
     plainGit(repo, home, ["status", "--porcelain"]);
     assert.deepEqual(markersIn(markers), ["extension"], "plain git status runs the extension through the LFS filter");
@@ -792,4 +808,88 @@ test("a4e history switches off a filter driver with an empty name too", { skip: 
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("a4e history fires no hook from the repository's own .git/hooks folder and leaves the index bytes unchanged", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  const markers = join(home, "markers");
+  try {
+    mkdirSync(markers);
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, "a.txt"), "same content\n");
+    gitIn(repo, home, ["add", "a.txt"]);
+    gitIn(repo, home, ["commit", "-q", "-m", "first"]);
+    const hook = join(repo, ".git", "hooks", "post-index-change");
+    writeFileSync(hook, `#!/bin/sh\ntouch '${slash(join(markers, "hook"))}'\n`);
+    chmodSync(hook, 0o755);
+    makeStatDirty(join(repo, "a.txt"));
+    const index = readFileSync(join(repo, ".git", "index"));
+
+    const r = history(["."], repo, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), []);
+    assert.ok(readFileSync(join(repo, ".git", "index")).equals(index), "the index is unchanged");
+
+    plainGit(repo, home, ["status", "--porcelain"]);
+    assert.deepEqual(markersIn(markers), ["hook"], "plain git status rewrites the index and fires the hook");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// A filter whose stored form differs from the checked-out one, as Git LFS's does: the commit holds upper case, the
+// working copy lower case. history hashes files without the filter, so it cannot tell whether such a file changed.
+test("a4e history lists a filtered file right after a clone under its own heading, never as not committed, and runs no filter", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const src = join(home, "src");
+  const clone = join(home, "clone");
+  const markers = join(home, "markers");
+  try {
+    mkdirSync(markers);
+    gitIn(home, home, ["config", "--global", "filter.up.clean", `touch '${slash(join(markers, "clean"))}'; tr a-z A-Z`]);
+    gitIn(home, home, ["config", "--global", "filter.up.smudge", `touch '${slash(join(markers, "smudge"))}'; tr A-Z a-z`]);
+    gitIn(home, home, ["init", "-q", "-b", "main", src]);
+    mkdirSync(join(src, "results"));
+    writeFileSync(join(src, ".gitattributes"), "*.dat filter=up\n");
+    const filtered = ["results/model one.dat", "results/café l'été.dat"];
+    for (const name of filtered) writeFileSync(join(src, name), "weights\n");
+    writeFileSync(join(src, "results", "notes.txt"), "notes\n");
+    gitIn(src, home, ["add", "."]);
+    gitIn(src, home, ["commit", "-q", "-m", "Add results"]);
+    gitIn(home, home, ["clone", "-q", pathToFileURL(src).href, clone]);
+    writeFileSync(join(clone, "results", "notes.txt"), "notes, edited\n");
+    writeFileSync(join(clone, "results", "new.dat"), "new weights\n");
+    // A clone writes the files and the index within the same moment, which leaves the entries racily clean, so git
+    // must hash them again. Pinning the index's time to the files' makes that certain on every machine.
+    const at = statSync(join(clone, filtered[0])).mtime;
+    utimesSync(join(clone, ".git", "index"), at, at);
+    rmSync(markers, { recursive: true, force: true });
+    mkdirSync(markers);
+    const index = readFileSync(join(clone, ".git", "index"));
+
+    const r = history(["results"], clone, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), [], "no filter ran, check-attr included");
+    assert.ok(readFileSync(join(clone, ".git", "index")).equals(index), "the index is unchanged");
+    const tail = r.out.slice(r.out.indexOf("\nnot committed"));
+    assert.equal(tail, "\nnot committed:\n   M results/notes.txt\n  ?? results/new.dat\n"
+      + "state not known (stored through a filter such as Git LFS, which this command does not run):\n"
+      + "  results/café l'été.dat\n  results/model one.dat\n"
+      + "withheld by the safety scan: 0 lines\n");
+
+    const plain = plainGit(clone, home, ["status", "--porcelain"]);
+    assert.ok(!plain.stdout.includes("model one"), "plain git status, which runs the filter, finds the file unchanged");
+    assert.ok(markersIn(markers).includes("clean"), "plain git status does run the filter");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("quoteName prints a file name as git does with core.quotePath off: quoted only for a quote, a backslash or a control character", () => {
+  assert.equal(quoteName("results/model one.dat"), "results/model one.dat");
+  assert.equal(quoteName("café l'été.dat"), "café l'été.dat");
+  assert.equal(quoteName('say "hi".txt'), String.raw`"say \"hi\".txt"`);
+  assert.equal(quoteName(String.raw`back\slash`), String.raw`"back\\slash"`);
+  assert.equal(quoteName("two\nlines\tand\x01"), String.raw`"two\nlines\tand\001"`);
 });
