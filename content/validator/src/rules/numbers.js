@@ -10,7 +10,8 @@
 // Known limits of C-S4 (the governance document lists the same):
 // - Spelled-out numbers are not detected: "errors fell from nine to two" passes.
 // - A number written as inline code escapes the check: `98%` passes.
-// - A small integer with no unit or count noun escapes: "improved by 8" passes.
+// - An integer of ten or fewer with no unit escapes, even before a count noun: "improved by 8" and
+//   "improved by 8 points" pass. Count nouns only tell a count (2024 samples) from a year.
 // - Coverage is by value, not by unit: a registered `100 %` also covers "100 samples" in the
 //   same sentence.
 // - A plain integer from 1900 to 2100 reads as a year: "improved by 2000", "from 2000" and
@@ -142,7 +143,8 @@ function measuredReason(t) {
   if (t.exponent) return "it is in scientific notation";
   if (t.unit) return `it is followed by the unit "${t.unit}"`;
   if (t.decimal) return "it has a decimal point";
-  if (t.noun) return `it is followed by the count noun "${t.noun}"`;
+  // A count noun only tells a count from a year; it makes no other integer measured.
+  if (t.noun && t.integer >= 1900 && t.integer <= 2100) return `it is followed by the count noun "${t.noun}", so it is a count, not a year`;
   if (t.integer > 10) return "it is an integer above 10";
   return null;
 }

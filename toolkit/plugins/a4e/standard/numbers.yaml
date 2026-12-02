@@ -3,8 +3,9 @@
 # A number followed by one of these units is measured: `240 ms`, `3 GB`, and `240ms` with no space.
 # The units and written forms in `unit_forms` below count too, so `5 percent` and `4 sec` are measured.
 units: [ms, s, seconds, min, minutes, h, hours, GB, MB, tokens]
-# An integer directly followed by one of these nouns is measured: `5 errors`, `2024 samples`. An
-# integer from 1900 to 2100 is read as a year unless a unit or one of these nouns follows it.
+# These nouns only tell a count from a year: an integer from 1900 to 2100 is read as a year unless
+# a unit or one of these nouns follows it (`2024 samples` is a measured count). They make no other
+# integer measured: `2 files` stays exempt, and `12 files` is measured as an integer above 10.
 count_nouns: [points, correct, samples, rows, records, documents, predictions, tokens, examples, users, requests, items, cases, runs, steps, epochs, files, lines, errors, failures]
 # A number directly after one of these symbols is measured: `$0.40`, `US$5`.
 currency_symbols: ["$", "US$", "€", "£", "¥"]

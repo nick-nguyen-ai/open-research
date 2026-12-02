@@ -135,9 +135,6 @@ test("finding: 2024 correct predictions is a count, not a year", () => {
   assert.match(f.message, /count noun "correct"/);
 });
 
-test("finding: improved by 8 points (count noun)", () => {
-  assertFlags("Accuracy improved by 8 points.", "8 points");
-});
 
 test("finding: the error rate was 2/10 (fraction)", () => {
   const f = assertFlags("The error rate was 2/10.", "2/10");
@@ -254,11 +251,23 @@ test("year: both years of a range pass", () => {
   assertClean("The survey covers papers published between 2019 and 2024.");
 });
 
-test("count nouns come from numbers.yaml, so a small integer before one is measured", () => {
+test("count nouns only tell a year from a count: ten or fewer stays exempt, above ten is measured", () => {
   for (const noun of ["documents", "predictions", "examples", "users", "requests", "items", "cases", "runs", "steps", "epochs", "files", "lines", "failures"]) {
     assert.ok(standard.numbers.count_nouns.includes(noun), noun);
   }
-  assertFlags("The fix touches 2 files.", "2 files");
+  assertClean("The fix touches 2 files.");
+  assertClean("Repeat the 3 steps above.");
+  assertClean("We compared 2 runs.");
+  assertClean("We checked 4 cases by hand.");
+  const f = assertFlags("The fix touches 12 files.", "12 files");
+  assert.match(f.message, /integer above 10/);
+  assertFlags("The set holds 2024 samples.", "2024 samples");
+  assertFlags("The method achieved 2024 correct predictions.", "2024 correct");
+});
+
+test("a unit makes a number measured at any size", () => {
+  assertFlags("Each call took 3 ms.", "3 ms");
+  assertFlags("Each call took 4 sec.", "4 sec");
 });
 
 test("name: a version only directly after a configured name", () => {
@@ -371,7 +380,10 @@ test("the cells of a table claim are left to C-S3, which refuses table claims in
 
 test("limit: spelled-out numbers are not detected", () => assertClean("Errors fell from nine to two."));
 test("limit: a measured number in inline code escapes", () => assertClean("Accuracy was `98%` here."));
-test("limit: a small integer without a unit or count noun escapes", () => assertClean("Accuracy improved by 8."));
+test("limit: a small integer without a unit escapes, with or without a count noun", () => {
+  assertClean("Accuracy improved by 8.");
+  assertClean("Accuracy improved by 8 points.");
+});
 
 // ---- end to end -------------------------------------------------------------------------------------------
 

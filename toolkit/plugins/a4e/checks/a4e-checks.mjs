@@ -20885,7 +20885,7 @@ function measuredReason(t) {
   if (t.exponent) return "it is in scientific notation";
   if (t.unit) return `it is followed by the unit "${t.unit}"`;
   if (t.decimal) return "it has a decimal point";
-  if (t.noun) return `it is followed by the count noun "${t.noun}"`;
+  if (t.noun && t.integer >= 1900 && t.integer <= 2100) return `it is followed by the count noun "${t.noun}", so it is a count, not a year`;
   if (t.integer > 10) return "it is an integer above 10";
   return null;
 }
