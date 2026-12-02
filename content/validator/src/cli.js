@@ -85,6 +85,9 @@ export async function main(argv, { stdout, stderr }) {
     opts.standardDir = resolve(values.standard);
     if (values["base-root"] !== undefined) opts.baseRoot = existingDir("--base-root", values["base-root"]);
     if (values["changed-files"] !== undefined) {
+      if (values["base-root"] === undefined) {
+        throw new UsageError("--changed-files needs --base-root: without main's content a scorecard edited in the pull request cannot be detected");
+      }
       opts.changedPaths = readPathList(values["changed-files"]);
       opts.scope = affectedIds(opts.changedPaths);
     }

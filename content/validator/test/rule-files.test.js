@@ -121,7 +121,7 @@ test("through runValidation a fixture with diagram.svg gives one C-S8 finding wi
 test("the rule runs in single-folder mode whatever the scope", () => {
   const dir = folder({ "diagram.svg": "<svg/>" });
   try {
-    const findings = runValidation(null, { contributionDir: dir, scope: { ids: [] }, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S8");
+    const findings = runValidation(null, { contributionDir: dir, scope: null, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S8");
     assert.equal(findings.length, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });

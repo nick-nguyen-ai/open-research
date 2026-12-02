@@ -116,3 +116,7 @@ test("contributionDir validates just that folder, wherever it is", () => {
 test("runValidation with neither a root nor a contribution folder throws", () => {
   assert.throws(() => runValidation(null, { standardDir }), /root/);
 });
+
+test("runValidation refuses a scope without a changed Set rather than skipping scorecard verification", () => {
+  assert.throws(() => runValidation(validRoot, { scope: { ids: ["a"] }, standardDir }), /ctx.scope/);
+});

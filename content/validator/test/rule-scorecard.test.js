@@ -126,7 +126,7 @@ test("rounds 1 and 3 without 2 are rejected", () => {
   const root = copyRoot();
   write(root, scorecard(root, { round: 1 }));
   write(root, scorecard(root, { round: 3, previous: { round: 2, failed: [], diff: "available" } }));
-  assert.match(messages(verify(root)), /without gaps: round 2 is missing/);
+  assert.match(messages(verify(root)), /round 2 is missing/);
 });
 
 test("round 2 whose previous_round.failed differs from round 1's failed ids is rejected", () => {
@@ -299,4 +299,88 @@ test("through runValidation, a changed contribution with a good scorecard is cle
   assert.deepEqual(runValidation(root, opts), []);
   writeFileSync(join(dirOf(root), "index.md"), `${readFileSync(join(dirOf(root), "index.md"), "utf8")}\nMore.\n`);
   assert.deepEqual(runValidation(root, opts).map((f) => f.rule).filter((r) => r === "scorecard"), ["scorecard"]);
+});
+
+// ---- fix round 1 ----
+
+test("a scope without a changed Set throws instead of passing silently", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { failing: ["N2"] }));
+  const run = (s) => check(loadContent(root), { standard, scope: s, baseContent: null });
+  assert.throws(() => run({ ids: [ID] }), /ctx\.scope/);
+  assert.throws(() => run({ changed: [`content/contributions/${ID}/index.md`] }), /ctx\.scope/);
+});
+
+test("a scorecard for a type the standard lacks is a finding, never a pass", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { failing: ["N2"], edit: (c) => { c.type = "paper"; c.decision = "pass"; c.failed = []; } }));
+  const index = join(dirOf(root), "index.md");
+  writeFileSync(index, readFileSync(index, "utf8").replace("type: note", "type: paper"));
+  assert.match(messages(verify(root)), /cannot be recomputed: type "paper" is not available/);
+});
+
+test("a huge round number gives one bounded gap finding quickly", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { round: 1 }));
+  const big = scorecard(root, { round: 99999999, previous: { round: 99999998, failed: [], diff: "available" } });
+  writeFileSync(join(dirOf(root), "reviews", "round-99999999.json"), JSON.stringify(big));
+  const started = Date.now();
+  const msgs = messages(verify(root));
+  assert.ok(Date.now() - started < 2000);
+  assert.match(msgs, /is missing/);
+  assert.match(msgs, /and others/);
+  assert.ok(msgs.length < 3000);
+});
+
+test("an earlier round written for another type does not fail once the type changed", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { round: 1, edit: (c) => { c.type = "paper"; } }));
+  write(root, scorecard(root, { round: 2 }));
+  assert.deepEqual(verify(root), []);
+});
+
+test("the latest round written for another type fails", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { edit: (c) => { c.type = "paper"; } }));
+  assert.match(messages(verify(root)), /says type paper but the contribution is note/);
+});
+
+test("a scorecard replaced by a directory is an immutability finding, not a crash", () => {
+  const { base, pr } = baseAndPr();
+  rmSync(fileFor(pr, 1));
+  mkdirSync(fileFor(pr, 1));
+  const f = verify(pr, null, base);
+  assert.equal(f.length, 1);
+  assert.match(f[0].message, /not a file/);
+});
+
+test("the gap message names the highest round and the duplicate case separately", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { round: 1 }));
+  write(root, scorecard(root, { round: 4, previous: { round: 3, failed: [], diff: "available" } }));
+  const msgs = messages(verify(root));
+  assert.match(msgs, /round 2, 3 is missing/);
+  assert.match(msgs, /highest round is 4/);
+  assert.doesNotMatch(msgs, /1 to 2/);
+  const root2 = copyRoot();
+  write(root2, scorecard(root2, { round: 1 }));
+  writeFileSync(join(dirOf(root2), "reviews", "round-1.json"), JSON.stringify(scorecard(root2, { round: 1 })));
+  assert.match(messages(verify(root2)), /round 1 has more than one file/);
+});
+
+test("a latest round on another standard hash fails with the update message", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { edit: (c) => { c.standard_sha256 = "d".repeat(64); } }));
+  const f = verify(root);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].fix, `update the a4e plugin to version ${standard.version.criteria_version} and review again`);
+});
+
+test("a scorecard file not named round-NN.json with two digits is a finding", () => {
+  for (const name of ["round-1.json", "round-001.json"]) {
+    const root = copyRoot();
+    mkdirSync(join(dirOf(root), "reviews"), { recursive: true });
+    writeFileSync(join(dirOf(root), "reviews", name), JSON.stringify(scorecard(root, { round: 1 })));
+    assert.match(messages(verify(root)), /is not the form round-NN\.json/, name);
+  }
 });

@@ -21587,7 +21587,7 @@ __export(scorecard_exports, {
 });
 import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync3 } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { join as join8 } from "node:path";
+import { basename as basename3, join as join8 } from "node:path";
 
 // content/validator/src/combine.js
 var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
@@ -21684,6 +21684,8 @@ function evaluate(typeConfig, applicable, reviewer) {
 var CHECKS12 = [];
 var RULE = "scorecard";
 var ROUND_FILE = /^round-([0-9]+)\.json$/;
+var CANONICAL = /^round-[0-9]{2}\.json$/;
+var MAX_LISTED = 10;
 var ids = (failed) => Array.isArray(failed) ? failed.map((f) => f?.id) : [];
 function scorecardFiles(dir) {
   const found = [];
@@ -21706,6 +21708,7 @@ function immutability(content, ctx, findings) {
       const label3 = `contributions/${base.dirName}/${rel}`;
       let problem = null;
       if (!existsSync3(now)) problem = "deleted";
+      else if (!statSync3(now).isFile()) problem = "replaced by something that is not a file";
       else if (!readFileSync10(abs).equals(readFileSync10(now))) problem = "modified";
       if (problem) {
         findings.push({
@@ -21752,7 +21755,11 @@ function checkLatest(c, round, ctx, findings) {
     findings.push(finding(file, `${at} records a file list that does not match the contribution (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`, "run the Review skill again; a scorecard is written by the skill and never edited"));
   }
   const wanted = standard.version.criteria_version;
+  if (data.type !== c.frontmatter?.type) {
+    findings.push(finding(file, `${at} says type ${data.type} but the contribution is ${c.frontmatter?.type}`, "run the Review skill again for the type the contribution has now"));
+  }
   const mismatched = [];
+  if (data.standard_sha256 !== standard.sha256) mismatched.push("a standard whose files are not the current ones");
   if (data.criteria_version !== wanted) mismatched.push(`criteria version ${data.criteria_version} (current ${wanted})`);
   if (data.reviewer_version?.requested_model_id !== standard.version.model_id) mismatched.push(`reviewer model ${data.reviewer_version?.requested_model_id} (current ${standard.version.model_id})`);
   if (data.reviewer_version?.prompt_sha256 !== standard.promptSha256) mismatched.push("a reviewer prompt that is not the current one");
@@ -21760,7 +21767,9 @@ function checkLatest(c, round, ctx, findings) {
     findings.push(finding(file, `${at} was made with ${mismatched.join(", ")}`, `update the a4e plugin to version ${wanted} and review again`));
   }
   const typeConfig = standard.types[c.frontmatter?.type];
-  if (typeConfig) {
+  if (!typeConfig) {
+    findings.push(finding(file, `${at} cannot be recomputed: type ${JSON.stringify(c.frontmatter?.type)} is not available in version ${wanted} of the A4E standard`, "use a type the standard has and review again"));
+  } else {
     let result = null;
     try {
       result = combine(typeConfig, applicableChecks(standard, c.frontmatter), data.reviewers);
@@ -21803,21 +21812,29 @@ function verify(c, ctx, findings) {
     }
   }
   const numbers = rounds.map((r) => r.round);
-  const duplicated = numbers.filter((n, i) => numbers.indexOf(n) !== i);
-  const missing = [];
-  for (let n = 1; n <= Math.max(...numbers); n++) if (!numbers.includes(n)) missing.push(n);
-  if (duplicated.length || missing.length) {
-    const parts = [];
-    if (missing.length) parts.push(`round ${missing.join(", ")} is missing`);
-    if (duplicated.length) parts.push(`round ${[...new Set(duplicated)].join(", ")} has more than one file`);
-    findings.push(finding(rounds[0].file, `author scorecards must be numbered 1 to ${rounds.length} without gaps: ${parts.join("; ")} (found ${numbers.join(", ")})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
+  const highest = numbers[numbers.length - 1];
+  const distinct = new Set(numbers);
+  const duplicated = [...new Set(numbers.filter((n, i) => numbers.indexOf(n) !== i))];
+  const parts = [];
+  if (highest > distinct.size) {
+    const missing = [];
+    for (let n = 1; n < highest && missing.length < MAX_LISTED; n++) if (!distinct.has(n)) missing.push(n);
+    parts.push(`round ${missing.join(", ")}${highest - distinct.size > missing.length ? " and others" : ""} is missing`);
+  }
+  if (duplicated.length) parts.push(`round ${duplicated.join(", ")} has more than one file`);
+  if (parts.length) {
+    findings.push(finding(rounds[0].file, `author scorecards must be numbered 1 to the last round without gaps or repeats: ${parts.join("; ")} (the highest round is ${highest})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
+  }
+  for (const r of rounds) {
+    if (!CANONICAL.test(basename3(r.file))) {
+      findings.push(finding(r.file, `the scorecard file name ${basename3(r.file)} is not the form round-NN.json with two digits`, "scorecards are written by the Review skill; remove this file and review again"));
+    }
   }
   for (const r of rounds) {
     if (!valid.has(r.round)) continue;
     const { file, data } = r;
     if (data.round !== r.round) findings.push(finding(file, `the file is round ${r.round} but the scorecard says round ${data.round}`, "never rename or edit a scorecard; run the review again"));
     if (data.contribution !== c.dirName) findings.push(finding(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
-    if (data.type !== c.frontmatter?.type) findings.push(finding(file, `the scorecard says type ${data.type} but the contribution is ${c.frontmatter?.type}`, "run the Review skill again for the type the contribution has now"));
     if (data.run_by?.role !== "author") findings.push(finding(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
     if (r.round >= 2) {
       const before = valid.get(r.round - 1);
@@ -21840,7 +21857,8 @@ function check12(content, ctx) {
   const findings = [];
   immutability(content, ctx, findings);
   if (!ctx.scope) return findings;
-  for (const id of ctx.scope.changed ?? []) {
+  if (!(ctx.scope.changed instanceof Set)) throw new Error("the scorecard rule needs ctx.scope to be null or { changed: Set, records: Set }");
+  for (const id of ctx.scope.changed) {
     const c = content.contributions.find((x) => x.dirName === id);
     if (c) verify(c, ctx, findings);
   }
@@ -22044,6 +22062,9 @@ async function main(argv, { stdout, stderr }) {
     opts.standardDir = resolve4(values.standard);
     if (values["base-root"] !== void 0) opts.baseRoot = existingDir("--base-root", values["base-root"]);
     if (values["changed-files"] !== void 0) {
+      if (values["base-root"] === void 0) {
+        throw new UsageError("--changed-files needs --base-root: without main's content a scorecard edited in the pull request cannot be detected");
+      }
       opts.changedPaths = readPathList(values["changed-files"]);
       opts.scope = affectedIds(opts.changedPaths);
     }

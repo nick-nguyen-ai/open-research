@@ -83,7 +83,7 @@ test("checks/validate.mjs applies the auto-merge-paths.json beside it", () => {
     cpSync(STANDARD_DIR, join(tmp, "standard"), { recursive: true });
     const changed = join(tmp, "changed.txt");
     writeFileSync(changed, "content/contributions/a/index.md\nREADME.md\n");
-    const args = [validRoot, "--json", "--report", join(tmp, "report.md"), "--changed-files", changed];
+    const args = [validRoot, "--json", "--report", join(tmp, "report.md"), "--base-root", validRoot, "--changed-files", changed];
 
     // No rule file beside it: nothing merges and every changed path blocks.
     let out = JSON.parse(run(join(checks, "validate.mjs"), args).stdout);

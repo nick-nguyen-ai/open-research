@@ -273,7 +273,7 @@ test("through runValidation, a contribution with an API key gives one C-S7 findi
 test("the rule runs whatever the scope: invariant check", () => {
   const dir = make({ body: `The key is ${AWS}.` });
   try {
-    const findings = runValidation(undefined, { contributionDir: dir, scope: { ids: [] }, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S7");
+    const findings = runValidation(undefined, { contributionDir: dir, scope: null, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S7");
     assert.equal(findings.length, 1);
   } finally {
     cleanup(dir);

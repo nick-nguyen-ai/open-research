@@ -106,8 +106,8 @@ test("--changed-files is read, and a missing file exits 2", async () => {
   try {
     const list = join(tmp, "changed.txt");
     writeFileSync(list, "content/contributions/a/index.md\n");
-    assert.equal((await run(["--root", validRoot, "--changed-files", list])).code, 0);
-    const r = await run(["--root", validRoot, "--changed-files", join(tmp, "nope.txt")]);
+    assert.equal((await run(["--root", validRoot, "--base-root", validRoot, "--changed-files", list])).code, 0);
+    const r = await run(["--root", validRoot, "--base-root", validRoot, "--changed-files", join(tmp, "nope.txt")]);
     assert.equal(r.code, 2);
     assert.match(r.err, /nope\.txt/);
   } finally {
@@ -176,7 +176,7 @@ test("--auto-merge-paths decides auto_merge from the changed files", async () =>
     writeFileSync(rule, JSON.stringify({ allow: ["content/contributions/*/**"], deny: [], also_allow: [] }));
     const changed = join(tmp, "changed.txt");
     const report = join(tmp, "report.md");
-    const args = ["--root", validRoot, "--json", "--report", report, "--auto-merge-paths", rule, "--changed-files", changed];
+    const args = ["--root", validRoot, "--json", "--report", report, "--auto-merge-paths", rule, "--base-root", validRoot, "--changed-files", changed];
 
     writeFileSync(changed, "content/contributions/a/index.md\n");
     let parsed = JSON.parse((await run(args)).out);
@@ -189,7 +189,7 @@ test("--auto-merge-paths decides auto_merge from the changed files", async () =>
     assert.deepEqual(parsed.blocking_paths, ["README.md"]);
 
     // Without the rule nothing merges automatically, and every changed path is named.
-    parsed = JSON.parse((await run(args.slice(0, 5).concat(["--changed-files", changed]))).out);
+    parsed = JSON.parse((await run(args.slice(0, 5).concat(["--base-root", validRoot, "--changed-files", changed]))).out);
     assert.equal(parsed.auto_merge, false);
     assert.deepEqual(parsed.blocking_paths, ["content/contributions/a/index.md", "README.md"]);
 
@@ -236,4 +236,17 @@ test("node bin/validate.js content still works as a process", () => {
   execFileSync(process.execPath, [bin, realRoot], { stdio: "pipe" });
   const bad = spawnSync(process.execPath, [bin, "--standard", "missing/"], { encoding: "utf8" });
   assert.equal(bad.status, 2);
+});
+
+test("--changed-files without --base-root is a usage error that says why", async () => {
+  const tmp = scratch();
+  try {
+    const list = join(tmp, "changed.txt");
+    writeFileSync(list, "content/contributions/a/index.md\n");
+    const r = await run(["--root", validRoot, "--changed-files", list]);
+    assert.equal(r.code, 2);
+    assert.match(r.err, /--changed-files needs --base-root/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
