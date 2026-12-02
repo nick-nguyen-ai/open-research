@@ -886,6 +886,44 @@ test("a4e history lists a filtered file right after a clone under its own headin
   }
 });
 
+// check-attr cannot tell a submodule from a file, so a submodule whose path a filter pattern matches must not be
+// asked about: its moved commit is a plain change, never a file whose state is not known.
+test("a4e history lists a moved submodule under a filter pattern as not committed, never under the state-not-known heading", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const sub = join(home, "sub");
+  const top = join(home, "top");
+  const markers = join(home, "markers");
+  try {
+    mkdirSync(markers);
+    gitIn(home, home, ["config", "--global", "filter.up.clean", `touch '${slash(join(markers, "clean"))}'; tr a-z A-Z`]);
+    gitIn(home, home, ["config", "--global", "filter.up.smudge", `touch '${slash(join(markers, "smudge"))}'; tr A-Z a-z`]);
+    gitIn(home, home, ["init", "-q", "-b", "main", sub]);
+    writeFileSync(join(sub, "a.txt"), "a\n");
+    gitIn(sub, home, ["add", "a.txt"]);
+    gitIn(sub, home, ["commit", "-q", "-m", "Inner"]);
+    gitIn(home, home, ["init", "-q", "-b", "main", top]);
+    writeFileSync(join(top, ".gitattributes"), "data/** filter=up\n");
+    gitIn(top, home, ["add", ".gitattributes"]);
+    gitIn(top, home, ["commit", "-q", "-m", "Top"]);
+    gitIn(top, home, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", pathToFileURL(sub).href, "data/sub"]);
+    gitIn(top, home, ["commit", "-q", "-m", "Add the submodule"]);
+    writeFileSync(join(top, "data", "sub", "b.txt"), "b\n");
+    gitIn(join(top, "data", "sub"), home, ["add", "b.txt"]);
+    gitIn(join(top, "data", "sub"), home, ["commit", "-q", "-m", "Inner move"]);
+    rmSync(markers, { recursive: true, force: true });
+    mkdirSync(markers);
+
+    const r = history(["."], top, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), []);
+    const tail = r.out.slice(r.out.indexOf("\nnot committed"));
+    assert.equal(tail, "\nnot committed:\n   M data/sub\nwithheld by the safety scan: 0 lines\n");
+    assert.match(plainGit(top, home, ["status", "--porcelain"]).stdout, /^ M data\/sub$/m, "plain git shows the same line");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("quoteName prints a file name as git does with core.quotePath off: quoted only for a quote, a backslash or a control character", () => {
   assert.equal(quoteName("results/model one.dat"), "results/model one.dat");
   assert.equal(quoteName("café l'été.dat"), "café l'été.dat");

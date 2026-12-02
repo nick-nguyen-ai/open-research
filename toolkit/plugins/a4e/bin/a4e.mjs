@@ -262,27 +262,40 @@ export const FILTERED_HEADING = "state not known (stored through a filter such a
 // index to stop it. So a file whose only change is in the working copy (" M") and whose filter attribute names a
 // configured driver is listed under FILTERED_HEADING instead. check-attr reads attributes and runs no filter; the
 // names go on its standard input, so there is no limit on how many. A staged change or an untracked file is not
-// committed whatever its filter, and stays in the plain list.
+// committed whatever its filter, and stays in the plain list. So does a submodule: no filter applies to it, but
+// check-attr cannot tell it from a file, so it is never asked about (porcelain v2 marks a submodule entry).
 async function uncommittedLines(git, prefix, drivers) {
-  const fields = (await git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--find-renames=100%", "--ignore-submodules=dirty", "--", "."])).split("\0");
+  const fields = (await git(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--find-renames=100%", "--ignore-submodules=dirty", "--", "."])).split("\0");
   const entries = [];
   for (let i = 0; i < fields.length; i++) {
-    if (fields[i] === "") continue;
-    // "XY <path>", and for a rename or copy the old path in the next field.
-    const entry = { code: fields[i].slice(0, 2), path: fields[i].slice(3) };
-    if (/[RC]/.test(entry.code[0])) entry.from = fields[++i];
+    const field = fields[i];
+    if (field === "") continue;
+    // v2 lines: "1 XY sub mH mI mW hH hI path" (changed), "2 XY sub mH mI mW hH hI Xscore path" with the old path
+    // in the next field (renamed or copied), "u XY sub m1 m2 m3 mW h1 h2 h3 path" (unmerged), "? path"
+    // (untracked). XY writes "." where v1 writes a space; `sub` starts with "S" for a submodule.
+    const words = (n) => {
+      const parts = field.split(" ");
+      return [...parts.slice(0, n), parts.slice(n).join(" ")];
+    };
+    let entry;
+    if (field[0] === "?") entry = { code: "??", path: field.slice(2) };
+    else if (field[0] === "1" || field[0] === "2" || field[0] === "u") {
+      const parts = words({ 1: 8, 2: 9, u: 10 }[field[0]]);
+      entry = { code: parts[1].replace(/\./g, " "), submodule: parts[2].startsWith("S"), path: parts.at(-1) };
+      if (field[0] === "2") entry.from = fields[++i];
+    } else continue;
     entries.push(entry);
   }
   // status prints paths from the repository's top level; check-attr reads them from the folder (inside `prefix`).
   const inFolder = (path) => (prefix === "" ? path : path.slice(prefix.length + 1));
-  const candidates = entries.filter((e) => e.code === " M").map((e) => inFolder(e.path));
+  const candidates = entries.filter((e) => e.code === " M" && !e.submodule).map((e) => inFolder(e.path));
   const filtered = new Set();
   if (candidates.length > 0 && drivers.size > 0) {
     const out = (await git(["check-attr", "-z", "--stdin", "filter"], candidates.map((p) => `${p}\0`).join(""))).split("\0");
     // Triples: path, attribute, value. The value is a driver's name, or set, unset or unspecified.
     for (let i = 0; i + 2 < out.length; i += 3) if (drivers.has(out[i + 2])) filtered.add(out[i]);
   }
-  const unknown = (e) => e.code === " M" && filtered.has(inFolder(e.path));
+  const unknown = (e) => e.code === " M" && !e.submodule && filtered.has(inFolder(e.path));
   const plain = entries.filter((e) => !unknown(e));
   const lines = [plain.length ? "not committed:" : "not committed: none",
     ...plain.map((e) => `  ${e.code} ${e.from === undefined ? "" : `${quoteName(e.from)} -> `}${quoteName(e.path)}`)];
