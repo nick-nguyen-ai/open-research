@@ -196,3 +196,32 @@ test("scanFiles scans every file except images: .env and .ipynb are scanned, a .
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- fix round 2 ----
+
+test("a connection string with an empty user and a password is a secret", () => {
+  assert.deepEqual(scanText("REDIS=redis://:pw123456@cache.internal.io:6379", safety), [{ kind: "secret", line: 1 }]);
+  assert.deepEqual(scanText("REDIS=redis://:${REDIS_PASSWORD}@cache.internal.io:6379", safety), []);
+});
+
+test("an address followed by a colon is skipped only for a git path, not for ordinary text", () => {
+  assert.deepEqual(kinds("jane@corp.test:ok"), ["email"]);
+  assert.deepEqual(kinds("Email: jane@corp.test:(work)"), ["email"]);
+  assert.deepEqual(scanText("git clone git@github.com:org/repo.git and git@host.internal.io:repo.git", safety), []);
+});
+
+test("a value with an obvious placeholder word is not a secret, quoted or not", () => {
+  const text = [
+    "api_key: your_api_key_here_123", "password: changeme123456", "password: example-password-123",
+    'api_key: "YOUR_API_KEY_HERE"', 'token = "REDACTED-token-value-1"', "secret: dummy-secret-value-9", "password: xxxxxxxxxxxx1",
+    'password = "placeholder-password-1"', "token: paste-token-here", "postgres://user:your-password-1@host/db"
+  ].join("\n");
+  assert.deepEqual(scanText(text, safety), []);
+});
+
+test("a date, timestamp, ISBN or version after a secret keyword is not a secret", () => {
+  const text = [
+    "password: 2026-11-20T10:00:00", "token: 2026-11-20", "token: 1.2.3+build.567890", "secret: 978-1-23456-789-0", "token: v2.10.3-rc.1234567"
+  ].join("\n");
+  assert.deepEqual(scanText(text, safety), []);
+});

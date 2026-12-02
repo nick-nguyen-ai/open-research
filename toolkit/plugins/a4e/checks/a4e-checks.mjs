@@ -20283,7 +20283,12 @@ import { readFileSync as readFileSync5 } from "node:fs";
 // content/validator/src/scan.js
 import { readFileSync as readFileSync4 } from "node:fs";
 var PLACEHOLDER_RE = /^(?:<[^>]*>|\$\{?\w[^\s]*|\{\{.*\}\}|%\w+%|(?:process\.env|os\.environ|os\.getenv|ENV|env)\b.*)$/i;
-var isPlaceholder = (v) => PLACEHOLDER_RE.test(v.trim().replace(/^["']|["']$/g, ""));
+var PLACEHOLDER_WORDS = /your|example|changeme|placeholder|redacted|dummy|xxxx|(?:^|[^a-z])here$/i;
+var PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|[\d-]{10,17}|v?\d+(?:\.\d+)+(?:[+-][\w.]+)?)$/;
+var isPlaceholder = (v) => {
+  const value = v.trim().replace(/^["']|["']$/g, "");
+  return PLACEHOLDER_RE.test(value) || PLACEHOLDER_WORDS.test(value) || PLAIN_VALUE_RE.test(value);
+};
 var isHashOrUuid = (v) => /^[0-9a-f]{32,64}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 function luhn(digits) {
   let sum = 0;
@@ -20312,7 +20317,7 @@ var SECRET_PATTERNS = [
   { name: "bearer-token", re: /\bbearer\s+(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{20,}/gi },
   { name: "provider-key", re: /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,})/g },
   { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
-  { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s@/]+)@/gi, accept: (m) => !isPlaceholder(m[1]) },
+  { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, accept: (m) => !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{12,})["']`, "gi"), accept: (m) => !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{12,})`, "gi"), accept: (m) => looksSecret(m[1]) },
   { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, accept: (m) => luhn(m[0].replace(/\D/g, "")) }
@@ -20330,7 +20335,7 @@ function emailFound(rawLine, exampleDomains) {
   for (const m of line.matchAll(EMAIL_RE)) {
     const domain = m[1].toLowerCase();
     if (/^\d+x\./.test(domain)) continue;
-    if (/^:[^\s]/.test(line.slice(m.index + m[0].length))) continue;
+    if (/^:(?:[\w.~-]*\/|[\w.~-]+\.git\b)/.test(line.slice(m.index + m[0].length))) continue;
     if (examples.some((d) => domain === d || domain.endsWith(`.${d}`))) continue;
     return true;
   }

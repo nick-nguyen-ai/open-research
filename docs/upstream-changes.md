@@ -257,3 +257,9 @@ Three rules govern this file:
 **Files:** `content/validator/src/{scan.js,rules/safety.js}`, `content/validator/test/{scan,rule-safety}.test.js`, `content/README.md`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`
 **Porting steps:** copy `src/scan.js` and `src/rules/safety.js`, rebuild the bundle, and run the check over your existing contributions: a non-image file with a secret that used to give only C-S8 now also gives C-S7.
 **Check:** `npm test` passes; a `.env` file holding an AWS key gives one C-S7 finding whose fix says to rotate it.
+
+## 2026-12-03 - Safety scan: empty-user connection strings, narrower git exemption, placeholder words
+**What and why:** a second review of C-S7 found a regression and two false-positive gaps. `redis://:password@host` (empty user) is again reported, now as a secret (connection-string). An address followed by a colon is skipped as an e-mail only when it is a git path (`git@host:org/repo.git`, `git@host:repo.git`), so `jane@corp.test:ok` is flagged again. A value holding an obvious placeholder word (your, example, changeme, placeholder, redacted, dummy, xxxx, or a trailing "here"), quoted or not, is not a secret, and neither is a value that is wholly a date or timestamp, an ISBN or a version string. No change to the standard, so no new release.
+**Files:** `content/validator/src/scan.js`, `content/validator/test/scan.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`
+**Porting steps:** copy `src/scan.js`, rebuild the bundle.
+**Check:** `npm test` passes; `redis://:pw123456@cache.internal.io:6379` gives one C-S7 finding.
