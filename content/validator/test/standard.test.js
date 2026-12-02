@@ -150,7 +150,7 @@ test("the standard hash ignores releases.json and line endings", () => {
 test("a type file with reviewers: 4 fails the schema with a ConfigError naming the file", () => {
   withCopy((dir) => {
     const file = join(dir, "types", "note.yaml");
-    writeFileSync(file, readFileSync(file, "utf8").replace(/^reviewers: 1$/m, "reviewers: 4"));
+    writeFileSync(file, readFileSync(file, "utf8").replace(/^reviewers: 1(?=\r?$)/m, "reviewers: 4"));
     assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes(file) && /reviewers/.test(err.message));
   });
 });
@@ -174,7 +174,7 @@ test("a missing folder, a missing file or a bad check id is a ConfigError naming
   });
   withCopy((dir) => {
     const file = join(dir, "types", "note.yaml");
-    writeFileSync(file, readFileSync(file, "utf8").replace("id: N1.s\n    kind: script", "id: N1.s\n    kind: reviewer"));
+    writeFileSync(file, readFileSync(file, "utf8").replace(/id: N1\.s(\r?\n) {4}kind: script/, "id: N1.s$1    kind: reviewer"));
     assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && /N1\.s must be kind script/.test(err.message));
   });
 });
