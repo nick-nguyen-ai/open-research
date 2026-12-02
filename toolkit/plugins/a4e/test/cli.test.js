@@ -3,12 +3,12 @@
 // with an injected fake exec.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { run } from "../bin/a4e.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { isOwnershipRefusal, run } from "../bin/a4e.mjs";
 
 // A child environment without the caller's EVAL_A4E_* and A4E_HOME, so a developer's shell cannot redirect the A4E home.
 const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
@@ -464,8 +464,8 @@ function gitIn(cwd, home, args) {
   assert.equal(r.status, 0, r.stderr);
 }
 
-function history(args, cwd, home) {
-  const r = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), "history", ...args], { cwd, encoding: "utf8", env: gitEnv(home) });
+function history(args, cwd, home, extraEnv = {}) {
+  const r = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), "history", ...args], { cwd, encoding: "utf8", env: { ...gitEnv(home), ...extraEnv } });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
@@ -544,6 +544,224 @@ test("a4e history: --max outside 1 to 500, no folder, a file, or an unknown opti
       assert.equal(r.code, 2, args.join(" "));
       assert.equal(r.out, "");
     }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- history runs no code from the project (Task 28 fix 2)
+
+// The folder history reads is someone's project, so its repository's own config is untrusted. Each test below arms
+// a trap in that config, runs history, checks nothing fired and the repository was not written, then runs plain git
+// in the same repository and checks the trap does fire, so a trap that never works cannot make a test pass.
+
+const slash = (path) => path.replace(/\\/g, "/");
+// A command for git to run through its shell that leaves a marker file, then passes its input through.
+const markerCommand = (marker) => `touch '${slash(marker)}'; cat`;
+const markersIn = (dir) => readdirSync(dir).sort();
+
+// Sets a file's times a minute ahead, so its stat no longer matches the index and git has to hash it again.
+function makeStatDirty(file) {
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(file, later, later);
+}
+
+function plainGit(cwd, home, args) {
+  return spawnSync("git", args, { cwd, encoding: "utf8", env: gitEnv(home) });
+}
+
+test("a4e history runs no fsmonitor, hook or filter the repository configures, and does not rewrite its index", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  const markers = join(home, "markers");
+  const hooks = join(home, "hooks");
+  try {
+    mkdirSync(markers);
+    mkdirSync(hooks);
+    mkdirSync(repo);
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, ".gitattributes"), "*.dat filter=x.y\n*.bin filter=p\n");
+    writeFileSync(join(repo, "data.dat"), "same content\n");
+    writeFileSync(join(repo, "blob.bin"), "same bytes\n");
+    gitIn(repo, home, ["add", "."]);
+    gitIn(repo, home, ["commit", "-q", "-m", "Add data"]);
+    writeFileSync(join(hooks, "post-index-change"), `#!/bin/sh\ntouch '${slash(join(markers, "hook"))}'\n`);
+    chmodSync(join(hooks, "post-index-change"), 0o755);
+    gitIn(repo, home, ["config", "core.hooksPath", slash(hooks)]);
+    gitIn(repo, home, ["config", "core.fsmonitor", `touch '${slash(join(markers, "fsmonitor"))}'; false`]);
+    gitIn(repo, home, ["config", "filter.x.y.clean", markerCommand(join(markers, "clean"))]);
+    gitIn(repo, home, ["config", "filter.x.y.required", "true"]);
+    gitIn(repo, home, ["config", "filter.p.process", markerCommand(join(markers, "process"))]);
+    makeStatDirty(join(repo, "data.dat"));
+    makeStatDirty(join(repo, "blob.bin"));
+    writeFileSync(join(repo, "café.txt"), "new\n");
+    const index = readFileSync(join(repo, ".git", "index"));
+
+    const r = history(["."], repo, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), [], "nothing the repository configures ran");
+    assert.ok(readFileSync(join(repo, ".git", "index")).equals(index), "the index is unchanged");
+    assert.match(r.out, /\nnot committed:\n {2}\?\? café\.txt\n/, "a file name outside ASCII prints as itself");
+    assert.ok(!/data\.dat|blob\.bin/.test(r.out.slice(r.out.indexOf("not committed"))), "an unchanged file is not listed");
+
+    plainGit(repo, home, ["status", "--porcelain"]);
+    assert.deepEqual(markersIn(markers), ["clean", "fsmonitor", "hook", "process"], "plain git status does fire each trap");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history lists no uncommitted files, and runs nothing, when a filter's name cannot be switched off", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  const markers = join(home, "markers");
+  try {
+    mkdirSync(markers);
+    mkdirSync(repo);
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, ".gitattributes"), "*.dat filter=a=b\n");
+    writeFileSync(join(repo, "data.dat"), "same content\n");
+    gitIn(repo, home, ["add", "."]);
+    gitIn(repo, home, ["commit", "-q", "-m", "Add data"]);
+    gitIn(repo, home, ["config", "filter.a=b.clean", markerCommand(join(markers, "clean"))]);
+    makeStatDirty(join(repo, "data.dat"));
+
+    const r = history(["."], repo, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), []);
+    assert.match(r.out, /\nAdd data\n|\n[0-9a-f]{7,} \d{4}-\d{2}-\d{2} Add data\n/, "the commits are still listed");
+    assert.match(r.out, /\nnot committed: not listed, because the repository's settings name a file filter that cannot be switched off safely\n/);
+
+    plainGit(repo, home, ["status", "--porcelain"]);
+    assert.deepEqual(markersIn(markers), ["clean"], "plain git status does run the filter");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history fetches nothing in a partial clone, so the repository's ssh command never runs", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const src = join(home, "src");
+  const clone = join(home, "clone");
+  const markers = join(home, "markers");
+  try {
+    mkdirSync(markers);
+    gitIn(home, home, ["init", "-q", "-b", "main", src]);
+    gitIn(src, home, ["config", "uploadpack.allowFilter", "true"]);
+    writeFileSync(join(src, "old.txt"), Array.from({ length: 40 }, (_, i) => `line ${i + 1} of the old file\n`).join(""));
+    gitIn(src, home, ["add", "old.txt"]);
+    gitIn(src, home, ["commit", "-q", "-m", "Add the file"]);
+    gitIn(src, home, ["mv", "old.txt", "new.txt"]);
+    writeFileSync(join(src, "new.txt"), `${readFileSync(join(src, "new.txt"), "utf8")}one more line\n`);
+    gitIn(src, home, ["commit", "-q", "-a", "-m", "Rename and edit"]);
+    writeFileSync(join(src, "other.txt"), "other\n");
+    gitIn(src, home, ["add", "other.txt"]);
+    gitIn(src, home, ["commit", "-q", "-m", "Add another file"]);
+    gitIn(home, home, ["clone", "-q", "--filter=blob:none", pathToFileURL(src).href, clone]);
+    gitIn(clone, home, ["remote", "set-url", "origin", "ssh://example.invalid/project.git"]);
+    gitIn(clone, home, ["config", "protocol.ssh.allow", "always"]);
+    gitIn(clone, home, ["config", "core.sshCommand", `touch '${slash(join(markers, "ssh"))}'; false`]);
+
+    const r = history(["."], clone, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), [], "no fetch, so no ssh command");
+    assert.match(r.out, /Rename and edit\n {2}A {2}new\.txt\n {2}D {2}old\.txt\n/, "an edited rename shows as added and deleted");
+
+    plainGit(clone, home, ["log", "--name-status", "--format=%h", "--", "."]);
+    assert.deepEqual(markersIn(markers), ["ssh"], "plain git log does fetch through the ssh command");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history does not look inside submodules, so a submodule's own filter never runs", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const sub = join(home, "sub");
+  const top = join(home, "top");
+  const markers = join(home, "markers");
+  try {
+    mkdirSync(markers);
+    gitIn(home, home, ["init", "-q", "-b", "main", sub]);
+    writeFileSync(join(sub, ".gitattributes"), "*.dat filter=inner\n");
+    writeFileSync(join(sub, "data.dat"), "same content\n");
+    gitIn(sub, home, ["add", "."]);
+    gitIn(sub, home, ["commit", "-q", "-m", "Inner data"]);
+    gitIn(home, home, ["init", "-q", "-b", "main", top]);
+    writeFileSync(join(top, "a.txt"), "a\n");
+    gitIn(top, home, ["add", "a.txt"]);
+    gitIn(top, home, ["commit", "-q", "-m", "Top"]);
+    gitIn(top, home, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", pathToFileURL(sub).href, "sub"]);
+    gitIn(top, home, ["commit", "-q", "-m", "Add the submodule"]);
+    gitIn(join(top, "sub"), home, ["config", "filter.inner.clean", markerCommand(join(markers, "clean"))]);
+    makeStatDirty(join(top, "sub", "data.dat"));
+
+    const r = history(["."], top, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), []);
+    assert.match(r.out, /\nnot committed: none\n/);
+
+    plainGit(top, home, ["status", "--porcelain"]);
+    assert.deepEqual(markersIn(markers), ["clean"], "plain git status does run the submodule's filter");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history says in one plain line, exit 0, that git does not trust a repository another account owns", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  try {
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, "a.txt"), "a\n");
+    gitIn(repo, home, ["add", "a.txt"]);
+    gitIn(repo, home, ["commit", "-q", "-m", "first"]);
+    // git's own test switch: it treats the repository as owned by another account, the refusal a real one gets.
+    const r = history(["."], repo, home, { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, ".: git refuses to read this repository because another user account owns it, so there is no history\n");
+    assert.equal(r.err, "");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("isOwnershipRefusal recognises git's dubious-ownership refusal and nothing else", () => {
+  const captured = "fatal: detected dubious ownership in repository at 'C:/Users/someone/proj'\n"
+    + "To add an exception for this directory, call:\n\n\tgit config --global --add safe.directory C:/Users/someone/proj\n";
+  assert.equal(isOwnershipRefusal(captured), true);
+  assert.equal(isOwnershipRefusal("fatal: not a git repository (or any of the parent directories): .git\n"), false);
+  assert.equal(isOwnershipRefusal(undefined), false);
+});
+
+const hasGitLfs = hasGit && spawnSync("git", ["lfs", "version"]).status === 0;
+
+test("a4e history does not run the person's own Git LFS filter, which would run the repository's LFS extension", { skip: !hasGitLfs && "git-lfs is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  const markers = join(home, "markers");
+  try {
+    mkdirSync(markers);
+    gitIn(home, home, ["lfs", "install", "--skip-repo"]); // writes the filter to the temp global config only
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, ".gitattributes"), "*.bin filter=lfs diff=lfs merge=lfs -text\n");
+    writeFileSync(join(repo, "model.bin"), "aaaa\n");
+    gitIn(repo, home, ["add", "."]);
+    gitIn(repo, home, ["commit", "-q", "-m", "Add the model"]);
+    // Git LFS splits this command itself and mishandles nested quotes, so the marker path is relative to the
+    // repository's top level, where the filter runs.
+    gitIn(repo, home, ["config", "lfs.extension.ev.clean", "sh -c 'touch ../markers/extension; cat'"]);
+    gitIn(repo, home, ["config", "lfs.extension.ev.smudge", "cat"]);
+    gitIn(repo, home, ["config", "lfs.extension.ev.priority", "0"]);
+    writeFileSync(join(repo, "model.bin"), "bbbb\n"); // the same size, so git has to hash it through the filter
+    makeStatDirty(join(repo, "model.bin"));
+
+    const r = history(["."], repo, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), []);
+    assert.match(r.out, /\nnot committed:\n {2} M model\.bin\n/);
+
+    plainGit(repo, home, ["status", "--porcelain"]);
+    assert.deepEqual(markersIn(markers), ["extension"], "plain git status runs the extension through the LFS filter");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

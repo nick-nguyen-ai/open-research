@@ -185,22 +185,78 @@ export const HISTORY_DEFAULT = 50;
 export const HISTORY_MAX = 500;
 const COMMIT_MARK = "\x1e";
 
+// git's refusal to use a repository another user account owns (the safe.directory check). git runs with
+// LC_ALL=C, so the message is not translated.
+export const isOwnershipRefusal = (stderr) => /detected dubious ownership in repository/.test(String(stderr ?? ""));
+
+// Every git call history makes goes through here. The folder is someone's project, so its repository's own config
+// and .gitattributes are untrusted, and no call may run a program they name or write to the repository. Settings
+// given on the command line outrank the repository's config:
+// - --no-optional-locks: status does not refresh and rewrite the index, so no index hook can fire;
+// - core.fsmonitor=false: no file-system monitor command;
+// - core.hooksPath=/dev/null: no hook folder (git for Windows reads /dev/null as nul, which holds no file);
+// - every filter driver the config defines gets an empty clean, smudge and process and is not required, so
+//   status hashes files as they are (see safeFilters). That includes the person's own drivers: Git LFS's filter
+//   runs the commands a repository's lfs.extension settings name. The cost is that a filtered file whose
+//   timestamps changed can be listed as changed when it is not;
+// and in the environment:
+// - GIT_NO_LAZY_FETCH=1 (git 2.45 and later) and GIT_ALLOW_PROTOCOL=none (any git): a partial clone fetches no
+//   missing object, so no transport, ssh command or credential helper runs;
+// - GIT_TERMINAL_PROMPT=0: git never waits for a password;
+// - LC_ALL=C: git's messages are not translated, so isOwnershipRefusal can read them.
+// log and status also find exact renames only (-M100%, --find-renames=100%), which needs no file content, and
+// status does not look inside submodules (--ignore-submodules=dirty; their own config would apply there). A pager, an external diff and textconv are not reached by
+// these sub-commands: git's output is not a terminal and no call prints a diff.
+const GIT_GUARDS = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=off", "-c", "color.ui=never"];
+const GIT_GUARD_ENV = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
+
+function guardedGit(exec, dir) {
+  let filterGuards = [];
+  const git = async (gitArgs) => String((await exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
+    env: { ...process.env, ...GIT_GUARD_ENV }, maxBuffer: 64 * 1024 * 1024
+  })).stdout);
+  // Switches off every filter driver the effective config defines, for the calls that follow. A driver is named
+  // by whoever wrote the repository's config, and a name holding "=" cannot be given with -c, so then (or when the
+  // config cannot be listed) this returns false and the caller must not run status.
+  git.safeFilters = async () => {
+    let listing;
+    try {
+      listing = await git(["config", "-z", "--get-regexp", "^filter\\."]);
+    } catch (err) {
+      if (err?.code !== 1) return false;
+      listing = ""; // exit 1: no filter is defined
+    }
+    const drivers = new Set();
+    for (const entry of listing.split("\0")) {
+      const key = entry.split("\n")[0];
+      if (key.startsWith("filter.") && key.lastIndexOf(".") > "filter.".length) drivers.add(key.slice("filter.".length, key.lastIndexOf(".")));
+    }
+    if ([...drivers].some((name) => name.includes("="))) return false;
+    filterGuards = [...drivers].flatMap((name) => ["clean=", "smudge=", "process=", "required=false"].flatMap((setting) => ["-c", `filter.${name}.${setting}`]));
+    return true;
+  };
+  return git;
+}
+
 // history <dir> [--max <n>]: the commits that touched one folder, newest first, each with its short hash, date,
 // subject and the files it changed with their status, then the folder's files that are not committed. Names,
 // dates and subjects only: no file content, no diff, no author. Every line passes the safety scan first, and a
 // line with a hit is replaced, so a key pasted into a commit subject or a file name is never printed. git runs
-// with an argument array, never through a shell. Outside a repository, or with no commits, one plain line, exit 0.
+// with an argument array, never through a shell, and runs nothing the repository configures (guardedGit).
+// Outside a repository, in one git does not trust, with no commits, or when git fails: one plain line, exit 0.
 async function history(args, { stdout }, checks, exec) {
   const { positionals, values } = parseArgs(args, [], ["--max"]);
   const dir = folderArg("history", positionals);
   const max = values["--max"] === undefined ? HISTORY_DEFAULT : boundedInteger("--max", values["--max"], 1, HISTORY_MAX);
   const label = positionals[0];
-  const git = async (gitArgs) => String((await exec("git", ["-C", dir, "-c", "core.quotepath=off", "-c", "color.ui=never", ...gitArgs], { maxBuffer: 64 * 1024 * 1024 })).stdout);
+  const git = guardedGit(exec, dir);
   let top;
   try {
     top = (await git(["rev-parse", "--show-toplevel"])).trim();
   } catch (err) {
-    stdout.write(err?.code === "ENOENT" ? `${label}: git is not installed, so there is no history\n` : `${label}: not in a git repository, so there is no history\n`);
+    stdout.write(err?.code === "ENOENT" ? `${label}: git is not installed, so there is no history\n`
+      : isOwnershipRefusal(err?.stderr) ? `${label}: git refuses to read this repository because another user account owns it, so there is no history\n`
+      : `${label}: not in a git repository, so there is no history\n`);
     return 0;
   }
   try {
@@ -209,17 +265,34 @@ async function history(args, { stdout }, checks, exec) {
     stdout.write(`${label}: the repository has no commits yet\n`);
     return 0;
   }
-  const prefix = (await git(["rev-parse", "--show-prefix"])).trim().replace(/\/$/, "");
-  const log = await git(["log", `--max-count=${max + 1}`, "--no-show-signature", `--format=${COMMIT_MARK}%h %ad %s`, "--date=short", "--name-status", "--", "."]);
+  let prefix;
+  let log;
+  try {
+    prefix = (await git(["rev-parse", "--show-prefix"])).trim().replace(/\/$/, "");
+    log = await git(["log", `--max-count=${max + 1}`, "--no-show-signature", "-M100%", `--format=${COMMIT_MARK}%h %ad %s`, "--date=short", "--name-status", "--", "."]);
+  } catch {
+    stdout.write(`${label}: git could not read the repository's history, so there is no history\n`);
+    return 0;
+  }
   const commits = log.split(COMMIT_MARK).slice(1).map((block) => block.split("\n").filter((l) => l.trim() !== ""));
-  const status = await git(["status", "--porcelain=v1", "--untracked-files=all", "--", "."]);
+  let pendingLines;
+  if (!(await git.safeFilters())) {
+    pendingLines = ["not committed: not listed, because the repository's settings name a file filter that cannot be switched off safely"];
+  } else {
+    try {
+      const status = await git(["status", "--porcelain=v1", "--untracked-files=all", "--find-renames=100%", "--ignore-submodules=dirty", "--", "."]);
+      const pending = status.split("\n").filter((l) => l.trim() !== "");
+      pendingLines = [pending.length ? "not committed:" : "not committed: none", ...pending.map((l) => `  ${l}`)];
+    } catch {
+      pendingLines = ["not committed: not listed, because git could not read the folder's files"];
+    }
+  }
   const lines = [`repository top level: ${top}`, `folder: ${prefix === "" ? "." : prefix}`, ""];
   if (commits.length === 0) lines.push(`no commit touches ${prefix === "" ? "." : prefix}`, "");
   for (const [subject, ...files] of commits.slice(0, max)) {
     lines.push(subject, ...files.map((f) => `  ${f.replace(/\t/g, "  ")}`), "");
   }
-  const pending = status.split("\n").filter((l) => l.trim() !== "");
-  lines.push(pending.length ? "not committed:" : "not committed: none", ...pending.map((l) => `  ${l}`));
+  lines.push(...pendingLines);
   if (commits.length > max) lines.push(`showing the newest ${max} commit${max === 1 ? "" : "s"}; older commits exist (use --max, at most ${HISTORY_MAX})`);
   let withheld = 0;
   const hits = new Map();

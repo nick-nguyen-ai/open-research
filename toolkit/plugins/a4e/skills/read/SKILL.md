@@ -36,11 +36,11 @@ Before asking anything, learn what the names and the history can tell you. List 
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
 ```
 
-`history` prints the repository's top level, the folder's path inside it, then the commits that touched the folder, newest first: each commit's short hash, date and subject, and the files it changed with their status (`A` added, `M` changed, `D` deleted, `R` renamed). It ends with the folder's files that are not committed and a count of withheld lines. It shows the newest 50 commits; when it says older commits exist, add `--max <n>` (at most 500) if the older ones matter.
+`history` prints the repository's top level, the folder's path inside it, then the commits that touched the folder, newest first: each commit's short hash, date and subject, and the files it changed with their status (`A` added, `M` changed, `D` deleted, `R` renamed unchanged; a file renamed and edited in one commit shows as `D` for the old name and `A` for the new). It ends with the folder's files that are not committed (a submodule is listed only when its recorded commit changed, never for edits inside it) and a count of withheld lines. When that list says it was not listed, the uncommitted files are unknown: say so under "Not covered". It shows the newest 50 commits; when it says older commits exist, add `--max <n>` (at most 500) if the older ones matter.
 
 - Every path in the brief is relative to the repository's top level that `history` prints.
 - A line shown as `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it; mention it under "Not covered".
-- When `history` says the folder is not in a git repository, or the repository has no commits yet, there is no history: paths are relative to the folder Claude Code was started in, every code version is `unknown` (or `uncommitted` in a repository with no commits), and no status can rest on a commit message.
+- When `history` says the folder is not in a git repository, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history: paths are relative to the folder Claude Code was started in, every code version is `unknown` (or `uncommitted` in a repository with no commits), and no status can rest on a commit message.
 
 Ask the person something only when the files and the history cannot answer it.
 
