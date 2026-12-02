@@ -166,3 +166,47 @@ test("wordCount counts whitespace separated tokens", () => {
   assert.equal(wordCount("  a  b\tc\nd "), 4);
   assert.equal(wordCount("Run CODE twice"), 3);
 });
+
+test("a marker or bracket right after the stop stays with its sentence", () => {
+  assert.deepEqual(texts(proseUnits("91%.[claim:a] Next sentence.\n")), ["91%.[claim:a]", "Next sentence."]);
+  assert.deepEqual(texts(proseUnits("It works.[1] Then it fails.\n")), ["It works.[1]", "Then it fails."]);
+  const u = proseUnits("91%.\n[claim:acc]\nNext.\n");
+  assert.deepEqual(texts(u), ["91%. [claim:acc]", "Next."]);
+  assert.deepEqual(u[0].markers, ["acc"]);
+  assert.equal(u[1].line, 3);
+});
+
+test("honorifics, et al., and single initials do not split", () => {
+  for (const s of ["Smith et al. Showed it.", "Dr. Jones agreed.", "J. Smith agreed.", "See Eq. 3 and Sec. 4 and Ref. 5.",
+    "Mr. Lee, Mrs. Lee, Ms. Lee and Prof. Lee met.", "Use approx. Ten items, cf. Table 1."]) {
+    assert.equal(proseUnits(s + "\n").length, 1, s);
+  }
+});
+
+test("a wrapped line starting like a list marker continues the paragraph", () => {
+  assert.deepEqual(texts(proseUnits("It happened in\n2019. Then more.\n")), ["It happened in 2019.", "Then more."]);
+  assert.deepEqual(texts(proseUnits("We counted\n- 3 items and\n+ 4 more.\n")), ["We counted - 3 items and + 4 more."]);
+  assert.equal(proseUnits("Intro\n1. one\n2. two\n").filter((u) => u.kind === "list-item").length, 2);
+  assert.equal(proseUnits("- a\n- b\n").filter((u) => u.kind === "list-item").length, 2);
+});
+
+test("a sentence may start with a digit, and a parenthetical citation closes the previous one", () => {
+  assert.deepEqual(texts(proseUnits("We used 3 seeds. 10 epochs each.\n")), ["We used 3 seeds.", "10 epochs each."]);
+  assert.deepEqual(texts(proseUnits("It works. (Smith 2020) Then fails.\n")), ["It works. (Smith 2020)", "Then fails."]);
+});
+
+test("fenced code inside a list item or a quote is blanked", () => {
+  const body = "- item\n  ```\n  # Heading\n  Not prose. Really.\n  ```\n\n> ```\n> # Quoted heading\n> Code. Here.\n> ```\n\nAfter.\n";
+  assert.deepEqual(texts(proseUnits(body)), ["item", "After."]);
+});
+
+test("a link target containing a parenthesis leaves no stray bracket", () => {
+  assert.equal(proseUnits("See [Rust](https://en.wikipedia.org/wiki/Rust_(language)) now.\n")[0].text, "See Rust now.");
+});
+
+test("a table without leading pipes is a table", () => {
+  const u = proseUnits("a | b\n--- | ---\n1 | 2\n\nAfter.\n");
+  assert.equal(u[0].kind, "table");
+  assert.deepEqual(u[0].cells, [["a", "b"], ["1", "2"]]);
+  assert.equal(u[1].text, "After.");
+});

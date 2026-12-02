@@ -18740,8 +18740,14 @@ function fingerprint(contributionDir) {
 
 // content/validator/src/prose.js
 var MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
-var ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No)\.$/iu;
-var FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
+var ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr|Mrs|Ms|Prof|cf|Eq|Sec|Tab|Ref|approx)\.$/iu;
+var INITIAL_RE = new RegExp("(?:^|[^\\p{L}\\p{N}.])\\p{Lu}\\.$", "u");
+var FENCE_RE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/;
+var BRACKET = String.raw`\[(?:claim:[a-z0-9][a-z0-9-]*|\d+(?:\s*[,–-]\s*\d+)*)\]`;
+var NOT_END = String.raw`(?:(?![.?!](?:\s|\)))[^()])`;
+var CITE = String.raw`\(${NOT_END}*?\b(?:19|20)\d\d[a-z]?${NOT_END}*\)`;
+var TRAILER_RE = new RegExp(String.raw`^(?:[ \t]*\n?[ \t]*(?:${BRACKET}|${CITE}))*`);
+var SEPARATOR_LINE_RE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/;
 var HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 var LIST_RE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/;
 var QUOTE_RE = /^[ \t]{0,3}>/;
@@ -18756,7 +18762,7 @@ function stripBlocks(body) {
   for (let i = 0; i < lines.length; i++) {
     const m = FENCE_RE.exec(lines[i]);
     if (fence) {
-      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].trim() === m[1];
+      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
       lines[i] = "";
       if (closes) fence = null;
     } else if (m) {
@@ -18768,7 +18774,7 @@ function stripBlocks(body) {
   return text.split("\n");
 }
 function cleanInline(text) {
-  return text.replace(CODE_SPAN_RE, (c) => "CODE" + newlines(c)).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<(?:https?:\/\/|mailto:)[^>\s]*>/g, "");
+  return text.replace(CODE_SPAN_RE, (c) => "CODE" + newlines(c)).replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/<(?:https?:\/\/|mailto:)[^>\s]*>/g, "");
 }
 var collapse = (s) => s.replace(/\s+/g, " ").trim();
 function markersIn(text) {
@@ -18777,7 +18783,7 @@ function markersIn(text) {
 function splitSentences(s) {
   const out = [];
   let start = 0;
-  const re = /[.?!]+[)"'”’*_]*(?=\s|$)/g;
+  const re = /[.?!]+[)"'”’*_]*(?=\s|$|\[)/g;
   let m;
   const push = (end) => {
     const raw = s.slice(start, end);
@@ -18786,11 +18792,11 @@ function splitSentences(s) {
     start = end;
   };
   while (m = re.exec(s)) {
-    if (m[0][0] === "." && m[0].replace(/[^.]/g, "").length === 1 && ABBREVIATION_RE.test(s.slice(0, m.index + 1))) continue;
-    const end = m.index + m[0].length + /^(?:[ \t]*\[claim:[a-z0-9][a-z0-9-]*\])*/.exec(s.slice(m.index + m[0].length))[0].length;
+    if (m[0][0] === "." && m[0].replace(/[^.]/g, "").length === 1 && (ABBREVIATION_RE.test(s.slice(0, m.index + 1)) || INITIAL_RE.test(s.slice(0, m.index + 1)))) continue;
+    const end = m.index + m[0].length + TRAILER_RE.exec(s.slice(m.index + m[0].length))[0].length;
     const rest = s.slice(end);
     const next = /^\s+(.*)$/s.exec(rest);
-    if (!next || next[1].trim() === "" || new RegExp(`^[("'\u201C*_]*\\p{Lu}`, "u").test(next[1])) push(end);
+    if (!next || next[1].trim() === "" || /^[("'“*_[]*[\p{Lu}\d]/u.test(next[1])) push(end);
   }
   push(s.length);
   return out;
@@ -18857,12 +18863,13 @@ function proseUnits(body) {
       block.lines.push(inner);
       continue;
     }
-    if (TABLE_RE.test(line)) {
+    const pipeless = !TABLE_RE.test(line) && line.includes("|") && SEPARATOR_LINE_RE.test(lines[i + 1] ?? "");
+    if (TABLE_RE.test(line) || pipeless) {
       flush();
       const first = no;
       const rows = [];
       let j = i;
-      while (j < lines.length && TABLE_RE.test(lines[j])) {
+      while (j < lines.length && (TABLE_RE.test(lines[j]) || pipeless && lines[j].trim() !== "" && lines[j].includes("|"))) {
         const cells = splitTableRow(lines[j]);
         if (!isSeparatorRow(cells)) rows.push(cells);
         j++;
@@ -18880,7 +18887,7 @@ function proseUnits(body) {
       i = j - 1;
       continue;
     }
-    if (LIST_RE.test(line)) {
+    if (LIST_RE.test(line) && (!block || block.type !== "para" || /^[ \t]*1[.)]/.test(line))) {
       flush();
       block = { type: "item", first: no, lines: [line.replace(LIST_RE, "")] };
       continue;
