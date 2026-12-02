@@ -10,6 +10,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { run } from "../bin/a4e.mjs";
 
+// A child environment without the caller's EVAL_A4E_* and A4E_HOME, so a developer's shell cannot redirect the A4E home.
+const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
+
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const FIXTURES = fileURLToPath(new URL("../../../../content/validator/test/fixtures/", import.meta.url));
 const VALID_NOTE = join(FIXTURES, "valid-root", "contributions", "prompt-cache-evals");
@@ -21,7 +24,7 @@ const temp = () => mkdtempSync(join(tmpdir(), "a4e-cli-"));
 function a4e(args, { pluginDir = PLUGIN, cwd, home } = {}) {
   const ownHome = home ?? temp();
   const r = spawnSync(process.execPath, [join(pluginDir, "bin", "a4e.mjs"), ...args], {
-    cwd, encoding: "utf8", env: { ...process.env, A4E_HOME: ownHome }
+    cwd, encoding: "utf8", env: cleanEnv({ A4E_HOME: ownHome })
   });
   if (!home) rmSync(ownHome, { recursive: true, force: true });
   return { code: r.status, out: r.stdout, err: r.stderr };

@@ -17,6 +17,8 @@
 // 2026-01-01T00:00:00Z, with signing off, so the history is the same on every run. Files not listed stay
 // untracked, except the evaluation's own folders (.eval-*), which go to .git/info/exclude.
 //
+// Every command that takes a fixture path ends its options first (`--`), so a name starting with "-" is a path.
+//
 // Executable bit: set for every file under .eval-bin/ and every file starting with "#!", never read from the
 // file system (Windows and WSL report modes differently).
 //
@@ -141,7 +143,7 @@ export function buildSetup(caseDir) {
     ""
   ];
   const dirs = [...new Set(files.map((f) => f.split("/").slice(0, -1).join("/")).filter(Boolean))].sort(byCodePoint);
-  for (const d of dirs) lines.push(`mkdir -p ${quote(d)}`);
+  for (const d of dirs) lines.push(`mkdir -p -- ${quote(d)}`);
   const executables = [];
   for (const f of files) {
     const bytes = readFileSync(join(input, f));
@@ -154,7 +156,7 @@ export function buildSetup(caseDir) {
     }
     if (isExecutable(f, bytes)) executables.push(f);
   }
-  if (executables.length > 0) lines.push(`chmod +x ${executables.map(quote).join(" ")}`);
+  if (executables.length > 0) lines.push(`chmod +x -- ${executables.map(quote).join(" ")}`);
   if (history) {
     lines.push(
       "",

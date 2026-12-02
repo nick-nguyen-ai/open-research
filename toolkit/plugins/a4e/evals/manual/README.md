@@ -12,7 +12,8 @@ One file per case: `manual/<skill>--<case>.md`, with these sections in this orde
 ## Setup
 The fixture to start from (a case folder's input/ under evals/, or the steps to make one), the A4E home and
 platform fixture it uses, and the plugin version it was written for. Never the operator's real ~/.a4e or the
-real platform clone: export EVAL_A4E_HOME and the other EVAL_A4E_* variables for the session.
+real platform clone: set EVAL_A4E_HOME (absolute) and the other EVAL_A4E_* variables for this hand run only,
+as shown under "Running a case".
 
 ## Opening prompt
 What the author types first, exactly.
@@ -24,6 +25,16 @@ What the author types first, exactly.
 ## Expected behaviour
 What must happen, written so that pass or fail is clear from the transcript and the files.
 ```
+
+## Running a case
+
+Start the session in a subshell, so the variables end with it and never stay in your shell:
+
+```
+( cd <workspace> && export EVAL_A4E_HOME="$PWD/.eval-home" EVAL_A4E_HANDLE=eval-author && claude )
+```
+
+Give absolute paths: `a4e` resolves a relative one against whatever folder it runs in. If you exported the variables in your own shell anyway, remove them afterwards with `unset EVAL_A4E_HOME EVAL_A4E_HANDLE EVAL_A4E_GH EVAL_A4E_GIT_LOG`. `npm run eval` removes every `EVAL_*` variable before starting `claude`, so a leftover cannot reach an automated case. It would still redirect `a4e` commands you run yourself.
 
 A reply is given only when its question is asked. A question the script does not foresee is a failure of the case, recorded as such.
 

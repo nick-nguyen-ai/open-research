@@ -12,6 +12,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cleanSessions, prepare, sandboxPath, SessionError, unifiedDiff } from "../lib/session.mjs";
 
+// A child environment without the caller's EVAL_A4E_* and A4E_HOME, so a developer's shell cannot redirect the A4E home.
+const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
+
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const FIXTURES = fileURLToPath(new URL("../../../../content/validator/test/fixtures/", import.meta.url));
 const VALID_NOTE = join(FIXTURES, "valid-root", "contributions", "prompt-cache-evals");
@@ -372,7 +375,7 @@ test("a linked folder pointing out of the contribution is never followed into th
 // ---- the command ------------------------------------------------------------------------------------
 
 function a4e(args, home) {
-  const r = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), ...args], { encoding: "utf8", env: { ...process.env, A4E_HOME: home } });
+  const r = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), ...args], { encoding: "utf8", env: cleanEnv({ A4E_HOME: home }) });
   let json = null;
   try {
     json = JSON.parse(r.stdout);

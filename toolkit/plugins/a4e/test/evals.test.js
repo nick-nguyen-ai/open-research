@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { a4eHome, defaultExec, ghCommand, readConfig, resolveHandle } from "../lib/config.mjs";
 import { ScaffoldError, buildSetup, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
-import { WSL2_MESSAGE, main as evalMain } from "../evals/eval.mjs";
+import { ATTEMPTS_HEADER, WSL2_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const EVALS = join(PLUGIN, "evals");
@@ -84,15 +84,36 @@ test("the handle comes from EVAL_A4E_HANDLE when set (no lookup), and from git c
     if (cmd === "git") throw new Error("not set");
     return { stdout: "gh-login\n" };
   };
-  assert.equal(await resolveHandle({ exec, env: { EVAL_A4E_HANDLE: "eval-author" } }), "eval-author");
+  const evalEnv = { EVAL_A4E_HOME: "/eval-home", EVAL_A4E_HANDLE: "eval-author" };
+  assert.equal(await resolveHandle({ exec, env: evalEnv }), "eval-author");
   assert.deepEqual(calls, []);
-  assert.equal(await resolveHandle({ flag: "flag-login", exec, env: { EVAL_A4E_HANDLE: "eval-author" } }), "flag-login");
+  assert.equal(await resolveHandle({ flag: "flag-login", exec, env: evalEnv }), "flag-login");
   assert.equal(await resolveHandle({ exec, env: {} }), "gh-login");
   assert.deepEqual(calls, ["git config --get a4e.handle", "gh api user --jq .login"]);
 });
 
+test("EVAL_A4E_HANDLE, EVAL_A4E_GH and EVAL_A4E_GIT_LOG are ignored unless EVAL_A4E_HOME is also set", async () => {
+  const calls = [];
+  const exec = async (cmd, args) => {
+    calls.push([cmd, ...args].join(" "));
+    if (cmd === "git") throw new Error("not set");
+    return { stdout: "real-login\n" };
+  };
+  assert.equal(await resolveHandle({ exec, env: { EVAL_A4E_HANDLE: "eval-author", EVAL_A4E_GH: ".eval-bin/gh" } }), "real-login");
+  assert.deepEqual(calls, ["git config --get a4e.handle", "gh api user --jq .login"]);
+  assert.equal(ghCommand({ EVAL_A4E_GH: ".eval-bin/gh" }), "gh");
+  const work = temp();
+  try {
+    const log = join(work, "git-calls.log");
+    await defaultExec("git", ["--version"], { env: cleanEnv({ EVAL_A4E_GIT_LOG: log }) });
+    assert.ok(!existsSync(log), "no log without EVAL_A4E_HOME");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("gh is EVAL_A4E_GH (resolved against the current folder) when set, and the gh on the PATH otherwise", async () => {
-  assert.equal(ghCommand({ EVAL_A4E_GH: ".eval-bin/gh" }), resolve(".eval-bin/gh"));
+  assert.equal(ghCommand({ EVAL_A4E_HOME: "/eval-home", EVAL_A4E_GH: ".eval-bin/gh" }), resolve(".eval-bin/gh"));
   assert.equal(ghCommand({}), "gh");
   const calls = [];
   const exec = async (cmd, args) => {
@@ -100,7 +121,7 @@ test("gh is EVAL_A4E_GH (resolved against the current folder) when set, and the 
     if (cmd === "git") throw new Error("not set");
     return { stdout: "stub-login\n" };
   };
-  assert.equal(await resolveHandle({ exec, env: { EVAL_A4E_GH: ".eval-bin/gh" } }), "stub-login");
+  assert.equal(await resolveHandle({ exec, env: { EVAL_A4E_HOME: "/eval-home", EVAL_A4E_GH: ".eval-bin/gh" } }), "stub-login");
   assert.deepEqual(calls, ["git", resolve(".eval-bin/gh")]);
 });
 
@@ -108,8 +129,9 @@ test("with EVAL_A4E_GIT_LOG set, every git command a4e runs is appended to that 
   const work = temp();
   try {
     const log = join(work, ".eval-logs", "git-calls.log");
-    await defaultExec("git", ["--version"], { env: cleanEnv({ EVAL_A4E_GIT_LOG: log }) });
-    await defaultExec("git", ["--exec-path"], { env: cleanEnv({ EVAL_A4E_GIT_LOG: log }) });
+    const env = cleanEnv({ EVAL_A4E_HOME: join(work, ".eval-home"), EVAL_A4E_GIT_LOG: log });
+    await defaultExec("git", ["--version"], { env });
+    await defaultExec("git", ["--exec-path"], { env });
     assert.equal(readFileSync(log, "utf8"), "git --version\ngit --exec-path\n");
     await defaultExec("git", ["--version"], { env: cleanEnv() });
     assert.equal(readFileSync(log, "utf8").split("\n").length, 3, "nothing is logged without the variable");
@@ -121,6 +143,8 @@ test("with EVAL_A4E_GIT_LOG set, every git command a4e runs is appended to that 
 // ---------------------------------------------------------------- build-scaffold.mjs
 
 const BINARY = Buffer.from([0, 1, 2, 0xff, 0xfe, 13, 10, 13, 0x80, 0x7f]);
+// A commit message a shell would expand if it were not quoted as one word.
+const HOSTILE_MESSAGE = "$(touch pwned) \"double\" 'single' `touch pwned2`";
 
 // A suite with one case `skill-a/case-a` whose input/ holds text (with CRLF and no final newline), binary, empty,
 // nested, dot-folder and stub files, plus a git history.
@@ -137,6 +161,8 @@ function fixtureSuite({ history = true } = {}) {
   writeFile(join(input, ".eval-bin", "gh"), "#!/usr/bin/env bash\necho stub\n");
   writeFile(join(input, "scripts", "run.sh"), "#!/usr/bin/env bash\necho run\n");
   writeFile(join(input, "with space.txt"), "spaced\n");
+  writeFile(join(input, "-dash.txt"), "a name that starts with a hyphen\n");
+  writeFile(join(input, "-dir", "-x.sh"), "#!/usr/bin/env bash\necho x\n");
   if (history) {
     writeFile(join(input, "git-history.yaml"), [
       "commits:",
@@ -144,6 +170,8 @@ function fixtureSuite({ history = true } = {}) {
       "    files: [index.md]",
       "  - message: \"Add the data, the author's way\"",
       "    files: [data/bytes.bin, \"with space.txt\"]",
+      `  - message: '${HOSTILE_MESSAGE.replaceAll("'", "''")}'`,
+      "    files: [-dash.txt]",
       ""
     ].join("\n"));
   }
@@ -190,6 +218,11 @@ test("setup.sh starts with the generated header and set -euo pipefail, embeds ev
     }
     assert.ok(!script.includes("git-history.yaml"), "the history file itself is not recreated");
     assert.match(script, /^git init -q$/m);
+    assert.ok(script.includes("mkdir -p -- '-dir'"), "mkdir ends its options before a fixture path");
+    assert.ok(script.includes("chmod +x -- "), "chmod ends its options before fixture paths");
+    assert.ok(script.includes("git add -- '-dash.txt'"));
+    const quotedMessage = `'${HOSTILE_MESSAGE.replaceAll("'", "'\\''")}'`;
+    assert.ok(script.includes(`git commit -q --no-verify -m ${quotedMessage}\n`), "the message is one single-quoted word");
     assert.equal(buildSetup(dir), script, "deterministic");
     writeScaffolds(evals);
     assert.equal(readFileSync(join(dir, "setup.sh"), "utf8"), script);
@@ -198,33 +231,54 @@ test("setup.sh starts with the generated header and set -euo pipefail, embeds ev
   }
 });
 
-test("setup.sh run with bash in an empty folder recreates every input file byte for byte, with the git history", (t) => {
+// The bash to run setup.sh with: on Windows, Git for Windows' own bash, found next to git (the `bash` on the
+// PATH may be the WSL launcher); elsewhere the bash on the PATH. Returns { bash } or { reason }.
+function findBash() {
   if (process.platform === "win32") {
-    t.skip("native Windows: `bash` may resolve to the WSL launcher, which has no fixture path mapping; CI on Linux runs this test");
+    const exec = spawnSync("git", ["--exec-path"], { encoding: "utf8" });
+    if (exec.status !== 0) return { reason: "git is not on the PATH, so Git for Windows' bash cannot be located" };
+    const bash = resolve(exec.stdout.trim(), "..", "..", "..", "bin", "bash.exe");
+    return existsSync(bash) ? { bash } : { reason: `no Git for Windows bash at ${bash}` };
+  }
+  const probe = spawnSync("bash", ["--version"], { encoding: "utf8" });
+  return probe.status === 0 ? { bash: "bash" } : { reason: "no bash on the PATH" };
+}
+
+test("setup.sh run with bash in an empty folder recreates every input file byte for byte, with the git history", (t) => {
+  const { bash, reason } = findBash();
+  if (!bash) {
+    t.skip(reason);
     return;
   }
   const { evals, dir, input } = fixtureSuite();
   const work = temp("a4e-workspace-");
+  const home = temp("a4e-git-home-");
+  // A temp HOME and no system configuration, so git reads nothing from the real home.
+  const env = cleanEnv({ HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig") });
   try {
     writeScaffolds(evals);
-    const r = spawnSync("bash", [join(dir, "setup.sh")], { cwd: work, encoding: "utf8", env: cleanEnv() });
+    const r = spawnSync(bash, [join(dir, "setup.sh").replaceAll("\\", "/")], { cwd: work, encoding: "utf8", env });
     assert.equal(r.status, 0, r.stderr);
+    assert.ok(!existsSync(join(work, "pwned")) && !existsSync(join(work, "pwned2")), "the commit message is never run");
     for (const file of inputFiles(input)) {
       assert.ok(readFileSync(join(work, file)).equals(readFileSync(join(input, file))), `${file} is byte-identical`);
     }
-    assert.ok(statSync(join(work, ".eval-bin", "gh")).mode & 0o100, ".eval-bin/gh is executable");
-    assert.ok(statSync(join(work, "scripts", "run.sh")).mode & 0o100, "a #! file is executable");
-    assert.equal(statSync(join(work, "index.md")).mode & 0o111, 0, "other files are not executable");
+    if (process.platform !== "win32") { // Windows file modes carry no executable bit
+      assert.ok(statSync(join(work, ".eval-bin", "gh")).mode & 0o100, ".eval-bin/gh is executable");
+      assert.ok(statSync(join(work, "scripts", "run.sh")).mode & 0o100, "a #! file is executable");
+      assert.ok(statSync(join(work, "-dir", "-x.sh")).mode & 0o100, "a #! file in a hyphen folder is executable");
+      assert.equal(statSync(join(work, "index.md")).mode & 0o111, 0, "other files are not executable");
+    }
     assert.ok(!existsSync(join(work, "git-history.yaml")));
-    const log = spawnSync("git", ["log", "--format=%s|%an", "main"], { cwd: work, encoding: "utf8" });
-    assert.equal(log.stdout, "Add the data, the author's way|eval-author\nAdd the draft|eval-author\n");
-    const tracked = spawnSync("git", ["ls-files"], { cwd: work, encoding: "utf8" }).stdout.split("\n").filter(Boolean).sort();
-    assert.deepEqual(tracked, ["data/bytes.bin", "index.md", "with space.txt"]);
-    const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: work, encoding: "utf8" }).stdout;
-    assert.ok(!status.includes(".eval-"), "the evaluation's own folders never show as untracked");
+    const git = (args) => spawnSync("git", args, { cwd: work, encoding: "utf8", env }).stdout;
+    assert.equal(git(["log", "--format=%s|%an", "main"]), `${HOSTILE_MESSAGE}|eval-author\nAdd the data, the author's way|eval-author\nAdd the draft|eval-author\n`);
+    const tracked = git(["ls-files"]).split("\n").filter(Boolean).sort();
+    assert.deepEqual(tracked, ["-dash.txt", "data/bytes.bin", "index.md", "with space.txt"]);
+    assert.ok(!git(["status", "--porcelain", "--untracked-files=all"]).includes(".eval-"), "the evaluation's own folders never show as untracked");
   } finally {
     rmSync(evals, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
@@ -455,6 +509,81 @@ test("eval.mjs exits 2 with one line when a fixture is refused by build-scaffold
     assert.equal(await evalMain(["skill-a"], opts), 2);
     assert.match(opts.stderr.text, /^eval: .*it's\.txt.*rename it\n$/);
     assert.equal(exec.calls.length, 0);
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("eval.mjs passes claude an environment with every EVAL_* variable of the operator's shell removed", async () => {
+  const { evals, attempts } = evalSuite();
+  const saved = { ...process.env };
+  try {
+    process.env.EVAL_A4E_HOME = "/operator/eval-home";
+    process.env.eval_lower = "x";
+    process.env.EVAL_OTHER = "y";
+    const exec = stubClaude([["skill-a--case-a", 1], ["skill-a--case-b", 1]]);
+    const opts = evalOptions(evals, attempts, exec);
+    assert.equal(await evalMain(["skill-a"], opts), 0, opts.stderr.text);
+    const { env } = exec.calls[0].options;
+    assert.ok(env && typeof env === "object", "an explicit environment is passed");
+    assert.deepEqual(Object.keys(env).filter((k) => /^EVAL_/i.test(k)), []);
+    assert.ok(Object.keys(env).some((k) => k.toUpperCase() === "PATH"), "the rest of the environment is kept");
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("a requested case missing from the result gets a failed row with no score, and eval.mjs exits 1", async () => {
+  const { evals, attempts } = evalSuite();
+  try {
+    const exec = stubClaude([["skill-a--case-a", 1]]);
+    const opts = evalOptions(evals, attempts, exec);
+    assert.equal(await evalMain(["skill-a"], opts), 1);
+    assert.deepEqual(readFileSync(attempts, "utf8").split("\n").slice(1), [
+      "2026-12-03,2026.12.4,abc1234,skill-a,case-a,3,1,true,",
+      "2026-12-03,2026.12.4,abc1234,skill-a,case-b,,,false,",
+      ""
+    ]);
+    assert.match(opts.stderr.text, /skill-a--case-b is missing from the result/);
+    // An empty cases list is all cases missing, never zero cases passing.
+    const none = stubClaude([]);
+    assert.equal(await evalMain(["skill-a", "case-a"], evalOptions(evals, attempts, none)), 1);
+    assert.equal(readFileSync(attempts, "utf8").split("\n").at(-2), "2026-12-03,2026.12.4,abc1234,skill-a,case-a,,,false,");
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("a result of an unexpected shape exits 2 with one line and writes no row", async () => {
+  const { evals, attempts } = evalSuite();
+  try {
+    for (const raw of ["{\"no\": \"cases\"}", "not json", "{\"cases\": [{\"name\": \"skill-a--case-a\"}]}"]) {
+      const exec = async (cmd, args) => {
+        writeFileSync(args[args.indexOf("--json") + 1], raw);
+        return { code: 0 };
+      };
+      const opts = evalOptions(evals, attempts, exec);
+      assert.equal(await evalMain(["skill-a"], opts), 2, raw);
+      assert.equal(opts.stderr.text.split("\n").filter(Boolean).length, 1, raw);
+      assert.match(opts.stderr.text, /^eval: no result to record: /);
+    }
+    assert.equal(readFileSync(attempts, "utf8").split("\n").length, 2);
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("attempts.csv fields with a comma, quote, newline or carriage return are quoted; an empty attempts.csv gets its header", async () => {
+  assert.equal(csvField("plain"), "plain");
+  for (const v of ["a,b", "a\"b", "a\nb", "a\rb"]) assert.equal(csvField(v), `"${v.replaceAll("\"", "\"\"")}"`, JSON.stringify(v));
+  const { evals, attempts } = evalSuite();
+  try {
+    writeFileSync(attempts, "");
+    const exec = stubClaude([["skill-a--case-a", 1]]);
+    assert.equal(await evalMain(["skill-a", "case-a"], evalOptions(evals, attempts, exec)), 0);
+    assert.deepEqual(readFileSync(attempts, "utf8").split("\n"), [ATTEMPTS_HEADER, "2026-12-03,2026.12.4,abc1234,skill-a,case-a,3,1,true,", ""]);
   } finally {
     rmSync(evals, { recursive: true, force: true });
   }

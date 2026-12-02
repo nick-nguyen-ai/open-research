@@ -12,6 +12,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { finish, prepare, sandboxPath, SessionError } from "../lib/session.mjs";
 
+// A child environment without the caller's EVAL_A4E_* and A4E_HOME, so a developer's shell cannot redirect the A4E home.
+const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
+
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const STANDARD = join(PLUGIN, "standard");
 const FIXTURES = fileURLToPath(new URL("../../../../content/validator/test/fixtures/", import.meta.url));
@@ -487,7 +490,7 @@ const RUNNER = runner();
 
 function a4e(args, home, { direct = false } = {}) {
   const entry = direct ? join(PLUGIN, "bin", "a4e.mjs") : RUNNER;
-  const r = spawnSync(process.execPath, [entry, ...args], { encoding: "utf8", env: { ...process.env, A4E_HOME: home } });
+  const r = spawnSync(process.execPath, [entry, ...args], { encoding: "utf8", env: cleanEnv({ A4E_HOME: home }) });
   let json = null;
   try {
     json = JSON.parse(r.stdout);

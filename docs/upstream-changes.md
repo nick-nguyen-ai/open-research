@@ -384,3 +384,16 @@ Three rules govern this file:
 2. Evaluations need WSL2 (or Linux or macOS) with Node.js 20+, Claude Code at the version in `compat.json`, the repository cloned inside the Linux file system, and `npm ci` run at its root.
 3. Run the probe once (`npm run eval -- probe workspace`) and record its result in `evals/README.md` before trusting other cases.
 **Check:** `npm test` passes; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` prints "every setup.sh is up to date"; on native Windows `npm run eval -- probe` prints the WSL2 message and exits 2.
+
+## 2026-12-03 - Skill evaluation fixes: run environment, missing cases, variable gating
+**What and why:** review fixes to Task 26.
+- `eval.mjs` starts `claude` with every `EVAL_*` variable removed from its environment, because `claude plugin eval` passes the operator's `EVAL_*` variables into every run, where they would override a case's `execution.env`.
+- A requested case that is missing from the result gets a failed row with no score and makes `eval.mjs` exit 1. Before, it was silently not logged and the run could exit 0. A missing, unreadable or wrongly shaped result still exits 2 with one line and logs nothing.
+- `csvField` quotes a carriage return; an empty `attempts.csv` gets its header.
+- In `lib/config.mjs`, `EVAL_A4E_HANDLE`, `EVAL_A4E_GH` and `EVAL_A4E_GIT_LOG` are honoured only when `EVAL_A4E_HOME` is also set.
+- `setup.sh` uses `mkdir -p --` and `chmod +x --`, so a fixture path starting with `-` works.
+- The hand-run protocol sets the variables in a subshell, with absolute paths.
+**Contracts affected:** the four variables (gating), `attempts.csv` rows for missing cases (empty `runs` and `score`, `passed` false), the generated `setup.sh` text.
+**Files:** `toolkit/plugins/a4e/{evals/eval.mjs,evals/build-scaffold.mjs,evals/README.md,evals/manual/README.md,lib/config.mjs}`, `toolkit/plugins/a4e/test/{evals,cli,prepare,finish}.test.js`
+**Porting steps:** copy the files above and rebuild every `setup.sh` (`node toolkit/plugins/a4e/evals/build-scaffold.mjs`).
+**Check:** `npm test` passes; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` prints "every setup.sh is up to date".

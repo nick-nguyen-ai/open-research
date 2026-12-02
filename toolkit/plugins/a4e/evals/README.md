@@ -24,7 +24,9 @@ npm run eval -- <skill> [case] [--runs <n>] [--ablation none|with-without]
 
 WSL2 setup (owner action): install Node.js 20 or later and Claude Code at the version in `compat.json`, sign in, clone the repository **inside the WSL file system** (for example `~/src/OpenResearch`), not under `/mnt/c` or `/mnt/d`, and run `npm ci` at the repository root (the scripts need the `yaml` package). The installed `claude plugin eval` puts the Windows side out of reach of the sandboxed shell under WSL, so a clone on a Windows drive may be refused or unreadable from the run (inferred from the program's messages, not yet observed).
 
-Do not set any `EVAL_*` variable in your own shell: `claude plugin eval` passes the operator's `EVAL_*` variables into every run, where they would override a case's own.
+`claude plugin eval` passes the operator's `EVAL_*` variables into every run, where they would override a case's own. So `eval.mjs` starts `claude` with every `EVAL_*` variable removed from its environment, and one left over from a hand run (see `manual/README.md`) cannot reach a case.
+
+`eval.mjs` records a requested case that is missing from the result (refused by `claude plugin eval`, or cut off by a cost ceiling) as a failed row with no score, and exits 1. A result file that is missing, unreadable or of an unexpected shape exits 2 and records nothing.
 
 ## Layout
 
@@ -80,7 +82,9 @@ Every fixture and every graded file lives inside the workspace, because graders 
 
 ## The EVAL_A4E_* variables (evaluations only)
 
-The `a4e` command honours these variables so that each case has its own A4E home, handle and stubs, never the operator's. They exist only for evaluations; a user never sets them. Relative paths resolve against the current folder (the workspace).
+The `a4e` command honours these variables so that each case has its own A4E home, handle and stubs, never the operator's. They exist only for evaluations; a user never sets them. `EVAL_A4E_HANDLE`, `EVAL_A4E_GH` and `EVAL_A4E_GIT_LOG` are honoured only when `EVAL_A4E_HOME` is set too; on their own they change nothing.
+
+Relative paths are resolved against the current folder each time `a4e` runs, not once. A relative value (as in every case's `execution.env`) therefore works only when every `a4e` command runs from the workspace folder. For a hand run, or anything that changes folder, give absolute paths.
 
 | Variable | Replaces |
 |---|---|
@@ -102,7 +106,7 @@ The `a4e` command honours these variables so that each case has its own A4E home
 
 - Executable bit: set on every file under `.eval-bin/` and every file starting with `#!`.
 - `git-history.yaml`: `branch` (default `main`) and `commits`, oldest first, each `{ message, files }` with paths under `input/`. Commits are made as `eval-author <eval-author@example.invalid>` at fixed times from 2026-01-01T00:00:00Z, one minute apart, with signing off, so commit hashes are the same on every run. Unlisted files stay untracked; `.eval-*/` folders go to `.git/info/exclude`.
-- Refused: a path with a quote, backslash or control character, a `..` segment, a symbolic link.
+- Refused: a path with a quote, backslash or control character, a `..` segment, a symbolic link. Every command that takes a fixture path ends its options with `--`, so a name starting with `-` is safe.
 - `.gitattributes` keeps `input/` byte for byte (`-text`) and `setup.sh` and `attempts.csv` LF, so `--check` passes on Windows and Linux checkouts alike (pinned by `content/validator/test/gitattributes.test.js`).
 
 The command rule in `lib/command-problems.mjs` scans only `skills/**/*.md` and `agents/*.md`, so prompts and graders here may mention commands freely.

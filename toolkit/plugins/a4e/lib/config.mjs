@@ -3,7 +3,8 @@
 // node's execFile). Tests inject a temp folder and a fake, so nothing here needs the real gh, git or claude.
 //
 // Evaluation-only variables (set by the evaluation cases under evals/, never by a user; relative paths
-// resolve against the current folder):
+// resolve against the current folder on every call). The other three are honoured only when EVAL_A4E_HOME
+// is set too, so a stray variable outside an evaluation changes nothing:
 //   EVAL_A4E_HOME     the A4E home itself (config.json, sessions/, rounds/, reruns/), in place of ~/.a4e
 //   EVAL_A4E_HANDLE   the handle, in place of the git config and gh lookup (--handle still wins)
 //   EVAL_A4E_GH       the gh to run, in place of the gh on the PATH
@@ -23,10 +24,14 @@ export class HandleError extends Error {}
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+// True inside an evaluation run: only then are EVAL_A4E_HANDLE, EVAL_A4E_GH and EVAL_A4E_GIT_LOG honoured.
+const evaluating = (env) => Boolean(env.EVAL_A4E_HOME);
+
 // Runs a command and resolves { stdout }; rejects when it cannot start or exits non-zero. With
 // EVAL_A4E_GIT_LOG set (in `options.env`, else the process environment), a git command is logged first.
 export const defaultExec = (cmd, args = [], options = {}) => {
-  const log = (options.env ?? process.env).EVAL_A4E_GIT_LOG;
+  const env = options.env ?? process.env;
+  const log = evaluating(env) ? env.EVAL_A4E_GIT_LOG : undefined;
   if (cmd === "git" && log) {
     const file = resolve(log);
     mkdirSync(dirname(file), { recursive: true });
@@ -43,9 +48,9 @@ export function a4eHome({ home, env = process.env } = {}) {
   return join(env.A4E_HOME || homedir(), ".a4e");
 }
 
-// The gh to run: EVAL_A4E_GH when set (evaluations' stub), else the gh on the PATH.
+// The gh to run: EVAL_A4E_GH inside an evaluation (its stub), else the gh on the PATH.
 export function ghCommand(env = process.env) {
-  return env.EVAL_A4E_GH ? resolve(env.EVAL_A4E_GH) : "gh";
+  return evaluating(env) && env.EVAL_A4E_GH ? resolve(env.EVAL_A4E_GH) : "gh";
 }
 
 const configFile = (home) => join(a4eHome({ home }), "config.json");
@@ -147,7 +152,7 @@ export async function platformDir({ home, ask, exec = defaultExec } = {}) {
 // user; nothing else is guessed.
 export async function resolveHandle({ flag, exec = defaultExec, env = process.env } = {}) {
   if (typeof flag === "string" && flag.trim() !== "") return flag.trim();
-  if (typeof env.EVAL_A4E_HANDLE === "string" && env.EVAL_A4E_HANDLE.trim() !== "") return env.EVAL_A4E_HANDLE.trim();
+  if (evaluating(env) && typeof env.EVAL_A4E_HANDLE === "string" && env.EVAL_A4E_HANDLE.trim() !== "") return env.EVAL_A4E_HANDLE.trim();
   for (const [cmd, args] of [["git", ["config", "--get", "a4e.handle"]], [ghCommand(env), ["api", "user", "--jq", ".login"]]]) {
     try {
       const { stdout } = await exec(cmd, args);

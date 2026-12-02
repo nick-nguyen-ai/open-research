@@ -5,18 +5,20 @@
 // `npm run eval -- <skill> [case]`). Evaluations run locally under WSL2, never in CI and never on native
 // Windows. Steps: refuse on native Windows; check every setup.sh is fresh (build-scaffold.mjs --check);
 // run claude plugin eval with an argument array (no shell); read its JSON result; append one row per case to
-// evals/attempts.csv, failed attempts included (N48); print the table. Exit 0 when every case scored 1.0,
+// evals/attempts.csv, failed attempts included (N48), and a failed row with no score for every requested case
+// the result lacks; print the table. claude gets the operator's environment without any EVAL_* variable. Exit 0 when every case scored 1.0,
 // 1 when any case scored less, 2 for usage errors, a refusal, a stale scaffold or a run that left no result.
 //
 // The result format is not documented by `claude plugin eval --help`; it is read as
 // { cases: [{ name, aggregates: { score, delta? }, arms: { with: [run...] } }] }, the shape the installed
 // version's report is built from (see evals/README.md).
 import { spawn, execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { parse as parseYaml } from "yaml";
 import { ScaffoldError, checkScaffolds, findCases } from "./build-scaffold.mjs";
 
 const EVALS_DIR = dirname(fileURLToPath(import.meta.url));
@@ -74,7 +76,7 @@ function parse(argv) {
   return { skill, caseName, runs, ablation };
 }
 
-const csvField = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll("\"", "\"\"")}"` : String(v));
+export const csvField = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replaceAll("\"", "\"\"")}"` : String(v));
 
 // The per-case rows of a claude plugin eval result; throws when the shape is not the expected one.
 function caseRows(result) {
@@ -92,6 +94,24 @@ function caseRows(result) {
       delta: typeof c.aggregates.delta === "number" ? c.aggregates.delta : ""
     };
   });
+}
+
+// The name claude plugin eval reports for a case folder: case.yaml's name, else <skill>--<case>.
+function requestedName(dir) {
+  const doc = parseYaml(readFileSync(join(dir, "case.yaml"), "utf8"));
+  return typeof doc?.name === "string" ? doc.name : `${basename(dirname(dir))}--${basename(dir)}`;
+}
+
+// A failed row for a requested case the result does not hold (skipped, refused, or cut off by a cost ceiling).
+function missingRow(name) {
+  const cut = name.indexOf("--");
+  return { skill: cut > 0 ? name.slice(0, cut) : name, case: cut > 0 ? name.slice(cut + 2) : "", runs: "", score: "", passed: false, delta: "" };
+}
+
+// The environment claude gets: the operator's without any EVAL_* variable, because claude plugin eval passes
+// those into every run, where they would override a case's own execution.env.
+function runEnvironment(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !/^EVAL_/i.test(k)));
 }
 
 function table(rows) {
@@ -130,11 +150,13 @@ export async function main(argv, {
     return 2;
   }
   let stale;
+  let expected;
   try {
+    expected = caseDirs.map(requestedName);
     stale = checkScaffolds(evalsDir);
   } catch (err) {
-    if (!(err instanceof ScaffoldError)) throw err;
-    stderr.write(`eval: ${err.message}\n`);
+    if (!(err instanceof ScaffoldError) && err?.name !== "YAMLParseError") throw err;
+    stderr.write(`eval: ${String(err.message).split("\n")[0]}\n`);
     return 2;
   }
   if (stale.length > 0) {
@@ -154,7 +176,7 @@ export async function main(argv, {
     ];
     let code;
     try {
-      ({ code } = await exec("claude", args, { cwd: repoRoot }));
+      ({ code } = await exec("claude", args, { cwd: repoRoot, env: runEnvironment() }));
     } catch (err) {
       const reason = err?.code === "ENOENT" ? "claude was not found on the PATH; install Claude Code at the version in compat.json" : String(err?.message ?? err).split(/\r?\n/)[0];
       stderr.write(`eval: could not run claude plugin eval: ${reason}\n`);
@@ -168,14 +190,15 @@ export async function main(argv, {
       stderr.write(`eval: no result to record: ${err.message}\n`);
       return 2;
     }
-    if (rows.length === 0) {
-      stderr.write(`eval: no result to record: no case ran (claude plugin eval exited ${code})\n`);
-      return 2;
+    const reported = new Set(rows.map((r) => `${r.skill}--${r.case}`));
+    for (const name of expected.filter((n) => !reported.has(n))) {
+      stderr.write(`eval: ${name} is missing from the result (claude plugin eval exited ${code}); recorded as failed\n`);
+      rows.push(missingRow(name));
     }
     const date = now.toISOString().slice(0, 10);
     const commit = gitCommit();
     const version = pluginVersion ?? pluginVersionOf();
-    if (!existsSync(attemptsFile)) appendFileSync(attemptsFile, `${ATTEMPTS_HEADER}\n`);
+    if (!existsSync(attemptsFile) || statSync(attemptsFile).size === 0) appendFileSync(attemptsFile, `${ATTEMPTS_HEADER}\n`);
     appendFileSync(attemptsFile, rows.map((r) => [date, version, commit, r.skill, r.case, r.runs, r.score, r.passed, r.delta].map(csvField).join(",") + "\n").join(""));
     stdout.write(table(rows));
     return rows.every((r) => r.passed) ? 0 : 1;
