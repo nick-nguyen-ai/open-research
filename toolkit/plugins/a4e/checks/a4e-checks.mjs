@@ -20121,7 +20121,7 @@ function imageReferences(body) {
     const line = raw.replace(CODE_SPAN_RE, (c) => " ".repeat(c.length));
     for (const m of line.matchAll(/!\[((?:[^\]\\]|\\.)*)\](?=\(|\[)/g)) out.push({ alt: m[1], line: i + 1 });
     for (const m of line.matchAll(/<img\b[^>]*>/gi)) {
-      out.push({ alt: /\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0])?.slice(1).find((v) => v !== void 0) ?? "", line: i + 1 });
+      out.push({ alt: /\balt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(m[0])?.slice(1).find((v) => v !== void 0) ?? "", line: i + 1 });
     }
   });
   return out;
@@ -21184,9 +21184,10 @@ function checkContribution3(c, ctx, findings) {
       );
     }
     if (checked?.metadata === "mismatch") {
+      const shown2 = [typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null);
       add2(
         refsFile,
-        `${label2}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry${[typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null).length ? ` (${[typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null).join(", ")})` : ""}`,
+        `${label2}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry${shown2.length ? ` (${shown2.join(", ")})` : ""}`,
         "correct the title and year in the entry to match the source, or the identifier if it points at the wrong source, and record the check again"
       );
     } else if (checked?.metadata === "uncertain") {

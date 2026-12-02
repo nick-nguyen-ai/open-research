@@ -205,6 +205,12 @@ test("images in code are not images; HTML and reference-style images are checked
   assert.deepEqual(imageReferences("x\n![a](b.png) ![](c.png)"), [{ alt: "a", line: 2 }, { alt: "", line: 2 }]);
 });
 
+test("an unquoted <img> alt value counts as alt text", () => {
+  assert.deepEqual(run("<img alt=photo src=a.png>"), []);
+  assert.deepEqual(imageReferences("<img src=a.png alt=photo>"), [{ alt: "photo", line: 1 }]);
+  assert.equal(run("<img src=a.png>").length, 1);
+});
+
 test("a contribution with several problems reports each once", () => {
   const findings = run(`## A\n\n#### B\n\n${sentence(30)}\n\nA ${D} b.\n\n![](x.png)`);
   assert.equal(findings.length, 4);

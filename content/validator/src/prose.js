@@ -224,7 +224,7 @@ export function imageReferences(body) {
     const line = raw.replace(CODE_SPAN_RE, (c) => " ".repeat(c.length));
     for (const m of line.matchAll(/!\[((?:[^\]\\]|\\.)*)\](?=\(|\[)/g)) out.push({ alt: m[1], line: i + 1 });
     for (const m of line.matchAll(/<img\b[^>]*>/gi)) {
-      out.push({ alt: /\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0])?.slice(1).find((v) => v !== undefined) ?? "", line: i + 1 });
+      out.push({ alt: /\balt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(m[0])?.slice(1).find((v) => v !== undefined) ?? "", line: i + 1 });
     }
   });
   return out;

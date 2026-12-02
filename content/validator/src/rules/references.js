@@ -186,7 +186,8 @@ function checkContribution(c, ctx, findings) {
         "correct the identifier if it has a typing error and record the check again; if you cannot find the source, remove the entry and the statements that rely on it");
     }
     if (checked?.metadata === "mismatch") {
-      add(refsFile, `${label}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry${[typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null).length ? ` (${[typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null).join(", ")})` : ""}`,
+      const shown = [typeof r.title === "string" ? `"${r.title}"` : null, r.year].filter((v) => v != null);
+      add(refsFile, `${label}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry${shown.length ? ` (${shown.join(", ")})` : ""}`,
         "correct the title and year in the entry to match the source, or the identifier if it points at the wrong source, and record the check again");
     } else if (checked?.metadata === "uncertain") {
       ctx.notices?.push(`${r.key}: title or year could not be confirmed; reviewers check it`);
