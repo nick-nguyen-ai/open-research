@@ -5,6 +5,8 @@ export const REQUIRED_HEADINGS = {
   note: []
 };
 
+export const CHECKS = [];
+
 export function check(content) {
   const findings = [];
   for (const c of content.contributions) {
@@ -16,7 +18,8 @@ export function check(content) {
         findings.push({
           file: c.file,
           rule: "template",
-          message: `missing required section "## ${h}" for type "${c.frontmatter.type}"`
+          message: `missing required section "## ${h}" for type "${c.frontmatter.type}"`,
+          fix: `add a "## ${h}" heading and its content to index.md`
         });
       }
     }
@@ -24,7 +27,8 @@ export function check(content) {
       findings.push({
         file: c.file,
         rule: "template",
-        message: "body is under 100 characters — add substance before publishing"
+        message: "body is under 100 characters - add substance before publishing",
+        fix: "write the body of the contribution; it must be at least 100 characters"
       });
     }
   }

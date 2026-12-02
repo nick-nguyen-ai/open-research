@@ -58,3 +58,36 @@ test("malformed record YAML yields a parse finding", () => {
   const finding = content.errors.find((e) => e.rule === "parse" && e.file.includes("bad.yaml"));
   assert.ok(finding, "expected a parse finding for bad.yaml");
 });
+
+test("loadContribution holds just that folder as the one contribution", async () => {
+  const { loadContribution } = await import("../src/load.js");
+  const dir = fileURLToPath(new URL("./fixtures/valid-root/contributions/prompt-cache-evals", import.meta.url));
+  const content = loadContribution(dir);
+  assert.equal(content.contributions.length, 1);
+  assert.equal(content.contributions[0].frontmatter.id, "prompt-cache-evals");
+  assert.equal(content.contributions[0].dirName, "prompt-cache-evals");
+  assert.deepEqual(content.benchmarks, []);
+  assert.deepEqual(content.errors, []);
+});
+
+test("loadContribution takes the id from the frontmatter, not the folder name", async () => {
+  const { loadContribution } = await import("../src/load.js");
+  const { cpSync, mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const tmp = mkdtempSync(join(tmpdir(), "a4e-load-"));
+  try {
+    const folder = join(tmp, "some-other-name");
+    cpSync(fileURLToPath(new URL("./fixtures/valid-root/contributions/prompt-cache-evals", import.meta.url)), folder, { recursive: true });
+    assert.equal(loadContribution(folder).contributions[0].dirName, "prompt-cache-evals");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("loadContribution reports a folder with no index.md as an error", async () => {
+  const { loadContribution } = await import("../src/load.js");
+  const content = loadContribution(fileURLToPath(new URL("./fixtures/valid-root/benchmarks", import.meta.url)));
+  assert.equal(content.contributions.length, 0);
+  assert.match(content.errors[0].message, /no index\.md/);
+  assert.ok(content.errors[0].fix);
+});

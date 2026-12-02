@@ -19,6 +19,8 @@ const TEXT_EXT = new Set([
 
 const SKIP_DIRS_ANY_DEPTH = new Set(["node_modules"]);
 
+export const CHECKS = [];
+
 export function check(content) {
   const findings = [];
   const validatorDir = join(content.root, "validator");
@@ -29,7 +31,8 @@ export function check(content) {
     lines.forEach((line, i) => {
       for (const p of PATTERNS) {
         if (p.re.test(line)) {
-          findings.push({ file, rule: "secrets", message: `possible ${p.name} on line ${i + 1}` });
+          findings.push({ file, rule: "secrets", message: `possible ${p.name} on line ${i + 1}`,
+            fix: "remove the secret from the file and rotate it, since it is now exposed" });
         }
       }
     });

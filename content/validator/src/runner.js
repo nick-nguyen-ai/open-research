@@ -1,17 +1,33 @@
-import { loadContent } from "./load.js";
+import { loadContent, loadContribution } from "./load.js";
 import * as schemaRule from "./rules/schema.js";
 import * as templateRule from "./rules/template.js";
 import * as crossrefRule from "./rules/crossrefs.js";
 import * as linksRule from "./rules/links.js";
 import * as secretsRule from "./rules/secrets.js";
 
-const RULES = [schemaRule, templateRule, crossrefRule, linksRule, secretsRule];
+export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, secretsRule];
 
-export function runValidation(root) {
-  const content = loadContent(root);
+// Validates the content tree at `root`, or just the one folder `opts.contributionDir` (which wins
+// when both are given). Every rule receives the same `ctx`; see section 2.2 of the plan.
+// `opts.notices` is filled by rules with information that is not a failure.
+export function runValidation(root, opts = {}) {
+  const { contributionDir, scope = null, today, baseRoot, changedPaths = [], notices = [] } = opts;
+  if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
+
+  const content = contributionDir ? loadContribution(contributionDir) : loadContent(root);
+  const ctx = {
+    standard: null, // Task 13 loads it from opts.standardDir and makes it required
+    scope,
+    today: today ?? new Date().toISOString().slice(0, 10),
+    baseContent: baseRoot ? loadContent(baseRoot) : null,
+    governance: null, // Task 49
+    changedPaths: new Set(changedPaths),
+    notices
+  };
+
   const findings = [...content.errors];
   for (const rule of RULES) {
-    findings.push(...rule.check(content));
+    findings.push(...rule.check(content, ctx));
   }
   return findings;
 }

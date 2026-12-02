@@ -3,6 +3,8 @@ import { resolve, dirname, sep } from "node:path";
 
 const LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
+export const CHECKS = [];
+
 export function check(content) {
   const findings = [];
   const rootAbs = resolve(content.root);
@@ -15,9 +17,11 @@ export function check(content) {
       }
       const targetPath = resolve(dirname(c.file), target.split("#")[0]);
       if (targetPath !== rootAbs && !targetPath.startsWith(rootAbs + sep)) {
-        findings.push({ file: c.file, rule: "links", message: `link "${target}" escapes the content directory` });
+        findings.push({ file: c.file, rule: "links", message: `link "${target}" escapes the content directory`,
+          fix: "link only to files inside the contribution folder, or use a full web address" });
       } else if (!existsSync(targetPath)) {
-        findings.push({ file: c.file, rule: "links", message: `relative link "${target}" does not resolve to a file` });
+        findings.push({ file: c.file, rule: "links", message: `relative link "${target}" does not resolve to a file`,
+          fix: `add the file "${target}", or correct the link` });
       }
     }
   }
