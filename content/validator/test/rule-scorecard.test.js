@@ -327,7 +327,7 @@ test("a huge round number gives one bounded gap finding quickly", () => {
   const started = Date.now();
   const msgs = messages(verify(root));
   assert.ok(Date.now() - started < 2000);
-  assert.match(msgs, /is missing/);
+  assert.match(msgs, /are missing/);
   assert.match(msgs, /and others/);
   assert.ok(msgs.length < 3000);
 });
@@ -359,7 +359,7 @@ test("the gap message names the highest round and the duplicate case separately"
   write(root, scorecard(root, { round: 1 }));
   write(root, scorecard(root, { round: 4, previous: { round: 3, failed: [], diff: "available" } }));
   const msgs = messages(verify(root));
-  assert.match(msgs, /round 2, 3 is missing/);
+  assert.match(msgs, /rounds 2, 3 are missing/);
   assert.match(msgs, /highest round is 4/);
   assert.doesNotMatch(msgs, /1 to 2/);
   const root2 = copyRoot();
@@ -383,4 +383,34 @@ test("a scorecard file not named round-NN.json with two digits is a finding", ()
     writeFileSync(join(dirOf(root), "reviews", name), JSON.stringify(scorecard(root, { round: 1 })));
     assert.match(messages(verify(root)), /is not the form round-NN\.json/, name);
   }
+});
+
+test("the gap message uses singular and plural wording and prints huge rounds in full digits", () => {
+  const one = copyRoot();
+  write(one, scorecard(one, { round: 1 }));
+  write(one, scorecard(one, { round: 3, previous: { round: 2, failed: [], diff: "available" } }));
+  assert.match(messages(verify(one)), /round 2 is missing/);
+
+  const many = copyRoot();
+  write(many, scorecard(many, { round: 1 }));
+  writeFileSync(join(dirOf(many), "reviews", "round-99999999.json"), JSON.stringify(scorecard(many, { round: 99999999, previous: { round: 99999998, failed: [], diff: "available" } })));
+  const msgs = messages(verify(many));
+  assert.match(msgs, /rounds 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and others are missing/);
+  assert.match(msgs, /the highest round is 99999999\)/);
+
+  const dup = copyRoot();
+  write(dup, scorecard(dup, { round: 1 }));
+  writeFileSync(join(dirOf(dup), "reviews", "round-1.json"), JSON.stringify(scorecard(dup, { round: 1 })));
+  writeFileSync(join(dirOf(dup), "reviews", "round-001.json"), JSON.stringify(scorecard(dup, { round: 1 })));
+  assert.match(messages(verify(dup)), /round 1 has more than one file/);
+});
+
+test("a round number too large for a float is printed in full digits, truncated past 12", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { round: 1 }));
+  const huge = "1" + "0".repeat(22);
+  writeFileSync(join(dirOf(root), "reviews", `round-${huge}.json`), JSON.stringify(scorecard(root, { round: 1 })));
+  const msgs = messages(verify(root));
+  assert.doesNotMatch(msgs, /e\+/);
+  assert.match(msgs, /the highest round is 100000000000\.\.\./);
 });

@@ -21686,6 +21686,11 @@ var RULE = "scorecard";
 var ROUND_FILE = /^round-([0-9]+)\.json$/;
 var CANONICAL = /^round-[0-9]{2}\.json$/;
 var MAX_LISTED = 10;
+function roundText(n) {
+  if (typeof n !== "number" || !Number.isFinite(n)) return "a number too large to print";
+  const digits = BigInt(Math.trunc(n)).toString();
+  return digits.length > 12 ? `${digits.slice(0, 12)}...` : digits;
+}
 var ids = (failed) => Array.isArray(failed) ? failed.map((f) => f?.id) : [];
 function scorecardFiles(dir) {
   const found = [];
@@ -21819,11 +21824,13 @@ function verify(c, ctx, findings) {
   if (highest > distinct.size) {
     const missing = [];
     for (let n = 1; n < highest && missing.length < MAX_LISTED; n++) if (!distinct.has(n)) missing.push(n);
-    parts.push(`round ${missing.join(", ")}${highest - distinct.size > missing.length ? " and others" : ""} is missing`);
+    const more = highest - distinct.size > missing.length;
+    const plural2 = more || missing.length > 1;
+    parts.push(`${plural2 ? "rounds" : "round"} ${missing.join(", ")}${more ? " and others" : ""} ${plural2 ? "are" : "is"} missing`);
   }
-  if (duplicated.length) parts.push(`round ${duplicated.join(", ")} has more than one file`);
+  if (duplicated.length) parts.push(`${duplicated.length > 1 ? "rounds" : "round"} ${duplicated.map(roundText).join(", ")} ${duplicated.length > 1 ? "have" : "has"} more than one file`);
   if (parts.length) {
-    findings.push(finding(rounds[0].file, `author scorecards must be numbered 1 to the last round without gaps or repeats: ${parts.join("; ")} (the highest round is ${highest})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
+    findings.push(finding(rounds[0].file, `author scorecards must be numbered 1 to the last round without gaps or repeats: ${parts.join("; ")} (the highest round is ${roundText(highest)})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
   }
   for (const r of rounds) {
     if (!CANONICAL.test(basename3(r.file))) {
@@ -21833,14 +21840,14 @@ function verify(c, ctx, findings) {
   for (const r of rounds) {
     if (!valid.has(r.round)) continue;
     const { file, data } = r;
-    if (data.round !== r.round) findings.push(finding(file, `the file is round ${r.round} but the scorecard says round ${data.round}`, "never rename or edit a scorecard; run the review again"));
+    if (data.round !== r.round) findings.push(finding(file, `the file is round ${roundText(r.round)} but the scorecard says round ${data.round}`, "never rename or edit a scorecard; run the review again"));
     if (data.contribution !== c.dirName) findings.push(finding(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
     if (data.run_by?.role !== "author") findings.push(finding(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
     if (r.round >= 2) {
       const before = valid.get(r.round - 1);
       const prev = data.previous_round;
       if (prev?.round !== r.round - 1) {
-        findings.push(finding(file, `previous_round.round is ${prev?.round} but this is round ${r.round}`, "never edit a scorecard; run the review again"));
+        findings.push(finding(file, `previous_round.round is ${prev?.round} but this is round ${roundText(r.round)}`, "never edit a scorecard; run the review again"));
       } else if (before) {
         const recorded = [...prev.failed ?? []].sort();
         const actual = ids(before.data.failed).sort();
