@@ -55,10 +55,14 @@ function isFile(path) {
   }
 }
 
-// A plain file name: no folder part, nothing that could leave the results folder.
+// A plain file name that every system can hold: no folder part, nothing that could leave the results folder, and
+// nothing Windows refuses (the characters < > : " / \ | ? *, a control character, a final dot or space, or a device
+// name such as nul or com1), since a contribution must check out on Windows too.
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
 function checkName(name) {
-  if (typeof name !== "string" || name === "" || name === "." || name === ".." || /[/\\:\x00-\x1f]/.test(name)) {
-    throw new RecordError(`"${name}" is not a file name an output can be given: use a plain name without a folder, a colon or a control character`);
+  if (typeof name !== "string" || name === "" || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /[. ]$/.test(name) || WINDOWS_DEVICE.test(name)) {
+    throw new RecordError(`"${name}" is not a file name an output can be given: use a plain name without a folder, `
+      + "without < > : \" / \\ | ? * or a control character, not ending in a dot or a space, and not a device name such as nul");
   }
 }
 

@@ -1,7 +1,7 @@
 // The work folder (.a4e/work/<id>/) and its manifest a4e.yaml (spec M39). Everything is built in temp folders.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { getValidator, parseYaml, unavailableTypeMessage } from "../checks/a4e-c
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const standard = await loadPluginStandard(PLUGIN);
-const temp = () => mkdtempSync(join(tmpdir(), "a4e-work-"));
+const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "a4e-work-")));
 const hasGit = spawnSync("git", ["--version"]).status === 0;
 
 function gitInit(dir) {

@@ -605,8 +605,12 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
       return 0;
     }
     if (command === "config") return await config(args, io, { home, exec });
-    if (command === "review" || command === "evaluate") {
+    // These write into a contribution or a session; exit 1 means findings or refusals, so a failure that is not the
+    // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
+    if (command === "review" || command === "evaluate" || command === "work" || command === "record") {
       try {
+        if (command === "work") return await work(args, io);
+        if (command === "record") return await record(args, io, await loadChecks(PLUGIN_DIR));
         return await session(command, args, io, { home, exec });
       } catch (err) {
         if (await isUserError(err)) throw err;
@@ -616,8 +620,7 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         return 2;
       }
     }
-    if (command === "work") return await work(args, io);
-    const handlers = { check, show, fingerprint, scan, history, record };
+    const handlers = { check, show, fingerprint, scan, history };
     if (!Object.hasOwn(handlers, command)) throw new UsageError(`unknown command "${command}"; run a4e --help`);
     return await handlers[command](args, io, await loadChecks(PLUGIN_DIR), exec);
   } catch (err) {

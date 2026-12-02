@@ -2,7 +2,7 @@
 // Everything is built in temp folders; nothing touches a real project or the real home.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -19,7 +19,7 @@ const NOW = new Date("2026-12-03T10:00:00Z");
 
 // A project with a work folder and a results folder of files from earlier runs.
 function project() {
-  const root = mkdtempSync(join(tmpdir(), "a4e-record-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-record-")));
   const workDir = initWork({ projectDir: root, id: "cache-notes", type: "note", standard });
   mkdirSync(join(root, "out", "a"), { recursive: true });
   mkdirSync(join(root, "out", "b"), { recursive: true });
@@ -128,6 +128,23 @@ test("a secret in the run input itself is refused too, before the record is writ
   }
 });
 
+test("the safety scan uses the standard's restricted-data markers, in the outputs and in the run input", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const safety = { restricted_markers: ["internal only"], example_email_domains: [] };
+    const marked = file("out/a/notes.txt", "fine\nINTERNAL ONLY: do not share\n");
+    await assert.rejects(record(workDir, "base-01", input(), [{ from: marked }], { safety }),
+      (err) => err instanceof SafetyError && err.hits.length === 1 && err.hits[0].kind === "restricted-marker" && err.hits[0].line === 2);
+    const clean = file("out/a/scores.json", "1\n");
+    await assert.rejects(record(workDir, "base-01", input({ hardware: "internal only cluster" }), [{ from: clean }], { safety }),
+      (err) => err instanceof SafetyError && err.hits[0].kind === "restricted-marker" && /run input/.test(err.hits[0].path));
+    await record(workDir, "base-01", input(), [{ from: marked }]); // without the markers the same file passes
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), ["base-01"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a 6 MB output throws TooLargeError asking for a summary, and nothing is copied", async () => {
   const { root, workDir, file } = project();
   try {
@@ -222,7 +239,7 @@ test("an output may be given a name; two outputs with the same name, a name with
     const r = await record(workDir, "base-01", input(), [{ from: a, name: "scores-a.json" }, { from: b }]);
     assert.deepEqual(r.observed.outputs.map((o) => o.path), ["results/base-01/scores-a.json", "results/base-01/scores.json"]);
     await assert.rejects(record(workDir, "base-02", input(), [{ from: a }, { from: b }]), /scores\.json.*more than once/);
-    for (const name of ["../x.json", "sub/x.json", "a\\b.json", "c:x.json", ".."]) {
+    for (const name of ["../x.json", "sub/x.json", "a\\b.json", "c:x.json", "..", ".", "a?b.json", "a*b", "a<b", "a|b", 'a"b', "x.json.", "x ", "nul", "NUL.json", "com1.txt", "lpt9"]) {
       await assert.rejects(record(workDir, "base-02", input(), [{ from: a, name }]), RecordError, name);
     }
     await assert.rejects(record(workDir, "base-02", input(), [{ from: join(root, "out", "none.json") }]), /is not a file/);
@@ -243,7 +260,7 @@ function a4e(args, cwd, home) {
 }
 
 test("a4e work init and a4e record: a folder, a record, and plain refusals with exit 1 or 2", () => {
-  const root = mkdtempSync(join(tmpdir(), "a4e-record-cli-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-record-cli-")));
   const home = join(root, "home");
   const proj = join(root, "proj");
   try {
