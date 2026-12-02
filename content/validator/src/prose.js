@@ -12,7 +12,12 @@ const ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr
 const INITIAL_RE = /(?:^|[^\p{L}\p{N}.])\p{Lu}\.$/u;
 // A fence may sit inside a list item or a block quote.
 const FENCE_RE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/;
-const BRACKET = String.raw`\[(?:claim:[a-z0-9][a-z0-9-]*|\d+(?:\s*[,–-]\s*\d+)*)\]`;
+const CITATION_NUMBERS = String.raw`\[\d+(?:\s*[,–-]\s*\d+)*\]`;
+// A numeric citation in brackets: [12], [3, 12], [11-14].
+export const CITATION_NUMBERS_RE = new RegExp(CITATION_NUMBERS, "g");
+const BRACKET = String.raw`(?:\[claim:[a-z0-9][a-z0-9-]*\]|${CITATION_NUMBERS})`;
+// A caption across a blank line: "Table 2: ...", "Table: ..." (any case), or claim markers alone.
+const CAPTION_SHAPE_RE = /^\s*(?:table\s*(?:\d|:)|(?:\[claim:[a-z0-9][a-z0-9-]*\]\s*)+$)/i;
 const NOT_END = String.raw`(?:(?![.?!](?:\s|\)))[^()])`;
 const CITE = String.raw`\(${NOT_END}*?\b(?:19|20)\d\d[a-z]?${NOT_END}*\)`;
 // What may trail a full stop and still belongs to the sentence it closes.
@@ -159,9 +164,11 @@ export function proseUnits(body) {
         && !HEADING_RE.test(lines[k]) && !BREAK_RE.test(lines[k]) ? cleanInline(lines[k]) : "");
       // The caption is the line directly above or below the table, or the line beyond exactly one
       // blank line (Markdown needs a blank line after a table, and the templates put one there).
+      // Across a blank line only a caption-shaped line counts, so a paragraph's marker stays its own.
       const blank = (k) => k >= 0 && k < lines.length && lines[k].trim() === "";
-      const above = blank(i - 1) ? captionLine(i - 2) : captionLine(i - 1);
-      const below = blank(j) ? captionLine(j + 1) : captionLine(j);
+      const shaped = (text) => (CAPTION_SHAPE_RE.test(text) ? text : "");
+      const above = blank(i - 1) ? shaped(captionLine(i - 2)) : captionLine(i - 1);
+      const below = blank(j) ? shaped(captionLine(j + 1)) : captionLine(j);
       const markers = [...markersIn(above), ...markersIn(below)];
       units.push({
         kind: "table", text: rows.map((r) => r.join(" ")).join("\n"), line: first, section,

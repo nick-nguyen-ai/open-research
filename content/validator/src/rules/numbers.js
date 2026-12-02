@@ -19,6 +19,11 @@
 //   "throughput was 2000" pass.
 // - A version after a name that is neither in `names` nor in the frontmatter `tools` is flagged
 //   ("Llama 3.1"), as is a day before a month ("20 November 2026"); each finding says how to write it.
+// - Digits joined to letters are not read as numbers: "5k requests" and "4k-token" pass.
+// - `times` is a multiplier word, so a repetition count is flagged too: "we repeated the run 3 times".
+// - When a unit carries a marker that does not resolve (no entry, or values that are not numbers),
+//   C-S4 stays silent for that unit and C-S3 reports the marker; once C-S3 is fixed, the author may
+//   see C-S4 findings for that unit on the next run.
 // C-S4 is an evidence-discipline aid, not a proof; reviewers check that no claim is stronger than
 // its evidence (C-R4).
 //
@@ -27,7 +32,7 @@
 //
 // What this rule leaves to C-S3: a marker with no entry in claims.yaml (its numbers are not
 // reported a second time) and a table claim (refused as not supported yet in this version).
-import { proseUnits } from "../prose.js";
+import { CITATION_NUMBERS_RE, proseUnits } from "../prose.js";
 import { lineOffset, sameNumber } from "./claims.js";
 
 export const CHECKS = ["C-S4"];
@@ -42,6 +47,7 @@ export const EXEMPTIONS = [
   { id: "suffix", text: "A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit." },
   { id: "version", text: "A version with a v prefix or two or more dots (v2.1.0, 3.12.1), and any digits joined to letters (a commit such as 0e9b8fb9, a line reference such as L217): none of these is a number token." },
   { id: "list-numbering", text: "The number that starts a numbered list item." },
+  { id: "citation-number", text: "A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
   { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521." },
@@ -57,7 +63,7 @@ const SIGNS = "+-\u2212";
 const isWordChar = (ch) => ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
 
 // A numeral directly after one of `names`, joined by a space, hyphen or slash.
-const nameBefore = (names) => new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${anyOf(names)})[  \/-]$`, "iu");
+const nameBefore = (names) => new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${anyOf(names)})[ \u00a0\/-]$`, "iu");
 
 // The patterns built from numbers.yaml. A unit counts whether it is in `units` or in `unit_forms`
 // (the unit itself or a written form after the number), so `5 percent` and `4 sec` are measured.
@@ -74,7 +80,7 @@ function patterns(numbers) {
         String.raw`(?:(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?|(\.\d+))` +
         String.raw`([eE][+\-\u2212]?\d+)?` +
         String.raw`(?:\/(\d+(?:\.\d+)?))?` +
-        String.raw`(?:(%|[x\u00d7])|[ \u00a0]?(${units}))?` +
+        String.raw`(?:(%|[x\u00d7])|[ \u00a0](${anyOf(numbers.multiplier_words)})|[ \u00a0]?(${units}))?` +
         String.raw`(?![\p{L}\p{N}_])(?![.\/]\p{N})`,
       "gu"
     ),
@@ -85,7 +91,8 @@ function patterns(numbers) {
     nameBefore: nameBefore(numbers.names),
     names: [...numbers.names],
     suffixAfter: new RegExp(String.raw`^-(?:${anyOf(numbers.suffixes)})(?![\p{L}\p{N}_])`, "iu"),
-    monthAfter: new RegExp(String.raw`^[ \u00a0]+(?:${anyOf(numbers.months)})(?![\p{L}\p{N}_])`, "iu"),
+    monthAfter: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.months)})(?![\p{L}\p{N}_])(?:,?[ \u00a0]+(\d{4})(?!\d))?`, "iu"),
+    months: [...numbers.months],
     columns: new Set(numbers.exempt_columns.map(lower)),
     sections: new Set(numbers.exempt_sections.map(lower))
   };
@@ -95,11 +102,13 @@ const toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
 
 // Every number token in `text`, with what makes it measured and what an exemption needs to know.
 function tokensIn(text, p) {
-  // A bare URL is a link target (prose.js removes only the targets of [text](url) and <url>).
-  const masked = text.replace(p.isoDate, (d) => " ".repeat(d.length)).replace(BARE_URL_RE, (u) => " ".repeat(u.length));
+  // A bare URL is a link target (prose.js removes only the targets of [text](url) and <url>), and a
+  // numeric citation in brackets ([12], [3, 12], [11-14]) is a reference, not a number.
+  const blank = (s) => " ".repeat(s.length);
+  const masked = text.replace(p.isoDate, blank).replace(BARE_URL_RE, blank).replace(CITATION_NUMBERS_RE, blank);
   const tokens = [];
   for (const m of masked.matchAll(p.token)) {
-    const [, whole, fraction, bare, exponent, denominator, mark, unit] = m;
+    const [, whole, fraction, bare, exponent, denominator, mark, timesWord, unit] = m;
     let start = m.index;
     let sign = "";
     let currency = "";
@@ -124,7 +133,7 @@ function tokensIn(text, p) {
       integer: !fraction && !bare && !exponent ? Math.abs(toNumber(whole)) : null,
       digits: whole ?? "",
       percent: mark === "%" || unit === "%",
-      multiplier: mark !== undefined && mark !== "%",
+      multiplier: (mark !== undefined && mark !== "%") || timesWord !== undefined,
       currency,
       exponent: Boolean(exponent),
       decimal: Boolean(fraction || bare),
@@ -224,19 +233,28 @@ function checkContribution(c, standardPatterns, findings) {
         ? `"${shown}" on line ${line} is read as a measured number (${reason}), and this ${what} carries no claim marker`
         : `"${shown}" on line ${line} is read as a measured number (${reason}), but no claim under ${markers.map((id) => `[claim:${id}]`).join(", ")} in this ${what} registers ${plain}`;
       const where = unit.kind === "table" ? "the table's caption (the line above or below it)" : `this ${what}`;
+      // The hint that fits the case comes first, with an example made from the text itself.
+      const hints = [];
+      let codeExample = "seed=42";
+      const date = p.monthAfter.exec(t.after);
+      const tool = isPlain(t) ? /(\p{Lu}[\p{L}.-]*)[ \u00a0]$/u.exec(t.before) : null;
+      if (date) {
+        const month = String(p.months.findIndex((m) => m.toLowerCase() === date[1].toLowerCase()) + 1).padStart(2, "0");
+        const iso = `${date[2] ?? "YYYY"}-${month}-${String(t.integer ?? t.value).padStart(2, "0")}`;
+        codeExample = iso;
+        hints.push(`if it is part of a date, write the date as an ISO date (${iso})`);
+      } else if (tool) {
+        codeExample = `${tool[1]} ${shown}`;
+        hints.push(`if it is a version, list ${tool[1]} with its version in the frontmatter \`tools\`, or write it with a v prefix (${tool[1]} v${shown}) or as inline code (\`${codeExample}\`)`);
+      }
       const ways = [
         markers.length === 0
           ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml`
           : `register it: list ${plain} among the values of one of those claims in evidence/claims.yaml`,
         `if the number comes from a source, cite it with a citation claim that registers ${plain}`,
-        "if it is a setting rather than a result, write it as inline code (for example `seed=42`)"
+        `if it is a setting rather than a result, write it as inline code (for example \`${codeExample}\`)`
       ];
-      const hints = [];
-      if (p.monthAfter.test(t.after)) hints.push("if it is part of a date, write the date as an ISO date (2026-11-20)");
-      if (isPlain(t) && /\p{Lu}[\p{L}.-]*[ \u00a0]$/u.test(t.before)) {
-        hints.push("if it is a version, list the tool with its version in the frontmatter `tools`, or write it with a v prefix (v3.1) or as inline code");
-      }
-      findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...ways, ...hints].join("; ") });
+      findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...hints, ...ways].join("; ") });
     };
 
     const checkText = (text, line, exemptSpans = []) => {

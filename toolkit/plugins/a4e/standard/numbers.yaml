@@ -3,11 +3,14 @@
 # A number followed by one of these units is measured: `240 ms`, `3 GB`, and `240ms` with no space.
 # The units and written forms in `unit_forms` below count too, so `5 percent` and `4 sec` are measured.
 # Points are percentage points, a unit: `8 points`, `3 percentage points`, `2 pp`.
-units: [ms, s, seconds, min, minutes, h, hours, GB, MB, tokens, points, point, percentage points, percentage point, pp]
+units: [ms, s, secs, seconds, min, minutes, h, hours, GB, MB, tokens, points, point, percentage points, percentage point, pp]
 # These nouns only tell a count from a year: an integer from 1900 to 2100 is read as a year unless
 # a unit or one of these nouns follows it (`2024 samples` is a measured count). They make no other
 # integer measured: `2 files` stays exempt, and `12 files` is measured as an integer above 10.
 count_nouns: [correct, samples, rows, records, documents, predictions, tokens, examples, users, requests, items, cases, runs, steps, epochs, files, lines, errors, failures]
+# A number followed by one of these words (after a space) is a multiplier and measured: `3 times`.
+# `2x` and `2×` are multipliers too.
+multiplier_words: [times]
 # A number directly after one of these symbols is measured: `$0.40`, `US$5`.
 currency_symbols: ["$", "US$", "€", "£", "¥"]
 # A numeral directly after one of these labels is exempt: `section 3`, `port 8080`.
@@ -18,8 +21,8 @@ labels: [section, figure, table, step, equation, appendix, page, line, port, sta
 names: [Python, GPT, CIFAR, ISO, TLS, HTTP]
 # A numeral joined by a hyphen to one of these suffixes is an identifier and exempt: `128-bit`.
 suffixes: [bit]
-# A number directly before a month name is read as part of a date, and its finding suggests an ISO
-# date (`20 November 2026` becomes `2026-11-20`).
+# In calendar order. A number directly before a month name is read as part of a date, and its
+# finding suggests an ISO date (`20 November 2026` becomes `2026-11-20`).
 months: [January, February, March, April, May, June, July, August, September, October, November, December]
 # Every cell in a table column headed by one of these is exempt.
 exempt_columns: [Year, Date]

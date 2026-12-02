@@ -19534,6 +19534,7 @@ var DIMENSIONS = ["soundness", "evidence", "clarity", "usefulness"];
 var NUMBER_LISTS = [
   "units",
   "count_nouns",
+  "multiplier_words",
   "currency_symbols",
   "labels",
   "names",
@@ -19931,7 +19932,10 @@ var MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
 var ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr|Mrs|Ms|Prof|cf|Eq|Sec|Tab|Ref|approx)\.$/iu;
 var INITIAL_RE = new RegExp("(?:^|[^\\p{L}\\p{N}.])\\p{Lu}\\.$", "u");
 var FENCE_RE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/;
-var BRACKET = String.raw`\[(?:claim:[a-z0-9][a-z0-9-]*|\d+(?:\s*[,–-]\s*\d+)*)\]`;
+var CITATION_NUMBERS = String.raw`\[\d+(?:\s*[,–-]\s*\d+)*\]`;
+var CITATION_NUMBERS_RE = new RegExp(CITATION_NUMBERS, "g");
+var BRACKET = String.raw`(?:\[claim:[a-z0-9][a-z0-9-]*\]|${CITATION_NUMBERS})`;
+var CAPTION_SHAPE_RE = /^\s*(?:table\s*(?:\d|:)|(?:\[claim:[a-z0-9][a-z0-9-]*\]\s*)+$)/i;
 var NOT_END = String.raw`(?:(?![.?!](?:\s|\)))[^()])`;
 var CITE = String.raw`\(${NOT_END}*?\b(?:19|20)\d\d[a-z]?${NOT_END}*\)`;
 var TRAILER_RE = new RegExp(String.raw`^(?:[ \t]*\n?[ \t]*(?:${BRACKET}|${CITE}))*`);
@@ -20064,8 +20068,9 @@ function proseUnits(body) {
       }
       const captionLine = (k) => k >= 0 && k < lines.length && lines[k].trim() !== "" && !TABLE_RE.test(lines[k]) && !HEADING_RE.test(lines[k]) && !BREAK_RE.test(lines[k]) ? cleanInline(lines[k]) : "";
       const blank = (k) => k >= 0 && k < lines.length && lines[k].trim() === "";
-      const above = blank(i - 1) ? captionLine(i - 2) : captionLine(i - 1);
-      const below = blank(j) ? captionLine(j + 1) : captionLine(j);
+      const shaped = (text) => CAPTION_SHAPE_RE.test(text) ? text : "";
+      const above = blank(i - 1) ? shaped(captionLine(i - 2)) : captionLine(i - 1);
+      const below = blank(j) ? shaped(captionLine(j + 1)) : captionLine(j);
       const markers = [...markersIn(above), ...markersIn(below)];
       units.push({
         kind: "table",
@@ -20793,6 +20798,7 @@ var EXEMPTIONS = [
   { id: "suffix", text: "A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit." },
   { id: "version", text: "A version with a v prefix or two or more dots (v2.1.0, 3.12.1), and any digits joined to letters (a commit such as 0e9b8fb9, a line reference such as L217): none of these is a number token." },
   { id: "list-numbering", text: "The number that starts a numbered list item." },
+  { id: "citation-number", text: "A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
   { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521." },
@@ -20805,7 +20811,7 @@ var anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map
 var lower = (s) => s.trim().toLowerCase();
 var SIGNS = "+-\u2212";
 var isWordChar = (ch) => ch !== void 0 && /[\p{L}\p{N}_]/u.test(ch);
-var nameBefore = (names) => new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${anyOf(names)})[  \/-]$`, "iu");
+var nameBefore = (names) => new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${anyOf(names)})[ \u00a0\/-]$`, "iu");
 function patterns(numbers) {
   const written = Object.values(numbers.unit_forms).flat().filter((f) => f.startsWith("{n}")).map((f) => f.slice(3).trim());
   const units = anyOf([...numbers.units, ...Object.keys(numbers.unit_forms), ...written].filter(Boolean));
@@ -20815,7 +20821,7 @@ function patterns(numbers) {
     // fraction, then `%`, a multiplier or a unit (with or without a space), bounded by characters that
     // are not letters or digits. Digits joined to a dot and more digits (a version) are no token.
     token: new RegExp(
-      String.raw`(?<![\p{L}\p{N}_])(?<!\p{N}[.\/])(?!(?:19|20)\d0s(?![\p{L}\p{N}_]))` + String.raw`(?:(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?|(\.\d+))` + String.raw`([eE][+\-\u2212]?\d+)?` + String.raw`(?:\/(\d+(?:\.\d+)?))?` + String.raw`(?:(%|[x\u00d7])|[ \u00a0]?(${units}))?` + String.raw`(?![\p{L}\p{N}_])(?![.\/]\p{N})`,
+      String.raw`(?<![\p{L}\p{N}_])(?<!\p{N}[.\/])(?!(?:19|20)\d0s(?![\p{L}\p{N}_]))` + String.raw`(?:(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?|(\.\d+))` + String.raw`([eE][+\-\u2212]?\d+)?` + String.raw`(?:\/(\d+(?:\.\d+)?))?` + String.raw`(?:(%|[x\u00d7])|[ \u00a0](${anyOf(numbers.multiplier_words)})|[ \u00a0]?(${units}))?` + String.raw`(?![\p{L}\p{N}_])(?![.\/]\p{N})`,
       "gu"
     ),
     countNoun: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),
@@ -20825,17 +20831,19 @@ function patterns(numbers) {
     nameBefore: nameBefore(numbers.names),
     names: [...numbers.names],
     suffixAfter: new RegExp(String.raw`^-(?:${anyOf(numbers.suffixes)})(?![\p{L}\p{N}_])`, "iu"),
-    monthAfter: new RegExp(String.raw`^[ \u00a0]+(?:${anyOf(numbers.months)})(?![\p{L}\p{N}_])`, "iu"),
+    monthAfter: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.months)})(?![\p{L}\p{N}_])(?:,?[ \u00a0]+(\d{4})(?!\d))?`, "iu"),
+    months: [...numbers.months],
     columns: new Set(numbers.exempt_columns.map(lower)),
     sections: new Set(numbers.exempt_sections.map(lower))
   };
 }
 var toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
 function tokensIn(text, p) {
-  const masked = text.replace(p.isoDate, (d) => " ".repeat(d.length)).replace(BARE_URL_RE, (u) => " ".repeat(u.length));
+  const blank = (s) => " ".repeat(s.length);
+  const masked = text.replace(p.isoDate, blank).replace(BARE_URL_RE, blank).replace(CITATION_NUMBERS_RE, blank);
   const tokens = [];
   for (const m of masked.matchAll(p.token)) {
-    const [, whole, fraction, bare, exponent, denominator, mark, unit] = m;
+    const [, whole, fraction, bare, exponent, denominator, mark, timesWord, unit] = m;
     let start = m.index;
     let sign = "";
     let currency = "";
@@ -20867,7 +20875,7 @@ function tokensIn(text, p) {
       integer: !fraction && !bare && !exponent ? Math.abs(toNumber(whole)) : null,
       digits: whole ?? "",
       percent: mark === "%" || unit === "%",
-      multiplier: mark !== void 0 && mark !== "%",
+      multiplier: mark !== void 0 && mark !== "%" || timesWord !== void 0,
       currency,
       exponent: Boolean(exponent),
       decimal: Boolean(fraction || bare),
@@ -20939,17 +20947,25 @@ function checkContribution2(c, standardPatterns, findings) {
       const plain = t.denominator === null ? String(t.value) : `${t.value} and ${t.denominator}`;
       const message = markers.length === 0 ? `"${shown2}" on line ${line} is read as a measured number (${reason}), and this ${what} carries no claim marker` : `"${shown2}" on line ${line} is read as a measured number (${reason}), but no claim under ${markers.map((id) => `[claim:${id}]`).join(", ")} in this ${what} registers ${plain}`;
       const where = unit.kind === "table" ? "the table's caption (the line above or below it)" : `this ${what}`;
+      const hints = [];
+      let codeExample = "seed=42";
+      const date = p.monthAfter.exec(t.after);
+      const tool = isPlain(t) ? new RegExp("(\\p{Lu}[\\p{L}.-]*)[ \\u00a0]$", "u").exec(t.before) : null;
+      if (date) {
+        const month = String(p.months.findIndex((m) => m.toLowerCase() === date[1].toLowerCase()) + 1).padStart(2, "0");
+        const iso = `${date[2] ?? "YYYY"}-${month}-${String(t.integer ?? t.value).padStart(2, "0")}`;
+        codeExample = iso;
+        hints.push(`if it is part of a date, write the date as an ISO date (${iso})`);
+      } else if (tool) {
+        codeExample = `${tool[1]} ${shown2}`;
+        hints.push(`if it is a version, list ${tool[1]} with its version in the frontmatter \`tools\`, or write it with a v prefix (${tool[1]} v${shown2}) or as inline code (\`${codeExample}\`)`);
+      }
       const ways = [
         markers.length === 0 ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml` : `register it: list ${plain} among the values of one of those claims in evidence/claims.yaml`,
         `if the number comes from a source, cite it with a citation claim that registers ${plain}`,
-        "if it is a setting rather than a result, write it as inline code (for example `seed=42`)"
+        `if it is a setting rather than a result, write it as inline code (for example \`${codeExample}\`)`
       ];
-      const hints = [];
-      if (p.monthAfter.test(t.after)) hints.push("if it is part of a date, write the date as an ISO date (2026-11-20)");
-      if (isPlain(t) && new RegExp("\\p{Lu}[\\p{L}.-]*[ \\u00a0]$", "u").test(t.before)) {
-        hints.push("if it is a version, list the tool with its version in the frontmatter `tools`, or write it with a v prefix (v3.1) or as inline code");
-      }
-      findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...ways, ...hints].join("; ") });
+      findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...hints, ...ways].join("; ") });
     };
     const checkText2 = (text, line, exemptSpans = []) => {
       for (const t of tokensIn(text.replace(MARKER_RE2, (m) => " ".repeat(m.length)), p)) {

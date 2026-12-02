@@ -132,6 +132,18 @@ test("a caption separated from its table by exactly one blank line still attache
   assert.deepEqual(proseUnits(farAbove).find((x) => x.kind === "table").markers, []);
 });
 
+test("across one blank line only a caption-shaped line attaches: Table <n> or Table:, or markers alone", () => {
+  const tableOf = (cap, gap = "\n\n") => proseUnits(`${cap}${gap}| a |\n|---|\n| 1 |\n`).find((x) => x.kind === "table").markers;
+  assert.deepEqual(tableOf("Table 3: size [claim:a]"), ["a"]);
+  assert.deepEqual(tableOf("table: size [claim:a]"), ["a"]);
+  assert.deepEqual(tableOf("[claim:a] [claim:b]"), ["a", "b"]);
+  assert.deepEqual(tableOf("Accuracy was 91.2% [claim:a]."), []);
+  assert.deepEqual(tableOf("Tables help [claim:a]."), []);
+  assert.deepEqual(tableOf("Accuracy was 91.2% [claim:a].", "\n"), ["a"], "a touching line keeps today's behaviour");
+  const below = proseUnits("| a |\n|---|\n| 1 |\n\nSee the results [claim:a].\n").find((x) => x.kind === "table").markers;
+  assert.deepEqual(below, []);
+});
+
 test("list items are their own units, wrapped lines join", () => {
   const body = "- First item. Two sentences.\n- Second item\n  wraps here\n1. Numbered\n";
   const units = proseUnits(body);

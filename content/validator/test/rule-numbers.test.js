@@ -221,7 +221,7 @@ test("label: only a whole word, and only a plain numeral", () => {
   assertFlags("Recall was around 15 on average.", "15");
   assertFlags("The report 80 was late.", "80");
   assertFlags("The baseline 78.9 held.", "78.9");
-  assertFlags("Results were stable 12 times.", "12");
+  assertFlags("Results were stable 12 of the runs.", "12");
   assertFlags("The server returned status 99.5% of the time.", "99.5%");
   assertFlags("In round 3 the parser took 240 ms.", "240 ms");
 });
@@ -288,8 +288,10 @@ test("name: a version only directly after a configured name", () => {
 
 test("an unlisted tool version is flagged, and the hint says to list the tool in frontmatter tools", () => {
   const f = assertFlags("We ran Node 20 for the test.", "20");
-  assert.match(f.fix, /version/);
+  assert.match(f.fix, /^if it is a version/, "the hint that fits comes first");
   assert.match(f.fix, /frontmatter `tools`/);
+  assert.match(f.fix, /`Node 20`/, "the code example fits the case");
+  assert.ok(!f.fix.includes("seed=42"), f.fix);
 });
 
 test("name: a version directly after a tool named in the contribution's own frontmatter tools passes", () => {
@@ -312,7 +314,36 @@ test("iso-date and version: dates and dotted versions leak no number", () => {
 test("a day before a month gets a hint to write an ISO date", () => {
   const findings = findingsFor("The run on 20 November 2026 was slow.");
   assert.equal(findings.length, 1);
-  assert.match(findings[0].fix, /ISO date/);
+  assert.match(findings[0].fix, /^if it is part of a date, write the date as an ISO date \(2026-11-20\)/, findings[0].fix);
+  assert.ok(!findings[0].fix.includes("seed=42"), findings[0].fix);
+});
+
+test("a numeric citation in brackets is exempt; the same number elsewhere is not", () => {
+  assertClean("As shown in prior work [12], retrieval helps.");
+  assertClean("Two studies agree [3, 12].");
+  assertClean("Several studies agree [11-14].");
+  assertClean("Several studies agree [11\u201314].");
+  assertFlags("The score was [12%] in the log.", "12%");
+  assertFlags("We saw [12 samples] in the log.", "12 samples");
+  assertFlags("We saw 12 of them (see [3]).", "12");
+});
+
+test("a multiplier word and a short unit form are data: 3 times faster, 4 secs", () => {
+  assert.ok(standard.numbers.multiplier_words.includes("times"));
+  assert.ok(standard.numbers.units.includes("secs"));
+  const f = assertFlags("The cache was 3 times faster.", "3 times");
+  assert.match(f.message, /multiplier/);
+  assertFlags("Each call took 4 secs.", "4 secs");
+  assertFlags("We repeated the run 3 times.", "3 times");
+});
+
+test("across one blank line only a caption-shaped line covers a table; a paragraph's marker does not", () => {
+  const table = "| Config | Accuracy |\n| --- | --- |\n| A | 78.9 |";
+  const f = assertFlags(`Accuracy was 91.2% [claim:acc].\n\n${table}`, "78.9", [result("acc", [[91.2, "%"]])]);
+  assert.match(f.message, /carries no claim marker/);
+  assertClean(`Table 2: Accuracy [claim:acc]\n\n${table}`, [result("acc", [[78.9]])]);
+  assertClean(`${table}\n\n[claim:acc]`, [result("acc", [[78.9]])]);
+  assertClean(`Accuracy per configuration [claim:acc]\n${table}`, [result("acc", [[78.9]])]);
 });
 
 test("a decade is not a number; a count of seconds written the same way is", () => {
@@ -432,8 +463,8 @@ test("through runValidation, the Note template's Results table with a registered
 });
 
 test("a Unicode minus is a sign, in the number and in an exponent", () => {
-  assertClean("The change was −3.5 points [claim:d]", [result("d", [[-3.5, "points"]])]);
-  assertFlags("The rate was 4e−5 per call.", "4e−5");
+  assertClean("The change was \u22123.5 points [claim:d]", [result("d", [[-3.5, "points"]])]);
+  assertFlags("The rate was 4e\u22125 per call.", "4e\u22125");
 });
 
 test("code: a bare URL is a link target, and the text around it is still checked", () => {
