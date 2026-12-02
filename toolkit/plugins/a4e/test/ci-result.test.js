@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { runCiResult } from "../checks/ci-result.mjs";
 
 const MARKER = "<!-- a4e-ci-report -->";
@@ -186,4 +188,18 @@ test("missing arguments are refused before any gh call", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the command line parses its flags and refuses to run without GITHUB_REPOSITORY", () => {
+  const script = fileURLToPath(new URL("../checks/ci-result.mjs", import.meta.url));
+  const env = { ...process.env };
+  delete env.GITHUB_REPOSITORY;
+  const r = spawnSync(process.execPath, [script, "--pr", "3", "--jobs", "{}", "--run-url", "https://x/runs/1", "--head-sha", HEAD], {
+    encoding: "utf8", env
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /GITHUB_REPOSITORY is not set/);
+  const bad = spawnSync(process.execPath, [script, "--nope"], { encoding: "utf8", env });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /--nope/);
 });
