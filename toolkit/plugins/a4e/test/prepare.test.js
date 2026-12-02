@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import {
   appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync
 } from "node:fs";
+import { randomInt } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -53,7 +54,18 @@ async function prep(opts) {
 const sessionsDir = (home) => join(home, ".a4e", "sessions");
 const sessionFiles = (home) => (existsSync(sessionsDir(home)) ? readdirSync(sessionsDir(home)) : []);
 const readSession = (home, id) => JSON.parse(readFileSync(join(sessionsDir(home), `${id}.json`), "utf8"));
-const sandboxesNow = () => new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("a4e-sandbox-")));
+// A time no other test uses, so "no sandbox was created" holds even while other test files make sandboxes.
+const uniqueNow = () => new Date(Date.UTC(2001, 0, 1) + randomInt(2 ** 30) * 1000);
+const stampOf = (now) => now.toISOString().replace(/\.\d{3}Z$/, "Z").replace(/[-:]/g, "");
+const sandboxesFor = (now) => readdirSync(tmpdir()).filter((n) => n.startsWith(`a4e-sandbox-${stampOf(now)}-`));
+
+// Replaces text in a file and fails when the text was not there, so an edit never silently does nothing.
+function editFile(file, from, to) {
+  const before = readFileSync(file, "utf8");
+  const after = before.replace(from, to);
+  assert.notEqual(after, before, `${file} has no ${from}`);
+  writeFileSync(file, after);
+}
 
 // A consistent author scorecard for the folder as it is now, built from the bundle and the shipped standard.
 function scorecard(dir, { round = 1, failing = [], handle = HANDLE, previous, edit } = {}) {
@@ -90,46 +102,44 @@ function writeScorecard(dir, card) {
   return file;
 }
 
-function setType(dir, type) {
-  const index = join(dir, "index.md");
-  writeFileSync(index, readFileSync(index, "utf8").replace("type: note", `type: ${type}`));
+function setType(dir, type, from = "note") {
+  editFile(join(dir, "index.md"), new RegExp(`^type: ${from}\\r?$`, "m"), `type: ${type}`);
 }
 
 test("a type: tutorial contribution returns unavailable-type and creates no session", async () => {
   const { dir, home } = setup();
   setType(dir, "tutorial");
-  const before = sandboxesNow();
-  const r = await prep({ dir, mode: "review", home });
+  const now = uniqueNow();
+  const r = await prep({ dir, mode: "review", home, now });
   assert.equal(r.status, "unavailable-type");
   assert.equal(r.message, checks.unavailableTypeMessage(standard, "tutorial"));
   assert.deepEqual(sessionFiles(home), []);
-  assert.deepEqual(sandboxesNow(), before);
+  assert.deepEqual(sandboxesFor(now), []);
 });
 
 test("a contribution failing C-S6 returns script-findings and creates no session", async () => {
   const { dir, home } = setup();
-  const index = join(dir, "index.md");
   const long = "This sentence keeps on going with many plain words so that it runs well past the limit that the style check allows for any single sentence in a Note.";
-  writeFileSync(index, readFileSync(index, "utf8").replace("## Context\n", `## Context\n\n${long}\n`));
-  const before = sandboxesNow();
-  const r = await prep({ dir, mode: "review", home });
+  editFile(join(dir, "index.md"), /^## Context\r?\n/m, `## Context\n\n${long}\n`);
+  const now = uniqueNow();
+  const r = await prep({ dir, mode: "review", home, now });
   assert.equal(r.status, "script-findings");
   assert.ok(r.findings.some((f) => f.check === "C-S6"), JSON.stringify(r.findings));
   for (const f of r.findings) assert.ok(f.fix, "every finding has a fix");
   assert.deepEqual(sessionFiles(home), []);
-  assert.deepEqual(sandboxesNow(), before);
+  assert.deepEqual(sandboxesFor(now), []);
 });
 
 test("a cached round is returned when the key matches", async () => {
   const { dir, home } = setup();
   const file = writeScorecard(dir, scorecard(dir));
-  const before = sandboxesNow();
-  const r = await prep({ dir, mode: "review", home });
+  const now = uniqueNow();
+  const r = await prep({ dir, mode: "review", home, now });
   assert.equal(r.status, "cached");
   assert.equal(r.file, file);
   assert.deepEqual(r.scorecard, JSON.parse(readFileSync(file, "utf8")));
   assert.deepEqual(sessionFiles(home), []);
-  assert.deepEqual(sandboxesNow(), before);
+  assert.deepEqual(sandboxesFor(now), []);
 });
 
 test("a cached round using obsolete criteria is not returned", async () => {
@@ -242,7 +252,7 @@ test("with the previous round's snapshot on this machine index_diff is a unified
   mkdirSync(dirname(snapshot), { recursive: true });
   cpSync(join(dir, "index.md"), snapshot);
   const index = join(dir, "index.md");
-  writeFileSync(index, readFileSync(index, "utf8").replace("## Context\n", "## Context\n\nA new opening line.\n"));
+  editFile(index, /^## Context\r?\n/m, "## Context\n\nA new opening line.\n");
   const r = await prep({ dir, mode: "review", home });
   const previous = JSON.parse(readFileSync(join(r.sandboxDir, "previous.json"), "utf8"));
   assert.match(previous.index_diff, /^--- round-01\/index\.md\n\+\+\+ index\.md\n@@ -\d+,\d+ \+\d+,\d+ @@\n/);
@@ -338,11 +348,25 @@ test("a symbolic link in the contribution is never copied into the sandbox", asy
     }
     throw err;
   }
-  const before = sandboxesNow();
-  const r = await prep({ dir, mode: "review", home });
+  const now = uniqueNow();
+  const r = await prep({ dir, mode: "review", home, now });
   assert.equal(r.status, "script-findings");
   assert.deepEqual(sessionFiles(home), []);
-  assert.deepEqual(sandboxesNow(), before);
+  assert.deepEqual(sandboxesFor(now), []);
+});
+
+// A directory junction needs no extra rights on Windows (elsewhere the type is ignored and it is a plain link).
+test("a linked folder pointing out of the contribution is never followed into the sandbox", async () => {
+  const { dir, home } = setup();
+  const outside = temp("a4e-outside-");
+  writeFileSync(join(outside, "secret.md"), "outside the contribution\n");
+  symlinkSync(outside, join(dir, "evidence", "linked"), "junction");
+  const now = uniqueNow();
+  const r = await prep({ dir, mode: "review", home, now });
+  assert.equal(r.status, "script-findings");
+  assert.ok(r.findings.some((f) => f.check === "C-S8"), JSON.stringify(r.findings));
+  assert.deepEqual(sessionFiles(home), []);
+  assert.deepEqual(sandboxesFor(now), []);
 });
 
 // ---- the command ------------------------------------------------------------------------------------
@@ -380,7 +404,8 @@ test("a4e review prepare exits 1 for script findings and an unavailable type, 2 
   const unavailable = a4e(["review", "prepare", dir, "--handle", HANDLE], home);
   assert.equal(unavailable.code, 1);
   assert.equal(unavailable.json.status, "unavailable-type");
-  writeFileSync(join(dir, "index.md"), readFileSync(join(dir, "index.md"), "utf8").replace("type: tutorial", "type: note").replace("\n## Summary\n", "\n"));
+  setType(dir, "note", "tutorial");
+  editFile(join(dir, "index.md"), /^## Summary\r?\n/m, "");
   const findings = a4e(["review", "prepare", dir, "--handle", HANDLE], home);
   assert.equal(findings.code, 1);
   assert.equal(findings.json.status, "script-findings");

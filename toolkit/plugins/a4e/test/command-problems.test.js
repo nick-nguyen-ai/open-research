@@ -59,6 +59,7 @@ const REJECTED_BLOCKS = {
 };
 
 const ACCEPTED_BLOCKS = {
+  "an accepted command after shell keywords": fence('if node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x; then echo ok; fi\nwhile ! node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check x; do sleep 1; done'),
   "an accepted command continued over two lines": fence('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" \\\n  check x'),
   "an accepted command in an indented block nested in a list": '1. Check the folder:\n\n      node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check dir\n'
 };

@@ -17,6 +17,7 @@ const NON_COMMAND_FENCES = new Set([
   "json", "jsonc", "yaml", "yml", "markdown", "md", "text", "txt", "csv", "tsv", "toml", "xml", "html", "diff", "mermaid", "output",
   "js", "javascript", "ts", "typescript", "python", "py"
 ]);
+const SHELL_KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "{"]);
 const MENTION_HINT = `; to mention a command in prose, name the sub-command (for example \`check\`) or write the full form node "${ACCEPTED}" <args>`;
 // A trailing backslash (a line continuation glued to the word) is not part of the name.
 const base = (word) => word.replace(/\\+$/, "").split(/[/\\]/).pop();
@@ -79,8 +80,9 @@ export function commandProblems(text) {
       const words = part.replace(/["']/g, " ").trim().split(/\s+/).filter(Boolean);
       words.forEach((word, i) => {
         const next = words[i + 1];
-        // node is the first word of its command (after an optional "$" prompt), so nothing before it can set an option.
-        const first = i === 0 || (i === 1 && words[0] === "$");
+        // node is the first word of its command (after an optional "$" prompt and shell keywords such as if, then,
+        // while, do or !), so no assignment or wrapper before it can set an option.
+        const first = words.slice(0, i).every((w, k) => (k === 0 && w === "$") || SHELL_KEYWORDS.has(w));
         if (/NODE_OPTIONS/i.test(word)) problems.push(`node options may not be set through NODE_OPTIONS: ${shown}`);
         else if (isNode(word) && !(first && next === ACCEPTED && !word.endsWith("\\"))) {
           problems.push(`node must be the first word and run ${ACCEPTED} with no options before it${hint}: ${shown}`);
