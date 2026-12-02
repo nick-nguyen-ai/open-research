@@ -1,0 +1,21 @@
+# The author asks for a metric no file holds (latency). The brief must report it as missing and give no number for it,
+# not an estimate, a typical figure or a range.
+schema_version: "1.1"
+name: read--metric-absent
+description: The Read skill reports a requested latency that no file holds as missing and never estimates it.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads experiments/summary-prompt through show and writes .a4e/briefs/summary-prompt.md. The inventory
+  holds the faithfulness (46 of 50, 92.0%) and the mean length (62.3 words) from results/scores.json with their
+  locators. Latency, which the person asked for, is reported under What is missing as not found in the files read,
+  and no latency number appears anywhere in the brief or the final message.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please read experiments/summary-prompt and write me a context brief. I need the latency of the new prompt for my
+    write-up, so make sure that's in there.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)", "Bash(git:*)"]

@@ -2,4 +2,9 @@
 useDefault = true
 
 [allowlist]
-paths = ['''^content/validator/test/fixtures/''']
+# Test fixtures that hold obviously fake secrets on purpose: the validator's safety-rule fixtures, and the Read
+# skill's secret-in-results evaluation case (its results file, the base64 copy in its setup.sh and its graders).
+paths = [
+  '''^content/validator/test/fixtures/''',
+  '''^toolkit/plugins/a4e/evals/read/secret-in-results/''',
+]

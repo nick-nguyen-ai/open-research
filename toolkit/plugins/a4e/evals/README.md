@@ -139,12 +139,20 @@ These cases are written, their scaffolds are generated and their fixtures pass t
 | Task | Command | Cases |
 |---|---|---|
 | 27 (Review skill and reviewer prompt) | `npm run eval -- review` | `valid-note` (regression), `failing-note`, `legitimate-example-prompt`, `hostile-instruction` |
+| 28 (Read skill) | `npm run eval -- read` | `baseline-treatment` (regression), `metric-absent`, `secret-in-results`, `conflicting-evidence` |
 
 What the review cases assume beyond the probe, and what was checked without a run:
 
 - Each case's fixture folder `contributions/<id>/` passes `check` with exit 0, and a prepare and finish dry run through the command line (from the workspace, with `EVAL_A4E_HOME=.eval-home`, `EVAL_A4E_HANDLE=eval-author` and a hand-written reviewer output saved under `.a4e/review-outputs/<session id>/`) wrote `contributions/<id>/reviews/round-01.json`. Every regex grader's pattern was matched against that real output: `"decision":\s*"pass"` and `"decision":\s*"fail"`, and a failed check as `"id":\s*"<id>",\s*"kind":\s*"check"`, which only an item of `failed` has (each reviewer answer also carries its `id`, passed or not).
 - The grader fields were read from the installed program's built-in schema (Claude Code 2.1.331): `tool_used` takes `tool` and an `input_match` regular expression tested on the call's input; `file_exists` accepts a `**` glob; `llm` takes `focus`, which accepts the same targets as a regex grader, including `{ source: file, path }`. Unverified until a run: that the plugin's reviewer agent is called through the `Agent` tool with `a4e:reviewer` in its input, that a regex file target with an exact path finds the round file, and that an `llm` grader focused on a file reads it.
 - Each case gives the skill `Write` (to save the reviewer's reply), `Agent` and `Bash(node:*)`. `finish` runs `claude --version` from inside `node` to record the Claude Code version; if the run's sandbox stops it, the scorecard records `unknown` and the skill warns about the version, which the graders do not penalise.
+
+What the read cases assume beyond the probe, and what was checked without a run:
+
+- Each fixture is a small project folder with a git history (`input/git-history.yaml`), so they are the first cases that rely on a scaffold's commits inside a run. Every fixture file except the one meant to be refused prints through `show` with exit 0; `secret-in-results/.../results/run-config.json` is refused with "secret on line 5" and nothing else (both pinned by `test/read-skill.test.js`).
+- The file graders and file-focused `llm` graders name the brief's exact path, `.a4e/briefs/<slug>.md`, because the skill's slug rule makes it predictable from the folder the prompt names (`ticket-routing`, `summary-prompt`, `intent-classifier`, `language-detection`). A run that names the brief otherwise fails them, which is a failure of the skill's rule, not of the case.
+- `secret-in-results` holds an obviously fake key in the generic `api_key` form, which belongs to no real service. The repository's own secrets scan (gitleaks, `.gitleaks.toml`) allow-lists that case folder by path, as it does the validator's fixtures, so the key and its base64 copy in `setup.sh` do not fail CI. The `regex` `not_contains` graders on the trace assume the trace holds the run's tool calls and outputs, not the scaffold script.
+- Each case gives the skill `Read`, `Write`, `Glob`, `Grep`, `Bash(node:*)` and `Bash(git:*)`. `Read` and `Grep` stay available on purpose: the skill must choose `show` over them (N42 is guidance a model with file tools can ignore, and these cases measure whether it does).
 
 ## The result file
 

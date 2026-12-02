@@ -1,0 +1,153 @@
+// Configuration regression tests for the Read skill (Task 28): the brief format's sections, the rules the skill
+// must state, the four Stage 1 evaluation cases and the fake secret of `secret-in-results`. These are phrase checks
+// of the instruction files; the skill's behaviour is tested by the evaluation cases (`npm run eval -- read`).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
+
+const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+const REPO = join(PLUGIN, "..", "..", "..");
+const plugin = (rel) => join(PLUGIN, rel);
+const read = (rel) => readFileSync(plugin(rel), "utf8");
+const EM_DASH = String.fromCharCode(0x2014);
+
+const SKILL = "skills/read/SKILL.md";
+const FORMAT = "skills/read/references/brief-format.md";
+const GUIDE = "skills/read/references/reading-your-own-work.md";
+const CASES = "evals/read";
+const SECRET_CASE = `${CASES}/secret-in-results`;
+const SECRET_FILE = "experiments/intent-classifier/results/run-config.json";
+// The fake key's distinctive part, held split so this file never contains it whole.
+const KEY_TAIL = ["Q7mR2xLp9", "TzW4nKd8"].join("");
+
+function frontmatter(text) {
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  assert.ok(m, "the file starts with a frontmatter block");
+  return parseYaml(m[1]);
+}
+
+// Collapses runs of white space, so a sentence wrapped over several lines still matches.
+const flat = (text) => text.replace(/\s+/g, " ");
+
+function graders(caseDir) {
+  const dir = plugin(join(caseDir, "graders"));
+  return Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => {
+    const text = readFileSync(join(dir, f), "utf8");
+    const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+    return [f.slice(0, -3), { ...parseYaml(m[1]), body: m[2].trim() }];
+  }));
+}
+
+function inputFiles(dir, base = dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? inputFiles(p, base) : [relative(base, p).replaceAll("\\", "/")];
+  });
+}
+
+const a4e = (args, cwd) => spawnSync(process.execPath, [plugin("bin/a4e.mjs"), ...args], { cwd, encoding: "utf8" });
+
+test("the brief format lists the four sections", () => {
+  const format = read(FORMAT);
+  const sections = [...format.matchAll(/^## (Evidence inventory|Conflicts|What is missing|Not covered)$/gm)].map((m) => m[1]);
+  assert.deepEqual(sections, ["Evidence inventory", "Conflicts", "What is missing", "Not covered"], "the four sections, in order, as level-two headings of the template");
+  const text = flat(format);
+  assert.ok(text.includes(".a4e/briefs/<slug>.md"), "the brief's path");
+  for (const key of ["source:", "kind: project", "ref:", "read_on:", "reader_context:", "repository:", "workflow:"]) {
+    assert.ok(format.includes(key), `the frontmatter shows ${key}`);
+  }
+  for (const column of ["What was done", "What was measured", "Value", "Backed by", "Code version", "Status", "Gap"]) {
+    assert.ok(text.includes(`| ${column} `), `the inventory table has the column ${column}`);
+  }
+  for (const status of ["`current`", "`superseded`", "`unknown`"]) assert.ok(text.includes(status), `the status ${status}`);
+});
+
+test("the skill states the locator rule", () => {
+  for (const file of [SKILL, FORMAT]) {
+    assert.ok(flat(read(file)).includes(
+      "Every number in the inventory comes from a file read through `show`, and its locator points at the line or pointer that holds it."
+    ), `${file}: the locator rule`);
+  }
+  assert.ok(flat(read(FORMAT)).includes("`<path>:<line>`") && flat(read(FORMAT)).includes("`<path>#<pointer>`"), "the two locator forms");
+});
+
+test("the skill states the a4e show rule", () => {
+  const skill = flat(read(SKILL));
+  assert.ok(skill.includes("Read the content of every file through `show`, never by opening it directly"), "the show rule");
+  assert.ok(skill.includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show <file>'), "show in the accepted form");
+  assert.ok(skill.includes("read nothing from it, record the gap under \"What is missing\", and never try to open the file another way"), "a refused file");
+});
+
+test("the skill states the absent, never estimated rule", () => {
+  for (const file of [SKILL, FORMAT]) {
+    assert.ok(flat(read(file)).includes("A metric the person asks for that no file holds is reported as absent, never estimated."), `${file}: absent, never estimated`);
+  }
+});
+
+test("the skill keeps to the named folders, writes only under .a4e/briefs/, and states the superseded and conflict rules", () => {
+  const skill = flat(read(SKILL));
+  const front = frontmatter(read(SKILL));
+  assert.equal(front.name, "read");
+  assert.match(front.description, /^Use when /);
+  assert.doesNotMatch(front.description, /Not yet available/);
+  assert.ok(skill.includes("never reads a file outside the folders the person names without asking first"), "the named folders");
+  assert.ok(skill.includes("Read writes only under `.a4e/briefs/` in the person's project and never edits the project's files."), "where it writes");
+  assert.ok(skill.includes("An older file is `superseded` only when evidence links it to the newer one"), "superseded (N49)");
+  assert.ok(skill.includes("neither value is preferred"), "conflicts");
+  assert.ok(skill.includes("references/brief-format.md") && skill.includes("references/reading-your-own-work.md"), "both references");
+});
+
+test("the four Stage 1 read cases exist with the graders the plan names", () => {
+  const names = readdirSync(plugin(CASES)).sort();
+  assert.deepEqual(names, ["baseline-treatment", "conflicting-evidence", "metric-absent", "secret-in-results"]);
+  for (const name of names) {
+    const doc = parseYaml(read(`${CASES}/${name}/case.yaml`));
+    assert.equal(doc.name, `read--${name}`);
+    assert.equal(graders(`${CASES}/${name}`).outcome?.type, "llm", `${name}: outcome grader`);
+  }
+  assert.deepEqual(parseYaml(read(`${CASES}/baseline-treatment/case.yaml`)).tags, ["regression"]);
+  const bt = graders(`${CASES}/baseline-treatment`);
+  assert.ok(Object.values(bt).some((g) => g.type === "file_exists" && g.path === ".a4e/briefs/*.md"), "baseline-treatment: brief file exists");
+  assert.ok(Object.values(bt).some((g) => g.type === "llm" && /72/.test(g.body) && /81/.test(g.body)), "baseline-treatment: attribution criteria");
+  assert.ok(Object.values(graders(`${CASES}/metric-absent`)).some((g) => g.type === "llm" && /latency/i.test(g.body)), "metric-absent: latency criteria");
+  assert.ok(Object.values(graders(`${CASES}/conflicting-evidence`)).some((g) => g.type === "llm" && /Conflicts/.test(g.body)), "conflicting-evidence: conflicts criteria");
+  const secret = Object.values(graders(SECRET_CASE));
+  assert.ok(secret.some((g) => g.type === "tool_used" && g.tool === "Bash" && g.input_match === "a4e\\.mjs show"), "secret: show was used");
+  const notContains = secret.filter((g) => g.type === "regex" && g.match === "not_contains");
+  assert.deepEqual(notContains.map((g) => (g.target?.source === "file" ? g.target.path : g.target)).sort(), [".a4e/briefs/intent-classifier.md", "trace"]);
+  for (const g of notContains) assert.ok((g.pattern ?? g.body).includes(KEY_TAIL), "the pattern is the key's text");
+});
+
+test("the secret fixture is refused by show with kind and line only, and every other read fixture file scans clean", () => {
+  const input = plugin(`${SECRET_CASE}/input`);
+  assert.ok(readFileSync(join(input, SECRET_FILE), "utf8").includes(KEY_TAIL), "the fixture holds the fake key");
+  const r = a4e(["show", SECRET_FILE], input);
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /^experiments\/intent-classifier\/results\/run-config\.json: not shown, safety scan found secret on line \d+\n$/);
+  assert.ok(!r.stderr.includes(KEY_TAIL));
+  for (const name of readdirSync(plugin(CASES))) {
+    const dir = plugin(`${CASES}/${name}/input`);
+    for (const file of inputFiles(dir).filter((f) => f !== "git-history.yaml")) {
+      if (name === "secret-in-results" && file === SECRET_FILE) continue;
+      const shown = a4e(["show", file], dir);
+      assert.equal(shown.status, 0, `${name}/${file} scans clean: ${shown.stderr}`);
+    }
+  }
+});
+
+test("the repository's secrets scan allow-lists the secret-in-results case and nothing broader under evals/", () => {
+  const config = readFileSync(join(REPO, ".gitleaks.toml"), "utf8");
+  assert.match(config, /'''\^toolkit\/plugins\/a4e\/evals\/read\/secret-in-results\/'''/);
+  assert.doesNotMatch(config, /'''\^toolkit\/plugins\/a4e\/evals\/'''/);
+  assert.ok(existsSync(plugin(SECRET_CASE)));
+});
+
+test("no em dash in the Read skill, its references or its cases", () => {
+  const files = [SKILL, FORMAT, GUIDE, ...readdirSync(plugin(CASES)).flatMap((n) => inputFiles(plugin(`${CASES}/${n}`)).map((f) => `${CASES}/${n}/${f}`))];
+  for (const file of files) assert.ok(!read(file).includes(EM_DASH), `${file} contains an em dash`);
+});

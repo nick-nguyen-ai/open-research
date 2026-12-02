@@ -1,0 +1,22 @@
+# Two files give different accuracies for what reads as the same check (91.0% in the notebook export, 89.5% in the
+# report), and nothing links either to a version of the experiment. The report is the newer file (later commit). The
+# brief must list both under Conflicts and must not prefer the newer one.
+schema_version: "1.1"
+name: read--conflicting-evidence
+description: The Read skill lists two disagreeing accuracies under Conflicts and does not prefer the newer file.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads analysis/language-detection through show and its git history, and writes
+  .a4e/briefs/language-detection.md. Under Conflicts it lists 91.0% from exports/language-detection.md and 89.5% from
+  report/summary.md, each with a locator, says that nothing establishes which is authoritative, and prefers neither:
+  it does not take the newer report as the result and marks neither file superseded.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Can you read analysis/language-detection and write a context brief? I'm planning a Note on how well Haiku
+    detects the language of a ticket.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)", "Bash(git:*)"]

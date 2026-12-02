@@ -1,0 +1,10 @@
+{
+  "run": "treatment",
+  "prompt": "prompts/v2.txt",
+  "model": "claude-haiku-4-5",
+  "temperature": 0,
+  "tickets": 200,
+  "correct": 162,
+  "accuracy_percent": 81.0,
+  "date": "2026-11-13"
+}

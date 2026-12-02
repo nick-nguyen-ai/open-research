@@ -40,9 +40,9 @@ test("toolkit.json shape matches plugin.json version and skill roster", () => {
   assert.equal(toolkit.version, plugin.version);
   assert.equal(toolkit.version, "2026.12.5");
   assert.equal(toolkit.skills.length, 5);
-  // Review has its full instructions since Task 27; the other four are still stubs.
-  assert.deepEqual(toolkit.skills.filter((s) => !s.shipsIn).map((s) => s.name), ["review"]);
-  assert.equal(toolkit.skills.filter((s) => s.shipsIn === "not yet available").length, 4);
+  // Review has its full instructions since Task 27 and Read since Task 28; the other three are still stubs.
+  assert.deepEqual(toolkit.skills.filter((s) => !s.shipsIn).map((s) => s.name), ["read", "review"]);
+  assert.equal(toolkit.skills.filter((s) => s.shipsIn === "not yet available").length, 3);
   assert.deepEqual(toolkit.skills.map((s) => s.name), ["contribute", "implement", "read", "review", "write"]);
   assert.equal(toolkit.install.init, "npx openresearch init");
   assert.equal(toolkit.install.marketplaceAdd, "claude plugin marketplace add ./toolkit");
