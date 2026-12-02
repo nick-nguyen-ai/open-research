@@ -1141,14 +1141,14 @@ var require_binary = __commonJS({
       }
       return result;
     }
-    function isBinary(object) {
+    function isBinary2(object) {
       return NodeBuffer && NodeBuffer.isBuffer(object);
     }
     module2.exports = new Type("tag:yaml.org,2002:binary", {
       kind: "scalar",
       resolve: resolveYamlBinary,
       construct: constructYamlBinary,
-      predicate: isBinary,
+      predicate: isBinary2,
       represent: representYamlBinary
     });
   }
@@ -3355,11 +3355,11 @@ var require_excerpt = __commonJS({
       if (typeof opts.excerpt === "function") {
         return opts.excerpt(file, opts);
       }
-      const sep3 = file.data.excerpt_separator || opts.excerpt_separator;
-      if (sep3 == null && (opts.excerpt === false || opts.excerpt == null)) {
+      const sep4 = file.data.excerpt_separator || opts.excerpt_separator;
+      if (sep4 == null && (opts.excerpt === false || opts.excerpt == null)) {
         return file;
       }
-      const delimiter = typeof opts.excerpt === "string" ? opts.excerpt : sep3 || opts.delimiters[0];
+      const delimiter = typeof opts.excerpt === "string" ? opts.excerpt : sep4 || opts.delimiters[0];
       const idx = file.content.indexOf(delimiter);
       if (idx !== -1) {
         file.excerpt = file.content.slice(0, idx);
@@ -7497,10 +7497,10 @@ var require_resolve_block_map = __commonJS({
       let offset = bm.offset;
       let commentEnd = null;
       for (const collItem of bm.items) {
-        const { start, key, sep: sep3, value } = collItem;
+        const { start, key, sep: sep4, value } = collItem;
         const keyProps = resolveProps.resolveProps(start, {
           indicator: "explicit-key-ind",
-          next: key ?? sep3?.[0],
+          next: key ?? sep4?.[0],
           offset,
           onError,
           parentIndent: bm.indent,
@@ -7514,7 +7514,7 @@ var require_resolve_block_map = __commonJS({
             else if ("indent" in key && key.indent !== bm.indent)
               onError(offset, "BAD_INDENT", startColMsg);
           }
-          if (!keyProps.anchor && !keyProps.tag && !sep3) {
+          if (!keyProps.anchor && !keyProps.tag && !sep4) {
             commentEnd = keyProps.end;
             if (keyProps.comment) {
               if (map.comment)
@@ -7538,7 +7538,7 @@ var require_resolve_block_map = __commonJS({
         ctx.atKey = false;
         if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
           onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-        const valueProps = resolveProps.resolveProps(sep3 ?? [], {
+        const valueProps = resolveProps.resolveProps(sep4 ?? [], {
           indicator: "map-value-ind",
           next: value,
           offset: keyNode.range[2],
@@ -7554,7 +7554,7 @@ var require_resolve_block_map = __commonJS({
             if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
               onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep3, null, valueProps, onError);
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep4, null, valueProps, onError);
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
@@ -7645,7 +7645,7 @@ var require_resolve_end = __commonJS({
       let comment = "";
       if (end) {
         let hasSpace = false;
-        let sep3 = "";
+        let sep4 = "";
         for (const token of end) {
           const { source, type } = token;
           switch (type) {
@@ -7659,13 +7659,13 @@ var require_resolve_end = __commonJS({
               if (!comment)
                 comment = cb;
               else
-                comment += sep3 + cb;
-              sep3 = "";
+                comment += sep4 + cb;
+              sep4 = "";
               break;
             }
             case "newline":
               if (comment)
-                sep3 += source;
+                sep4 += source;
               hasSpace = true;
               break;
             default:
@@ -7708,18 +7708,18 @@ var require_resolve_flow_collection = __commonJS({
       let offset = fc.offset + fc.start.source.length;
       for (let i = 0; i < fc.items.length; ++i) {
         const collItem = fc.items[i];
-        const { start, key, sep: sep3, value } = collItem;
+        const { start, key, sep: sep4, value } = collItem;
         const props = resolveProps.resolveProps(start, {
           flow: fcName,
           indicator: "explicit-key-ind",
-          next: key ?? sep3?.[0],
+          next: key ?? sep4?.[0],
           offset,
           onError,
           parentIndent: fc.indent,
           startOnNewline: false
         });
         if (!props.found) {
-          if (!props.anchor && !props.tag && !sep3 && !value) {
+          if (!props.anchor && !props.tag && !sep4 && !value) {
             if (i === 0 && props.comma)
               onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
             else if (i < fc.items.length - 1)
@@ -7773,8 +7773,8 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap && !sep3 && !props.found) {
-          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep3, null, props, onError);
+        if (!isMap && !sep4 && !props.found) {
+          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep4, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
           if (isBlock(value))
@@ -7786,7 +7786,7 @@ var require_resolve_flow_collection = __commonJS({
           if (isBlock(key))
             onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
           ctx.atKey = false;
-          const valueProps = resolveProps.resolveProps(sep3 ?? [], {
+          const valueProps = resolveProps.resolveProps(sep4 ?? [], {
             flow: fcName,
             indicator: "map-value-ind",
             next: value,
@@ -7797,8 +7797,8 @@ var require_resolve_flow_collection = __commonJS({
           });
           if (valueProps.found) {
             if (!isMap && !props.found && ctx.options.strict) {
-              if (sep3)
-                for (const st of sep3) {
+              if (sep4)
+                for (const st of sep4) {
                   if (st === valueProps.found)
                     break;
                   if (st.type === "newline") {
@@ -7815,7 +7815,7 @@ var require_resolve_flow_collection = __commonJS({
             else
               onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep3, null, valueProps, onError) : null;
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep4, null, valueProps, onError) : null;
           if (valueNode) {
             if (isBlock(value))
               onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
@@ -7995,7 +7995,7 @@ var require_resolve_block_scalar = __commonJS({
           chompStart = i + 1;
       }
       let value = "";
-      let sep3 = "";
+      let sep4 = "";
       let prevMoreIndented = false;
       for (let i = 0; i < contentStart; ++i)
         value += lines[i][0].slice(trimIndent) + "\n";
@@ -8012,24 +8012,24 @@ var require_resolve_block_scalar = __commonJS({
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
-          value += sep3 + indent.slice(trimIndent) + content;
-          sep3 = "\n";
+          value += sep4 + indent.slice(trimIndent) + content;
+          sep4 = "\n";
         } else if (indent.length > trimIndent || content[0] === "	") {
-          if (sep3 === " ")
-            sep3 = "\n";
-          else if (!prevMoreIndented && sep3 === "\n")
-            sep3 = "\n\n";
-          value += sep3 + indent.slice(trimIndent) + content;
-          sep3 = "\n";
+          if (sep4 === " ")
+            sep4 = "\n";
+          else if (!prevMoreIndented && sep4 === "\n")
+            sep4 = "\n\n";
+          value += sep4 + indent.slice(trimIndent) + content;
+          sep4 = "\n";
           prevMoreIndented = true;
         } else if (content === "") {
-          if (sep3 === "\n")
+          if (sep4 === "\n")
             value += "\n";
           else
-            sep3 = "\n";
+            sep4 = "\n";
         } else {
-          value += sep3 + content;
-          sep3 = " ";
+          value += sep4 + content;
+          sep4 = " ";
           prevMoreIndented = false;
         }
       }
@@ -8211,25 +8211,25 @@ var require_resolve_flow_scalar = __commonJS({
       if (!match)
         return source;
       let res = match[1];
-      let sep3 = " ";
+      let sep4 = " ";
       let pos = first.lastIndex;
       line.lastIndex = pos;
       while (match = line.exec(source)) {
         if (match[1] === "") {
-          if (sep3 === "\n")
-            res += sep3;
+          if (sep4 === "\n")
+            res += sep4;
           else
-            sep3 = "\n";
+            sep4 = "\n";
         } else {
-          res += sep3 + match[1];
-          sep3 = " ";
+          res += sep4 + match[1];
+          sep4 = " ";
         }
         pos = line.lastIndex;
       }
       const last = /[ \t]*(.*)/sy;
       last.lastIndex = pos;
       match = last.exec(source);
-      return res + sep3 + (match?.[1] ?? "");
+      return res + sep4 + (match?.[1] ?? "");
     }
     function doubleQuotedValue(source, onError) {
       let res = "";
@@ -9039,14 +9039,14 @@ var require_cst_stringify = __commonJS({
         }
       }
     }
-    function stringifyItem({ start, key, sep: sep3, value }) {
+    function stringifyItem({ start, key, sep: sep4, value }) {
       let res = "";
       for (const st of start)
         res += st.source;
       if (key)
         res += stringifyToken(key);
-      if (sep3)
-        for (const st of sep3)
+      if (sep4)
+        for (const st of sep4)
           res += st.source;
       if (value)
         res += stringifyToken(value);
@@ -10213,18 +10213,18 @@ var require_parser = __commonJS({
         if (this.type === "map-value-ind") {
           const prev = getPrevProps(this.peek(2));
           const start = getFirstKeyStartProps(prev);
-          let sep3;
+          let sep4;
           if (scalar.end) {
-            sep3 = scalar.end;
-            sep3.push(this.sourceToken);
+            sep4 = scalar.end;
+            sep4.push(this.sourceToken);
             delete scalar.end;
           } else
-            sep3 = [this.sourceToken];
+            sep4 = [this.sourceToken];
           const map = {
             type: "block-map",
             offset: scalar.offset,
             indent: scalar.indent,
-            items: [{ start, key: scalar, sep: sep3 }]
+            items: [{ start, key: scalar, sep: sep4 }]
           };
           this.onKeyLine = true;
           this.stack[this.stack.length - 1] = map;
@@ -10377,15 +10377,15 @@ var require_parser = __commonJS({
                 } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
                   const start2 = getFirstKeyStartProps(it.start);
                   const key = it.key;
-                  const sep3 = it.sep;
-                  sep3.push(this.sourceToken);
+                  const sep4 = it.sep;
+                  sep4.push(this.sourceToken);
                   delete it.key;
                   delete it.sep;
                   this.stack.push({
                     type: "block-map",
                     offset: this.offset,
                     indent: this.indent,
-                    items: [{ start: start2, key, sep: sep3 }]
+                    items: [{ start: start2, key, sep: sep4 }]
                   });
                 } else if (start.length > 0) {
                   it.sep = it.sep.concat(start, this.sourceToken);
@@ -10579,13 +10579,13 @@ var require_parser = __commonJS({
             const prev = getPrevProps(parent);
             const start = getFirstKeyStartProps(prev);
             fixFlowSeqItems(fc);
-            const sep3 = fc.end.splice(1, fc.end.length);
-            sep3.push(this.sourceToken);
+            const sep4 = fc.end.splice(1, fc.end.length);
+            sep4.push(this.sourceToken);
             const map = {
               type: "block-map",
               offset: fc.offset,
               indent: fc.indent,
-              items: [{ start, key: fc, sep: sep3 }]
+              items: [{ start, key: fc, sep: sep4 }]
             };
             this.onKeyLine = true;
             this.stack[this.stack.length - 1] = map;
@@ -13814,7 +13814,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve3.call(this, root, ref);
+      let _sch = resolve4.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -13841,7 +13841,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve3(root, ref) {
+    function resolve4(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -14472,55 +14472,55 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve3(baseURI, relativeURI, options2) {
+    function resolve4(baseURI, relativeURI, options2) {
       const schemelessOptions = options2 ? Object.assign({ scheme: "null" }, options2) : { scheme: "null" };
       const resolved = resolveComponent(parse2(baseURI, schemelessOptions), parse2(relativeURI, schemelessOptions), schemelessOptions, true);
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
-    function resolveComponent(base, relative3, options2, skipNormalization) {
+    function resolveComponent(base, relative4, options2, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
         base = parse2(serialize(base, options2), options2);
-        relative3 = parse2(serialize(relative3, options2), options2);
+        relative4 = parse2(serialize(relative4, options2), options2);
       }
       options2 = options2 || {};
-      if (!options2.tolerant && relative3.scheme) {
-        target.scheme = relative3.scheme;
-        target.userinfo = relative3.userinfo;
-        target.host = relative3.host;
-        target.port = relative3.port;
-        target.path = removeDotSegments(relative3.path || "");
-        target.query = relative3.query;
+      if (!options2.tolerant && relative4.scheme) {
+        target.scheme = relative4.scheme;
+        target.userinfo = relative4.userinfo;
+        target.host = relative4.host;
+        target.port = relative4.port;
+        target.path = removeDotSegments(relative4.path || "");
+        target.query = relative4.query;
       } else {
-        if (relative3.userinfo !== void 0 || relative3.host !== void 0 || relative3.port !== void 0) {
-          target.userinfo = relative3.userinfo;
-          target.host = relative3.host;
-          target.port = relative3.port;
-          target.path = removeDotSegments(relative3.path || "");
-          target.query = relative3.query;
+        if (relative4.userinfo !== void 0 || relative4.host !== void 0 || relative4.port !== void 0) {
+          target.userinfo = relative4.userinfo;
+          target.host = relative4.host;
+          target.port = relative4.port;
+          target.path = removeDotSegments(relative4.path || "");
+          target.query = relative4.query;
         } else {
-          if (!relative3.path) {
+          if (!relative4.path) {
             target.path = base.path;
-            if (relative3.query !== void 0) {
-              target.query = relative3.query;
+            if (relative4.query !== void 0) {
+              target.query = relative4.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative3.path[0] === "/") {
-              target.path = removeDotSegments(relative3.path);
+            if (relative4.path[0] === "/") {
+              target.path = removeDotSegments(relative4.path);
             } else {
               if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
-                target.path = "/" + relative3.path;
+                target.path = "/" + relative4.path;
               } else if (!base.path) {
-                target.path = relative3.path;
+                target.path = relative4.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative3.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative4.path;
               }
               target.path = removeDotSegments(target.path);
             }
-            target.query = relative3.query;
+            target.query = relative4.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -14528,7 +14528,7 @@ var require_fast_uri = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative3.fragment;
+      target.fragment = relative4.fragment;
       return target;
     }
     function equal(uriA, uriB, options2) {
@@ -14730,7 +14730,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve3,
+      resolve: resolve4,
       resolveComponent,
       equal,
       serialize,
@@ -18288,8 +18288,170 @@ function walk(dir, excludedPaths, fn) {
   }
 }
 
+// content/validator/src/rules/files.js
+var files_exports = {};
+__export(files_exports, {
+  CHECKS: () => CHECKS6,
+  check: () => check6
+});
+import { readFileSync as readFileSync3 } from "node:fs";
+
+// content/validator/src/files.js
+import { closeSync, lstatSync, openSync, readSync, readdirSync as readdirSync3 } from "node:fs";
+import { isAbsolute, join as join3, posix, relative, resolve as resolve2, sep as sep2 } from "node:path";
+var TEXT_EXTENSIONS = [
+  ".md",
+  ".txt",
+  ".yaml",
+  ".yml",
+  ".json",
+  ".jsonl",
+  ".csv",
+  ".tsv",
+  ".py",
+  ".js",
+  ".mjs",
+  ".ts",
+  ".sh",
+  ".sql",
+  ".r",
+  ".toml",
+  ".ini",
+  ".cfg",
+  ".patch",
+  ".lock"
+];
+var TEXT_FILENAMES = ["Dockerfile", "Makefile", "Containerfile", "Pipfile", "go.sum", "go.mod"];
+var BINARY_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp"];
+var DATA_EXTENSIONS = [".csv", ".tsv", ".jsonl"];
+var MAX_FILE_BYTES = 5 * 1024 * 1024;
+var SIGNATURES = {
+  ".png": [[0, [137, 80, 78, 71, 13, 10, 26, 10]]],
+  ".jpg": [[0, [255, 216, 255]]],
+  ".jpeg": [[0, [255, 216, 255]]],
+  ".gif": [[0, [71, 73, 70, 56]]],
+  ".webp": [[0, [82, 73, 70, 70]], [8, [87, 69, 66, 80]]]
+};
+function extensionOf(path) {
+  const name = posix.basename(String(path).replace(/\\/g, "/"));
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? "" : name.slice(dot);
+}
+function isText(path) {
+  const name = posix.basename(String(path).replace(/\\/g, "/"));
+  return TEXT_FILENAMES.includes(name) || TEXT_EXTENSIONS.includes(extensionOf(name));
+}
+function isBinary(path) {
+  return BINARY_EXTENSIONS.includes(extensionOf(path));
+}
+function imageHeaderOk(abs) {
+  const signature = SIGNATURES[extensionOf(abs)];
+  if (!signature) return false;
+  let fd;
+  try {
+    fd = openSync(abs, "r");
+    const head = Buffer.alloc(12);
+    const n = readSync(fd, head, 0, 12, 0);
+    if (n === 0) return false;
+    return signature.every(([offset, bytes]) => n >= offset + bytes.length && bytes.every((b, i) => head[offset + i] === b));
+  } catch {
+    return false;
+  } finally {
+    if (fd !== void 0) closeSync(fd);
+  }
+}
+function resolveInside(baseDir, relPath) {
+  if (typeof relPath !== "string" || relPath === "") return { ok: false, reason: "missing" };
+  if (isAbsolute(relPath) || relPath.startsWith("/") || /^[A-Za-z]:/.test(relPath)) return { ok: false, reason: "absolute" };
+  if (relPath.includes("\\")) return { ok: false, reason: "backslash" };
+  const segments = relPath.split("/");
+  if (segments.includes("..")) return { ok: false, reason: "parent-segment" };
+  const base = resolve2(baseDir);
+  const abs = resolve2(base, relPath);
+  const rel = relative(base, abs);
+  if (rel === "" || rel === ".." || rel.startsWith(".." + sep2) || isAbsolute(rel)) return { ok: false, reason: "outside" };
+  let current = base;
+  for (const segment of segments) {
+    if (segment === "" || segment === ".") continue;
+    current = join3(current, segment);
+    let stat;
+    try {
+      stat = lstatSync(current);
+    } catch {
+      return { ok: false, reason: "missing" };
+    }
+    if (stat.isSymbolicLink()) return { ok: false, reason: "symlink" };
+  }
+  return { ok: true, abs };
+}
+function listFiles(contributionDir, { exclude = [] } = {}) {
+  const base = resolve2(contributionDir);
+  const files = [];
+  const walk2 = (dir, prefix) => {
+    for (const name of readdirSync3(dir)) {
+      if (prefix === "" && exclude.includes(name)) continue;
+      const abs = join3(dir, name);
+      const path = prefix === "" ? name : `${prefix}/${name}`;
+      const stat = lstatSync(abs);
+      if (stat.isSymbolicLink()) files.push({ path, abs, size: stat.size, symlink: true });
+      else if (stat.isDirectory()) walk2(abs, path);
+      else files.push({ path, abs, size: stat.size, symlink: false });
+    }
+  };
+  walk2(base, "");
+  return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
+}
+function inventories(contributionDir) {
+  return {
+    fingerprint: listFiles(contributionDir, { exclude: ["reviews", "a4e.yaml"] }),
+    submission: listFiles(contributionDir, { exclude: ["a4e.yaml"] }),
+    scan: listFiles(contributionDir, { exclude: ["a4e.yaml"] })
+  };
+}
+
+// content/validator/src/rules/files.js
+var CHECKS6 = ["C-S8"];
+var utf8 = new TextDecoder("utf-8", { fatal: true });
+function check6(content) {
+  const findings = [];
+  for (const c of content.contributions) {
+    for (const f of inventories(c.dir).submission) {
+      const problem = (message, fix) => findings.push({ file: f.abs, rule: "files", check: "C-S8", message, fix });
+      if (f.symlink) {
+        problem(`${f.path} is a symbolic link`, `replace ${f.path} with a regular file, or delete it`);
+        continue;
+      }
+      const text = isText(f.path);
+      const image = isBinary(f.path);
+      if (!text && !image) {
+        problem(
+          `${f.path} is not an allowed file type`,
+          `delete ${f.path}, or convert it to an allowed type (Markdown, CSV, JSON, YAML, source code or a PNG, JPEG, GIF or WebP image); SVG, notebooks, PDFs and archives are not allowed`
+        );
+        continue;
+      }
+      if (f.size > MAX_FILE_BYTES) {
+        problem(`${f.path} is larger than 5 MB`, `shrink ${f.path} below 5 MB, or leave it out`);
+      }
+      if (text) {
+        try {
+          utf8.decode(readFileSync3(f.abs));
+        } catch {
+          problem(`${f.path} is not valid UTF-8 text`, `save ${f.path} as UTF-8, or delete it if it is not text`);
+        }
+      } else if (!imageHeaderOk(f.abs)) {
+        problem(
+          `${f.path} is empty or its contents do not match its extension`,
+          `replace ${f.path} with a real image of the type its extension names, or delete it`
+        );
+      }
+    }
+  }
+  return findings;
+}
+
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -18313,8 +18475,8 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync3, readFileSync as readFileSync3, statSync as statSync3, writeFileSync } from "node:fs";
-import { dirname as dirname2, relative as relative2, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync3, readFileSync as readFileSync4, statSync as statSync3, writeFileSync } from "node:fs";
+import { dirname as dirname2, relative as relative3, resolve as resolve3 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -18331,7 +18493,7 @@ function affectedIds(changedPaths) {
 }
 
 // content/validator/src/report.js
-import { isAbsolute, relative, sep as sep2 } from "node:path";
+import { isAbsolute as isAbsolute2, relative as relative2, sep as sep3 } from "node:path";
 var REPORT_MARKER = "<!-- a4e-ci-report -->";
 var JOB_FIXES = {
   gate: "run `npm run validate` locally",
@@ -18349,10 +18511,10 @@ function checkText(standard, id) {
   return checks.find((c) => c.id === id)?.text ?? null;
 }
 function displayPath(file, root) {
-  if (!root || !isAbsolute(file)) return file;
-  const rel = relative(root, file);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return file;
-  return rel.split(sep2).join("/");
+  if (!root || !isAbsolute2(file)) return file;
+  const rel = relative2(root, file);
+  if (rel === "" || rel.startsWith("..") || isAbsolute2(rel)) return file;
+  return rel.split(sep3).join("/");
 }
 function section(heading, items) {
   const lines = [`#### ${heading}`, ""];
@@ -18432,24 +18594,24 @@ var OPTIONS = {
 var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
-  const path = resolve2(value);
+  const path = resolve3(value);
   if (!existsSync3(path) || !statSync3(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
-  const path = resolve2(value);
+  const path = resolve3(value);
   if (!existsSync3(path) || !statSync3(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync3(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync4(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
-  const path = resolve2(value);
+  const path = resolve3(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync3(path, "utf8"));
+    rule = JSON.parse(readFileSync4(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -18489,7 +18651,7 @@ async function main(argv, { stdout, stderr }) {
     const output = { findings, notices: opts.notices };
     if (values.report !== void 0) {
       const repoRoot = dirname2(root ?? opts.contributionDir);
-      writeFileSync(resolve2(values.report), renderReport({ findings, jobs: [] }, null, { root: repoRoot }) ?? "");
+      writeFileSync(resolve3(values.report), renderReport({ findings, jobs: [] }, null, { root: repoRoot }) ?? "");
       Object.assign(output, autoMerge(opts.changedPaths ?? [], mergeRule));
     }
     if (values.json) {
@@ -18502,7 +18664,7 @@ async function main(argv, { stdout, stderr }) {
 `);
     } else {
       for (const f of findings) {
-        stderr.write(`${relative2(process.cwd(), f.file)}  [${f.check ?? f.rule}]  ${f.message}
+        stderr.write(`${relative3(process.cwd(), f.file)}  [${f.check ?? f.rule}]  ${f.message}
 `);
         if (f.fix) stderr.write(`    fix: ${f.fix}
 `);
@@ -18524,12 +18686,21 @@ ${findings.length} problem(s) found
   }
 }
 export {
+  BINARY_EXTENSIONS,
+  DATA_EXTENSIONS,
   REPORT_MARKER,
+  TEXT_EXTENSIONS,
+  TEXT_FILENAMES,
   autoMerge,
   getValidator,
+  imageHeaderOk,
+  inventories,
+  isText,
+  listFiles,
   loadContent,
   loadContribution,
   main,
   renderReport,
+  resolveInside,
   runValidation
 };

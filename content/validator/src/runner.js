@@ -4,8 +4,9 @@ import * as templateRule from "./rules/template.js";
 import * as crossrefRule from "./rules/crossrefs.js";
 import * as linksRule from "./rules/links.js";
 import * as secretsRule from "./rules/secrets.js";
+import * as filesRule from "./rules/files.js";
 
-export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, secretsRule];
+export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, secretsRule, filesRule];
 
 // Validates the content tree at `root`, or just the one folder `opts.contributionDir` (which wins
 // when both are given). Every rule receives the same `ctx`; see section 2.2 of the plan.

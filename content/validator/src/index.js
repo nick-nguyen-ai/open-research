@@ -3,3 +3,7 @@ export { loadContent, loadContribution } from "./load.js";
 export { getValidator } from "./schemas.js";
 export { main } from "./cli.js";
 export { renderReport, autoMerge, REPORT_MARKER } from "./report.js";
+export {
+  TEXT_EXTENSIONS, TEXT_FILENAMES, BINARY_EXTENSIONS, DATA_EXTENSIONS,
+  isText, imageHeaderOk, resolveInside, listFiles, inventories
+} from "./files.js";
