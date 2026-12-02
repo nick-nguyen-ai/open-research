@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { checkScaffolds, findCases } from "./build-scaffold.mjs";
+import { ScaffoldError, checkScaffolds, findCases } from "./build-scaffold.mjs";
 
 const EVALS_DIR = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = resolve(EVALS_DIR, "..");
@@ -129,7 +129,14 @@ export async function main(argv, {
     stderr.write(`eval: no evaluation case ${caseName === undefined ? `for skill "${skill}"` : `"${skill}/${caseName}"`} under ${evalsDir}\n`);
     return 2;
   }
-  const stale = checkScaffolds(evalsDir);
+  let stale;
+  try {
+    stale = checkScaffolds(evalsDir);
+  } catch (err) {
+    if (!(err instanceof ScaffoldError)) throw err;
+    stderr.write(`eval: ${err.message}\n`);
+    return 2;
+  }
   if (stale.length > 0) {
     for (const path of stale) stderr.write(`stale or missing: ${path}\n`);
     stderr.write("eval: run node toolkit/plugins/a4e/evals/build-scaffold.mjs and commit the result first\n");
@@ -145,7 +152,14 @@ export async function main(argv, {
       "--no-publish", "--json", json, "--ablation", ablation, "--trust-plugin",
       "--allow-tools", ...ALLOW_TOOLS
     ];
-    const { code } = await exec("claude", args, { cwd: repoRoot });
+    let code;
+    try {
+      ({ code } = await exec("claude", args, { cwd: repoRoot }));
+    } catch (err) {
+      const reason = err?.code === "ENOENT" ? "claude was not found on the PATH; install Claude Code at the version in compat.json" : String(err?.message ?? err).split(/\r?\n/)[0];
+      stderr.write(`eval: could not run claude plugin eval: ${reason}\n`);
+      return 2;
+    }
     let rows;
     try {
       if (!existsSync(json)) throw new Error(`claude plugin eval exited ${code} and wrote no result`);

@@ -109,8 +109,8 @@ test("with EVAL_A4E_GIT_LOG set, every git command a4e runs is appended to that 
   try {
     const log = join(work, ".eval-logs", "git-calls.log");
     await defaultExec("git", ["--version"], { env: cleanEnv({ EVAL_A4E_GIT_LOG: log }) });
-    await defaultExec("git", ["config", "--get", "a4e.no-such-key"], { env: cleanEnv({ EVAL_A4E_GIT_LOG: log }) }).catch(() => {});
-    assert.equal(readFileSync(log, "utf8"), "git --version\ngit config --get a4e.no-such-key\n");
+    await defaultExec("git", ["--exec-path"], { env: cleanEnv({ EVAL_A4E_GIT_LOG: log }) });
+    assert.equal(readFileSync(log, "utf8"), "git --version\ngit --exec-path\n");
     await defaultExec("git", ["--version"], { env: cleanEnv() });
     assert.equal(readFileSync(log, "utf8").split("\n").length, 3, "nothing is logged without the variable");
   } finally {
@@ -428,6 +428,33 @@ test("eval.mjs runs nothing when a setup.sh is stale, the skill or case is unkno
     assert.match(opts.stderr.text, /build-scaffold\.mjs/);
     assert.equal(exec.calls.length, 0);
     assert.equal(readFileSync(attempts, "utf8").split("\n").length, 2, "no row is written");
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("eval.mjs exits 2 with one line when claude cannot start, and writes no row", async () => {
+  const { evals, attempts } = evalSuite();
+  try {
+    const exec = async () => { throw Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" }); };
+    const opts = evalOptions(evals, attempts, exec);
+    assert.equal(await evalMain(["skill-a"], opts), 2);
+    assert.equal(opts.stderr.text, "eval: could not run claude plugin eval: claude was not found on the PATH; install Claude Code at the version in compat.json\n");
+    assert.equal(readFileSync(attempts, "utf8").split("\n").length, 2);
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("eval.mjs exits 2 with one line when a fixture is refused by build-scaffold, and runs nothing", async () => {
+  const { evals, attempts } = evalSuite();
+  try {
+    writeFile(join(evals, "skill-a", "case-a", "input", "it's.txt"), "x");
+    const exec = stubClaude([["skill-a--case-a", 1]]);
+    const opts = evalOptions(evals, attempts, exec);
+    assert.equal(await evalMain(["skill-a"], opts), 2);
+    assert.match(opts.stderr.text, /^eval: .*it's\.txt.*rename it\n$/);
+    assert.equal(exec.calls.length, 0);
   } finally {
     rmSync(evals, { recursive: true, force: true });
   }

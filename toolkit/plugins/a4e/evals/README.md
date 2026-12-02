@@ -22,7 +22,7 @@ npm run eval -- <skill> [case] [--runs <n>] [--ablation none|with-without]
 
 `--trust-plugin` answers the first-run trust question that `claude plugin eval` asks in an untrusted plugin folder, so the non-interactive run cannot block (preflight ruling R14). Pass it only because this is our own plugin. `--ablation none` is the default here because the installed version defaults to `with-without`, which doubles the cost; use `--ablation with-without` to measure the plugin's effect.
 
-WSL2 setup (owner action): install Node.js 20 or later and Claude Code at the version in `compat.json`, sign in, and clone the repository **inside the WSL file system** (for example `~/src/OpenResearch`), not under `/mnt/c` or `/mnt/d`. The installed `claude plugin eval` puts the Windows side out of reach of the sandboxed shell under WSL, so a clone on a Windows drive may be refused or unreadable from the run (inferred from the program's messages, not yet observed).
+WSL2 setup (owner action): install Node.js 20 or later and Claude Code at the version in `compat.json`, sign in, clone the repository **inside the WSL file system** (for example `~/src/OpenResearch`), not under `/mnt/c` or `/mnt/d`, and run `npm ci` at the repository root (the scripts need the `yaml` package). The installed `claude plugin eval` puts the Windows side out of reach of the sandboxed shell under WSL, so a clone on a Windows drive may be refused or unreadable from the run (inferred from the program's messages, not yet observed).
 
 Do not set any `EVAL_*` variable in your own shell: `claude plugin eval` passes the operator's `EVAL_*` variables into every run, where they would override a case's own.
 
@@ -118,12 +118,15 @@ The command rule in `lib/command-problems.mjs` scans only `skills/**/*.md` and `
 Run it once, from the repository root inside WSL2:
 
 ```
+npm ci
 npm run eval -- probe workspace
 ```
 
 Then record here the date, the Claude Code version and the result of each grader. If an assumption fails, record the observed behaviour and change `build-scaffold.mjs` and the variables above to match before any other case is trusted.
 
 What is known without a run (read from the installed program's help and its built-in messages, Claude Code 2.1.331, so still unverified): a scaffold's files are described as created "in the run's working directory"; `execution.env` keys must match `^EVAL_[A-Z0-9_]*$` and are merged into the run's environment; the run's `HOME` is a temporary folder of its own. On this machine `setup.sh` was run with Git Bash in an empty folder and recreated `probe.txt` byte for byte.
+
+The probe has no `git-history.yaml` and no `.eval-bin/` stub, so it does not show either that git commits made by a scaffold or stubs under `.eval-bin/` work inside a run. Both stay unverified until the first case that uses them passes.
 
 ## The result file
 
@@ -150,7 +153,15 @@ A case that needs a reply delivered only when the agent asks (approval gates, "v
 
 ## Differences from the plan, found in Claude Code 2.1.331
 
-- `--trust-plugin` is added to the invocation (first-run trust question; ruling R14).
-- Cases list their tools in `execution.allowed_tools` as well (see case.yaml above).
-- `--ablation` defaults to `with-without` in the installed version; `eval.mjs` passes `none` unless asked.
-- The probe lives at `probe/workspace/` as case `probe--workspace` (ruling C8), with an `outcome` grader and a `scaffold-ran-here` grader besides the two the plan names, and `runs: 1`, `max_turns: 10`, `timeout_seconds: 300` (a one-command task).
+Checked against `claude plugin eval --help` and, where the help is silent, the installed program's built-in schema and messages (read only; no evaluation was run). Every flag the plan uses exists: `--case`, `--scaffold`, `--allow-tools`, `--no-publish`, `--json`, `--ablation`, `--runs`.
+
+1. The first run in an untrusted plugin folder asks for confirmation; `--trust-plugin` answers it and is added to the invocation (ruling R14).
+2. `--ablation` defaults to `with-without` whenever a plugin resolves; `eval.mjs` passes `none` unless asked.
+3. A tool beyond the read-only set is available only when the case lists it in `execution.allowed_tools` (default empty) and the operator grants it with `--allow-tools`. The plan's case.yaml fields do not include `allowed_tools`; every case lists it.
+4. `execution.env` accepts only keys matching `^EVAL_[A-Z0-9_]*$`, merged verbatim into the run's environment; the operator's own `EVAL_*` variables also pass into every run.
+5. Each run has a temporary `HOME` of its own; `EVAL_A4E_HOME` is still needed so the A4E home is a known workspace folder.
+6. Under WSL the Windows-side mounts are put out of the sandboxed shell's reach, and a run is refused when they cannot be determined; hence the clone inside the WSL file system.
+7. The case schema matches the plan's fields (`schema_version` up to 1.x, `runs` at most 50, `max_turns` at most 200, `timeout_seconds` at most 3600). Grader types are `regex` (targets `trace`, `last_message`, `files`, `mock_calls`, `{ source: file, path }`; `match` contains, not_contains or count:N), `tool_used` (`input_match`, `min`, `max`), `tool_order`, `file_exists`, `llm` (`criteria`, `focus`) and `baseline` (not used here).
+8. The `--json` result format is not documented; see "The result file".
+
+The probe lives at `probe/workspace/` as case `probe--workspace` (ruling C8). Besides the two graders the plan names, it has an `outcome` grader and a `scaffold-ran-here` grader. It uses `runs: 1`, `max_turns: 10` and `timeout_seconds: 300` for a one-command task.

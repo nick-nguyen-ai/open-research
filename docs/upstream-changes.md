@@ -381,6 +381,6 @@ Three rules govern this file:
 **Files:** `toolkit/plugins/a4e/evals/**`, `toolkit/plugins/a4e/{lib/config.mjs,lib/session.mjs,bin/a4e.mjs,package.json}`, `toolkit/plugins/a4e/test/evals.test.js`, `content/validator/test/gitattributes.test.js`, `package.json`, `package-lock.json`, `.gitattributes`
 **Porting steps:**
 1. Copy `evals/` and the test; copy the `config.mjs`, `session.mjs` and `a4e.mjs` changes; add the `.gitattributes` lines and the `eval` script.
-2. Evaluations need WSL2 (or Linux or macOS) with Node.js 20+, Claude Code at the version in `compat.json`, and the repository cloned inside the Linux file system.
+2. Evaluations need WSL2 (or Linux or macOS) with Node.js 20+, Claude Code at the version in `compat.json`, the repository cloned inside the Linux file system, and `npm ci` run at its root.
 3. Run the probe once (`npm run eval -- probe workspace`) and record its result in `evals/README.md` before trusting other cases.
 **Check:** `npm test` passes; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` prints "every setup.sh is up to date"; on native Windows `npm run eval -- probe` prints the WSL2 message and exits 2.
