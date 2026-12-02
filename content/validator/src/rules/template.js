@@ -3,7 +3,7 @@
 // contribution's frontmatter), not from this file. A contribution whose type the standard does not
 // have is the schema rule's finding (C-S1), so it is skipped here.
 import { sectionOf } from "../prose.js";
-import { appliesTo } from "../standard.js";
+import { appliesTo, typeConfig } from "../standard.js";
 
 export const CHECKS = ["C-S2"];
 
@@ -18,7 +18,7 @@ function requiredSections(type, frontmatter) {
 export function check(content, ctx) {
   const findings = [];
   for (const c of content.contributions) {
-    const type = ctx.standard.types[c.frontmatter.type];
+    const type = typeConfig(ctx.standard, c.frontmatter.type);
     if (!type) continue;
     for (const heading of requiredSections(type, c.frontmatter)) {
       // sectionOf reads `##` headings only and ignores headings inside code and comments.

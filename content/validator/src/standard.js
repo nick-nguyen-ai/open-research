@@ -201,8 +201,13 @@ export function appliesTo(appliesWhen, frontmatter) {
 }
 
 // The common checks plus the type's checks that apply to this contribution's frontmatter.
+// The standard's config for a type, or undefined; a name such as "toString" is never a type.
+export function typeConfig(standard, type) {
+  return typeof type === "string" && Object.hasOwn(standard.types, type) ? standard.types[type] : undefined;
+}
+
 export function applicableChecks(standard, frontmatter) {
-  const type = standard.types[frontmatter?.type];
+  const type = typeConfig(standard, frontmatter?.type);
   if (!type) throw new Error(`type ${JSON.stringify(frontmatter?.type)} is not available in this standard`);
   return [...standard.common, ...type.checks].filter((c) => appliesTo(c.applies_when, frontmatter));
 }
@@ -215,7 +220,7 @@ const TYPE_NAMES = {
   "technical-report": ["Technical report", "Technical reports"],
   paper: ["Paper", "Papers"]
 };
-const name = (type, plural) => TYPE_NAMES[type]?.[plural ? 1 : 0] ?? String(type);
+const name = (type, plural) => (Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[type][plural ? 1 : 0] : String(type));
 
 // The one message every skill and the script checks give for a type the standard does not have
 // (spec 6.1, "Available types"), for example "Technical reports are not available in version

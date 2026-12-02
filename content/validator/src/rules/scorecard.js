@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { combine, ReviewOutputError } from "../combine.js";
 import { fingerprint, FingerprintError, manifest } from "../fingerprint.js";
 import { formatErrors, getValidator } from "../schemas.js";
-import { applicableChecks } from "../standard.js";
+import { applicableChecks, typeConfig } from "../standard.js";
 
 // Scorecard verification (spec 5.5, 6.2, 6.6 step 3). What it proves: that a scorecard has not been
 // edited since it was written (immutability against main), that its recorded combined result,
@@ -127,13 +127,13 @@ function checkLatest(c, round, ctx, findings) {
     findings.push(finding(file, `${at} was made with ${mismatched.join(", ")}`, `update the a4e plugin to version ${wanted} and review again`));
   }
 
-  const typeConfig = standard.types[c.frontmatter?.type];
-  if (!typeConfig) {
+  const typeCfg = typeConfig(standard, c.frontmatter?.type);
+  if (!typeCfg) {
     findings.push(finding(file, `${at} cannot be recomputed: type ${JSON.stringify(c.frontmatter?.type)} is not available in version ${wanted} of the A4E standard`, "use a type the standard has and review again"));
   } else {
     let result = null;
     try {
-      result = combine(typeConfig, applicableChecks(standard, c.frontmatter), data.reviewers);
+      result = combine(typeCfg, applicableChecks(standard, c.frontmatter), data.reviewers);
     } catch (err) {
       if (!(err instanceof ReviewOutputError)) throw err;
       findings.push(finding(file, `the reviewers' answers in ${at} cannot be combined: ${err.message}`, "run the Review skill again; a scorecard is written by the skill and never edited"));

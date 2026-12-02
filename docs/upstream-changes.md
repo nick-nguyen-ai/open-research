@@ -305,3 +305,10 @@ Three rules govern this file:
 2. Skills run `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" ...` only; copy the SKILL.md command test from `test/cli.test.js`.
 3. Set `A4E_HOME` to a temporary folder in any test that runs the command.
 **Check:** `npm test` passes from the repository root; `node toolkit/plugins/a4e/bin/a4e.mjs check <a Note folder>` prints each finding with a fix and works from a folder that holds nothing but a copy of the plugin.
+
+## 2026-12-03 - Review fixes for the a4e command (N42, N04)
+**What and why:** `standard.js` exports `typeConfig(standard, type)`, which looks a type up with `Object.hasOwn`; every type lookup (schema, template, scorecard rules, `applicableChecks`, `unavailableTypeMessage`) uses it, so a type named `toString` or `constructor` is an unknown type and no longer crashes a rule. In the command: `show` decides text or binary by content (NUL or invalid UTF-8 is binary and prints type and size), unknown options exit 2 and `--` ends options, `scan` on a folder skips `.git` and `node_modules`, `check` leaves an unavailable type to the bundle's schema rule (C-S1), and `config set platform` refuses a subfolder of a repository and says when git is missing. The rule for how skills run the command is `lib/command-problems.mjs` and covers every `.md` under `skills/` and `agents/`.
+**Contracts affected:** `typeConfig` is exported from `src/index.js` and the bundle; no change to the standard, so no new release.
+**Files:** `content/validator/src/{standard,index}.js`, `content/validator/src/rules/{schema,template,scorecard}.js`, `toolkit/plugins/a4e/{bin/a4e.mjs,lib/config.mjs,lib/command-problems.mjs}`, their tests, the bundle
+**Porting steps:** copy the files above, rebuild the bundle.
+**Check:** `npm test` passes; `a4e check` on a Note with `type: toString` prints findings and exits 1.

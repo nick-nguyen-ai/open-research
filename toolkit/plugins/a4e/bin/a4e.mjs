@@ -37,40 +37,54 @@ function stat(path) {
   }
 }
 
-function folderArg(command, args) {
-  const given = args.filter((a) => !a.startsWith("--"));
-  if (given.length !== 1) throw new UsageError(`a4e ${command} takes one folder: a4e ${command} <dir>`);
-  const path = resolve(given[0]);
-  if (!stat(path)?.isDirectory()) throw new UsageError(`${given[0]}: ${path} is not a folder`);
+// Splits arguments into positionals and the allowed flags; "--" ends the options, so a path may start with "-".
+function parseArgs(args, allowed = []) {
+  const positionals = [];
+  const flags = new Set();
+  let options = true;
+  for (const arg of args) {
+    if (!options || arg === "-" || !arg.startsWith("-")) positionals.push(arg);
+    else if (arg === "--") options = false;
+    else if (allowed.includes(arg)) flags.add(arg);
+    else throw new UsageError(`unknown option ${arg}`);
+  }
+  return { positionals, flags };
+}
+
+function folderArg(command, positionals) {
+  if (positionals.length !== 1) throw new UsageError(`a4e ${command} takes one folder: a4e ${command} <dir>`);
+  const path = resolve(positionals[0]);
+  if (!stat(path)?.isDirectory()) throw new UsageError(`${positionals[0]}: ${path} is not a folder`);
   return path;
 }
 
+// The plugin's own standard decides everything, including a type it does not have: the bundle's schema rule
+// reports that exactly as CI does.
 async function check(args, { stdout, stderr }, checks) {
-  const json = args.includes("--json");
-  const unknown = args.filter((a) => a.startsWith("--") && a !== "--json");
-  if (unknown.length) throw new UsageError(`unknown option ${unknown[0]}`);
-  const dir = folderArg("check", args);
-  const standardDir = join(PLUGIN_DIR, "standard");
-  const standard = checks.loadStandard(standardDir);
-
-  // A type the standard does not have is named once, not buried among the other findings.
-  const type = checks.loadContribution(dir).contributions[0]?.frontmatter?.type;
-  if (typeof type === "string" && !standard.types[type]) {
-    const message = checks.unavailableTypeMessage(standard, type);
-    const fix = "write this as one of the available types, or wait for a release that has this type";
-    if (json) stdout.write(`${JSON.stringify({ findings: [{ file: join(dir, "index.md"), rule: "type", message, fix }], notices: [] }, null, 2)}\n`);
-    else stderr.write(`${message}\n    fix: ${fix}\n`);
-    return 1;
-  }
-  const argv = ["--contribution", dir, "--standard", standardDir, ...(json ? ["--json"] : [])];
+  const { positionals, flags } = parseArgs(args, ["--json"]);
+  const dir = folderArg("check", positionals);
+  const argv = ["--contribution", dir, "--standard", join(PLUGIN_DIR, "standard"), ...(flags.has("--json") ? ["--json"] : [])];
   return checks.main(argv, { stdout, stderr });
 }
 
+// Valid UTF-8 with no NUL byte: what this command calls text, whatever the file is named.
+function isTextContent(bytes) {
+  if (bytes.includes(0)) return false;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function show(args, { stdout, stderr }, checks) {
-  if (args.length !== 1) throw new UsageError("a4e show takes one file: a4e show <file>");
-  const file = resolve(args[0]);
+  const { positionals } = parseArgs(args);
+  if (positionals.length !== 1) throw new UsageError("a4e show takes one file: a4e show <file>");
+  const name = positionals[0];
+  const file = resolve(name);
   const info = stat(file);
-  if (!info?.isFile()) throw new UsageError(`${args[0]}: ${file} is not a file`);
+  if (!info?.isFile()) throw new UsageError(`${name}: ${file} is not a file`);
   let results;
   try {
     results = checks.scanFiles(dirname(file), [basename(file)]);
@@ -80,24 +94,21 @@ async function show(args, { stdout, stderr }, checks) {
   // Only the kind and the line of a hit are ever printed, never a part of what matched.
   const hits = results.filter((r) => r.kind !== "unscanned-binary");
   if (hits.length) {
-    for (const h of hits) stderr.write(`${args[0]}: not shown, safety scan found ${h.kind} on line ${h.line}\n`);
+    for (const h of hits) stderr.write(`${name}: not shown, safety scan found ${h.kind} on line ${h.line}\n`);
     return 1;
   }
-  if (results.some((r) => r.kind === "unscanned-binary")) {
-    const type = IMAGE_TYPES[extensionOf(file)] ?? "binary";
-    stdout.write(`${args[0]}: ${type}, ${info.size} bytes, content not shown\n`);
+  const bytes = readFileSync(file);
+  const image = results.some((r) => r.kind === "unscanned-binary");
+  if (image || !isTextContent(bytes)) {
+    stdout.write(`${name}: ${image ? (IMAGE_TYPES[extensionOf(file)] ?? "image") : "binary data"}, ${info.size} bytes, content not shown\n`);
     return 0;
   }
-  if (!checks.isText(file)) {
-    stderr.write(`${args[0]}: not shown, ${extensionOf(file) || "this"} files are not shown as text\n`);
-    return 1;
-  }
-  stdout.write(readFileSync(file, "utf8"));
+  stdout.write(bytes.toString("utf8"));
   return 0;
 }
 
 async function fingerprint(args, { stdout, stderr }, checks) {
-  const dir = folderArg("fingerprint", args);
+  const dir = folderArg("fingerprint", parseArgs(args).positionals);
   try {
     stdout.write(`${checks.fingerprint(dir)}\n`);
   } catch (err) {
@@ -108,15 +119,20 @@ async function fingerprint(args, { stdout, stderr }, checks) {
   return 0;
 }
 
+const SKIPPED_FOLDERS = new Set([".git", "node_modules"]);
+
 async function scan(args, { stdout }, checks) {
-  if (args.length === 0) throw new UsageError("a4e scan takes at least one path: a4e scan <path...>");
+  const { positionals } = parseArgs(args);
+  if (positionals.length === 0) throw new UsageError("a4e scan takes at least one path: a4e scan <path...>");
   let hits = 0;
-  for (const arg of args) {
+  for (const arg of positionals) {
     const path = resolve(arg);
     const info = stat(path);
     if (!info) throw new UsageError(`${arg}: ${path} does not exist`);
     const base = info.isDirectory() ? path : dirname(path);
-    const names = info.isDirectory() ? checks.listFiles(path).map((f) => f.path ?? f) : [basename(path)];
+    const names = info.isDirectory()
+      ? checks.listFiles(path, { exclude: [...SKIPPED_FOLDERS] }).map((f) => f.path).filter((p) => !p.split("/").some((s) => SKIPPED_FOLDERS.has(s)))
+      : [basename(path)];
     let results;
     try {
       results = checks.scanFiles(base, names);
@@ -133,8 +149,8 @@ async function scan(args, { stdout }, checks) {
 }
 
 async function config(args, { stdout }, { home, exec }) {
-  const [verb, key, value, ...rest] = args;
-  if (verb === "get" && args.length === 1) {
+  const [verb, key, value, ...rest] = parseArgs(args).positionals;
+  if (verb === "get" && key === undefined) {
     const stored = await readConfig({ home });
     stdout.write(`platform: ${stored.platform ?? "(not set)"}\n`);
     return 0;
@@ -167,11 +183,7 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (!handlers[command]) throw new UsageError(`unknown command "${command}"; run a4e --help`);
     return await handlers[command](args, io, await loadChecks(PLUGIN_DIR));
   } catch (err) {
-    if (err instanceof UsageError || err instanceof ConfigError || err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
-      stderr.write(`a4e: ${err.message}\n`);
-      return 2;
-    }
-    if (err?.name === "ConfigError") {
+    if (err instanceof UsageError || err instanceof ConfigError) {
       stderr.write(`a4e: ${err.message}\n`);
       return 2;
     }

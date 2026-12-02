@@ -56,7 +56,7 @@ test("a config file that is not JSON is a ConfigError naming the file", async ()
 test("platformDir asks once, stores the answer and reuses it", async () => {
   const home = temp();
   const repo = join(home, "platform");
-  const exec = fakeExec({ [`git -C ${repo} remote get-url origin`]: "https://example.test/platform.git\n" });
+  const exec = fakeExec({ [`git -C ${repo} rev-parse --show-toplevel`]: `${repo}\n`, [`git -C ${repo} remote get-url origin`]: "https://example.test/platform.git\n" });
   let asked = 0;
   const ask = async () => { asked += 1; return repo; };
   try {
@@ -72,7 +72,7 @@ test("platformDir asks once, stores the answer and reuses it", async () => {
 test("a path that is not a git repository with an origin remote is refused, named, and not stored", async () => {
   const home = temp();
   const repo = join(home, "no-origin");
-  const exec = fakeExec({ [`git -C ${repo} remote get-url origin`]: Object.assign(new Error("fatal: No such remote 'origin'"), { code: 2 }) });
+  const exec = fakeExec({ [`git -C ${repo} rev-parse --show-toplevel`]: `${repo}\n`, [`git -C ${repo} remote get-url origin`]: Object.assign(new Error("fatal: No such remote origin"), { code: 2 }) });
   try {
     await assert.rejects(
       () => platformDir({ home, ask: async () => repo, exec }),
@@ -90,7 +90,7 @@ test("a stored path that stopped being a repository is refused when used", async
   const repo = join(home, "gone");
   try {
     await writeConfig({ home }, { platform: repo });
-    const exec = fakeExec({ [`git -C ${repo} remote get-url origin`]: Object.assign(new Error("not a repository"), { code: 128 }) });
+    const exec = fakeExec({ [`git -C ${repo} rev-parse --show-toplevel`]: Object.assign(new Error("not a repository"), { code: 128 }) });
     await assert.rejects(() => platformDir({ home, ask: async () => repo, exec }), (err) => err.message.includes(repo));
   } finally {
     rmSync(home, { recursive: true, force: true });

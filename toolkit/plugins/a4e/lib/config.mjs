@@ -2,6 +2,7 @@
 // parameter: `home` (default: A4E_HOME, else the user's home folder) and `exec` (default: node's
 // execFile). Tests inject a temp folder and a fake, so nothing here needs the real gh, git or claude.
 import { execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -66,14 +67,41 @@ export async function writeConfig({ home } = {}, patch) {
 }
 
 // Refuses a path that is not a git repository with an origin remote, naming the path.
+// Both paths are compared as real, slash-separated, and case-folded where the file system is.
+function samePath(a, b) {
+  const norm = (p) => {
+    let real = resolve(p);
+    try {
+      real = realpathSync.native(real);
+    } catch {
+      // a path that does not exist is compared as written
+    }
+    real = real.replaceAll("\\", "/").replace(/\/+$/, "");
+    return process.platform === "win32" || process.platform === "darwin" ? real.toLowerCase() : real;
+  };
+  return norm(a) === norm(b);
+}
+
 export async function checkPlatform(path, exec = defaultExec) {
+  const refusal = `${path} is not a git repository with an origin remote; give the folder where you cloned the platform repository`;
+  let top;
   try {
-    const { stdout } = await exec("git", ["-C", path, "remote", "get-url", "origin"]);
-    if (String(stdout).trim() !== "") return;
-  } catch {
-    // falls through to the refusal
+    top = String((await exec("git", ["-C", path, "rev-parse", "--show-toplevel"])).stdout).trim();
+  } catch (err) {
+    if (err?.code === "ENOENT") throw new ConfigError("git was not found on this machine; install git, then try again");
+    throw new ConfigError(refusal);
   }
-  throw new ConfigError(`${path} is not a git repository with an origin remote; give the folder where you cloned the platform repository`);
+  if (top === "") throw new ConfigError(refusal);
+  if (!samePath(top, path)) {
+    throw new ConfigError(`${path} is inside the repository ${top}, not at its top level; give the top level folder ${top}`);
+  }
+  let origin = "";
+  try {
+    origin = String((await exec("git", ["-C", path, "remote", "get-url", "origin"])).stdout).trim();
+  } catch {
+    // reported below
+  }
+  if (origin === "") throw new ConfigError(`${path} is a git repository with no origin remote; clone the platform repository from its address, or add the origin`);
 }
 
 // The platform repository folder: the configured path, or ask once through `ask` and store the answer.

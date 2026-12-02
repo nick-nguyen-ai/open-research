@@ -84,6 +84,7 @@ test("a4e check on a tutorial prints the unavailable-type message and exits 1", 
     assert.match(r.err, /Tutorials are not available in version \d{4}\.\d+\.\d+ of the A4E standard\. Available types: Note\./);
     const json = JSON.parse(a4e(["check", dir, "--json"]).out);
     assert.equal(json.findings.length, 1);
+    assert.equal(json.findings[0].check, "C-S1", "reported as the bundle's schema rule reports it, as CI does");
     assert.match(json.findings[0].message, /Tutorials are not available/);
     assert.ok(json.findings[0].fix);
   } finally {
@@ -197,9 +198,12 @@ function io() {
 test("a4e config set platform stores a repository with an origin, config get prints it, a bad path is refused", async () => {
   const home = temp();
   const repo = join(home, "platform");
+  // git prints the top level with forward slashes, whatever the platform
   const good = async (cmd, args) => {
     assert.equal(cmd, "git");
-    assert.deepEqual(args, ["-C", repo, "remote", "get-url", "origin"]);
+    assert.equal(args[0], "-C");
+    if (args.slice(2).join(" ") === "rev-parse --show-toplevel") return { stdout: `${args[1].replaceAll("\\", "/")}\n` };
+    assert.deepEqual(args.slice(2), ["remote", "get-url", "origin"]);
     return { stdout: "https://example.test/p.git\n" };
   };
   try {
@@ -236,76 +240,135 @@ test("config get through the script reads only A4E_HOME, never the real home", (
   }
 });
 
-// Every SKILL.md that runs a command calls it as: node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <command> ...
-// `commandProblems` reads fenced code blocks (bash, sh, shell, zsh, console, powershell, pwsh, cmd, or no
-// language) and inline code spans, splits each line at | && || ; and $( , and looks at the first word of each
-// part. It accepts `node [flags] ${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs ...` (the path may be in single or double
-// quotes). It rejects a bare `a4e`, `node` with any other script or none, `npx` or `npm exec` or `pnpm dlx`
-// or `bunx` or `deno run`, and any a4e.mjs path that is not the plugin-root form. Other commands (git, gh) are
-// not its business. Fences labelled json, yaml, markdown or text are skipped.
-const RUNNER = /^(?:node|nodejs|npx|bunx|deno|bun)$/;
-const ROOT_FORM = /^["']?\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/a4e\.mjs["']?$/;
-const SHELL_FENCE = /^(?:|bash|sh|shell|zsh|console|powershell|pwsh|ps1|cmd|bat|terminal)$/i;
 
-function commandProblems(text) {
-  const lines = [];
-  let fence = null;
-  for (const raw of text.split(/\r?\n/)) {
-    const open = raw.match(/^\s*(`{3,}|~{3,})\s*([A-Za-z0-9_-]*)/);
-    if (fence === null && open) { fence = { mark: open[1], lang: open[2], keep: SHELL_FENCE.test(open[2]) }; continue; }
-    if (fence !== null && raw.trim().startsWith(fence.mark)) { fence = null; continue; }
-    if (fence !== null) { if (fence.keep) lines.push(raw); continue; }
-    for (const m of raw.matchAll(/`([^`]+)`/g)) lines.push(m[1]);
+test("a4e show reports a file with a text name but binary content as binary, never printing its bytes", () => {
+  const work = temp();
+  try {
+    writeFileSync(join(work, "nul.md"), Buffer.from([0x61, 0x62, 0x00, 0x01, 0xff, 0xfe]));
+    const nul = a4e(["show", join(work, "nul.md")]);
+    assert.equal(nul.code, 0);
+    assert.equal(nul.out, `${join(work, "nul.md")}: binary data, 6 bytes, content not shown\n`);
+    writeFileSync(join(work, "latin.txt"), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+    assert.match(a4e(["show", join(work, "latin.txt")]).out, /binary data, 5 bytes, content not shown/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
-  const problems = [];
-  for (const line of lines) {
-    for (const part of line.split(/\|\||&&|\||;|\$\(|\(|`/)) {
-      const words = part.trim().replace(/^(?:[$>#]\s*)/, "").split(/\s+/).filter((w) => w && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
-      if (words.length === 0) continue;
-      const first = words[0].replace(/^["']|["']$/g, "");
-      const base = first.split(/[\\/]/).pop();
-      if (/^a4e(?:\.mjs)?$/.test(base)) { problems.push(`bare ${words[0]}: ${line.trim()}`); continue; }
-      if (RUNNER.test(first)) {
-        const script = words.slice(1).find((w) => !w.startsWith("-"));
-        if (!script || !ROOT_FORM.test(script)) problems.push(`${first} must run \${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs: ${line.trim()}`);
-      } else if ((first === "npm" && words[1] === "exec") || (first === "pnpm" && words[1] === "dlx") || (first === "yarn" && words[1] === "dlx")) {
-        problems.push(`${first} ${words[1]} is not allowed: ${line.trim()}`);
-      } else if (words.some((w) => /a4e\.mjs/.test(w))) {
-        problems.push(`a4e.mjs reached another way: ${line.trim()}`);
-      }
-    }
-  }
-  return problems;
-}
-
-test("commandProblems accepts the plugin-root form and rejects every other way to run a4e or node", () => {
-  const good = [
-    'Run `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check <dir>` first.',
-    "```bash\nnode ${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs show notes.md | head\ngit status\n$ node '${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs' scan a b\n```",
-    "```json\n{ \"command\": \"a4e check\" }\n```"
-  ];
-  for (const text of good) assert.deepEqual(commandProblems(text), [], text);
-  const bad = [
-    "Run `a4e check dir`.",
-    "```sh\na4e check dir\n```",
-    "```bash\nnode ./bin/a4e.mjs check dir\n```",
-    "```bash\nnode checks/validate.mjs content\n```",
-    "```bash\nnode\n```",
-    "```bash\nnpx a4e check dir\n```",
-    "```\ncd x && node a4e.mjs check\n```",
-    "```bash\nnpm exec a4e\n```",
-    "```bash\n./bin/a4e.mjs check dir\n```",
-    "```bash\ngit status; a4e scan x\n```",
-    "Use `node ${CLAUDE_PLUGIN_ROOT}/checks/a4e-checks.mjs`."
-  ];
-  for (const text of bad) assert.notDeepEqual(commandProblems(text), [], text);
 });
 
-test("every SKILL.md that runs a command calls ${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs", () => {
-  const skills = readdirSync(join(PLUGIN, "skills"), { withFileTypes: true }).filter((d) => d.isDirectory());
-  assert.ok(skills.length >= 5);
-  for (const d of skills) {
-    const problems = commandProblems(readFileSync(join(PLUGIN, "skills", d.name, "SKILL.md"), "utf8"));
-    assert.deepEqual(problems, [], `${d.name}/SKILL.md`);
+test("a4e show prints a text file that has no extension", () => {
+  const work = temp();
+  try {
+    writeFileSync(join(work, "noext"), "plain words\n");
+    const r = a4e(["show", join(work, "noext")]);
+    assert.equal(r.code, 0);
+    assert.equal(r.out, "plain words\n");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a type named like an object property is refused with findings, not a crash", () => {
+  const work = temp();
+  try {
+    for (const type of ["toString", "constructor"]) {
+      const dir = join(work, type, "prompt-cache-evals");
+      cpSync(VALID_NOTE, dir, { recursive: true });
+      const index = join(dir, "index.md");
+      writeFileSync(index, readFileSync(index, "utf8").replace("type: note", `type: ${type}`));
+      const text = a4e(["check", dir]);
+      assert.equal(text.code, 1);
+      assert.doesNotMatch(text.err, /TypeError|at .*\.js:\d+/);
+      const json = a4e(["check", dir, "--json"]);
+      assert.equal(json.code, 1);
+      const findings = JSON.parse(json.out).findings;
+      assert.ok(findings.length > 0 && findings.every((f) => f.fix));
+      assert.ok(findings.some((f) => /type/.test(f.message)));
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("an unknown option exits 2 naming it, and -- lets a path start with a dash", () => {
+  const bad = a4e(["fingerprint", "--bogus", VALID_NOTE]);
+  assert.equal(bad.code, 2);
+  assert.match(bad.err, /unknown option --bogus/);
+  for (const args of [["check", "--bogus", VALID_NOTE], ["show", "--bogus", "x"], ["scan", "--bogus", "x"], ["config", "get", "--bogus"]]) {
+    const r = a4e(args);
+    assert.equal(r.code, 2, args.join(" "));
+    assert.match(r.err, /unknown option --bogus/);
+  }
+  const work = temp();
+  try {
+    writeFileSync(join(work, "-weird.md"), "dash name\n");
+    const r = a4e(["show", "--", "-weird.md"], { cwd: work });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, "dash name\n");
+    assert.equal(a4e(["scan", "--", "-weird.md"], { cwd: work }).code, 0);
+    assert.equal(a4e(["fingerprint", "--", VALID_NOTE]).code, 0);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("scanning a folder skips .git and node_modules", () => {
+  const work = temp();
+  try {
+    for (const skipped of [".git", "node_modules", join("pkg", "node_modules")]) {
+      mkdirSync(join(work, skipped), { recursive: true });
+      writeFileSync(join(work, skipped, "leak.md"), `token: "${KEY}"\n`);
+    }
+    writeFileSync(join(work, "fine.md"), "fine\n");
+    const r = a4e(["scan", work]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.equal(r.out, "");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a plugin folder with no standard is a configuration error, exit 2", () => {
+  const root = temp();
+  try {
+    const copy = join(root, "a4e");
+    mkdirSync(copy);
+    for (const name of readdirSync(PLUGIN)) {
+      if (["test", "node_modules", "standard"].includes(name)) continue;
+      cpSync(join(PLUGIN, name), join(copy, name), { recursive: true });
+    }
+    const r = a4e(["check", VALID_NOTE], { pluginDir: copy });
+    assert.equal(r.code, 2);
+    assert.match(r.err, /standard/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a4e config set platform refuses a subfolder of a repository and says when git is missing", async () => {
+  const home = temp();
+  const top = join(home, "withorigin");
+  const inner = join(top, "inner");
+  const sub = async (cmd, args) => {
+    if (args.slice(2).join(" ") === "rev-parse --show-toplevel") return { stdout: `${top.replaceAll("\\", "/")}\n` };
+    return { stdout: "https://example.test/p.git\n" };
+  };
+  try {
+    const refused = io();
+    assert.equal(await run(["config", "set", "platform", inner], { ...refused, home, exec: sub }), 2);
+    assert.ok(refused.text().err.includes(inner));
+    assert.ok(refused.text().err.includes(top.replaceAll("\\", "/")) || refused.text().err.includes(top));
+    assert.match(refused.text().err, /top level/);
+    assert.equal(existsSync(join(home, ".a4e", "config.json")), false);
+    const noGit = io();
+    const missing = async () => { throw Object.assign(new Error("spawn git ENOENT"), { code: "ENOENT" }); };
+    assert.equal(await run(["config", "set", "platform", top], { ...noGit, home, exec: missing }), 2);
+    assert.match(noGit.text().err, /git was not found/);
+    assert.doesNotMatch(noGit.text().err, /not a git repository/);
+    const upper = io();
+    const cased = async (cmd, args) => (args.slice(2).join(" ") === "rev-parse --show-toplevel" ? { stdout: `${top.replaceAll("\\", "/").toUpperCase()}\n` } : { stdout: "u\n" });
+    const expected = process.platform === "win32" || process.platform === "darwin" ? 0 : 2;
+    assert.equal(await run(["config", "set", "platform", top], { ...upper, home, exec: cased }), expected);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

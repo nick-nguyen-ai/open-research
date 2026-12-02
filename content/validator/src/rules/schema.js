@@ -1,6 +1,6 @@
 import { join, posix } from "node:path";
 import { getValidator } from "../schemas.js";
-import { unavailableTypeMessage } from "../standard.js";
+import { typeConfig, unavailableTypeMessage } from "../standard.js";
 
 // schema.js still emits C-S3 and C-S5 findings for claim, run and reference records that fail their schema; the
 // ids are owned (and listed in CHECKS) by claims.js and references.js, so each id has exactly one implementing module.
@@ -160,7 +160,7 @@ export function check(content, ctx) {
         });
       }
       // A type the schema knows but the standard has no file for is not available yet (spec 6.1).
-      if (ctx?.standard && !ctx.standard.types[c.frontmatter.type]) {
+      if (ctx?.standard && !typeConfig(ctx.standard, c.frontmatter.type)) {
         findings.push({
           file: c.file,
           rule: "schema",

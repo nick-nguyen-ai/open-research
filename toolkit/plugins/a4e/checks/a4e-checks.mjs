@@ -19702,8 +19702,11 @@ function appliesTo(appliesWhen, frontmatter) {
   if (!appliesWhen) return true;
   return Object.entries(appliesWhen).every(([key, want]) => typeof want === "boolean" ? (frontmatter?.[key] ?? false) === want : frontmatter?.[key] === want);
 }
+function typeConfig(standard, type) {
+  return typeof type === "string" && Object.hasOwn(standard.types, type) ? standard.types[type] : void 0;
+}
 function applicableChecks(standard, frontmatter) {
-  const type = standard.types[frontmatter?.type];
+  const type = typeConfig(standard, frontmatter?.type);
   if (!type) throw new Error(`type ${JSON.stringify(frontmatter?.type)} is not available in this standard`);
   return [...standard.common, ...type.checks].filter((c) => appliesTo(c.applies_when, frontmatter));
 }
@@ -19713,7 +19716,7 @@ var TYPE_NAMES = {
   "technical-report": ["Technical report", "Technical reports"],
   paper: ["Paper", "Papers"]
 };
-var name = (type, plural2) => TYPE_NAMES[type]?.[plural2 ? 1 : 0] ?? String(type);
+var name = (type, plural2) => Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[type][plural2 ? 1 : 0] : String(type);
 function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => order.includes(t) ? order.indexOf(t) : order.length;
@@ -19857,7 +19860,7 @@ function check(content, ctx) {
           fix: `rename the folder to "${c.frontmatter.id}" or set id to "${c.dirName}"`
         });
       }
-      if (ctx?.standard && !ctx.standard.types[c.frontmatter.type]) {
+      if (ctx?.standard && !typeConfig(ctx.standard, c.frontmatter.type)) {
         findings.push({
           file: c.file,
           rule: "schema",
@@ -20174,7 +20177,7 @@ function requiredSections(type, frontmatter) {
 function check2(content, ctx) {
   const findings = [];
   for (const c of content.contributions) {
-    const type = ctx.standard.types[c.frontmatter.type];
+    const type = typeConfig(ctx.standard, c.frontmatter.type);
     if (!type) continue;
     for (const heading of requiredSections(type, c.frontmatter)) {
       if (sectionOf(c.body, heading)) continue;
@@ -21637,7 +21640,7 @@ function validateAnswers(applicable, reviewers, expectedCount) {
     }
   }
 }
-function readOne(typeConfig, applicable, reviewer) {
+function readOne(typeConfig2, applicable, reviewer) {
   const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
   const checks = [];
   const failed = [];
@@ -21648,7 +21651,7 @@ function readOne(typeConfig, applicable, reviewer) {
     if (check13.must_pass && result === "fail") failed.push({ id: check13.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
   }
   const dimensions = {};
-  const minimums = typeConfig.dimension_minimums ?? {};
+  const minimums = typeConfig2.dimension_minimums ?? {};
   for (const name2 of DIMENSIONS2) {
     const { score, rationale, improvement } = reviewer.dimensions[name2];
     dimensions[name2] = score;
@@ -21665,18 +21668,18 @@ function readOne(typeConfig, applicable, reviewer) {
   }
   return { checks, dimensions, failed };
 }
-function combine(typeConfig, applicable, reviewers) {
-  validateAnswers(applicable, reviewers, typeConfig.reviewers);
-  if (typeConfig.reviewers !== 1) throw new ReviewOutputError(`combining ${typeConfig.reviewers} reviewers is not available yet`);
-  const { checks, dimensions, failed } = readOne(typeConfig, applicable, reviewers[0]);
+function combine(typeConfig2, applicable, reviewers) {
+  validateAnswers(applicable, reviewers, typeConfig2.reviewers);
+  if (typeConfig2.reviewers !== 1) throw new ReviewOutputError(`combining ${typeConfig2.reviewers} reviewers is not available yet`);
+  const { checks, dimensions, failed } = readOne(typeConfig2, applicable, reviewers[0]);
   let decision = "pass";
   if (failed.length > 0) decision = "fail";
   else if (checks.some((c) => c.must_pass && c.result === "split")) decision = "needs-editor";
   return { checks, dimensions, failed, decision };
 }
-function evaluate(typeConfig, applicable, reviewer) {
+function evaluate(typeConfig2, applicable, reviewer) {
   validateAnswers(applicable, [reviewer], 1);
-  const { checks, dimensions, failed } = readOne(typeConfig, applicable, reviewer);
+  const { checks, dimensions, failed } = readOne(typeConfig2, applicable, reviewer);
   return { checks, dimensions, failed, ready_by_checks: !checks.some((c) => c.must_pass && c.result === "fail") };
 }
 
@@ -21771,13 +21774,13 @@ function checkLatest(c, round, ctx, findings) {
   if (mismatched.length) {
     findings.push(finding(file, `${at} was made with ${mismatched.join(", ")}`, `update the a4e plugin to version ${wanted} and review again`));
   }
-  const typeConfig = standard.types[c.frontmatter?.type];
-  if (!typeConfig) {
+  const typeCfg = typeConfig(standard, c.frontmatter?.type);
+  if (!typeCfg) {
     findings.push(finding(file, `${at} cannot be recomputed: type ${JSON.stringify(c.frontmatter?.type)} is not available in version ${wanted} of the A4E standard`, "use a type the standard has and review again"));
   } else {
     let result = null;
     try {
-      result = combine(typeConfig, applicableChecks(standard, c.frontmatter), data.reviewers);
+      result = combine(typeCfg, applicableChecks(standard, c.frontmatter), data.reviewers);
     } catch (err) {
       if (!(err instanceof ReviewOutputError)) throw err;
       findings.push(finding(file, `the reviewers' answers in ${at} cannot be combined: ${err.message}`, "run the Review skill again; a scorecard is written by the skill and never edited"));
@@ -22154,6 +22157,7 @@ export {
   scanText,
   sectionOf,
   standardHash,
+  typeConfig,
   unavailableTypeMessage,
   validateAnswers,
   wordCount
