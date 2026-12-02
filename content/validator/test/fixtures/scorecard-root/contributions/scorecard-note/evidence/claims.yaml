@@ -1,0 +1,4 @@
+- id: session-log
+  kind: observation
+  text: The session log shows each round written once.
+  artifact: session-log.txt

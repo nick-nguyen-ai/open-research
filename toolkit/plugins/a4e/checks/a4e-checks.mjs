@@ -18063,15 +18063,15 @@ function label(id, file) {
   return typeof id === "string" ? `run "${id}"` : `the run record ${basename(file)}`;
 }
 function checkRuns(content, runs) {
-  const ids = /* @__PURE__ */ new Map();
+  const ids2 = /* @__PURE__ */ new Map();
   const outputs = /* @__PURE__ */ new Map();
   for (const run of runs) {
     const id = run.data?.id;
     if (typeof id === "string") {
-      if (ids.has(id)) {
-        loadError(content, run.file, `duplicate run id "${id}" (also in ${ids.get(id)})`, "give every run record its own id, and name the file after it");
+      if (ids2.has(id)) {
+        loadError(content, run.file, `duplicate run id "${id}" (also in ${ids2.get(id)})`, "give every run record its own id, and name the file after it");
       } else {
-        ids.set(id, run.file);
+        ids2.set(id, run.file);
       }
     }
     const listed = run.data?.observed?.outputs;
@@ -19835,11 +19835,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check12 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check13 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check12, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check13, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -21351,8 +21351,8 @@ var QUOTED_RE = /"[^"]+"|“[^”]+”/g;
 var SEPARATOR_ROW_RE = /^[\s|:-]*-[\s|:-]*$/;
 var isObject4 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 function countedText(text, claims) {
-  const ids = [...text.matchAll(MARKER_RE3)].map((m) => m[1]);
-  const cites = ids.some((id) => claims.get(id)?.kind === "citation") || /\[@/.test(text) || new RegExp(CITATION_NUMBERS_RE.source).test(text) || new RegExp(AUTHOR_YEAR_RE.source, "u").test(text);
+  const ids2 = [...text.matchAll(MARKER_RE3)].map((m) => m[1]);
+  const cites = ids2.some((id) => claims.get(id)?.kind === "citation") || /\[@/.test(text) || new RegExp(CITATION_NUMBERS_RE.source).test(text) || new RegExp(AUTHOR_YEAR_RE.source, "u").test(text);
   let t = text.replace(MARKER_RE3, " ").replace(KEY_CITATION_RE, " ").replace(CITATION_NUMBERS_RE, " ").replace(AUTHOR_YEAR_RE, " ");
   if (cites) t = t.replace(QUOTED_RE, " ");
   return t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).join(" ");
@@ -21579,8 +21579,276 @@ function check11(content, ctx) {
   return findings;
 }
 
+// content/validator/src/rules/scorecard.js
+var scorecard_exports = {};
+__export(scorecard_exports, {
+  CHECKS: () => CHECKS12,
+  check: () => check12
+});
+import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync3 } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
+import { join as join8 } from "node:path";
+
+// content/validator/src/combine.js
+var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
+var ReviewOutputError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ReviewOutputError";
+  }
+};
+var reviewerChecks = (applicable) => applicable.filter((c) => c.kind !== "script");
+var label2 = (r) => `reviewer ${r?.n}`;
+function validateAnswers(applicable, reviewers, expectedCount) {
+  if (!Array.isArray(reviewers)) throw new ReviewOutputError("the reviewer output is not a list of reviewers");
+  const numbers = reviewers.map((r) => r?.n);
+  if (!numbers.every(Number.isInteger)) {
+    throw new ReviewOutputError(`reviewer numbers are not integers: got ${JSON.stringify(numbers)}`);
+  }
+  const wanted = reviewers.map((_, i) => i + 1);
+  if ([...numbers].sort((a, b) => a - b).join() !== wanted.join()) {
+    const problem = new Set(numbers).size < numbers.length ? "reviewer numbers are duplicated" : "reviewer numbers are not exactly 1 to n";
+    throw new ReviewOutputError(`${problem}: got ${JSON.stringify(numbers)}, expected ${JSON.stringify(wanted)}`);
+  }
+  if (reviewers.length !== expectedCount) {
+    throw new ReviewOutputError(`expected ${expectedCount} reviewer${expectedCount === 1 ? "" : "s"}, got ${reviewers.length}`);
+  }
+  const expected = new Set(reviewerChecks(applicable).map((c) => c.id));
+  for (const r of reviewers) {
+    const seen = /* @__PURE__ */ new Set();
+    for (const answer of r.checks ?? []) {
+      if (seen.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} twice`);
+      if (!expected.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer?.id}, which is not an applicable reviewer check`);
+      seen.add(answer.id);
+      if (typeof answer.pass !== "boolean") throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} with a pass value that is not true or false`);
+      if (answer.pass === false) {
+        for (const field of ["what", "where", "fix"]) {
+          if (typeof answer[field] !== "string" || answer[field].trim() === "") {
+            throw new ReviewOutputError(`${label2(r)} failed check ${answer.id} without a non-empty ${field}`);
+          }
+        }
+      }
+    }
+    for (const id of expected) if (!seen.has(id)) throw new ReviewOutputError(`${label2(r)} did not answer check ${id}`);
+    for (const name2 of DIMENSIONS2) {
+      const d = r.dimensions?.[name2];
+      if (!d) throw new ReviewOutputError(`${label2(r)} did not score dimension ${name2}`);
+      if (!Number.isInteger(d.score) || d.score < 1 || d.score > 4) throw new ReviewOutputError(`${label2(r)} gave dimension ${name2} a score that is not 1, 2, 3 or 4`);
+    }
+  }
+}
+function readOne(typeConfig, applicable, reviewer) {
+  const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
+  const checks = [];
+  const failed = [];
+  for (const check13 of reviewerChecks(applicable)) {
+    const answer = answers.get(check13.id);
+    const result = answer.pass ? "pass" : "fail";
+    checks.push({ id: check13.id, must_pass: check13.must_pass, result });
+    if (check13.must_pass && result === "fail") failed.push({ id: check13.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
+  }
+  const dimensions = {};
+  const minimums = typeConfig.dimension_minimums ?? {};
+  for (const name2 of DIMENSIONS2) {
+    const { score, rationale, improvement } = reviewer.dimensions[name2];
+    dimensions[name2] = score;
+    const minimum = minimums[name2];
+    if (minimum != null && score < minimum) {
+      failed.push({
+        id: name2,
+        kind: "dimension",
+        what: `${name2} scored ${score}, below the minimum of ${minimum}: ${rationale}`,
+        where: `the contribution as a whole (dimension ${name2})`,
+        fix: improvement
+      });
+    }
+  }
+  return { checks, dimensions, failed };
+}
+function combine(typeConfig, applicable, reviewers) {
+  validateAnswers(applicable, reviewers, typeConfig.reviewers);
+  if (typeConfig.reviewers !== 1) throw new ReviewOutputError(`combining ${typeConfig.reviewers} reviewers is not available yet`);
+  const { checks, dimensions, failed } = readOne(typeConfig, applicable, reviewers[0]);
+  let decision = "pass";
+  if (failed.length > 0) decision = "fail";
+  else if (checks.some((c) => c.must_pass && c.result === "split")) decision = "needs-editor";
+  return { checks, dimensions, failed, decision };
+}
+function evaluate(typeConfig, applicable, reviewer) {
+  validateAnswers(applicable, [reviewer], 1);
+  const { checks, dimensions, failed } = readOne(typeConfig, applicable, reviewer);
+  return { checks, dimensions, failed, ready_by_checks: !checks.some((c) => c.must_pass && c.result === "fail") };
+}
+
+// content/validator/src/rules/scorecard.js
+var CHECKS12 = [];
+var RULE = "scorecard";
+var ROUND_FILE = /^round-([0-9]+)\.json$/;
+var ids = (failed) => Array.isArray(failed) ? failed.map((f) => f?.id) : [];
+function scorecardFiles(dir) {
+  const found = [];
+  for (const sub of ["reviews", "reviews/independent"]) {
+    const folder = join8(dir, ...sub.split("/"));
+    if (!existsSync3(folder) || !statSync3(folder).isDirectory()) continue;
+    for (const name2 of readdirSync4(folder).sort()) {
+      const abs = join8(folder, name2);
+      if (ROUND_FILE.test(name2) && statSync3(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
+    }
+  }
+  return found;
+}
+function immutability(content, ctx, findings) {
+  if (!ctx.baseContent || content.partial) return;
+  for (const base of ctx.baseContent.contributions) {
+    const dir = join8(content.root, "contributions", base.dirName);
+    for (const { rel, abs } of scorecardFiles(base.dir)) {
+      const now = join8(dir, ...rel.split("/"));
+      const label3 = `contributions/${base.dirName}/${rel}`;
+      let problem = null;
+      if (!existsSync3(now)) problem = "deleted";
+      else if (!readFileSync10(abs).equals(readFileSync10(now))) problem = "modified";
+      if (problem) {
+        findings.push({
+          file: now,
+          rule: RULE,
+          message: `the scorecard ${label3} is on main and was ${problem} in this pull request; a scorecard is never changed after it is written`,
+          fix: "restore the scorecard from main; add a new round instead"
+        });
+      }
+    }
+  }
+}
+var finding = (file, message, fix) => ({ file, rule: RULE, message, fix });
+function manifestDifference(recorded, actual) {
+  const was = new Map(recorded.map((e) => [e.path, e.sha256]));
+  const now = new Map(actual.map((e) => [e.path, e.sha256]));
+  const added = [...now.keys()].filter((p) => !was.has(p));
+  const removed = [...was.keys()].filter((p) => !now.has(p));
+  const changed = [...now.keys()].filter((p) => was.has(p) && was.get(p) !== now.get(p));
+  const parts = [];
+  if (added.length) parts.push(`not in the review: ${added.join(", ")}`);
+  if (removed.length) parts.push(`reviewed but missing now: ${removed.join(", ")}`);
+  if (changed.length) parts.push(`changed since the review: ${changed.join(", ")}`);
+  return parts.join("; ");
+}
+function checkLatest(c, round, ctx, findings) {
+  const { file, data } = round;
+  const standard = ctx.standard;
+  const at = `the latest scorecard (round ${round.round})`;
+  let actualFingerprint;
+  let actualManifest;
+  try {
+    actualFingerprint = fingerprint(c.dir);
+    actualManifest = manifest(c.dir);
+  } catch (err) {
+    if (!(err instanceof FingerprintError)) throw err;
+    findings.push(finding(file, `${at} cannot be compared with the contribution: ${err.message}`, "remove the file the message names, then run the Review skill again"));
+    return;
+  }
+  if (data.fingerprint !== actualFingerprint) {
+    const detail = isDeepStrictEqual(data.manifest, actualManifest) ? "" : ` (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`;
+    findings.push(finding(file, `${at} reviewed other content than the contribution has now${detail}`, "run the Review skill again on the current content"));
+  } else if (!isDeepStrictEqual(data.manifest, actualManifest)) {
+    findings.push(finding(file, `${at} records a file list that does not match the contribution (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`, "run the Review skill again; a scorecard is written by the skill and never edited"));
+  }
+  const wanted = standard.version.criteria_version;
+  const mismatched = [];
+  if (data.criteria_version !== wanted) mismatched.push(`criteria version ${data.criteria_version} (current ${wanted})`);
+  if (data.reviewer_version?.requested_model_id !== standard.version.model_id) mismatched.push(`reviewer model ${data.reviewer_version?.requested_model_id} (current ${standard.version.model_id})`);
+  if (data.reviewer_version?.prompt_sha256 !== standard.promptSha256) mismatched.push("a reviewer prompt that is not the current one");
+  if (mismatched.length) {
+    findings.push(finding(file, `${at} was made with ${mismatched.join(", ")}`, `update the a4e plugin to version ${wanted} and review again`));
+  }
+  const typeConfig = standard.types[c.frontmatter?.type];
+  if (typeConfig) {
+    let result = null;
+    try {
+      result = combine(typeConfig, applicableChecks(standard, c.frontmatter), data.reviewers);
+    } catch (err) {
+      if (!(err instanceof ReviewOutputError)) throw err;
+      findings.push(finding(file, `the reviewers' answers in ${at} cannot be combined: ${err.message}`, "run the Review skill again; a scorecard is written by the skill and never edited"));
+    }
+    if (result) {
+      const differs = [];
+      if (!isDeepStrictEqual(data.combined, { checks: result.checks, dimensions: result.dimensions })) differs.push("combined");
+      if (!isDeepStrictEqual(data.failed, result.failed)) differs.push("failed");
+      if (data.decision !== result.decision) differs.push(`decision (recorded ${data.decision}, the answers give ${result.decision})`);
+      if (differs.length) {
+        findings.push(finding(file, `${at} does not match its own answers: ${differs.join(", ")}`, "restore the scorecard the Review skill wrote, or run the review again; a scorecard is never edited"));
+      }
+    }
+  }
+  if (data.decision !== "pass") {
+    const failedIds = ids(data.failed);
+    findings.push(finding(file, `${at} has decision ${data.decision}${failedIds.length ? ` (${failedIds.join(", ")})` : ""}; an earlier pass does not count`, "fix what the scorecard lists, then run the Review skill again to add a new round"));
+  }
+  const authors = Array.isArray(c.frontmatter?.authors) ? c.frontmatter.authors.map((a) => a?.handle) : [];
+  if (!authors.includes(data.run_by?.handle)) {
+    findings.push(finding(file, `${at} was run by "${data.run_by?.handle}", who is not one of the contribution's authors (${authors.join(", ")})`, "ask an author to run the Review skill"));
+  }
+}
+function verify(c, ctx, findings) {
+  const rounds = c.reviews?.author ?? [];
+  if (rounds.length === 0) {
+    findings.push(finding(c.file, `the contribution "${c.dirName}" has no author scorecard in reviews/`, "run the Review skill on the contribution and commit the scorecard it writes"));
+    return;
+  }
+  const validate = getValidator("scorecard");
+  const valid = /* @__PURE__ */ new Map();
+  for (const r of rounds) {
+    if (!validate(r.data)) {
+      findings.push(finding(r.file, `the scorecard is not valid: ${formatErrors(validate.errors)}`, "a scorecard is written by the Review skill and never edited; run the review again"));
+    } else {
+      valid.set(r.round, r);
+    }
+  }
+  const numbers = rounds.map((r) => r.round);
+  const duplicated = numbers.filter((n, i) => numbers.indexOf(n) !== i);
+  const missing = [];
+  for (let n = 1; n <= Math.max(...numbers); n++) if (!numbers.includes(n)) missing.push(n);
+  if (duplicated.length || missing.length) {
+    const parts = [];
+    if (missing.length) parts.push(`round ${missing.join(", ")} is missing`);
+    if (duplicated.length) parts.push(`round ${[...new Set(duplicated)].join(", ")} has more than one file`);
+    findings.push(finding(rounds[0].file, `author scorecards must be numbered 1 to ${rounds.length} without gaps: ${parts.join("; ")} (found ${numbers.join(", ")})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
+  }
+  for (const r of rounds) {
+    if (!valid.has(r.round)) continue;
+    const { file, data } = r;
+    if (data.round !== r.round) findings.push(finding(file, `the file is round ${r.round} but the scorecard says round ${data.round}`, "never rename or edit a scorecard; run the review again"));
+    if (data.contribution !== c.dirName) findings.push(finding(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
+    if (data.type !== c.frontmatter?.type) findings.push(finding(file, `the scorecard says type ${data.type} but the contribution is ${c.frontmatter?.type}`, "run the Review skill again for the type the contribution has now"));
+    if (data.run_by?.role !== "author") findings.push(finding(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
+    if (r.round >= 2) {
+      const before = valid.get(r.round - 1);
+      const prev = data.previous_round;
+      if (prev?.round !== r.round - 1) {
+        findings.push(finding(file, `previous_round.round is ${prev?.round} but this is round ${r.round}`, "never edit a scorecard; run the review again"));
+      } else if (before) {
+        const recorded = [...prev.failed ?? []].sort();
+        const actual = ids(before.data.failed).sort();
+        if (!isDeepStrictEqual(recorded, actual)) {
+          findings.push(finding(file, `previous_round.failed lists ${recorded.join(", ") || "nothing"} but round ${r.round - 1} failed ${actual.join(", ") || "nothing"}`, "never edit a scorecard; run the review again"));
+        }
+      }
+    }
+  }
+  const latest = rounds[rounds.length - 1];
+  if (valid.has(latest.round)) checkLatest(c, latest, ctx, findings);
+}
+function check12(content, ctx) {
+  const findings = [];
+  immutability(content, ctx, findings);
+  if (!ctx.scope) return findings;
+  for (const id of ctx.scope.changed ?? []) {
+    const c = content.contributions.find((x) => x.dirName === id);
+    if (c) verify(c, ctx, findings);
+  }
+  return findings;
+}
+
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, scorecard_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -21605,7 +21873,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync3, readFileSync as readFileSync10, statSync as statSync3, writeFileSync } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync11, statSync as statSync4, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -21725,23 +21993,23 @@ var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
   const path = resolve4(value);
-  if (!existsSync3(path) || !statSync3(path).isDirectory()) {
+  if (!existsSync4(path) || !statSync4(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
   const path = resolve4(value);
-  if (!existsSync3(path) || !statSync3(path).isFile()) {
+  if (!existsSync4(path) || !statSync4(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync10(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync11(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync10(path, "utf8"));
+    rule = JSON.parse(readFileSync11(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -21818,97 +22086,6 @@ ${findings.length} problem(s) found
     }
     throw err;
   }
-}
-
-// content/validator/src/combine.js
-var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
-var ReviewOutputError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "ReviewOutputError";
-  }
-};
-var reviewerChecks = (applicable) => applicable.filter((c) => c.kind !== "script");
-var label2 = (r) => `reviewer ${r?.n}`;
-function validateAnswers(applicable, reviewers, expectedCount) {
-  if (!Array.isArray(reviewers)) throw new ReviewOutputError("the reviewer output is not a list of reviewers");
-  const numbers = reviewers.map((r) => r?.n);
-  if (!numbers.every(Number.isInteger)) {
-    throw new ReviewOutputError(`reviewer numbers are not integers: got ${JSON.stringify(numbers)}`);
-  }
-  const wanted = reviewers.map((_, i) => i + 1);
-  if ([...numbers].sort((a, b) => a - b).join() !== wanted.join()) {
-    const problem = new Set(numbers).size < numbers.length ? "reviewer numbers are duplicated" : "reviewer numbers are not exactly 1 to n";
-    throw new ReviewOutputError(`${problem}: got ${JSON.stringify(numbers)}, expected ${JSON.stringify(wanted)}`);
-  }
-  if (reviewers.length !== expectedCount) {
-    throw new ReviewOutputError(`expected ${expectedCount} reviewer${expectedCount === 1 ? "" : "s"}, got ${reviewers.length}`);
-  }
-  const expected = new Set(reviewerChecks(applicable).map((c) => c.id));
-  for (const r of reviewers) {
-    const seen = /* @__PURE__ */ new Set();
-    for (const answer of r.checks ?? []) {
-      if (seen.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} twice`);
-      if (!expected.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer?.id}, which is not an applicable reviewer check`);
-      seen.add(answer.id);
-      if (typeof answer.pass !== "boolean") throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} with a pass value that is not true or false`);
-      if (answer.pass === false) {
-        for (const field of ["what", "where", "fix"]) {
-          if (typeof answer[field] !== "string" || answer[field].trim() === "") {
-            throw new ReviewOutputError(`${label2(r)} failed check ${answer.id} without a non-empty ${field}`);
-          }
-        }
-      }
-    }
-    for (const id of expected) if (!seen.has(id)) throw new ReviewOutputError(`${label2(r)} did not answer check ${id}`);
-    for (const name2 of DIMENSIONS2) {
-      const d = r.dimensions?.[name2];
-      if (!d) throw new ReviewOutputError(`${label2(r)} did not score dimension ${name2}`);
-      if (!Number.isInteger(d.score) || d.score < 1 || d.score > 4) throw new ReviewOutputError(`${label2(r)} gave dimension ${name2} a score that is not 1, 2, 3 or 4`);
-    }
-  }
-}
-function readOne(typeConfig, applicable, reviewer) {
-  const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
-  const checks = [];
-  const failed = [];
-  for (const check12 of reviewerChecks(applicable)) {
-    const answer = answers.get(check12.id);
-    const result = answer.pass ? "pass" : "fail";
-    checks.push({ id: check12.id, must_pass: check12.must_pass, result });
-    if (check12.must_pass && result === "fail") failed.push({ id: check12.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
-  }
-  const dimensions = {};
-  const minimums = typeConfig.dimension_minimums ?? {};
-  for (const name2 of DIMENSIONS2) {
-    const { score, rationale, improvement } = reviewer.dimensions[name2];
-    dimensions[name2] = score;
-    const minimum = minimums[name2];
-    if (minimum != null && score < minimum) {
-      failed.push({
-        id: name2,
-        kind: "dimension",
-        what: `${name2} scored ${score}, below the minimum of ${minimum}: ${rationale}`,
-        where: `the contribution as a whole (dimension ${name2})`,
-        fix: improvement
-      });
-    }
-  }
-  return { checks, dimensions, failed };
-}
-function combine(typeConfig, applicable, reviewers) {
-  validateAnswers(applicable, reviewers, typeConfig.reviewers);
-  if (typeConfig.reviewers !== 1) throw new ReviewOutputError(`combining ${typeConfig.reviewers} reviewers is not available yet`);
-  const { checks, dimensions, failed } = readOne(typeConfig, applicable, reviewers[0]);
-  let decision = "pass";
-  if (failed.length > 0) decision = "fail";
-  else if (checks.some((c) => c.must_pass && c.result === "split")) decision = "needs-editor";
-  return { checks, dimensions, failed, decision };
-}
-function evaluate(typeConfig, applicable, reviewer) {
-  validateAnswers(applicable, [reviewer], 1);
-  const { checks, dimensions, failed } = readOne(typeConfig, applicable, reviewer);
-  return { checks, dimensions, failed, ready_by_checks: !checks.some((c) => c.must_pass && c.result === "fail") };
 }
 export {
   BINARY_EXTENSIONS,
