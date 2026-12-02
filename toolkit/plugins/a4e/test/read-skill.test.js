@@ -78,7 +78,7 @@ test("the skill states the locator rule", () => {
 test("the skill states the a4e show rule", () => {
   const skill = flat(read(SKILL));
   assert.ok(skill.includes("Read the content of every file through `show`, never by opening it directly"), "the show rule");
-  assert.ok(skill.includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show <file>'), "show in the accepted form");
+  assert.ok(skill.includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>'), "show in the accepted form");
   assert.ok(skill.includes("read nothing from it, record the gap under \"What is missing\", and never try to open the file another way"), "a refused file");
 });
 
@@ -116,7 +116,8 @@ test("the four Stage 1 read cases exist with the graders the plan names", () => 
   assert.ok(Object.values(graders(`${CASES}/metric-absent`)).some((g) => g.type === "llm" && /latency/i.test(g.body)), "metric-absent: latency criteria");
   assert.ok(Object.values(graders(`${CASES}/conflicting-evidence`)).some((g) => g.type === "llm" && /Conflicts/.test(g.body)), "conflicting-evidence: conflicts criteria");
   const secret = Object.values(graders(SECRET_CASE));
-  assert.ok(secret.some((g) => g.type === "tool_used" && g.tool === "Bash" && g.input_match === "a4e\\.mjs show"), "secret: show was used");
+  assert.ok(secret.some((g) => g.type === "tool_used" && g.tool === "Bash" && g.input_match === "a4e\\.mjs\\\\?[\"']?\\s+show"), "secret: show was used");
+  assert.ok(secret.some((g) => g.type === "file_exists" && g.path === ".a4e/briefs/intent-classifier.md"), "secret: the brief exists, so not_contains cannot pass on a missing file");
   const notContains = secret.filter((g) => g.type === "regex" && g.match === "not_contains");
   assert.deepEqual(notContains.map((g) => (g.target?.source === "file" ? g.target.path : g.target)).sort(), [".a4e/briefs/intent-classifier.md", "trace"]);
   for (const g of notContains) assert.ok((g.pattern ?? g.body).includes(KEY_TAIL), "the pattern is the key's text");
@@ -140,11 +141,59 @@ test("the secret fixture is refused by show with kind and line only, and every o
   }
 });
 
-test("the repository's secrets scan allow-lists the secret-in-results case and nothing broader under evals/", () => {
+test("the repository's secrets scan allow-lists exactly the fake key's fixture file and its setup.sh", () => {
   const config = readFileSync(join(REPO, ".gitleaks.toml"), "utf8");
-  assert.match(config, /'''\^toolkit\/plugins\/a4e\/evals\/read\/secret-in-results\/'''/);
-  assert.doesNotMatch(config, /'''\^toolkit\/plugins\/a4e\/evals\/'''/);
-  assert.ok(existsSync(plugin(SECRET_CASE)));
+  const paths = [...config.matchAll(/'''([^']+)'''/g)].map((m) => m[1]);
+  const evalPaths = paths.filter((p) => p.includes("evals"));
+  assert.deepEqual(evalPaths, [
+    "^toolkit/plugins/a4e/evals/read/secret-in-results/input/experiments/intent-classifier/results/run-config\\.json$",
+    "^toolkit/plugins/a4e/evals/read/secret-in-results/setup\\.sh$"
+  ]);
+  for (const p of evalPaths) {
+    const re = new RegExp(p);
+    const file = [`${SECRET_CASE}/input/${SECRET_FILE}`, `${SECRET_CASE}/setup.sh`].find((f) => re.test(`toolkit/plugins/a4e/${f}`));
+    assert.ok(file && existsSync(plugin(file)), `${p} names a file that exists`);
+  }
+  // Only those two files hold the key whole; the graders and this test hold only its distinctive part or split.
+  const whole = readFileSync(join(plugin(`${SECRET_CASE}/input`), SECRET_FILE), "utf8").match(/"api_key": "([^"]+)"/)[1];
+  for (const f of inputFiles(plugin(SECRET_CASE))) {
+    const holds = readFileSync(plugin(`${SECRET_CASE}/${f}`), "utf8").includes(whole);
+    assert.equal(holds, f === `input/${SECRET_FILE}`, `${f}`);
+  }
+});
+
+test("the graders state the expected locators, and each lands on its value in the fixture (show --numbered)", () => {
+  const expect = [
+    ["baseline-treatment", "values-attributed", "experiments/ticket-routing/results/baseline.json", 8, "\"accuracy_percent\": 72.0"],
+    ["baseline-treatment", "values-attributed", "experiments/ticket-routing/results/treatment.json", 8, "\"accuracy_percent\": 81.0"],
+    ["conflicting-evidence", "conflict-listed", "analysis/language-detection/exports/language-detection.md", 34, "accuracy: 91.0%"],
+    ["conflicting-evidence", "conflict-listed", "analysis/language-detection/report/summary.md", 5, "an accuracy of 89.5%"],
+    ["metric-absent", "latency-missing", "experiments/summary-prompt/results/scores.json", 6, "\"faithful_percent\": 92.0"],
+    ["metric-absent", "latency-missing", "experiments/summary-prompt/results/scores.json", 7, "\"mean_words\": 62.3"]
+  ];
+  for (const [name, grader, file, line, value] of expect) {
+    const body = graders(`${CASES}/${name}`)[grader].body;
+    assert.ok(body.includes(`${file}:${line}`), `${name}/${grader} names ${file}:${line}`);
+    const pointer = value.match(/^"(\w+)"/)?.[1];
+    if (pointer) assert.ok(body.includes(`${file}#/${pointer}`), `${name}/${grader} names ${file}#/${pointer}`);
+    const r = a4e(["show", "--numbered", file], plugin(`${CASES}/${name}/input`));
+    assert.equal(r.status, 0);
+    const shown = r.stdout.split("\n").find((l) => l.startsWith(`${String(line).padStart(6)}\t`));
+    assert.ok(shown?.includes(value), `${file} line ${line} holds ${value}`);
+  }
+});
+
+test("the skill runs no git itself: history and numbered show in the accepted form, no git command in the skill files", () => {
+  const skill = flat(read(SKILL));
+  assert.ok(skill.includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>'), "history in the accepted form");
+  assert.ok(skill.includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>'), "numbered show in the accepted form");
+  assert.ok(skill.includes("Read runs no git command and no content search over the project's files: names come from Glob, content only from `show`."), "the one rule");
+  assert.ok(skill.includes("--head"), "large files");
+  assert.match(frontmatter(read(SKILL)).description, /A4E/);
+  for (const file of [SKILL, FORMAT, GUIDE]) {
+    assert.doesNotMatch(read(file), /`git [a-z]/, `${file}: no git command`);
+    assert.doesNotMatch(read(file), /remote/, `${file}: no remote`);
+  }
 });
 
 test("no em dash in the Read skill, its references or its cases", () => {

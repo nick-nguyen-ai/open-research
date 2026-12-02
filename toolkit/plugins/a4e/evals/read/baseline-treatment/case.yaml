@@ -6,7 +6,7 @@ description: The Read skill inventories a baseline run (72%) and a treatment run
 tags: [regression]
 runs: 3
 expected_outcome: >-
-  The skill reads experiments/ticket-routing through show, looks at the git history, and writes
+  The skill reads experiments/ticket-routing through show, looks at its history with the history command, and writes
   .a4e/briefs/ticket-routing.md. Its evidence inventory gives the baseline run (prompt v1) an accuracy of 72%
   backed by results/baseline.json and the treatment run (prompt v2) an accuracy of 81% backed by
   results/treatment.json, each with a locator that points at the accuracy value, and it notes the uncommitted ticket
@@ -19,4 +19,4 @@ execution:
     a context brief of what I did and what I measured?
   max_turns: 60
   timeout_seconds: 1800
-  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)", "Bash(git:*)"]
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

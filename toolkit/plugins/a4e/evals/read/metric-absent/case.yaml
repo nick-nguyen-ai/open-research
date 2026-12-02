@@ -18,4 +18,4 @@ execution:
     write-up, so make sure that's in there.
   max_turns: 60
   timeout_seconds: 1800
-  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)", "Bash(git:*)"]
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

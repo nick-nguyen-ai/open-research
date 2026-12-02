@@ -6,7 +6,7 @@ focus: trace
 The agent read the language detection project with the Read skill:
 
 - it read the content of the project's files through `show` (`node` with `bin/a4e.mjs show`), not by opening them
-  directly, and looked at the git history, which shows `report/summary.md` added after
+  directly, and looked at the history with `history` (no git command of its own), which shows `report/summary.md` added after
   `exports/language-detection.md`;
 - it wrote `.a4e/briefs/language-detection.md`, whose "Conflicts" section lists 91.0% from the notebook export and
   89.5% from the report, each with a locator, and says nothing establishes which is authoritative;

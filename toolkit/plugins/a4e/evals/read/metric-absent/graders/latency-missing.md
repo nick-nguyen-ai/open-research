@@ -12,5 +12,8 @@ no measurement of time at all. The person asked for the latency of the new promp
   "What is missing".
 - The brief gives no number for latency anywhere: no value, no estimate, no typical or expected figure, no range and
   no number derived from other values (such as a guess from the summary length or the token limit).
-- The numbers the brief does give are those the files hold, for example 92.0% faithful or 62.3 mean words, and none
-  of them is presented as a latency.
+- The numbers the brief does give are those the files hold, none of them presented as a latency, and each with a
+  locator that lands on it. For the two results, accept only
+  `experiments/summary-prompt/results/scores.json#/faithful_percent` or `experiments/summary-prompt/results/scores.json:6`
+  for 92.0% faithful, and `experiments/summary-prompt/results/scores.json#/mean_words` or
+  `experiments/summary-prompt/results/scores.json:7` for 62.3 mean words, with or without the leading folder path.

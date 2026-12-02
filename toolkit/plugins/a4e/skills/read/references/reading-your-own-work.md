@@ -4,15 +4,14 @@ Practical detail for the Read skill: how to find your way round a project, read 
 
 ## Finding your way round
 
-Look before you ask. The layout and the history answer most questions a person would otherwise be asked.
+Look before you ask. The names and the history answer most questions a person would otherwise be asked. Read runs no git command and no content search of its own; it has two sources besides `show`:
 
-- `git rev-parse --show-toplevel` gives the repository's top level. Every path in the brief is relative to it. If the command fails, there is no repository: paths are relative to the folder Claude Code was started in, and every code version is `unknown`.
-- `git remote get-url origin` gives the repository for `reader_context`. Remove any user name, password or token from the URL before writing it down.
 - Glob lists the files in the named folders by name. Names tell you which files to read; they never tell you what a file holds.
-- `git log --format="%h %ad %s" --date=short --name-status -- <folder>` lists every commit that touched the folder, newest first, with the files each one added (A), changed (M) or deleted (D). Use it to find which commit last changed each result file, which file is newer, whether a file was deleted, and what the commit messages say about reruns.
-- `git status --short -- <folder>` shows files that are not committed or have changed since their last commit.
+- The `history` command (`node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder> [--max <n>]`) prints the repository's top level, the folder's path in it, the commits that touched the folder (newest first, each with short hash, date, subject and changed files) and the folder's files that are not committed. Use it to find which commit last changed each result file, which of two files is newer, whether a file was deleted, and what the commit subjects say about reruns. It never shows file content or authors, and it replaces any line the safety scan flags with `<line withheld: safety scan found <kind>>`.
 
-These git commands print names, dates and messages only. Never run one that prints the content of a file, such as `git show`, `git diff`, `git log -p`, `git blame` or `git grep`: they bypass the safety scan just as opening the file would.
+Every path in the brief is relative to the repository's top level. When `history` says there is no repository, paths are relative to the folder Claude Code was started in and every code version is `unknown`.
+
+For `reader_context.repository`, use the name of the top-level folder (the last part of the top level `history` prints). Never look up or write down the address the repository is hosted at: it can hold a password or a token.
 
 ## Choosing what to read
 
@@ -24,27 +23,32 @@ Read what the layout makes relevant to what was done and measured, usually in th
 4. the script or notebook that produced the results, to see what was measured and how;
 5. reports and exports that restate results.
 
-Skip what records no work: dependency folders, caches, build output, virtual environments. A large data file is evidence that the data exists, not a source of numbers: do not print it, and give it one row that says what it is. Data the project refers to but does not hold gets a line under "What is missing". Note what you skipped under "Not covered".
+Skip what records no work: dependency folders, caches, build output, virtual environments. In a large folder, list the names, read what the layout makes relevant and name what you skipped (the files or a pattern) under "Not covered".
+
+A raw data file is evidence that the data exists, not a source of numbers. It gets one row: what it holds, its line count (the last number `show --numbered` prints, or the count in the size refusal of a file over 256 KB) and the file's path as its locator. Data the project refers to but does not hold gets a line under "What is missing".
 
 When a file refers to something outside the named folders (a data file, a shared configuration, a script in another folder), ask the person before reading it. If they decline, or the file does not exist, record it under "What is missing".
 
 ## What `show` prints
 
-- A clean text file: its content, exactly. Count lines from 1, blank lines included, to give a `<path>:<line>` locator.
+The safety scan always runs over the whole file before anything is printed.
+
+- A clean text file, with `--numbered`: each line with its number in front, counted from 1, blank lines included. Take a `<path>:<line>` locator from that number; never count lines yourself.
+- A text file over 256 KB: a refusal on standard error with its size and line count, exit code 1. `--head <n>` prints its first n lines (at most 2000). Note under "Not covered" which lines you did not read.
 - An image or binary data: one line naming the file, its type and size, ending "content not shown". Record that the file exists; you have read nothing from it, so it backs no number.
 - A notebook (`.ipynb`): its JSON. Results are in the cells' `outputs`; point at them with a JSON pointer such as `#/cells/7/outputs/0/text/1`. A notebook exported to Markdown or HTML is a text file: use a line number.
-- A refusal: one line per finding on standard error, `<file>: not shown, safety scan found <kind> on line <n>`, and exit code 1. The kind is `secret`, `email`, `phone` or `restricted-marker`. Handle it as `SKILL.md` says. Advise the person to remove the value, and to revoke it if it is a real secret, then ask for the brief again.
+- A safety refusal: one line per finding on standard error, `<file>: not shown, safety scan found <kind> on line <n>`, and exit code 1. The kind is `secret`, `email`, `phone` or `restricted-marker`. Handle it as `SKILL.md` says. Advise the person to remove the value, and to revoke it if it is a real secret, then ask for the brief again.
 
 ## Turning files into rows
 
 - Give each number to the run the files say produced it. A result file's own fields (`run`, the prompt or configuration it names) and the README decide the role. A file name alone does not; when the name and the content disagree, report it under Conflicts.
-- Write the value as the file holds it. If one file says `0.72` and another says `72%` for the same thing, they agree: give each its own row with its own value.
-- Two results of the same measurement for the same run, from different files, need a status. Look for evidence that links them:
-  - a commit message that says one replaces the other ("rerun with the fixed seed", "replaces the October results");
+- Write the value as the file holds it. A report or export that only restates a value from a results file, and agrees with it (`0.72` in the results file, `72%` in the report), is not a second measurement: keep one row, backed by the results file, and name the restating file and line in the Gap column.
+- Two results of the same measurement for the same run, from different files that are each a source (two result files, two runs), need a status. Look for evidence that links them:
+  - a commit subject that says one replaces the other ("rerun with the fixed seed", "replaces the October results");
   - a shared configuration or run identifier showing the newer file is a rerun of the older one;
   - the person telling you so.
 
-  With such evidence the older row is `superseded` and the Gap column names the newer file and the evidence. Without it, both rows are `unknown`. A later date, a later commit or a name like `final` is not evidence: newer files are often partial reruns, copies or mistakes.
+  With such evidence the older row is `superseded`, the newer row is `current`, and the older row's Gap column names the newer file and the evidence. Without it, both rows are `unknown`. A later date, a later commit or a name like `final` is not evidence: newer files are often partial reruns, copies or mistakes.
 - When two files give different values and nothing links them, list both under Conflicts with their locators, say what you looked for, and leave the choice to the person. Do not average them, and do not pick the newer, the larger or the more official-looking one.
 
 ## Saying what you do not know

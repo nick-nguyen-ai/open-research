@@ -16,7 +16,7 @@ source:
     - <folder the person named, relative to the repository's top level>
 read_on: <YYYY-MM-DD>
 reader_context:
-  repository: <origin URL without any user name or token, or the top-level folder's name>
+  repository: <the name of the repository's top-level folder>
   workflow: <how the person works, in their own words>
 ---
 
@@ -40,7 +40,7 @@ reader_context:
 - `source.kind`: `project` for the person's own work. Later versions add other kinds for outside sources.
 - `source.ref`: a list of the folders read, each relative to the repository's top level, in the order the person named them. A folder read with the person's permission later on is added to the list.
 - `read_on`: the date the brief was written.
-- `reader_context`: optional; leave it out when neither part is known. `repository` is the `origin` remote URL with any user name, password or token removed, or the top-level folder's name when there is no remote. `workflow` is present only when the person described how they work, and holds their description, not yours.
+- `reader_context`: optional; leave it out when neither part is known. `repository` is the name of the repository's top-level folder, never the address it is hosted at (an address can hold a password or a token). `workflow` is present only when the person described how they work, and holds their description, not yours.
 
 ## The sections
 
@@ -48,7 +48,7 @@ The four sections come in this order, and all four are always present.
 
 ### Evidence inventory
 
-One row per number the project's files hold that matters to the work: results, the size of the sample, settings that change a result (model, temperature, number of runs). A file of raw data does not get a row per value; it gets one row that says what it is. If no file holds such a number, write `None found.` instead of the table.
+One row per number the project's files hold that matters to the work: results, the size of the sample, settings that change a result (model, temperature, number of runs). A file of raw data does not get a row per value; it gets one row: What was measured says what the file holds, Value is its line count (the last number `show --numbered` printed, or the count in the refusal of a file over 256 KB), and Backed by is the file's path alone, the one locator that names a whole file. If no file holds such a number, write `None found.` instead of the table.
 
 Every number in the inventory comes from a file read through `show`, and its locator points at the line or pointer that holds it.
 
@@ -56,13 +56,13 @@ Every number in the inventory comes from a file read through `show`, and its loc
 - **What was measured**: the metric and what it was measured on (for example "accuracy on 200 labelled tickets").
 - **Value**: the number as the file holds it, with only the unit the file itself states (in a key name, a column header or the text beside it). Do not round, convert or recompute it: `0.72` stays `0.72`. A number you would have to work out, such as the difference between two runs, does not go in the inventory.
 - **Backed by**: the locator, in one of two forms, with the path relative to the repository's top level:
-  - `<path>:<line>` for a text file (Markdown, a log, a script, a notebook export), the line counted from 1 in what `show` printed;
+  - `<path>:<line>` for a text file (Markdown, a log, a script, a notebook export), the line number `show --numbered` printed in front of the value, never a count of your own;
   - `<path>#<pointer>` for a structured file: a JSON pointer for JSON, YAML or a notebook (`runs/run-3/metrics.json#/f1`, `eval.ipynb#/cells/7/outputs/0/text/1`), or `row:<n>,col:<name>` for CSV, where row 1 is the first row after the header.
 - **Code version**: the version of the code that produced the value, when a file states it (a commit or a version written in a run record or a result file). Otherwise the short hash of the commit that last changed the backing file, followed by "(file's commit)", since that commit records when the result was saved, not necessarily the code that made it. Write `uncommitted` when the file is not committed or has changed since, and `unknown` outside a git repository.
 - **Status**:
-  - `current`: no other file reports this measurement for this run, or this file is the newer one of a `superseded` pair.
+  - `current`: no other file reports this measurement for this run, or this file is the newer one of a `superseded` pair, or the other files only restate this value and agree with it (a report quoting a results file). For a restatement, the row is backed by the results file, and the Gap column names the restating file and line.
   - `superseded`: a newer file replaces this one, and evidence links the two: a commit message that says so, a shared configuration that shows a rerun, or the person's own statement. Name the newer file's locator and the evidence in the Gap column.
-  - `unknown`: another file reports the same measurement and nothing shows which replaces which. Keep both rows. If their values differ, the disagreement also goes under Conflicts.
+  - `unknown`: another file that is itself a source (another result file or run) reports the same measurement and nothing shows which replaces which. Keep both rows. If their values differ, the disagreement also goes under Conflicts.
 - **Gap**: what this row lacks for someone else to check or repeat it (the data is not in the project, no seed is recorded, the prompt is not saved), or `none`.
 
 ### Conflicts

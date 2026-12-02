@@ -2,9 +2,10 @@
 useDefault = true
 
 [allowlist]
-# Test fixtures that hold obviously fake secrets on purpose: the validator's safety-rule fixtures, and the Read
-# skill's secret-in-results evaluation case (its results file, the base64 copy in its setup.sh and its graders).
+# Test fixtures that hold obviously fake secrets on purpose: the validator's safety-rule fixtures, and the one results
+# file of the Read skill's secret-in-results evaluation case with its base64 copy in the case's generated setup.sh.
 paths = [
   '''^content/validator/test/fixtures/''',
-  '''^toolkit/plugins/a4e/evals/read/secret-in-results/''',
+  '''^toolkit/plugins/a4e/evals/read/secret-in-results/input/experiments/intent-classifier/results/run-config\.json$''',
+  '''^toolkit/plugins/a4e/evals/read/secret-in-results/setup\.sh$''',
 ]

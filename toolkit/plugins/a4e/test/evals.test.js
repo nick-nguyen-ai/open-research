@@ -641,6 +641,33 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
   assert.deepEqual(checkScaffolds(EVALS), []);
 });
 
+// A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
+// quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
+// as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
+const SUB_COMMANDS = ["check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate"];
+
+test("every tool_used input_match under evals/ that names a4e.mjs matches the accepted command form, raw and JSON-escaped", () => {
+  let checked = 0;
+  for (const dir of findCases(EVALS)) {
+    for (const g of graderFiles(dir)) {
+      const pattern = g.front.input_match;
+      if (g.front.type !== "tool_used" || typeof pattern !== "string" || !/a4e\\?\.mjs/.test(pattern)) continue;
+      const sub = SUB_COMMANDS.find((s) => pattern.includes(s));
+      assert.ok(sub, `${g.name}: the pattern names a sub-command`);
+      const re = new RegExp(pattern);
+      for (const command of [
+        `node "\${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" ${sub} some/file`,
+        `node "/home/someone/.claude/plugins/cache/a4e/bin/a4e.mjs" ${sub} some/file`
+      ]) {
+        assert.match(command, re, `${relative(EVALS, dir)}/${g.name}: raw`);
+        assert.match(JSON.stringify({ command }), re, `${relative(EVALS, dir)}/${g.name}: JSON-escaped`);
+      }
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 1, "at least the secret-in-results grader is checked");
+});
+
 test("attempts.csv starts with the attempts header", () => {
   assert.equal(readFileSync(join(EVALS, "attempts.csv"), "utf8").split("\n")[0], "date,plugin_version,git_commit,skill,case,runs,score,passed,ablation_delta");
 });
