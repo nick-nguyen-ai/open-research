@@ -40,7 +40,8 @@ usage:
 --handle defaults to git config a4e.handle, then the signed-in gh user.
 exit codes: 0 clean (prepare: ready or cached; finish: decision pass, or ready), 1 findings or hits
 (prepare: script-findings or unavailable-type; finish: decision fail, or not ready), 2 usage,
-configuration, session or reviewer output error
+configuration, session or reviewer output error; a rejected reviewer output's line starts
+"a4e: reviewer output rejected (session kept):" and the session can be finished again
 `;
 
 class UsageError extends Error {}
@@ -236,6 +237,10 @@ async function session(command, args, { stdout }, { home, exec }) {
   return result.status === "ready" || result.status === "cached" ? 0 : 1;
 }
 
+// The start of the stderr line (after "a4e: ") for every ReviewOutputError: the session is kept and a fresh
+// reviewer may be run against it.
+export const REJECTED_PREFIX = "reviewer output rejected (session kept):";
+
 // Errors that are the person's input or setup, not a bug: exit 2 with the message. The bundle's own
 // ConfigError, FingerprintError and ReviewOutputError are other classes than the ones in lib/, so they are
 // checked as well.
@@ -276,7 +281,10 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     return await handlers[command](args, io, await loadChecks(PLUGIN_DIR));
   } catch (err) {
     if (await isUserError(err)) {
-      stderr.write(`a4e: ${err.message}\n`);
+      // A rejected reviewer output leaves the session open for a retry; the fixed prefix lets the Review skill
+      // tell it from every other exit 2 without matching message wording.
+      const rejected = err instanceof (await loadChecks(PLUGIN_DIR)).ReviewOutputError;
+      stderr.write(`a4e: ${rejected ? `${REJECTED_PREFIX} ` : ""}${err.message}\n`);
       return 2;
     }
     throw err;

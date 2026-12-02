@@ -20,7 +20,7 @@ tools:
 
 ## Summary
 
-Claude Haiku 4.5 copies the product code of a support ticket into its summary without changing it. [claim:codes-intact] Its summaries can therefore route tickets by product without anyone checking the codes. We tested six tickets from our queue with one prompt at temperature 0, the lowest setting for randomness in the model's choice of words. We are confident in this, because every code came through unchanged.
+Claude Haiku 4.5 copies the product code of a support ticket into its summary without changing it. [claim:codes-intact] Its summaries can therefore route tickets by product without anyone checking the codes. We tested six tickets from our queue with one prompt, with the request's `temperature` field set to 0. We are confident in this, because every code came through unchanged.
 
 ## Context
 
@@ -28,7 +28,7 @@ Our routing step reads the product code from the summary instead of from the tic
 
 ## Evidence
 
-We sent six tickets, each naming one product code, to Claude Haiku 4.5 with curl on 2026-11-24 and kept each summary. [claim:codes-intact] The artifact lists every ticket with its product code next to the summary the model returned, together with the request settings and the system prompt.
+We sent six tickets, each naming one product code, to Claude Haiku 4.5 with curl on 2026-11-24 and kept each summary. [claim:codes-intact] Five summaries repeated their ticket's code exactly. The summary of ticket 4 swapped two digits of its code. The artifact lists every ticket and its code next to the returned summary, with the request settings and the instructions sent with each request.
 
 ## Limitations
 

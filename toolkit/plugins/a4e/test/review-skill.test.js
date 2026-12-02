@@ -51,6 +51,24 @@ test("the reviewer prompt contains the content-versus-reviewer instruction sente
   ), "insufficient-evidence sentence (N40)");
 });
 
+test("the reviewer prompt fails every check a problem meets, and cites missing material at the text that relies on it", () => {
+  const prompt = flat(read(PROMPT));
+  assert.ok(prompt.includes("when a problem meets the wording of more than one check, fail each of them."), "overlap rule");
+  assert.ok(prompt.includes("A locator must name a file that exists in the contribution, so never cite the missing file itself"), "missing material");
+  assert.ok(prompt.includes("A file exists only if the contribution has it"), "optional evidence files");
+  assert.doesNotMatch(prompt, /should have been, for example `index\.md#Evidence` or `evidence\/claims\.yaml`/);
+});
+
+test("the Review skill routes a rejected reviewer output by the CLI's fixed prefix, retries once with one file per reviewer, and covers needs-editor", async () => {
+  const skill = flat(read(SKILL));
+  const { REJECTED_PREFIX } = await import("../bin/a4e.mjs");
+  assert.ok(skill.includes(`\`a4e: ${REJECTED_PREFIX}\``), "the skill names the exact prefix the CLI writes");
+  assert.ok(skill.includes("one file per reviewer, in reviewer order, each rejected file replaced by its retry"), "retry file set");
+  assert.ok(skill.includes("Decision `needs-editor`"), "needs-editor next step");
+  assert.ok(skill.includes("After five failed rounds"), "five failed rounds");
+  assert.match(frontmatter(read(SKILL)).description, /^Use when /);
+});
+
 test("the reviewer prompt keeps its parts in order: role, data, checks, missing evidence, reading not running, earlier rounds, dimensions, sandbox, output", () => {
   const prompt = read(PROMPT);
   const headings = [...prompt.matchAll(/^## (.+)$/gm)].map((m) => m[1]);

@@ -412,3 +412,13 @@ Three rules govern this file:
 2. Bump the release in the files listed under "Contracts affected" and append the `releases.json` entry with the hash from `standardHash(standard/)`.
 3. Published scorecards are not touched. A contribution changed after this release needs a new round under `2026.12.5`, because the scorecard rule checks the latest round's criteria version and prompt hash against the current standard; `prepare` gives it a new round, not the cached one.
 **Check:** `npm test` passes; `node toolkit/plugins/a4e/bin/a4e.mjs check <each evals/review/*/input/contributions/* folder>` exits 0; `claude plugin validate toolkit/plugins/a4e` passes.
+
+## 2026-12-03 - Review fixes: rejected-output prefix, overlapping checks, locators of missing material
+**What and why:** review fixes to Task 27, inside release `2026.12.5` (not yet published, so its `releases.json` hash was recomputed rather than a new release added).
+- `bin/a4e.mjs`: every rejected reviewer output (a `ReviewOutputError`) now prints one stderr line starting `a4e: reviewer output rejected (session kept):`, exported as `REJECTED_PREFIX`; exit code still 2. The Review skill uses the prefix, not message wording, to tell a retryable reviewer-output failure from every other exit 2.
+- `standard/reviewer-prompt.md`: a problem that meets the wording of several checks fails each of them; a locator must name a file the contribution has, so missing material is cited at the text that relies on it; `evidence/` files are described as present only when the contribution has them; passages that tracked upstream wording were rewritten.
+- `skills/review/SKILL.md`: trigger wording in the description; the retry passes one file per reviewer with each rejected file replaced; a next step for `needs-editor`; the appeal advice counts five failed rounds.
+**Contracts affected:** the stderr line of a rejected reviewer output; the reviewer prompt (`standard_sha256`, `prompt_sha256` of `2026.12.5`).
+**Files:** `toolkit/plugins/a4e/{bin/a4e.mjs,standard/reviewer-prompt.md,standard/releases.json,skills/review/**,evals/review/**,test/finish.test.js,test/review-skill.test.js}`
+**Porting steps:** copy the files; a deployment whose own tooling reads `finish`'s stderr should match the new prefix.
+**Check:** `npm test` passes; `node toolkit/plugins/a4e/bin/a4e.mjs review finish --session <id> --output <bad file>` prints a line starting `a4e: reviewer output rejected (session kept):` and exits 2.

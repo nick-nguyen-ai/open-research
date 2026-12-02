@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a contribution against the A4E standard and write its scorecard. Runs the script checks, starts independent read-only reviewer agents on a frozen copy, records the round, and explains in plain words what failed and how to fix it.
+description: Use when someone asks to review a contribution or a Note against the A4E standard, or to run the reviewers before submitting. Runs the script checks and independent read-only reviewer agents on a frozen copy, writes the round's scorecard and explains in plain words what failed and how to fix it.
 ---
 
 # Review
@@ -62,9 +62,13 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" review finish --session <sessionId> --o
 
 Exit 2 means nothing was written. Read the error line:
 
-- It ends with "prepare again": the session is closed and its sandbox removed. The contribution or the plugin's standard changed during the review, the session was older than 24 hours, or another session already wrote this round. Explain which, in plain words, and stop. The person can run the review again once nothing is editing the folder.
-- It is about a reviewer's output (it names "reviewer output <n>" or "reviewer <n>", or says the scorecard cannot be written): the execution failed. This is not a round and nothing was recorded, and the session is kept. Say so, then retry once: start a fresh reviewer for each output the message names (every reviewer when it names none), as in step 3, save each reply to a new file ending `-retry.json`, and run `finish` again with the full set of files. If it fails again, stop: say the review could not be completed, show the message and say that nothing was recorded.
-- Anything else: show the line and stop.
+- It starts with `a4e: reviewer output rejected (session kept):`. A reviewer's output was unusable, so the execution failed. This is not a round, nothing was recorded, and the session is still open. Say so, then retry once:
+  - start a fresh reviewer for each output the message names by number ("reviewer output 2", "reviewer 2"), or for every reviewer when it names none, as in step 3;
+  - save each new reply as `reviewer-<n>-retry.json` beside the first files;
+  - run `finish` again with one file per reviewer, in reviewer order, each rejected file replaced by its retry and every other file kept.
+
+  If `finish` rejects an output again, stop: say the review could not be completed, show the message and say that nothing was recorded.
+- Any other exit 2 line: show it and explain it in plain words, then stop. When it ends with "prepare again", the session is closed and its sandbox removed: the contribution or the plugin's standard changed during the review, the session was older than 24 hours, or another session already wrote this round. The person can run the review again once nothing is editing the folder.
 
 ## 5. Explain the result
 
@@ -80,7 +84,8 @@ Then compare `scorecard.reviewer_version.claude_code_version` with `claude_code`
 ## 6. Recommend the next step
 
 - Decision pass: the scorecard belongs to the contribution. Recommend `a4e:contribute` to submit it with the round files.
+- Decision `needs-editor`: the reviewers split on a check, and only an editor can settle it. A Note has one reviewer, so this cannot happen in Stage 1; if it ever appears, the person should keep the scorecard as it is and ask an editor through the route in `docs/pilot-note.md`.
 - Decision fail: recommend `a4e:write` to fix each failed item, then running this review again, which records a new round. Every round, passed or failed, stays in the contribution's published record, so a round file is never edited, renamed or deleted.
-- After 5 failed rounds (the round number is 5 or more and the decision is fail): recommend an appeal, asking an editor to re-examine the checks the person believes were failed wrongly. In Stages 1 and 2, appeals follow the route in `docs/pilot-note.md` in the platform repository.
+- After five failed rounds (count the `reviews/round-NN.json` files whose decision is fail, this round included): recommend an appeal, asking an editor to re-examine the checks the person believes were failed wrongly. In Stages 1 and 2, appeals follow the route in `docs/pilot-note.md` in the platform repository.
 
 See `references/output-format.md` for the reviewer output format and what `finish` rejects.

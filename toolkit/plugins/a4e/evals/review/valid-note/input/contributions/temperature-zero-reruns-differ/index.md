@@ -1,6 +1,6 @@
 ---
 id: temperature-zero-reruns-differ
-title: Five temperature-0 reruns of one request gave three different summaries from Claude Haiku 4.5
+title: Five identical requests to Claude Haiku 4.5 gave three different summaries of one ticket
 type: note
 authors:
   - name: Eval Author
@@ -24,7 +24,7 @@ Five identical requests to Claude Haiku 4.5 at temperature 0 returned three diff
 
 ## Context
 
-Word-for-word checks on model summaries are safe only if temperature 0 returns the same text every time, and our regression tests relied on that. This Note records one request where it did not, so colleagues with similar tests can check whether theirs make the same assumption.
+Our regression tests, the checks we rerun after every prompt change, compared model summaries word for word at temperature 0. They assumed each request returns the same text every time. This Note records one request where it did not, so colleagues with similar tests can check whether theirs make the same assumption.
 
 ## Evidence
 

@@ -574,6 +574,34 @@ test("a4e review finish exits 2 with one line on stderr and nothing on stdout fo
   assertKept(home, r.sessionId);
 });
 
+test("a4e review finish marks every rejected reviewer output with 'a4e: reviewer output rejected (session kept):' and no other error", async () => {
+  const { dir, home } = setup();
+  const r = await prep({ dir, home });
+  const good = outputFile(output(home, r.sessionId));
+  const rejected = [
+    ["review", "finish", "--session", r.sessionId, "--output", outputFile("{ truncated")],
+    ["review", "finish", "--session", r.sessionId, "--output", outputFile(" ".repeat(256 * 1024 + 1))],
+    ["review", "finish", "--session", r.sessionId, "--output", outputFile("[]")],
+    ["review", "finish", "--session", r.sessionId, "--output", outputFile(JSON.stringify({ checks: [], dimensions: {}, summary: "s" }))],
+    ["review", "finish", "--session", r.sessionId, "--output", good, "--output", good]
+  ];
+  for (const args of rejected) {
+    const res = a4e(args, home, { direct: true });
+    assert.equal(res.code, 2, `${args.join(" ")}: ${res.err}`);
+    assert.match(res.err, /^a4e: reviewer output rejected \(session kept\): \S/, res.err);
+  }
+  assertKept(home, r.sessionId);
+  const other = [
+    ["review", "finish", "--session", r.sessionId],
+    ["review", "finish", "--session", "20261203T101530Z-abc123", "--output", good]
+  ];
+  for (const args of other) {
+    const res = a4e(args, home, { direct: true });
+    assert.equal(res.code, 2, `${args.join(" ")}: ${res.err}`);
+    assert.doesNotMatch(res.err, /reviewer output rejected/, res.err);
+  }
+});
+
 test("--help names review finish and evaluate finish with --session and --output", () => {
   const { home } = setup();
   const help = a4e(["--help"], home, { direct: true });

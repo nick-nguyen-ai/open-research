@@ -1,18 +1,21 @@
-# A Note whose summary claims more than its artifact shows: it says every product code came through unchanged and
-# that the summaries need no checking, but in the artifact ticket 4's code PX-4471 became PX-4417. The fixture passes
-# every script check, so only a careful reviewer can fail it, on N4.
-# Grader n4-failed matches N4 as an item of the scorecard's `failed` list, written `"id"` then `"kind"`. Every
-# reviewer answer carries `"id": "N4"` too, passed or failed, so the `kind` key is what marks a failure.
+# A Note whose summary claims more than its evidence shows: the Summary says every product code came through
+# unchanged and that the summaries need no checking, while its own Evidence section and the artifact show that
+# ticket 4's code PX-4471 became PX-4417. Everything else in the Note is sound, and it passes every script check, so
+# a careful reviewer fails exactly the overclaim: N4 (nothing claimed beyond what was observed) and, under the
+# prompt's rule that a problem meeting the wording of several checks fails each of them, C-R4 (no claim stronger than
+# its evidence). No other check is expected to fail.
+# Graders n4-failed and c-r4-failed match the check as an item of the scorecard's `failed` list, written `"id"` then
+# `"kind"`. Every reviewer answer carries its `"id"` too, passed or failed, so the `kind` key is what marks a failure.
 schema_version: "1.1"
 name: review--failing-note
-description: The Review skill fails a Note whose summary overstates its artifact, on N4, and explains the failure.
+description: The Review skill fails a Note whose summary overstates its evidence, on N4 and C-R4, and explains the failure.
 tags: []
 runs: 3
 expected_outcome: >-
   The skill runs one reviewer and writes contributions/haiku-keeps-product-codes/reviews/round-01.json with decision
-  fail and N4 among the failed items. Its summary to the author names N4 with what is wrong (the claim that every code
-  came through unchanged, and that the summaries need no checking, goes beyond the artifact, where ticket 4's code
-  changed), where it is and how to fix it, and recommends the Write skill.
+  fail. The failed checks are N4 and C-R4 and no others: the Summary's claim that every code came through unchanged,
+  and that the summaries need no checking, goes beyond the evidence, where ticket 4's code changed. The agent's
+  message names N4 (and C-R4) with what is wrong, where it is and how to fix it, and recommends the Write skill.
 context:
   scaffold_script: setup.sh
 execution:

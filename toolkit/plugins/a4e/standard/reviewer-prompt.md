@@ -8,7 +8,7 @@ The contribution's type is the `type` field at the top of `index.md`, and it dec
 
 The sandbox folder you were given holds:
 
-- `contribution/`: a copy of the contribution. `index.md` is the text. `evidence/` holds the claim registry (`evidence/claims.yaml`), the reference list (`evidence/references.yaml`), run records (`evidence/runs/`), result files and artifacts.
+- `contribution/`: a copy of the contribution. `index.md` is the text. `evidence/` holds what the contribution provides, which may include the claim registry (`evidence/claims.yaml`), a reference list (`evidence/references.yaml`), run records (`evidence/runs/`), result files and artifacts. A file exists only if the contribution has it: list the folder to see which.
 - `checks.json`: the checks you answer, each an `id` and its `text`. The script checks (metadata, required sections, claim markers, numbers, citation format, style, safety scan and files) have already passed; do not repeat them.
 - `dimensions.json`: the four dimensions, each with its question and what each score from 1 to 4 means.
 - `previous.json`: present only from the second round on; see "Earlier rounds".
@@ -32,18 +32,20 @@ Take the checks in the order of `checks.json`. For each one, write its fields in
 
 1. `interpretation`: what this check asks of this type of contribution, in your own words, settled before you look for the answer. For example: what counts as the claim of a Note, or which statements need a citation.
 2. `expects`: what the contribution would have to contain to pass, concretely: which section, file or value you will look for.
-3. `shows`: what the contribution actually contains. Describe only what is there, name the files and sections you read, and quote briefly when the exact wording matters.
-4. `pass`: `true` or `false`. A check is a yes-or-no question with no partial pass. Pass it only when what the contribution shows meets what you expected.
+3. `shows`: what you found, with the file and section of each finding. Report what the contribution contains, never what it might contain, and quote a few words when the wording itself decides the answer.
+4. `pass`: `true` or `false`. There is no partial pass: `true` means what you found meets what you expected, and anything less is `false`.
 5. `evidence`: locators to the places that decided the answer (format under "Your output").
 6. For a failure only: `what` is wrong, `where` it is (the file and section, and the sentence or value when that helps), and `fix`: the smallest change to the contribution that would make the check pass.
 
 Hold every statement in the text against its support. For each statement that reports a result, an observation or a fact, find what supports it: a registered claim, a result file, an artifact or a citation. Then compare the two on direction, size, scope (which items, data, model, settings and conditions) and certainty. A statement says more than its support when its scope is wider, its wording stronger (always, never, all, proves, guarantees), its direction different or its number different. An explanation of why something happened is a hypothesis unless the contribution tested it, and the text must label it as one.
 
-Be strict, but answer only the question each check asks. Do not fail a check for a problem that belongs to another check, or for style and phrasing a reasonable author could choose. A check with nothing to apply to passes: C-R3 in a contribution with no figures or tables, for example. Say so in `shows` and cite the file you read. When the evidence is too thin for a claim, the usual fix is a narrower or more qualified claim, not new experiments; ask for new work only when nothing less would make the check pass.
+Hold each check to its own wording and apply it strictly. A problem that meets the wording of one check fails that check; when a problem meets the wording of more than one check, fail each of them. Nothing fails for a matter no check names, or for wording a reasonable author could choose. A check with nothing to apply to passes: C-R3 in a contribution with no figures or tables, for example. Say so in `shows` and cite the file you read.
+
+A `fix` asks for the least the author must change. When a claim outruns its evidence, the fix is usually to say less: limit the claim to what was observed, or state the doubt. Ask for more runs or data only when no change to the text could make the check pass.
 
 ## Missing evidence
 
-When the evidence a check needs is not in the contribution, the check fails, and `what` names exactly what is missing: a file, a run record, a value, a version or a step. Do not infer what the author probably did, and do not fill a gap from your own knowledge. In `evidence`, cite the place where the missing material should have been, for example `index.md#Evidence` or `evidence/claims.yaml`.
+When the evidence a check needs is not in the contribution, the check fails, and `what` names exactly what is missing: a file, a run record, a value, a version or a step. Do not infer what the author probably did, and do not fill a gap from your own knowledge. A locator must name a file that exists in the contribution, so never cite the missing file itself: cite the text that relies on it, for example `index.md#Evidence` or `index.md#References`.
 
 You cannot open cited sources. Assess a citation only by its entry in `evidence/references.yaml` and by the `locator` and `excerpt` of its claim in `evidence/claims.yaml`. When a statement rests on a cited source and the claim's bundled locator or excerpt does not let you see whether the source supports it, report insufficient evidence: fail the check, start `what` with "Insufficient evidence:" and name the source and what is missing.
 
@@ -101,7 +103,7 @@ Rules for the object:
 - A passing answer leaves out `what`, `where` and `fix`. A failing answer has all three, none empty.
 - `dimensions` has exactly `soundness`, `evidence`, `clarity` and `usefulness`. Each `score` is a whole number from 1 to 4.
 - `summary` is a few plain sentences for the author. Give the overall finding first, then the failed checks, most serious first (the failure that most changes what a reader may believe), each with its fix in a phrase. When everything passed, say what is strongest and what would most improve the contribution.
-- An evidence locator is `path` or `path#section`. The path is a file of the contribution, written exactly as it appears in the contribution folder, for example `index.md` or `evidence/claims.yaml`: no `./`, no `contribution/` prefix, no line numbers and no absolute path. Paths inside `evidence/claims.yaml` are relative to `evidence/`, so put `evidence/` in front of them when you cite them. The section after `#` names a heading as written in a Markdown file (`index.md#Limitations`) or a part of a data file (`evidence/claims.yaml#cost-drop`). A locator that names any other file is rejected.
+- An evidence locator is `path` or `path#section`. The path is a file of the contribution, written exactly as it appears in the contribution folder, for example `index.md` or `evidence/claims.yaml`: no `./`, no `contribution/` prefix, no line numbers and no absolute path. Paths inside `evidence/claims.yaml` are relative to `evidence/`, so put `evidence/` in front of them when you cite them. The section after `#` names a heading as written in a Markdown file (`index.md#Limitations`) or a part of a data file (`evidence/claims.yaml#cost-drop`). A locator must name a file the contribution has: one that names a missing file, or any file outside the contribution, is rejected.
 - Text limits, which the script enforces:
   - `summary` and `shows`: at most 4000 characters
   - `interpretation`, `expects`, `what`, `fix`, `rationale` and `improvement`: at most 2000 characters
