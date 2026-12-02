@@ -177,15 +177,15 @@ var require_is_extendable = __commonJS({
 var require_extend_shallow = __commonJS({
   "node_modules/extend-shallow/index.js"(exports2, module2) {
     "use strict";
-    var isObject5 = require_is_extendable();
+    var isObject6 = require_is_extendable();
     module2.exports = function extend(o) {
-      if (!isObject5(o)) {
+      if (!isObject6(o)) {
         o = {};
       }
       var len = arguments.length;
       for (var i = 1; i < len; i++) {
         var obj = arguments[i];
-        if (isObject5(obj)) {
+        if (isObject6(obj)) {
           assign(o, obj);
         }
       }
@@ -318,7 +318,7 @@ var require_common = __commonJS({
     function isNothing(subject) {
       return typeof subject === "undefined" || subject === null;
     }
-    function isObject5(subject) {
+    function isObject6(subject) {
       return typeof subject === "object" && subject !== null;
     }
     function toArray(sequence) {
@@ -348,7 +348,7 @@ var require_common = __commonJS({
       return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
     }
     module2.exports.isNothing = isNothing;
-    module2.exports.isObject = isObject5;
+    module2.exports.isObject = isObject6;
     module2.exports.toArray = toArray;
     module2.exports.repeat = repeat;
     module2.exports.isNegativeZero = isNegativeZero;
@@ -19728,7 +19728,7 @@ __export(schema_exports, {
   check: () => check
 });
 import { join as join4, posix as posix3 } from "node:path";
-var CHECKS = ["C-S1", "C-S3", "C-S5"];
+var CHECKS = ["C-S1"];
 var PLACE_RUN = "the run record";
 var RENAMED = { tier: "type", status: "lifecycle" };
 var REMOVED = {
@@ -19835,11 +19835,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check11 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check12 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check11, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check12, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -21448,8 +21448,134 @@ function checkContribution4(c, findings) {
   findings.sort((a, b) => a.line - b.line);
 }
 
+// content/validator/src/rules/typechecks/note.js
+var note_exports = {};
+__export(note_exports, {
+  CHECKS: () => CHECKS11,
+  check: () => check11
+});
+import { readFileSync as readFileSync9 } from "node:fs";
+import { join as join7 } from "node:path";
+var CHECKS11 = ["N1.s", "N3.s", "N7"];
+var MARKER_RE4 = /\[claim:[a-z0-9][a-z0-9-]*\]/g;
+var nonBlank = (v) => typeof v === "string" && v.trim() !== "";
+var isObject5 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+function unusable(evidenceDir, path) {
+  const resolved = resolveInside(evidenceDir, path);
+  if (!resolved.ok) return resolved.reason === "missing" ? "does not exist" : `is not an allowed path (${resolved.reason})`;
+  if (isText(path)) {
+    let text = "";
+    try {
+      text = readFileSync9(resolved.abs, "utf8");
+    } catch {
+    }
+    return /\S/.test(text) ? null : "has no non-blank line";
+  }
+  if (isBinary(path)) return imageHeaderOk(resolved.abs) ? null : "is not a non-empty image whose header matches its extension";
+  return "is not a text or image file";
+}
+function titleLine(c) {
+  const index = String(c.raw ?? "").split(/\r\n|\r|\n/).findIndex((l, i) => i > 0 && /^title\s*:/.test(l));
+  return index > 0 ? index + 1 : void 0;
+}
+function checkTitle(c, type, findings) {
+  const max = type.limits?.title_words_max;
+  const title = c.frontmatter?.title;
+  if (typeof max !== "number" || typeof title !== "string") return;
+  const count = wordCount(title);
+  if (count <= max) return;
+  findings.push({
+    file: c.file,
+    rule: "typechecks-note",
+    check: "N1.s",
+    line: titleLine(c),
+    message: `the title has ${count} words; a Note title may have at most ${max}`,
+    fix: `shorten the title to ${max} words or fewer: state the claim and leave the qualifications to the Summary`
+  });
+}
+function checkEvidence2(c, findings) {
+  const evidenceDir = join7(c.dir, "evidence");
+  const candidates = [];
+  for (const claim of c.evidence?.claims ?? []) {
+    if (isObject5(claim) && claim.kind === "observation" && nonBlank(claim.artifact)) candidates.push({ path: claim.artifact, what: `the artifact of claim "${claim.id}"` });
+  }
+  for (const record of c.evidence?.runs ?? []) {
+    const outputs = runField(record.data, "outputs");
+    if (!Array.isArray(outputs)) continue;
+    for (const o of outputs) if (nonBlank(o?.path)) candidates.push({ path: o.path, what: `the output of run "${record.data?.id ?? "?"}"` });
+  }
+  const problems = candidates.map((x) => ({ ...x, reason: unusable(evidenceDir, x.path) }));
+  if (problems.some((x) => x.reason === null)) return;
+  const detail = problems.length === 0 ? "the Note registers no observation artifact and no run output" : problems.map((x) => `${x.what} "${x.path}" ${x.reason}`).join("; ");
+  findings.push({
+    file: c.file,
+    rule: "typechecks-note",
+    check: "N3.s",
+    message: `the Note has no usable evidence artifact: ${detail}`,
+    fix: "save what you observed (a command output, prompt and reply, data sample or screenshot) under evidence/ and register it as an observation claim's artifact or as a run output; a text file needs at least one non-blank line and an image must be a real, non-empty image file"
+  });
+}
+function checkTools(c, findings) {
+  const fm = c.frontmatter ?? {};
+  if (nonBlank(fm.tools_not_applicable)) return;
+  const tools = Array.isArray(fm.tools) ? fm.tools : [];
+  if (tools.length === 0) {
+    findings.push({
+      file: c.file,
+      rule: "typechecks-note",
+      check: "N3.s",
+      message: "the frontmatter names no tool and gives no tools_not_applicable reason",
+      fix: "list every tool and model you used under tools: with its exact version, or write tools_not_applicable: with the reason no tool applies"
+    });
+    return;
+  }
+  const missing = tools.filter((t) => !isObject5(t) || !nonBlank(t.version)).map((t) => isObject5(t) && nonBlank(t.name) ? t.name : "(unnamed)");
+  if (missing.length === 0) return;
+  findings.push({
+    file: c.file,
+    rule: "typechecks-note",
+    check: "N3.s",
+    message: `${missing.length === 1 ? "this tool has" : "these tools have"} no version: ${missing.join(", ")}`,
+    fix: "add the exact version to each tool under tools: in the frontmatter (a model needs its full name or snapshot)"
+  });
+}
+function proseWords(body) {
+  let total = 0;
+  for (const unit of proseUnits(body)) {
+    if (unit.kind === "sentence" || unit.kind === "list-item") total += wordCount(unit.text.replace(MARKER_RE4, " "));
+    else if (unit.kind === "table") for (const row of unit.cells) for (const cell of row) total += wordCount(cell.replace(MARKER_RE4, " "));
+  }
+  return total;
+}
+function checkLength(c, type, findings) {
+  const max = type.limits?.body_words_max;
+  if (typeof max !== "number") return;
+  const count = proseWords(c.body ?? "");
+  if (count <= max) return;
+  findings.push({
+    file: c.file,
+    rule: "typechecks-note",
+    check: "N7",
+    message: `the Note has ${count} words of prose; the limit is ${max} (lists and tables count, code does not)`,
+    fix: `cut ${count - max} or more words: remove background the evidence does not need, or move detail into a file under evidence/ and link it`
+  });
+}
+function check11(content, ctx) {
+  const findings = [];
+  for (const c of content.contributions) {
+    if (c.frontmatter?.type !== "note") continue;
+    const type = ctx.standard.types.note;
+    if (!type) continue;
+    checkTitle(c, type, findings);
+    checkEvidence2(c, findings);
+    checkTools(c, findings);
+    checkLength(c, type, findings);
+  }
+  return findings;
+}
+
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -21474,7 +21600,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync3, readFileSync as readFileSync9, statSync as statSync3, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync10, statSync as statSync3, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -21604,13 +21730,13 @@ function readPathList(value) {
   if (!existsSync3(path) || !statSync3(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync9(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync10(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync9(path, "utf8"));
+    rule = JSON.parse(readFileSync10(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }

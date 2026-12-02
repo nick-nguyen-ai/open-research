@@ -245,7 +245,7 @@ const HASH = "f20f7604e53946bc507eca3e28599c5e5e6b5cf71f52e6c3079b9f062149a83c";
 test("runValidation: an invalid run record gives a C-S3 finding on the run file with a fix", () => {
   const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n`);
   try {
-    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S3"); // a broken run record also leaves the Note without a usable artifact (N3.s), which is not what these tests are about
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S3");
     assert.match(findings[0].file, /runs[\\/]eval-01\.yaml$/);
@@ -259,7 +259,7 @@ test("runValidation: an invalid run record gives a C-S3 finding on the run file 
 test("runValidation: an exit_code that is neither an integer nor unknown is explained", () => {
   const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: later\n`);
   try {
-    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S3"); // a broken run record also leaves the Note without a usable artifact (N3.s), which is not what these tests are about
     assert.equal(findings.length, 1);
     assert.match(findings[0].message, /exit_code is not an accepted value; an integer, or "unknown"/);
   } finally {
@@ -291,7 +291,7 @@ test("runValidation: an output path outside results/<run-id>/ gives a C-S3 findi
   );
   try {
     // The claims rule also notices that the record no longer lists the file the claims use; this test is about the prefix.
-    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "claims");
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "claims" && f.rule !== "typechecks-note");
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S3");
     assert.match(findings[0].message, /results\/other-run\/scores\.json.*must start with results\/eval-01\//);
@@ -315,7 +315,7 @@ test("runValidation: ./results/<id>/ and nested output paths pass the prefix che
 test("runValidation: exit_code 0 with no outputs gives one C-S3 finding with a fix", () => {
   const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`);
   try {
-    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S3"); // a broken run record also leaves the Note without a usable artifact (N3.s), which is not what these tests are about
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S3");
     assert.match(findings[0].message, /outputs is empty, but the run has exit_code 0/);

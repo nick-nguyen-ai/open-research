@@ -9,6 +9,9 @@ authors:
 category: evals
 tags: [caching]
 lifecycle: published
+tools:
+  - name: demo-eval-runner
+    version: 1.4.0
 created: 2026-12-02
 updated: 2026-12-02
 ---

@@ -2,7 +2,7 @@ import { join, posix } from "node:path";
 import { getValidator } from "../schemas.js";
 import { unavailableTypeMessage } from "../standard.js";
 
-export const CHECKS = ["C-S1", "C-S3", "C-S5"];
+export const CHECKS = ["C-S1"];
 
 const PLACE_RUN = "the run record";
 

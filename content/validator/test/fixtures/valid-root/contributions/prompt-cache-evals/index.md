@@ -9,6 +9,9 @@ authors:
 category: evals
 tags: [caching, cost]
 lifecycle: published
+tools:
+  - name: demo-eval-runner
+    version: 1.4.0
 created: 2026-07-13
 updated: 2026-07-13
 benchmarks: [internal-eval-suite]
@@ -24,7 +27,7 @@ Our nightly eval suite re-sends the same 4k-token system prompt for every case.
 
 ## Evidence
 
-Cost per run fell by more than half across a month of nightly runs. Scores were unchanged.
+Cost per run fell by more than half across a month of nightly runs. Scores were unchanged. [claim:nightly-log]
 
 ## Limitations
 
