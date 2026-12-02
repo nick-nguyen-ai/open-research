@@ -18692,14 +18692,62 @@ ${findings.length} problem(s) found
     throw err;
   }
 }
+
+// content/validator/src/fingerprint.js
+import { createHash } from "node:crypto";
+import { readFileSync as readFileSync5 } from "node:fs";
+var FingerprintError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "FingerprintError";
+  }
+};
+var sha256 = (data) => createHash("sha256").update(data).digest("hex");
+function normalizeText(bytes) {
+  let start = 0;
+  if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) start = 3;
+  const out = Buffer.allocUnsafe(bytes.length - start);
+  let n = 0;
+  for (let i = start; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 13) {
+      out[n++] = 10;
+      if (bytes[i + 1] === 10) i++;
+    } else {
+      out[n++] = b;
+    }
+  }
+  return out.subarray(0, n);
+}
+function hashFile(abs) {
+  const bytes = readFileSync5(abs);
+  return sha256(isText(abs) ? normalizeText(bytes) : bytes);
+}
+function manifest(contributionDir) {
+  return inventories(contributionDir).fingerprint.map((file) => {
+    if (file.symlink) throw new FingerprintError(`${file.path}: a symbolic link cannot be fingerprinted`);
+    if (!isText(file.path) && !isBinary(file.path)) {
+      throw new FingerprintError(`${file.path}: this file name is not allowed in a contribution`);
+    }
+    return { path: file.path, sha256: hashFile(file.abs) };
+  });
+}
+function fingerprint(contributionDir) {
+  const body = "a4e-fingerprint v1\n" + manifest(contributionDir).map((e) => `${e.path}\0${e.sha256}
+`).join("");
+  return "v1:" + sha256(body);
+}
 export {
   BINARY_EXTENSIONS,
   DATA_EXTENSIONS,
+  FingerprintError,
   REPORT_MARKER,
   TEXT_EXTENSIONS,
   TEXT_FILENAMES,
   autoMerge,
+  fingerprint,
   getValidator,
+  hashFile,
   imageHeaderOk,
   inventories,
   isText,
@@ -18707,6 +18755,7 @@ export {
   loadContent,
   loadContribution,
   main,
+  manifest,
   renderReport,
   resolveInside,
   runValidation

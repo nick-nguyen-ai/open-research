@@ -117,3 +117,12 @@ Three rules govern this file:
 2. Extend `.gitattributes` with the lines above, run `git add --renormalize content` and commit any line-ending changes on their own.
 3. Run `npm run bundle:checks` and commit the bundle.
 **Check:** `npm test` passes from the repository root; a folder holding `diagram.svg` gives exactly one C-S8 finding; symbolic link tests need a platform that allows creating links (they print a skip reason otherwise).
+
+## 2026-12-02 - Fingerprint v1 and the one artifact-hashing function
+**What and why:** A contribution now has a fingerprint that identifies exactly what a reviewer saw. It is stable across Windows and Linux (line endings and a leading byte-order mark are ignored in text files) and changes with any real change (trailing spaces, blank lines, image bytes, a renamed or removed file). Scorecards and review sessions record it.
+**Contracts affected:** `content/validator/src/fingerprint.js` exports `hashFile(abs)` (SHA-256 hex; for a text file per `isText`, over the bytes with a leading UTF-8 byte-order mark removed and CRLF and lone CR converted to LF; for any other file over the raw bytes), `manifest(dir)` (`[{ path, sha256 }]` over the fingerprint inventory, so `reviews/` and `a4e.yaml` are excluded; throws `FingerprintError` naming the path on a symbolic link or a name that is neither text nor an allowed image), `fingerprint(dir)` (`"v1:" + sha256hex("a4e-fingerprint v1\n" + each "<path>\0<sha256>\n")`) and `FingerprintError`. All are exported from `src/index.js` and the bundle. Every hash of a contribution file (manifests, run outputs, claims checks, record mode, the run wrapper, the standard hash) must use `hashFile`, never a raw hash of the bytes.
+**Files:** `content/validator/src/{fingerprint,index}.js`, `content/validator/test/fingerprint.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`
+**Porting steps:**
+1. Port `src/fingerprint.js` and the `index.js` export, then run `npm run bundle:checks` and commit the bundle.
+2. Replace any other hashing of contribution files in your tooling with `hashFile`.
+**Check:** `npm test` passes from the repository root; a CRLF copy of any text file gives the same `fingerprint` as its LF copy.

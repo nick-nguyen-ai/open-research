@@ -7,3 +7,4 @@ export {
   TEXT_EXTENSIONS, TEXT_FILENAMES, BINARY_EXTENSIONS, DATA_EXTENSIONS,
   isText, imageHeaderOk, resolveInside, listFiles, inventories
 } from "./files.js";
+export { hashFile, manifest, fingerprint, FingerprintError } from "./fingerprint.js";
