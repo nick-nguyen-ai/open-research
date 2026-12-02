@@ -39,7 +39,7 @@ test("the plugin package.json declares the a4e bin and the script starts with a 
 test("--help lists every command and exits 0; no command or an unknown one exits 2", () => {
   const help = a4e(["--help"]);
   assert.equal(help.code, 0);
-  for (const word of ["check", "show", "fingerprint", "scan", "config set platform", "config get", "--help"]) {
+  for (const word of ["check", "show", "fingerprint", "scan", "history <dir> [--max <n>]", "--numbered", "--head <n>", "config set platform", "config get", "--help"]) {
     assert.ok(help.out.includes(word), `help names ${word}`);
   }
   assert.equal(a4e([]).code, 2);
@@ -371,6 +371,179 @@ test("a4e config set platform refuses a subfolder of a repository and says when 
     const cased = async (cmd, args) => (args.slice(2).join(" ") === "rev-parse --show-toplevel" ? { stdout: `${top.replaceAll("\\", "/").toUpperCase()}\n` } : { stdout: "u\n" });
     const expected = process.platform === "win32" || process.platform === "darwin" ? 0 : 2;
     assert.equal(await run(["config", "set", "platform", top], { ...upper, home, exec: cased }), expected);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- show --numbered, --head, the size limit (Task 28 fix)
+
+test("a4e show --numbered prefixes each line with its 1-based number, and --head n prints only the first n lines", () => {
+  const work = temp();
+  try {
+    writeFileSync(join(work, "r.json"), "{\n  \"a\": 1,\n\n  \"b\": 2\n}\n");
+    const numbered = a4e(["show", join(work, "r.json"), "--numbered"]);
+    assert.equal(numbered.code, 0);
+    assert.equal(numbered.out, "     1\t{\n     2\t  \"a\": 1,\n     3\t\n     4\t  \"b\": 2\n     5\t}\n");
+    const head = a4e(["show", "--head", "2", join(work, "r.json")]);
+    assert.equal(head.code, 0);
+    assert.equal(head.out, "{\n  \"a\": 1,\n");
+    const both = a4e(["show", join(work, "r.json"), "--head=3", "--numbered"]);
+    assert.equal(both.out, "     1\t{\n     2\t  \"a\": 1,\n     3\t\n");
+    writeFileSync(join(work, "crlf.txt"), "one\r\ntwo\r\nlast without newline");
+    assert.equal(a4e(["show", "--numbered", join(work, "crlf.txt")]).out, "     1\tone\n     2\ttwo\n     3\tlast without newline\n");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a4e show refuses a text file over 256 KB with its size and line count and points at --head, which prints it", () => {
+  const work = temp();
+  try {
+    const lines = Array.from({ length: 30000 }, (_, i) => `row ${i + 1},value ${i % 97}`);
+    const big = join(work, "big.csv");
+    writeFileSync(big, `${lines.join("\n")}\n`);
+    const size = readFileSync(big).length;
+    assert.ok(size > 256 * 1024);
+    const r = a4e(["show", big]);
+    assert.equal(r.code, 1);
+    assert.equal(r.out, "");
+    assert.equal(r.err, `${big}: not shown, ${size} bytes and 30000 lines is over the 256 KB limit; print the first lines with --head <n> (at most 2000)\n`);
+    const head = a4e(["show", big, "--head", "2", "--numbered"]);
+    assert.equal(head.code, 0);
+    assert.equal(head.out, "     1\trow 1,value 0\n     2\trow 2,value 1\n");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a4e show --head scans the whole file first: a secret past the head refuses the file and prints nothing", () => {
+  const work = temp();
+  try {
+    const lines = Array.from({ length: 499 }, (_, i) => `line ${i + 1}`);
+    writeFileSync(join(work, "late.log"), `${lines.join("\n")}\ntoken: "${KEY}"\n`);
+    const r = a4e(["show", join(work, "late.log"), "--head", "5", "--numbered"]);
+    assert.equal(r.code, 1);
+    assert.equal(r.out, "");
+    assert.match(r.err, /late\.log: not shown, safety scan found secret on line 500\n$/);
+    assert.ok(!r.err.includes(KEY));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a4e show: --head outside 1 to 2000, a non-number, a repeated --head or an unknown option exits 2", () => {
+  const work = temp();
+  try {
+    const file = join(work, "a.txt");
+    writeFileSync(file, "a\n");
+    for (const args of [["--head", "0"], ["--head", "2001"], ["--head", "ten"], ["--head", "1.5"], ["--head", "1", "--head", "2"], ["--lines"], ["--numbered=yes"]]) {
+      const r = a4e(["show", file, ...args]);
+      assert.equal(r.code, 2, args.join(" "));
+      assert.equal(r.out, "");
+    }
+    assert.equal(a4e(["show", file, "--head", "2000"]).code, 0);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- history (Task 28 fix)
+
+// A child environment for real git: a temp HOME and global config, no system config, and a ceiling so a temp
+// folder is never taken for part of a repository above it.
+function gitEnv(home) {
+  return cleanEnv({
+    A4E_HOME: home, HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig"),
+    GIT_CEILING_DIRECTORIES: tmpdir()
+  });
+}
+
+function gitIn(cwd, home, args) {
+  const r = spawnSync("git", ["-c", "user.name=Ada Example", "-c", "user.email=ada@corp.example.org", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8", env: gitEnv(home) });
+  assert.equal(r.status, 0, r.stderr);
+}
+
+function history(args, cwd, home) {
+  const r = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), "history", ...args], { cwd, encoding: "utf8", env: gitEnv(home) });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+const hasGit = spawnSync("git", ["--version"]).status === 0;
+
+test("a4e history lists the folder's commits newest first with hash, date, subject and changed files, and withholds a line the scan flags", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  try {
+    mkdirSync(join(repo, "exp", "results"), { recursive: true });
+    mkdirSync(join(repo, "other"), { recursive: true });
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, "exp", "run.py"), "print(1)\n");
+    gitIn(repo, home, ["add", "exp/run.py"]);
+    gitIn(repo, home, ["commit", "-q", "-m", "Add the script"]);
+    writeFileSync(join(repo, "other", "x.txt"), "x\n");
+    gitIn(repo, home, ["add", "other/x.txt"]);
+    gitIn(repo, home, ["commit", "-q", "-m", "Unrelated folder"]);
+    writeFileSync(join(repo, "exp", "results", "a.json"), "{}\n");
+    gitIn(repo, home, ["add", "exp/results/a.json"]);
+    gitIn(repo, home, ["commit", "-q", "-m", `Rerun with token: "${KEY}"`]);
+    writeFileSync(join(repo, "exp", "notes.md"), "draft\n");
+
+    const r = history(["exp"], repo, home);
+    assert.equal(r.code, 0, r.err);
+    const lines = r.out.split("\n");
+    assert.match(lines[0], /^repository top level: .*proj$/);
+    assert.equal(lines[1], "folder: exp");
+    assert.ok(r.out.includes("<line withheld: safety scan found secret>"), "the subject with the key is withheld");
+    assert.match(r.out, /\n {2}A {2}exp\/results\/a\.json\n/);
+    assert.match(r.out, /\n[0-9a-f]{7,} \d{4}-\d{2}-\d{2} Add the script\n {2}A {2}exp\/run\.py\n/);
+    assert.ok(r.out.indexOf("exp/results/a.json") < r.out.indexOf("Add the script"), "newest first");
+    assert.ok(!r.out.includes("Unrelated folder") && !r.out.includes("other/x.txt"), "only the named folder");
+    assert.match(r.out, /\nnot committed:\n {2}\?\? exp\/notes\.md\n/);
+    assert.ok(r.out.endsWith("withheld by the safety scan: 1 line\n"));
+    for (const secret of [KEY, "ada@corp.example.org", "Ada Example", "print(1)", "draft"]) assert.ok(!r.out.includes(secret) && !r.err.includes(secret), `no ${secret}`);
+
+    const one = history(["exp", "--max", "1"], repo, home);
+    assert.equal(one.code, 0);
+    assert.ok(!one.out.includes("Add the script"));
+    assert.match(one.out, /showing the newest 1 commit; older commits exist \(use --max, at most 500\)\n/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history says so in one plain line, exit 0, outside a repository, in a repository with no commits, and for a folder no commit touches", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  try {
+    mkdirSync(join(home, "plain"));
+    const plain = history(["plain"], home, home);
+    assert.equal(plain.code, 0, plain.err);
+    assert.equal(plain.out, "plain: not in a git repository, so there is no history\n");
+    gitIn(home, home, ["init", "-q", "-b", "main", "fresh"]);
+    mkdirSync(join(home, "fresh", "exp"));
+    const fresh = history(["exp"], join(home, "fresh"), home);
+    assert.equal(fresh.code, 0, fresh.err);
+    assert.equal(fresh.out, "exp: the repository has no commits yet\n");
+    writeFileSync(join(home, "fresh", "a.txt"), "a\n");
+    gitIn(join(home, "fresh"), home, ["add", "a.txt"]);
+    gitIn(join(home, "fresh"), home, ["commit", "-q", "-m", "first"]);
+    const untouched = history(["exp"], join(home, "fresh"), home);
+    assert.equal(untouched.code, 0);
+    assert.match(untouched.out, /\nno commit touches exp\n/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history: --max outside 1 to 500, no folder, a file, or an unknown option exits 2", () => {
+  const home = temp();
+  try {
+    writeFileSync(join(home, "f.txt"), "x\n");
+    for (const args of [[], ["."  , "--max", "0"], [".", "--max", "501"], [".", "--max", "x"], ["f.txt"], [".", "--all"], [".", "b"]]) {
+      const r = history(args, home, home);
+      assert.equal(r.code, 2, args.join(" "));
+      assert.equal(r.out, "");
+    }
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

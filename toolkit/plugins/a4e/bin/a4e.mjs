@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The a4e command: check, fingerprint, scan and safely show files, and prepare and finish reviews, using only what ships in the plugin.
+// The a4e command: check, fingerprint, scan and safely show files, list a folder's history, and prepare and finish reviews, using only what ships in the plugin.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator).
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -15,9 +15,17 @@ export const HELP = `a4e - check, fingerprint, scan and safely show files, prepa
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
-  a4e show <file>                 print a file after the safety scan; refuses a file the scan flags
+  a4e show <file> [--numbered] [--head <n>]
+                                  print a file after the safety scan of the whole file; refuses a
+                                  file the scan flags, and a text file over 256 KB unless --head
+                                  is given; --numbered prefixes each line with its number, --head
+                                  prints the first n lines (1 to 2000)
   a4e fingerprint <dir>           print the content fingerprint of a contribution folder
   a4e scan <path...>              run the safety scan on files or folders; prints kind and line only
+  a4e history <dir> [--max <n>]   the commits that touched a folder, newest first (default 50, at
+                                  most 500): hash, date, subject and changed files, then the files
+                                  not committed; no content, no author; a line the safety scan
+                                  flags is withheld; exit 0, also outside a repository
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>]
@@ -110,9 +118,27 @@ function isTextContent(bytes) {
   }
 }
 
+// A whole number from `min` to `max`, or a usage error naming the option.
+function boundedInteger(option, value, min, max) {
+  if (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max) {
+    throw new UsageError(`${option} takes a whole number from ${min} to ${max}`);
+  }
+  return Number(value);
+}
+
+export const SHOW_MAX_BYTES = 256 * 1024;
+export const SHOW_MAX_HEAD = 2000;
+
+// The lines of a text, without their line endings; a final newline does not start another line. The scan counts
+// lines the same way, so a number printed by --numbered is the line a scan hit names.
+const linesOf = (text) => (text === "" ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/));
+
+// show <file> [--numbered] [--head <n>]: the safety scan runs over the whole file before anything is printed,
+// whatever --head asks for. A text file over SHOW_MAX_BYTES is printed only in part, with --head.
 async function show(args, { stdout, stderr }, checks) {
-  const { positionals } = parseArgs(args);
-  if (positionals.length !== 1) throw new UsageError("a4e show takes one file: a4e show <file>");
+  const { positionals, flags, values } = parseArgs(args, ["--numbered"], ["--head"]);
+  if (positionals.length !== 1) throw new UsageError("a4e show takes one file: a4e show <file> [--numbered] [--head <n>]");
+  const head = values["--head"] === undefined ? undefined : boundedInteger("--head", values["--head"], 1, SHOW_MAX_HEAD);
   const name = positionals[0];
   const file = resolve(name);
   const info = stat(file);
@@ -135,7 +161,76 @@ async function show(args, { stdout, stderr }, checks) {
     stdout.write(`${name}: ${image ? (IMAGE_TYPES[extensionOf(file)] ?? "image") : "binary data"}, ${info.size} bytes, content not shown\n`);
     return 0;
   }
-  stdout.write(bytes.toString("utf8"));
+  const text = bytes.toString("utf8");
+  if (head === undefined && bytes.length > SHOW_MAX_BYTES) {
+    stderr.write(`${name}: not shown, ${bytes.length} bytes and ${linesOf(text).length} lines is over the 256 KB limit; print the first lines with --head <n> (at most ${SHOW_MAX_HEAD})\n`);
+    return 1;
+  }
+  if (head === undefined && !flags.has("--numbered")) {
+    stdout.write(text);
+    return 0;
+  }
+  if (!flags.has("--numbered")) {
+    // The first `head` lines with their own line endings.
+    const parts = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+    stdout.write(parts.slice(0, head).join(""));
+    return 0;
+  }
+  const lines = linesOf(text).slice(0, head);
+  stdout.write(lines.map((line, i) => `${String(i + 1).padStart(6)}\t${line}\n`).join(""));
+  return 0;
+}
+
+export const HISTORY_DEFAULT = 50;
+export const HISTORY_MAX = 500;
+const COMMIT_MARK = "\x1e";
+
+// history <dir> [--max <n>]: the commits that touched one folder, newest first, each with its short hash, date,
+// subject and the files it changed with their status, then the folder's files that are not committed. Names,
+// dates and subjects only: no file content, no diff, no author. Every line passes the safety scan first, and a
+// line with a hit is replaced, so a key pasted into a commit subject or a file name is never printed. git runs
+// with an argument array, never through a shell. Outside a repository, or with no commits, one plain line, exit 0.
+async function history(args, { stdout }, checks, exec) {
+  const { positionals, values } = parseArgs(args, [], ["--max"]);
+  const dir = folderArg("history", positionals);
+  const max = values["--max"] === undefined ? HISTORY_DEFAULT : boundedInteger("--max", values["--max"], 1, HISTORY_MAX);
+  const label = positionals[0];
+  const git = async (gitArgs) => String((await exec("git", ["-C", dir, "-c", "core.quotepath=off", "-c", "color.ui=never", ...gitArgs], { maxBuffer: 64 * 1024 * 1024 })).stdout);
+  let top;
+  try {
+    top = (await git(["rev-parse", "--show-toplevel"])).trim();
+  } catch (err) {
+    stdout.write(err?.code === "ENOENT" ? `${label}: git is not installed, so there is no history\n` : `${label}: not in a git repository, so there is no history\n`);
+    return 0;
+  }
+  try {
+    await git(["rev-parse", "--verify", "--quiet", "HEAD"]);
+  } catch {
+    stdout.write(`${label}: the repository has no commits yet\n`);
+    return 0;
+  }
+  const prefix = (await git(["rev-parse", "--show-prefix"])).trim().replace(/\/$/, "");
+  const log = await git(["log", `--max-count=${max + 1}`, "--no-show-signature", `--format=${COMMIT_MARK}%h %ad %s`, "--date=short", "--name-status", "--", "."]);
+  const commits = log.split(COMMIT_MARK).slice(1).map((block) => block.split("\n").filter((l) => l.trim() !== ""));
+  const status = await git(["status", "--porcelain=v1", "--untracked-files=all", "--", "."]);
+  const lines = [`repository top level: ${top}`, `folder: ${prefix === "" ? "." : prefix}`, ""];
+  if (commits.length === 0) lines.push(`no commit touches ${prefix === "" ? "." : prefix}`, "");
+  for (const [subject, ...files] of commits.slice(0, max)) {
+    lines.push(subject, ...files.map((f) => `  ${f.replace(/\t/g, "  ")}`), "");
+  }
+  const pending = status.split("\n").filter((l) => l.trim() !== "");
+  lines.push(pending.length ? "not committed:" : "not committed: none", ...pending.map((l) => `  ${l}`));
+  if (commits.length > max) lines.push(`showing the newest ${max} commit${max === 1 ? "" : "s"}; older commits exist (use --max, at most ${HISTORY_MAX})`);
+  let withheld = 0;
+  const hits = new Map();
+  for (const h of checks.scanText(lines.join("\n"))) hits.set(h.line, [...(hits.get(h.line) ?? []), h.kind]);
+  const out = lines.map((line, i) => {
+    if (!hits.has(i + 1)) return line;
+    withheld += 1;
+    return `<line withheld: safety scan found ${hits.get(i + 1).join(" and ")}>`;
+  });
+  out.push(`withheld by the safety scan: ${withheld} line${withheld === 1 ? "" : "s"}`);
+  stdout.write(`${out.join("\n")}\n`);
   return 0;
 }
 
@@ -286,9 +381,9 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         return 2;
       }
     }
-    const handlers = { check, show, fingerprint, scan };
+    const handlers = { check, show, fingerprint, scan, history };
     if (!Object.hasOwn(handlers, command)) throw new UsageError(`unknown command "${command}"; run a4e --help`);
-    return await handlers[command](args, io, await loadChecks(PLUGIN_DIR));
+    return await handlers[command](args, io, await loadChecks(PLUGIN_DIR), exec);
   } catch (err) {
     if (await isUserError(err)) {
       // A rejected reviewer output leaves the session open for a retry; the fixed prefix lets the Review skill
