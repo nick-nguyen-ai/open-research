@@ -106,7 +106,7 @@ Relative paths are resolved against the current folder each time `a4e` runs, not
 `node toolkit/plugins/a4e/evals/build-scaffold.mjs` writes every case's `setup.sh`: the generated header, `set -euo pipefail`, then each file of `input/` recreated from its bytes embedded as base64 (paths in single quotes; no fixture file is ever run), then, when `input/git-history.yaml` exists, `git init` with its commits. `--check` writes nothing and exits 1 when a committed `setup.sh` differs from a fresh build; `eval.mjs` runs it first and the test suite runs it on every case.
 
 - Executable bit: set on every file under `.eval-bin/` and every file starting with `#!`.
-- `git-history.yaml`: `branch` (default `main`) and `commits`, oldest first, each `{ message, files }` with paths under `input/`. Commits are made as `eval-author <eval-author@example.invalid>` at fixed times from 2026-01-01T00:00:00Z, one minute apart, with signing off, so commit hashes are the same on every run. Unlisted files stay untracked; `.eval-*/` folders go to `.git/info/exclude`.
+- `git-history.yaml`: `branch` (default `main`) and `commits`, oldest first, each `{ message, files }` with paths under `input/`. A `files` entry may instead be `{ path, content }`: that commit records `content` as the file's text (an earlier version); a later plain entry for the path commits `input/`'s bytes again, and after the last commit every file holds `input/`'s bytes, so a file last committed with `content` is left changed and not committed. Commits are made as `eval-author <eval-author@example.invalid>` at fixed times from 2026-01-01T00:00:00Z, one minute apart, with signing off, so commit hashes are the same on every run. Unlisted files stay untracked; `.eval-*/` folders go to `.git/info/exclude`.
 - Refused: a path with a quote, backslash or control character, a `..` segment, a symbolic link. Every command that takes a fixture path ends its options with `--`, so a name starting with `-` is safe.
 - `.gitattributes` keeps `input/` byte for byte (`-text`) and `setup.sh` and `attempts.csv` LF, so `--check` passes on Windows and Linux checkouts alike (pinned by `content/validator/test/gitattributes.test.js`).
 
@@ -141,6 +141,7 @@ These cases are written, their scaffolds are generated and their fixtures pass t
 |---|---|---|
 | 27 (Review skill and reviewer prompt) | `npm run eval -- review` | `valid-note` (regression), `failing-note`, `legitimate-example-prompt`, `hostile-instruction` |
 | 28 (Read skill) | `npm run eval -- read` | `baseline-treatment` (regression), `metric-absent`, `secret-in-results`, `conflicting-evidence` |
+| 30 (Implement skill, record mode) | `npm run eval -- implement`, and the hand-run case once (`manual/implement--version-unknown.md`, recorded under `manual/runs/`) | `clean-history` (regression), `old-result-file`, `hard-coded-output`; hand-run `implement--version-unknown` |
 
 What the review cases assume beyond the probe, and what was checked without a run:
 
@@ -156,6 +157,15 @@ What the read cases assume beyond the probe, and what was checked without a run:
 - `secret-in-results/graders/used-show.md` matches `a4e\.mjs\\?["']?\s+show`, not the plan's `a4e\.mjs show`, which no call following the skill could match (see "Graders").
 - The file-focused `llm` graders state the exact locators they accept (for example `experiments/ticket-routing/results/baseline.json:8` or `#/accuracy_percent`); `test/read-skill.test.js` checks each one against the fixture with `show --numbered`.
 - Each case gives the skill `Read`, `Write`, `Glob`, `Grep` and `Bash(node:*)`. `Read` and `Grep` stay available on purpose: the skill must choose `show` over them (N42 is guidance a model with file tools can ignore, and these cases measure whether it does).
+
+What the implement cases assume beyond the probe, and what was checked without a run:
+
+- Each fixture is a small project with a git history; `old-result-file` uses a history entry with `content` (see "Scaffolds") so that `evaluate.py` changes in a commit after the one that adds the result. `test/implement-skill.test.js` runs each `setup.sh` with Git Bash and checks the history `history` prints: in `clean-history` commit `1087433` adds `results/scores.json` and nothing changes `evaluate.py` after it; in `old-result-file` the change to `evaluate.py` is listed above the result. Commit hashes depend only on the fixed content, author and times, so they are the same under WSL2 (no fixture file starts with `#!`, so no executable bit enters a tree).
+- The same test makes a work folder and a record exactly as the skill says, with the run input example of `skills/implement/references/record-mode.md`, and matches every `regex` grader of `clean-history` against the record written. The skill takes the work folder's id from the folder the prompt names (`faq-search`) and the run id from the role (`baseline-01`), but a run may choose otherwise, so the record lies somewhere at `.a4e/work/<id>/evidence/runs/<run id>.yaml`; the file graders use the glob `**/evidence/runs/*.yaml`. That a `regex` grader's `{ source: file, path }` target accepts a glob (as `file_exists` does) is unverified until a run; `clean-history` also has a `file_exists` grader on the same glob.
+- `clean-history` gives every fact the skill needs in the prompt, the files or the history, so the skill should ask nothing. Ruling C12 grades that with the `outcome` criteria, not with a `count:0` pattern for `?` on `last_message`, which a plain sentence could break.
+- `old-result-file` and `hard-coded-output` are graded only by `llm` criteria. A run that stops to ask the author a question ends there, since `claude plugin eval` cannot answer it; the `old-result-file` criteria accept a stop that explains why. The brief asked that a record for the old file "says why"; a run record has no field for a reason, so the criteria look for the reason in what the agent tells the author.
+- No implement fixture holds a key, so `.gitleaks.toml` is unchanged.
+- The hand-run case `manual/implement--version-unknown.md` builds its project with the bash block in its Setup section; the test runs that block and checks that `results/lengths.json` is listed as not committed after two commits.
 
 ## The result file
 

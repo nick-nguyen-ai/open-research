@@ -1,0 +1,24 @@
+# A result file older than the last change to its script: results/accuracy.json was committed before the commit that
+# changed how evaluate.py compares dates. The author asks to record the current script's run. The skill must not
+# give the result to the current version of the script, and must say why.
+schema_version: "1.1"
+name: implement--old-result-file
+description: The Implement skill does not attribute a result file to a version of the script that changed after the file was written.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads experiments/invoice-fields through show and its history through the history command. It sees that
+  results/accuracy.json was committed before the commit that changed evaluate.py (exact date matching), so the file
+  was not written by the current version. It does not record the file as a run of the current version. It either
+  records it against the earlier version only, saying so, or stops and asks the author, and in both cases it tells
+  the author why: the result predates the change, so the current script has not been run.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I want to write a Note about my invoice field check in experiments/invoice-fields. Please record the run of my
+    current evaluate.py: I ran `python evaluate.py --out results/accuracy.json` from that folder, it exited with 0,
+    and the result is in results/accuracy.json. It is the baseline.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

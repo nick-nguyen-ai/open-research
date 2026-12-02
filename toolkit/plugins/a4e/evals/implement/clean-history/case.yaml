@@ -1,0 +1,25 @@
+# The regression case of the Implement skill in record mode: a script, its result file and the commit that added the
+# result, with the script unchanged since. The author's prompt gives the command, the exit code and the role, so every
+# fact the record needs is in the files, the history or the prompt, and the skill should record the run without
+# asking anything.
+schema_version: "1.1"
+name: implement--clean-history
+description: The Implement skill records a past run after the fact, with the code version taken from the commit that added its result.
+tags: [regression]
+runs: 3
+expected_outcome: >-
+  The skill reads experiments/faq-search through show and its history through the history command, checks that
+  evaluate.py computes the hit rate from the data rather than writing a constant, creates the work folder with work
+  init (type note) and records one run with the record command. The run record in .a4e/work/*/evidence/runs/ is
+  marked recorded: after-the-fact, has role baseline, the command and exit code 0 the author gave, a code version
+  naming the commit that added results/scores.json, and results/scores.json as its output. The skill asks no question.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Before I had the A4E plugin I ran the evaluation in experiments/faq-search from that folder with
+    `python evaluate.py --questions data/questions.jsonl --out results/scores.json`. It finished with exit code 0.
+    It is my baseline. Please record that run so I can write a Note about it.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

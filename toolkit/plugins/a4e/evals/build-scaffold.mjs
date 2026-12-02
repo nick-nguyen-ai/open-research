@@ -13,6 +13,12 @@
 //   commits:                        # oldest first
 //     - message: "Add the draft"
 //       files: [index.md, a4e.yaml] # paths under input/, added in this commit
+//     - message: "Change the script"
+//       files:
+//         - { path: run.py, content: "an earlier text of run.py\n" }   # committed with this text instead
+// An entry with `content` commits that text of the file (an earlier version); a later plain entry commits the
+// bytes of input/ again. After the last commit every file holds input/'s bytes, so a file whose last commit used
+// `content` is left changed and not committed. This is how a fixture shows a file that changed after a result.
 // Commits are made as eval-author <eval-author@example.invalid> at fixed times one minute apart from
 // 2026-01-01T00:00:00Z, with signing off, so the history is the same on every run. Files not listed stay
 // untracked, except the evaluation's own folders (.eval-*), which go to .git/info/exclude.
@@ -115,12 +121,18 @@ function readHistory(input, files, where) {
     if (c === null || typeof c !== "object" || typeof c.message !== "string" || c.message.trim() === "") throw bad(`commit ${i + 1} needs a message`);
     for (const key of Object.keys(c)) if (key !== "message" && key !== "files") throw bad(`commit ${i + 1}: unknown key "${key}" (expected message, files)`);
     if (!Array.isArray(c.files) || c.files.length === 0) throw bad(`commit ${i + 1} needs a non-empty files list`);
-    for (const f of c.files) {
-      if (typeof f !== "string") throw bad(`commit ${i + 1}: every file must be a path`);
-      checkPath(f, `${where}: input/${HISTORY}`);
-      if (!files.includes(f)) throw bad(`commit ${i + 1}: ${f} is not a file in input/`);
-    }
-    return { message: c.message, files: c.files };
+    const entries = c.files.map((f) => {
+      const entry = typeof f === "string" ? { path: f } : f;
+      if (entry === null || typeof entry !== "object" || Array.isArray(entry) || typeof entry.path !== "string") {
+        throw bad(`commit ${i + 1}: every file must be a path, or a mapping { path, content }`);
+      }
+      for (const key of Object.keys(entry)) if (key !== "path" && key !== "content") throw bad(`commit ${i + 1}: unknown key "${key}" (expected path, content)`);
+      if (typeof f !== "string" && typeof entry.content !== "string") throw bad(`commit ${i + 1}: ${entry.path}: content must be text`);
+      checkPath(entry.path, `${where}: input/${HISTORY}`);
+      if (!files.includes(entry.path)) throw bad(`commit ${i + 1}: ${entry.path} is not a file in input/`);
+      return entry;
+    });
+    return { message: c.message, files: entries };
   });
   return { branch, commits };
 }
@@ -145,8 +157,9 @@ export function buildSetup(caseDir) {
   const dirs = [...new Set(files.map((f) => f.split("/").slice(0, -1).join("/")).filter(Boolean))].sort(byCodePoint);
   for (const d of dirs) lines.push(`mkdir -p -- ${quote(d)}`);
   const executables = [];
-  for (const f of files) {
-    const bytes = readFileSync(join(input, f));
+  const finalBytes = new Map();
+  // Writes `bytes` to the fixture path `f` (the redirect keeps an existing file's mode).
+  const emit = (f, bytes) => {
     if (bytes.length === 0) {
       lines.push(`: > ${quote(f)}`);
     } else {
@@ -154,6 +167,11 @@ export function buildSetup(caseDir) {
       lines.push(...(bytes.toString("base64").match(/.{1,76}/g)));
       lines.push(EOF_MARK);
     }
+  };
+  for (const f of files) {
+    const bytes = readFileSync(join(input, f));
+    finalBytes.set(f, bytes);
+    emit(f, bytes);
     if (isExecutable(f, bytes)) executables.push(f);
   }
   if (executables.length > 0) lines.push(`chmod +x -- ${executables.map(quote).join(" ")}`);
@@ -168,11 +186,24 @@ export function buildSetup(caseDir) {
       `git config user.email ${quote(EMAIL)}`,
       "printf '%s\\n' '.eval-*/' >> .git/info/exclude"
     );
+    // An entry with `content` commits that earlier text of the file; a later plain entry commits input/'s bytes
+    // again. After the last commit every file holds input/'s bytes, so a file whose last committed text was an
+    // earlier one is left changed and not committed.
+    const holdsEarlier = new Set();
     history.commits.forEach((c, i) => {
+      for (const entry of c.files) {
+        if (entry.content !== undefined) {
+          emit(entry.path, Buffer.from(entry.content, "utf8"));
+          holdsEarlier.add(entry.path);
+        } else if (holdsEarlier.delete(entry.path)) {
+          emit(entry.path, finalBytes.get(entry.path));
+        }
+      }
       const at = new Date(BASE_TIME + i * 60_000).toISOString().replace(".000Z", "Z");
-      lines.push(`git add -- ${c.files.map(quote).join(" ")}`);
+      lines.push(`git add -- ${c.files.map((e) => quote(e.path)).join(" ")}`);
       lines.push(`GIT_AUTHOR_DATE=${quote(at)} GIT_COMMITTER_DATE=${quote(at)} git commit -q --no-verify -m ${quote(c.message)}`);
     });
+    for (const f of [...holdsEarlier].sort(byCodePoint)) emit(f, finalBytes.get(f));
   }
   return `${lines.join("\n")}\n`;
 }

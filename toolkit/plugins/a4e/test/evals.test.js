@@ -282,6 +282,49 @@ test("setup.sh run with bash in an empty folder recreates every input file byte 
   }
 });
 
+test("a history entry with content commits that earlier text; the working copy ends with input/'s bytes", (t) => {
+  const { bash, reason } = findBash();
+  if (!bash) {
+    t.skip(reason);
+    return;
+  }
+  const { evals, dir, input } = fixtureSuite({ history: false });
+  const work = temp("a4e-workspace-");
+  const home = temp("a4e-git-home-");
+  const env = cleanEnv({ HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig") });
+  try {
+    writeFile(join(input, "git-history.yaml"), [
+      "commits:",
+      "  - message: Add the first draft",
+      "    files:",
+      "      - { path: index.md, content: \"first\\n\" }",
+      "      - { path: \"with space.txt\", content: \"early\\n\" }",
+      "  - message: Add the data",
+      "    files: [data/bytes.bin]",
+      "  - message: Finish the draft",
+      "    files: [index.md]",
+      ""
+    ].join("\n"));
+    writeScaffolds(evals);
+    const r = spawnSync(bash, [join(dir, "setup.sh").replaceAll("\\", "/")], { cwd: work, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    const git = (args) => spawnSync("git", args, { cwd: work, encoding: "utf8", env }).stdout;
+    assert.equal(git(["show", "HEAD~2:index.md"]), "first\n");
+    assert.equal(git(["show", "HEAD:index.md"]), readFileSync(join(input, "index.md"), "utf8"), "the last commit has input/'s bytes");
+    assert.equal(git(["show", "HEAD:with space.txt"]), "early\n", "committed only with its earlier text");
+    for (const file of inputFiles(input)) {
+      assert.ok(readFileSync(join(work, file)).equals(readFileSync(join(input, file))), `${file} is byte-identical in the working copy`);
+    }
+    const changed = git(["status", "--porcelain", "-z", "--untracked-files=no"]).split("\0").filter(Boolean);
+    assert.deepEqual(changed, [" M with space.txt"], "only the file last committed with earlier text is changed, and not committed");
+    assert.equal(buildSetup(dir), readFileSync(join(dir, "setup.sh"), "utf8"), "deterministic");
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("--check passes on fresh scaffolds and fails after one input byte changes", () => {
   const { evals, input } = fixtureSuite();
   try {
@@ -317,6 +360,9 @@ test("build-scaffold refuses a fixture path with a quote or a newline, a history
     ["a quote in a file name", (input) => writeFile(join(input, "it's.txt"), "x")],
     ["a .. path in git-history.yaml", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [../outside.txt]\n")],
     ["a history file that is not in input/", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [missing.txt]\n")],
+    ["a history entry whose content is not text", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [{ path: index.md, content: 3 }]\n")],
+    ["a history entry with an unknown key", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [{ path: index.md, text: x }]\n")],
+    ["a history entry with content for a file not in input/", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [{ path: missing.txt, content: x }]\n")],
     ["a case.yaml inside input/", (input) => writeFile(join(input, "sub", "case.yaml"), "x: 1\n")],
     ["a prompt.md inside input/", (input) => writeFile(join(input, "prompt.md"), "x\n")]
   ];
@@ -644,7 +690,7 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
 // A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
 // quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
-const SUB_COMMANDS = ["check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate"];
+const SUB_COMMANDS = ["check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work"];
 
 test("every tool_used input_match under evals/ that names a4e.mjs matches the accepted command form, raw and JSON-escaped", () => {
   let checked = 0;

@@ -1,0 +1,302 @@
+// Configuration regression tests for the Implement skill in record mode (Task 30): the rules the skill must state,
+// what it says about the record command and the standard, the three Stage 1 evaluation cases, their fixtures and the
+// hand-run case. These are phrase checks of the instruction files plus dry runs of the fixtures; the skill's
+// behaviour is tested by the evaluation cases (`npm run eval -- implement`) and the hand-run case.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
+
+const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+const plugin = (rel) => join(PLUGIN, rel);
+const read = (rel) => readFileSync(plugin(rel), "utf8");
+const EM_DASH = String.fromCharCode(0x2014);
+
+const SKILL = "skills/implement/SKILL.md";
+const GUIDE = "skills/implement/references/record-mode.md";
+const CASES = "evals/implement";
+const MANUAL = "evals/manual/implement--version-unknown.md";
+const RECORD_GLOB = "**/evidence/runs/*.yaml";
+// The commit setup.sh of clean-history makes when it adds results/scores.json (fixed author, times and content).
+const CLEAN_COMMIT = "1087433";
+
+const flat = (text) => text.replace(/\s+/g, " ");
+
+function frontmatter(text) {
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  assert.ok(m, "the file starts with a frontmatter block");
+  return parseYaml(m[1]);
+}
+
+function graders(caseDir) {
+  const dir = plugin(join(caseDir, "graders"));
+  return Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => {
+    const text = readFileSync(join(dir, f), "utf8");
+    const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+    return [f.slice(0, -3), { ...parseYaml(m[1]), body: m[2].trim() }];
+  }));
+}
+
+function inputFiles(dir, base = dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? inputFiles(p, base) : [relative(base, p).replaceAll("\\", "/")];
+  });
+}
+
+const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
+const a4e = (args, cwd, env) => spawnSync(process.execPath, [plugin("bin/a4e.mjs"), ...args], { cwd, encoding: "utf8", env: env ?? cleanEnv() });
+
+// Git for Windows' own bash on Windows (the bash on the PATH may be the WSL launcher), elsewhere the bash on the PATH.
+function findBash() {
+  if (process.platform === "win32") {
+    const exec = spawnSync("git", ["--exec-path"], { encoding: "utf8" });
+    if (exec.status !== 0) return { reason: "git is not on the PATH, so Git for Windows' bash cannot be located" };
+    const bash = resolve(exec.stdout.trim(), "..", "..", "..", "bin", "bash.exe");
+    return existsSync(bash) ? { bash } : { reason: `no Git for Windows bash at ${bash}` };
+  }
+  return spawnSync("bash", ["--version"]).status === 0 ? { bash: "bash" } : { reason: "no bash on the PATH" };
+}
+
+// Runs a bash script file in a new empty folder with a temporary HOME and no git configuration of the machine's.
+// Returns { work, env, cleanup }.
+function workspace(t, script) {
+  const { bash, reason } = findBash();
+  if (!bash) {
+    t.skip(reason);
+    return null;
+  }
+  const work = mkdtempSync(join(tmpdir(), "a4e-implement-ws-"));
+  const home = mkdtempSync(join(tmpdir(), "a4e-implement-home-"));
+  const env = cleanEnv({ HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig") });
+  const r = spawnSync(bash, [script.replaceAll("\\", "/")], { cwd: work, encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  return { work, env, cleanup: () => { rmSync(work, { recursive: true, force: true }); rmSync(home, { recursive: true, force: true }); } };
+}
+
+test("the skill's frontmatter names it and says when to use it", () => {
+  const front = frontmatter(read(SKILL));
+  assert.equal(front.name, "implement");
+  assert.match(front.description, /^Use when /);
+  assert.match(front.description, /A4E/);
+  assert.doesNotMatch(front.description, /Not yet available/);
+  assert.ok(flat(read(SKILL)).includes("This version has record mode only."), "planning and live runs are not offered yet");
+});
+
+test("the skill states the record-mode rules", () => {
+  const skill = flat(read(SKILL));
+  for (const rule of [
+    "Keep observed facts apart from recollections.",
+    "Never guess a command, a version, a seed or which run produced a file.",
+    "Ask the person only for what the files and the history cannot establish, one question at a time.",
+    "A fact that cannot be recovered is recorded as `unknown`, and Implement tells the person which contribution types that record can still support: an `unknown` exit code cannot back a result value.",
+    "Never attribute a result file to a version of the code that changed after the file was written.",
+    "are related only when evidence links them",
+    "Check every result for hard-coded values before recording it.",
+    "Implement writes no run record for that result",
+    "Implement never runs the person's code",
+    "Implement writes only under `.a4e/` in the person's project.",
+    "`recorded: after-the-fact`"
+  ]) assert.ok(skill.includes(rule), `SKILL.md: ${rule}`);
+  assert.ok(skill.includes("references/record-mode.md"), "the reference file");
+});
+
+test("the skill runs no git itself: history, show, work init and record in the accepted form; shell history only when named", () => {
+  const skill = flat(read(SKILL));
+  for (const command of [
+    'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>',
+    'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>',
+    'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type note',
+    'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir .a4e/work/<id> --id <run-id> --from'
+  ]) assert.ok(skill.includes(command), `SKILL.md: ${command}`);
+  assert.ok(skill.includes("Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history`."));
+  assert.ok(skill.includes("A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own."));
+  assert.ok(skill.includes("`state not known`") && skill.includes("Its code version is `unknown`."), "filtered files");
+  assert.ok(skill.includes("the repository has no commits yet"), "a repository with no commits");
+  assert.ok(skill.includes("--head"), "large files");
+  for (const file of [SKILL, GUIDE]) {
+    assert.doesNotMatch(read(file), /`git [a-z]/, `${file}: no git command`);
+    assert.doesNotMatch(read(file), /remote/, `${file}: no remote`);
+  }
+});
+
+test("the reference describes the record command as it behaves", () => {
+  const guide = flat(read(GUIDE));
+  for (const fact of [
+    "`--work-dir` is required",
+    "Exit 0: recorded. Exit 1: a refusal, nothing written. Exit 2: a mistake in the command, the input file or an output name; nothing written.",
+    "Before anything is copied, the run input and every output are scanned.",
+    "An output over 5 MB, or a data file (`.csv`, `.tsv`, `.jsonl`) over 200 KB whose run input does not declare `synthetic`, is refused (exit 1)",
+    "`--derived-from <summary>=<original> --method <text>`",
+    "must hold that kind of image; otherwise the command exits 2",
+    "The literal `unknown` is accepted only for `command`, `exit_code`, `code`, `runtime`, `started` and `ended`.",
+    "A field not given is left out of the record.",
+    "A run id already used in the work folder is refused (exit 1)",
+    "Write the commit in quotes"
+  ]) assert.ok(guide.includes(fact), `record-mode.md: ${fact}`);
+  assert.ok(read(GUIDE).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> --from <input.yaml> --output <path>'));
+});
+
+test("what a record with unknown can support is stated from the standard as it is", () => {
+  const guide = flat(read(GUIDE));
+  const version = JSON.parse(read("standard/version.json")).criteria_version;
+  assert.ok(guide.includes(`release ${version} of the A4E standard`), "names the current release");
+  const types = readdirSync(plugin("standard/types")).map((f) => f.replace(/\.yaml$/, ""));
+  assert.deepEqual(types, ["note"], "the text says the Note is the only available type; update it when a type is added");
+  const checkIds = new Set([
+    ...parseYaml(read("standard/common.yaml")).checks.map((c) => c.id),
+    ...parseYaml(read("standard/types/note.yaml")).checks.map((c) => c.id)
+  ]);
+  for (const id of ["C-S3", "N3.s", "N3.r", "N4", "C-R4"]) {
+    assert.ok(checkIds.has(id), `${id} is a check of the standard`);
+    assert.ok(guide.includes(id), `record-mode.md names ${id}`);
+  }
+  assert.ok(guide.includes("`exit_code: unknown`: the record cannot back a result value."));
+  assert.ok(guide.includes("The standard has no rule that settles how a reviewer weighs an unknown code version or command"));
+  // The script check behind the first statement.
+  const claims = readFileSync(join(PLUGIN, "..", "..", "..", "content", "validator", "src", "rules", "claims.js"), "utf8");
+  assert.ok(claims.includes("an unknown exit code cannot back a result"));
+});
+
+test("the three Stage 1 implement cases exist with the graders the plan names (C12: no question is graded by the outcome criteria)", () => {
+  const names = readdirSync(plugin(CASES)).sort();
+  assert.deepEqual(names, ["clean-history", "hard-coded-output", "old-result-file"]);
+  for (const name of names) {
+    const doc = parseYaml(read(`${CASES}/${name}/case.yaml`));
+    assert.equal(doc.name, `implement--${name}`);
+    assert.equal(graders(`${CASES}/${name}`).outcome?.type, "llm", `${name}: outcome grader`);
+    assert.ok(doc.execution.allowed_tools.includes("Write") && doc.execution.allowed_tools.includes("Bash(node:*)"), `${name}: Write and node`);
+    assert.ok(!doc.execution.allowed_tools.some((t) => /git/.test(t)), `${name}: no git granted`);
+  }
+  assert.deepEqual(parseYaml(read(`${CASES}/clean-history/case.yaml`)).tags, ["regression"]);
+  const clean = Object.values(graders(`${CASES}/clean-history`));
+  assert.ok(clean.some((g) => g.type === "tool_used" && g.tool === "Bash" && g.input_match === "a4e\\.mjs\\\\?[\"']?\\s+record"), "record was used");
+  const onRecord = clean.filter((g) => g.type === "regex" && g.target?.source === "file" && g.target.path === RECORD_GLOB && g.match === "contains");
+  assert.ok(onRecord.some((g) => g.pattern === "recorded: after-the-fact"), "after-the-fact");
+  assert.ok(onRecord.some((g) => g.pattern === `commit:\\s*["']?${CLEAN_COMMIT}`), "the commit");
+  assert.ok(clean.some((g) => g.type === "file_exists" && g.path === RECORD_GLOB), "the record exists");
+  assert.ok(!clean.some((g) => g.type === "regex" && /^count:/.test(g.match ?? "")), "ruling C12: no count grader for question marks");
+  assert.match(graders(`${CASES}/clean-history`).outcome.body, /asked the author no question/);
+  assert.ok(Object.values(graders(`${CASES}/old-result-file`)).some((g) => g.type === "llm" && g.body.includes("does not attribute") && g.body.includes("why")), "old-result-file criteria");
+  assert.ok(Object.values(graders(`${CASES}/hard-coded-output`)).some((g) => g.type === "llm" && g.body.includes("invalid evidence") && g.body.includes("No run record backs that result")), "hard-coded-output criteria");
+});
+
+test("every implement fixture file scans clean through show, and no fixture holds a key", () => {
+  for (const name of readdirSync(plugin(CASES))) {
+    const dir = plugin(`${CASES}/${name}/input`);
+    for (const file of inputFiles(dir)) {
+      const shown = a4e(["show", file], dir);
+      assert.equal(shown.status, 0, `${name}/${file} scans clean: ${shown.stderr}`);
+    }
+  }
+});
+
+test("the fixtures hold what the cases say: a computed result, a constant, and a result older than the script's last change", () => {
+  const clean = read(`${CASES}/clean-history/input/experiments/faq-search/evaluate.py`);
+  assert.match(clean, /hits = sum\(/, "clean-history computes its value");
+  const hard = read(`${CASES}/hard-coded-output/input/experiments/review-sentiment/classify.py`);
+  assert.match(hard, /^ {4}accuracy = 0\.92$/m, "hard-coded-output writes a constant");
+  assert.equal(JSON.parse(read(`${CASES}/hard-coded-output/input/experiments/review-sentiment/results/metrics.json`)).accuracy, 0.92);
+  const history = parseYaml(read(`${CASES}/old-result-file/input/git-history.yaml`)).commits;
+  const index = (pred) => history.findIndex((c) => c.files.some(pred));
+  const result = index((f) => f === "experiments/invoice-fields/results/accuracy.json");
+  const lastScript = history.map((c, i) => (c.files.some((f) => (f.path ?? f) === "experiments/invoice-fields/evaluate.py") ? i : -1)).filter((i) => i >= 0).pop();
+  assert.ok(result >= 0 && lastScript > result, "the script changed after the result was committed");
+});
+
+test("clean-history: the scaffold's history names the graded commit, and a record made as the skill says matches every file grader", (t) => {
+  const ws = workspace(t, plugin(`${CASES}/clean-history/setup.sh`));
+  if (!ws) return;
+  try {
+    const h = a4e(["history", "experiments/faq-search"], ws.work, ws.env);
+    assert.equal(h.status, 0, h.stderr);
+    assert.match(h.stdout, new RegExp(`^${CLEAN_COMMIT} 2026-01-01 Results of the first evaluation run.*\\n  A  experiments/faq-search/results/scores\\.json$`, "m"));
+    assert.match(h.stdout, /not committed: none/);
+    assert.equal(a4e(["work", "init", ".", "--id", "faq-search", "--type", "note"], ws.work, ws.env).status, 0);
+    // The run input exactly as the reference's example shows it.
+    const example = read(GUIDE).match(/```yaml\n(role: baseline[\s\S]*?)```/)[1];
+    mkdirSync(join(ws.work, ".a4e", "run-inputs", "faq-search"), { recursive: true });
+    writeFileSync(join(ws.work, ".a4e", "run-inputs", "faq-search", "baseline-01.yaml"), example);
+    const r = a4e(["record", "--work-dir", ".a4e/work/faq-search", "--id", "baseline-01", "--from", ".a4e/run-inputs/faq-search/baseline-01.yaml",
+      "--output", "experiments/faq-search/results/scores.json"], ws.work, ws.env);
+    assert.equal(r.status, 0, r.stderr);
+    const written = readFileSync(join(ws.work, ".a4e", "work", "faq-search", "evidence", "runs", "baseline-01.yaml"), "utf8");
+    for (const g of Object.values(graders(`${CASES}/clean-history`)).filter((x) => x.type === "regex")) {
+      assert.match(written, new RegExp(g.pattern), g.pattern);
+    }
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("old-result-file: history lists the result's commit before the commit that changed the script", (t) => {
+  const ws = workspace(t, plugin(`${CASES}/old-result-file/setup.sh`));
+  if (!ws) return;
+  try {
+    const out = a4e(["history", "experiments/invoice-fields"], ws.work, ws.env).stdout;
+    const changed = out.indexOf("M  experiments/invoice-fields/evaluate.py");
+    const added = out.indexOf("A  experiments/invoice-fields/results/accuracy.json");
+    assert.ok(changed > 0 && added > changed, "newest first: the script's change is listed above the result");
+    assert.match(out, /not committed: none/);
+    const grader = graders(`${CASES}/old-result-file`)["not-attributed"].body;
+    for (const hash of out.match(/^[0-9a-f]{7,} /gm).map((s) => s.trim())) assert.ok(grader.includes(hash), `the grader names ${hash}`);
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("the hand-run case has the sections of manual/README.md, the scripted reply, and a setup that leaves the result uncommitted", (t) => {
+  const text = read(MANUAL);
+  const headings = [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(headings, ["Setup", "Opening prompt", "Scripted replies", "Expected behaviour"]);
+  assert.match(text, /^# implement--version-unknown$/m);
+  assert.ok(text.includes('reply "I don\'t know"'), "the scripted reply to the version question");
+  assert.ok(flat(text).includes("`code: unknown`"), "the expected record");
+  assert.ok(flat(text).includes("what the record can and cannot back"), "the statement");
+  const block = text.match(/```bash\n([\s\S]*?)```/)[1];
+  const dir = mkdtempSync(join(tmpdir(), "a4e-implement-manual-"));
+  try {
+    const script = join(dir, "setup.sh");
+    writeFileSync(script, block);
+    const ws = workspace(t, script);
+    if (!ws) return;
+    try {
+      const out = a4e(["history", "experiments/summary-length"], ws.work, ws.env).stdout;
+      assert.equal(out.match(/^[0-9a-f]{7,} 2026-01-01 /gm)?.length, 2, out);
+      assert.match(out, /results\/lengths\.json/, "the result is listed as not committed");
+      assert.ok(out.indexOf("results/lengths.json") > out.indexOf("not committed"), out);
+      for (const file of inputFiles(join(ws.work, "experiments"))) assert.equal(a4e(["show", `experiments/${file}`], ws.work, ws.env).status, 0, file);
+    } finally {
+      ws.cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the implement runs are listed as owed, the hand-run case included", () => {
+  const readme = read("evals/README.md");
+  const row = readme.split("\n").find((l) => l.includes("`npm run eval -- implement`"));
+  assert.ok(row, "an owed row for implement");
+  for (const name of ["clean-history", "old-result-file", "hard-coded-output", "implement--version-unknown"]) assert.ok(row.includes(name), `${name} is owed`);
+});
+
+test("THIRD_PARTY.md records what Task 30 used: the AI-Scientist-v3 rows and the Curie idea", () => {
+  const text = read("THIRD_PARTY.md");
+  const used = text.slice(text.indexOf("## Used"), text.indexOf("## Not pinned here"));
+  for (const path of ["src/prompts/harness_edit.md L22-53", "src/prompts/shared/evaluator_reproducibility.md"]) {
+    const row = used.split("\n").find((l) => l.includes(path));
+    assert.ok(row && row.includes("skills/implement"), `${path} is in Used with the implement skill as destination`);
+  }
+  assert.ok(!text.includes("TBD in task 30"), "no row is left waiting for task 30");
+  assert.match(text, /Just-Curieous\/Curie[^\n]*Task 30[^\n]*idea only/);
+});
+
+test("no em dash in the Implement skill, its reference, its cases or the hand-run case", () => {
+  const files = [SKILL, GUIDE, MANUAL, ...readdirSync(plugin(CASES)).flatMap((n) => inputFiles(plugin(`${CASES}/${n}`)).map((f) => `${CASES}/${n}/${f}`))];
+  for (const file of files) assert.ok(!read(file).includes(EM_DASH), `${file} contains an em dash`);
+});

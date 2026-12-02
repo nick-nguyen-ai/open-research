@@ -1,4 +1,98 @@
 ---
 name: implement
-description: Reproduce or apply a method in your own project and record the runs. Not yet available; the full instructions arrive with this stage.
+description: Use when someone preparing an A4E contribution asks to record work they already did, such as runs made before they had the plugin, as run records from their own scripts, result files and history. Checks each result for hard-coded values first, records only what the files, the history or the person establish, and writes unknown for the rest.
 ---
+
+# Implement
+
+This skill turns work a person has already done into run records, so a contribution can point at them. Each record is marked `recorded: after-the-fact`: it says honestly that it was written after the run, from the files and the history that remain and from what the person remembers. Reviewers and readers see that label. A record that says `unknown` where a fact is lost is worth more than one that looks complete because a gap was filled with a guess.
+
+This version has record mode only. If the person asks to plan a new experiment or to run one now, say that planning and running are not available yet, and offer to record work they have already done.
+
+## Rules that always hold
+
+- Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history`. Do not open a project file with Read, Grep, `cat`, an editor or a script of your own. The skill's own reference files are read normally.
+- A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own.
+- Implement never runs the person's code, and never asks them to run it again to fill a gap in a record.
+- Keep observed facts apart from recollections. Observed facts come from the files and the history: a file's content, which commit added or changed it, what is not committed, a command written in a shell history file the person named. Recollections are what the person tells you. Both can go in a record, but you always know, and say, which is which.
+- Never guess a command, a version, a seed or which run produced a file. Look first; if the files and the history cannot settle it, ask the person.
+- Ask the person only for what the files and the history cannot establish, one question at a time.
+- A fact that cannot be recovered is recorded as `unknown`, and Implement tells the person which contribution types that record can still support: an `unknown` exit code cannot back a result value.
+- Never attribute a result file to a version of the code that changed after the file was written. Two versions of a file, or a result and a version, are related only when evidence links them: a commit, a commit subject, a shared configuration or the person's own statement. A later date or a name like `final` is not evidence.
+- Check every result for hard-coded values before recording it. A script that writes a constant, a placeholder or a made-up number in place of a measured one produces no evidence, and Implement writes no run record for that result.
+- Implement writes only under `.a4e/` in the person's project. It never edits, moves or deletes the project's files, and never edits `a4e.yaml` or a run record by hand: `work init` and `record` write them.
+
+`references/record-mode.md` explains how to follow these rules in practice: reading the history, deciding each field, the checks for hard-coded results, what the `record` command accepts and refuses, and what a record with `unknown` can still support.
+
+## 1. Find what to record
+
+Start from the folders the person names, and from what they say: which run, which command, which result files, its role (baseline, treatment or other), its exit code. Their words are recollections; keep them as they said them.
+
+If they name no folder, list the top-level folders with Glob, propose the folder that holds the work and ask them to confirm before reading any file's content.
+
+## 2. Discover the layout and the history
+
+Before asking anything, list the files in the named folder with Glob, then run:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
+```
+
+`history` prints the repository's top level, the folder's path in it, then the commits that touched the folder, newest first, each as short hash, date and subject with its changed files (`A` added, `M` changed, `D` deleted, `R` renamed), then the files that are not committed, then any files under `state not known`. Commits made in one day share a date, so the order of the list, not the date, tells you which commit came first.
+
+- A file under `state not known` is stored through a filter such as Git LFS, and `history` cannot tell whether it changed. Its code version is `unknown`.
+- A line `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it.
+- When `history` says the folder is not in a git repository, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history: the code version cannot be established from it.
+
+## 3. Read the files through `show`
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>
+```
+
+Read the README or notes, each result file you may record, the script or notebook that wrote it and the configuration it reads. `show` runs the safety scan on the whole file first. When it refuses a file for a safety finding, tell the person which file and which kind of finding, read nothing from it and never try to open it another way; a result file `show` refuses cannot be recorded either, because `record` scans it too. A text file over 256 KB is refused unless you read its start with `--head <n>` (at most 2000 lines).
+
+Then check the results. For each result file, find the lines of the script that compute each value you would record. If a value is a constant in the script, is written without being computed from the data, or comes from a placeholder or a random number, stop for that result: tell the person it is not valid evidence, quote the line number that sets it, and record no run that backs it. Carry on with any other results.
+
+## 4. Establish each fact
+
+Work through the fields of the run record, as `references/record-mode.md` sets out: `command`, `exit_code` and `role` are required; `code`, `runtime`, `started` and `ended` may be `unknown`; the other fields are given only when a file or the person states them.
+
+The code version needs the most care. Take it from the history only when the history links the result to it: the commit that added or last changed the result file is the code version when that same commit did not also change the code the run used (a script or configuration changed in that commit could have been changed before or after the run). Otherwise ask. In particular:
+
+- If the code changed in a later commit, or has uncommitted changes, the result is older than the current version and was not produced by it. Never record it against the current version. Tell the person, and if they asked about the current version, ask whether to record the result as a run of the earlier version instead.
+- If the result file is not committed at all, the history cannot say which version produced it: ask the person, and if they do not know, the code version is `unknown`.
+
+## 5. Ask, one question at a time
+
+When a required fact or the code version cannot be established, ask the person for it, one question per message, and say why you are asking (what you found and what it does not settle). Accept "I don't know" as an answer: the field becomes `unknown`. Do not ask about optional fields the files do not mention; list them at the end as left out.
+
+## 6. The work folder
+
+A record goes into a work folder, `.a4e/work/<id>/`. If the person names one, or there is exactly one under `.a4e/work/`, use it. If there are several and they name none, ask which. If there is none, create one. The id is the name the person gives, or else the last part of the folder they named, in lower case with hyphens. The type is Note, the only type available in this version:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type note
+```
+
+Run every command from the folder Claude Code was started in, and give paths relative to it. `work init` prints the new folder and adds `.a4e/` to the project's `.gitignore` when the project is in a git repository; tell the person. It exits 1 when the folder exists already or the type is not available, and prints why.
+
+## 7. Write the run input and record
+
+Choose the run id: the role and the next unused two-digit number in this work folder, such as `baseline-01` (the ids already used are under `runs` in the work folder's `a4e.yaml`, which you may read through `show`). Write the run input with Write to `.a4e/run-inputs/<work id>/<run id>.yaml`, outside the work folder, then run:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir .a4e/work/<id> --id <run-id> --from .a4e/run-inputs/<id>/<run-id>.yaml --output <result file>
+```
+
+Give one `--output` for each result file the run wrote. On exit 0 the command prints where it wrote the record and the copies. Exit 1 is a refusal and nothing was copied: the run id is taken (choose the next one), the safety scan found something (tell the person the file and kind it names), or an output is too large (see `references/record-mode.md` for recording a summary instead). Exit 2 is a mistake in the command or the run input; read the message, correct it and record again. Then read the record through `show` and check every field against what you established.
+
+## 8. Tell the person
+
+In a few plain sentences:
+
+- where the record is, and which facts came from the files and the history and which from them;
+- each field recorded as `unknown`, each optional field left out, and why;
+- what the record can and cannot back, as `references/record-mode.md` says for a Note;
+- each result you did not record, and why (a hard-coded value, a result older than the code version in question, a refused file);
+- the next step: once the runs are recorded, `a4e:write` can draft the Note from them.
