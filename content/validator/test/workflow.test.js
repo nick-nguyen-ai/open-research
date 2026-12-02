@@ -24,6 +24,13 @@ test("it runs on pull requests and pushes to main with a read-only default token
   assert.deepEqual(workflow.permissions, { contents: "read" });
 });
 
+test("runs of one pull request or ref cancel each other", () => {
+  assert.deepEqual(workflow.concurrency, {
+    group: "a4e-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": true
+  });
+});
+
 test("every uses: is pinned to a full commit SHA with its tag in a comment", () => {
   const all = Object.keys(jobs).flatMap((j) => stepsOf(j).filter((s) => s.uses).map((s) => s.uses));
   assert.ok(all.length >= 10);
