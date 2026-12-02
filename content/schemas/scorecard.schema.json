@@ -115,15 +115,15 @@
       "additionalProperties": false,
       "required": ["id", "interpretation", "expects", "shows", "pass", "evidence"],
       "properties": {
-        "id": { "$ref": "#/definitions/text" },
-        "interpretation": { "type": "string", "minLength": 10 },
-        "expects": { "$ref": "#/definitions/text" },
-        "shows": { "$ref": "#/definitions/text" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "interpretation": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "expects": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "shows": { "type": "string", "minLength": 1, "maxLength": 4000 },
         "pass": { "type": "boolean" },
-        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/text" } },
-        "what": { "$ref": "#/definitions/text" },
-        "where": { "$ref": "#/definitions/text" },
-        "fix": { "$ref": "#/definitions/text" }
+        "evidence": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 300 } },
+        "what": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "where": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "fix": { "type": "string", "minLength": 1, "maxLength": 2000 }
       },
       "if": { "properties": { "pass": { "const": false } }, "required": ["pass"] },
       "then": { "properties": { "what": true, "where": true, "fix": true }, "required": ["what", "where", "fix"] }
@@ -134,8 +134,8 @@
       "required": ["score", "rationale", "improvement"],
       "properties": {
         "score": { "type": "integer", "minimum": 1, "maximum": 4 },
-        "rationale": { "type": "string", "minLength": 10 },
-        "improvement": { "type": "string", "minLength": 10 }
+        "rationale": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "improvement": { "type": "string", "minLength": 10, "maxLength": 2000 }
       }
     },
     "reviewer": {
@@ -144,7 +144,7 @@
       "required": ["n", "checks", "dimensions", "summary"],
       "properties": {
         "n": { "type": "integer", "minimum": 1 },
-        "checks": { "type": "array", "items": { "$ref": "#/definitions/answer" } },
+        "checks": { "type": "array", "maxItems": 100, "items": { "$ref": "#/definitions/answer" } },
         "dimensions": {
           "type": "object",
           "additionalProperties": false,
@@ -156,7 +156,7 @@
             "usefulness": { "$ref": "#/definitions/dimension" }
           }
         },
-        "summary": { "$ref": "#/definitions/text" }
+        "summary": { "type": "string", "minLength": 1, "maxLength": 4000 }
       }
     }
   }

@@ -352,9 +352,9 @@ const isFolder = (path) => {
 
 const schemaErrors = (errors) => (errors ?? []).slice(0, MAX_LISTED_ERRORS).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ");
 
-// The session file named by a session id, read and checked. A file that is not a usable session of this id is
-// refused and only that file (inside the sessions folder) is removed: its recorded paths are never trusted, so
-// a sandbox is removed only through `discard`, once `sandbox_dir` was found equal to `sandboxPath(id)`.
+// The session file named by a session id, read and checked. A missing file, or a file that is not a usable
+// session of this id, is refused: the file and the sandbox `sandboxPath(id)` (derived from the pattern-checked
+// id, never a recorded path) are removed. A recorded path is never removed or written.
 function readSessionFile(checks, home, sessionId) {
   const sandbox = sandboxPath(sessionId);
   const file = join(sessionsDir(home), `${sessionId}.json`);
@@ -364,11 +364,14 @@ function readSessionFile(checks, home, sessionId) {
   } catch (err) {
     if (err.code !== "ENOENT") throw err;
   }
-  if (info === null) throw new SessionError(`no session ${sessionId}: it was finished, removed after 24 hours or never prepared; prepare again`);
+  if (info === null) {
+    rmSync(sandbox, { recursive: true, force: true });
+    throw new SessionError(`no session ${sessionId}: it was finished, removed after 24 hours or never prepared; prepare again`);
+  }
   if (!info.isFile()) throw new SessionError(`${file} is not a session file; remove it and prepare again`);
   const refuse = (why) => {
-    rmSync(file, { force: true });
-    return new SessionError(`the session file ${file} ${why}; it was removed, prepare again`);
+    discard({ file, sandbox });
+    return new SessionError(`the session file ${file} ${why}; it was removed with its sandbox, prepare again`);
   };
   let session;
   try {
@@ -385,8 +388,8 @@ function readSessionFile(checks, home, sessionId) {
   return { file, session, sandbox };
 }
 
-// Removes a session that is finished or can no longer be used: its sandbox (the path derived from the id,
-// already checked against the recorded one) and its file.
+// Removes a session that is finished or can no longer be used: its sandbox (always `sandboxPath(id)`, the path
+// derived from the pattern-checked id) and its file.
 function discard({ file, sandbox }) {
   rmSync(sandbox, { recursive: true, force: true });
   rmSync(file, { force: true });
@@ -400,6 +403,44 @@ function sandboxManifest(checks, sandbox) {
     return null;
   }
 }
+
+const readOrNull = (path) => {
+  try {
+    return lstatSync(path).isFile() ? readFileSync(path) : null;
+  } catch {
+    return null;
+  }
+};
+
+// True when the sandbox holds exactly what prepare put beside the contribution copy, so the reviewers read the
+// questions that were frozen: checks.json rebuilt from the session's applicable checks with their text from the
+// standard (whose hash the caller has verified), dimensions.json and reviewer-prompt.md from the standard, and
+// previous.json present exactly when the session has a previous round (its content is the session's own record).
+function sandboxQuestionsIntact(checks, sandbox, session, standardDir) {
+  const standard = checks.loadStandard(standardDir);
+  const text = new Map([...standard.common, ...(checks.typeConfig(standard, session.type)?.checks ?? [])].map((c) => [c.id, c.text]));
+  const reviewerChecks = session.applicable.filter((c) => c.kind === "reviewer").map((c) => ({ id: c.id, text: text.get(c.id) }));
+  const expected = {
+    "checks.json": Buffer.from(json(reviewerChecks)),
+    "dimensions.json": Buffer.from(json(standard.dimensions)),
+    "reviewer-prompt.md": readFileSync(join(standardDir, "reviewer-prompt.md"))
+  };
+  const names = ["contribution", ...Object.keys(expected), ...(session.previous ? ["previous.json"] : [])].sort();
+  let present;
+  try {
+    present = readdirSync(sandbox).sort();
+  } catch {
+    return false;
+  }
+  if (!isDeepStrictEqual(present, names)) return false;
+  if (session.previous && readOrNull(join(sandbox, "previous.json")) === null) return false;
+  return Object.entries(expected).every(([name, bytes]) => readOrNull(join(sandbox, name))?.equals(bytes) === true);
+}
+
+// The largest reviewer output accepted, in bytes (UTF-8), checked before it is parsed. An honest review of a
+// Note is a few tens of KB; the limit keeps a scorecard small enough to check quickly.
+export const MAX_OUTPUT_BYTES = 256 * 1024;
+export const outputTooLarge = (n) => `reviewer output ${n} is larger than the 256 KB limit for one reviewer output`;
 
 function standardHashNow(checks, pluginDir) {
   try {
@@ -421,6 +462,8 @@ function readOutputs(checks, session, outputs) {
   return outputs.map((raw, i) => {
     const label = `reviewer output ${i + 1}`;
     let value = raw;
+    if (typeof raw === "string" && Buffer.byteLength(raw) > MAX_OUTPUT_BYTES) throw fail(outputTooLarge(i + 1));
+    if (typeof raw !== "string" && Buffer.byteLength(JSON.stringify(raw) ?? "") > MAX_OUTPUT_BYTES) throw fail(outputTooLarge(i + 1));
     if (typeof raw === "string") {
       try {
         value = JSON.parse(raw);
@@ -449,8 +492,8 @@ function readOutputs(checks, session, outputs) {
 //   { mode: "review", scorecard, file }
 //   | { mode: "evaluator", findings: { checks, dimensions, failed, ready_by_checks, ready, reviewer } }
 // Uses only the session's frozen values (N01). Throws SessionError when the session cannot be used (it is then
-// removed with its sandbox, except when the session file itself is not trustworthy) and ReviewOutputError when
-// an output is not usable (nothing is written and the session stays for a retry).
+// removed with its sandbox, except for a mode mismatch or a reviews/ that is not a folder) and ReviewOutputError
+// when an output is not usable (nothing is written and the session stays for a retry).
 export async function finish({ sessionId, outputs, mode, home = defaultHome(), pluginDir = PLUGIN_DIR, now = new Date(), exec = defaultExec } = {}) {
   const checks = await loadChecks(pluginDir);
   const found = readSessionFile(checks, home, sessionId);
@@ -473,11 +516,12 @@ export async function finish({ sessionId, outputs, mode, home = defaultHome(), p
   if (content === null || content.fingerprint !== session.fingerprint || !isDeepStrictEqual(content.manifest, session.manifest)) {
     throw stale("the contribution changed during the review, so the review is not of its current content");
   }
-  if (!isDeepStrictEqual(sandboxManifest(checks, sandbox), session.manifest)) {
-    throw stale("the sandbox copy changed during the review, so the reviewers may not have read the content that was frozen");
-  }
   if (standardHashNow(checks, pluginDir) !== session.standard_sha256) {
     throw stale("the plugin's standard changed since the review was prepared");
+  }
+  if (!isDeepStrictEqual(sandboxManifest(checks, sandbox), session.manifest) ||
+    !sandboxQuestionsIntact(checks, sandbox, session, join(resolve(pluginDir), "standard"))) {
+    throw stale("the sandbox changed during the review, so the reviewers may not have read what was frozen");
   }
 
   const reviewers = readOutputs(checks, session, outputs);

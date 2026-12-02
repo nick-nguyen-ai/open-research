@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   ConfigError, HandleError, checkPlatform, defaultExec, defaultHome, loadChecks, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
-import { SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
+import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, outputTooLarge, prepare } from "../lib/session.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -201,15 +201,18 @@ async function finishSession(command, args, { stdout }, { home, exec }) {
   const usage = `usage: a4e ${command} finish --session <id> --output <file>${command === "review" ? " [--output <file>...]" : ""}`;
   const { positionals, values } = parseArgs(args, [], ["--session"], ["--output"]);
   if (positionals.length || !values["--session"] || !values["--output"]) throw new UsageError(usage);
-  const outputs = values["--output"].map((name) => {
+  const checks = await loadChecks(PLUGIN_DIR);
+  const outputs = values["--output"].map((name, i) => {
     const file = resolve(name);
-    if (!stat(file)?.isFile()) throw new UsageError(`${name}: ${file} is not a file`);
+    const info = stat(file);
+    if (!info?.isFile()) throw new UsageError(`${name}: ${file} is not a file`);
+    // Checked before the file is read, as finish checks a text before parsing it.
+    if (info.size > MAX_OUTPUT_BYTES) throw new checks.ReviewOutputError(outputTooLarge(i + 1));
     return readFileSync(file, "utf8");
   });
   const mode = command === "review" ? "review" : "evaluator";
   const result = await finish({ sessionId: values["--session"], outputs, mode, home, exec, pluginDir: PLUGIN_DIR });
-  stdout.write(`${JSON.stringify(result, null, 2)}
-`);
+  stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   if (result.mode === "review") return result.scorecard.decision === "pass" ? 0 : 1;
   return result.findings.ready ? 0 : 1;
 }

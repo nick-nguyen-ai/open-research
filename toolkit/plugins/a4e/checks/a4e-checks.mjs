@@ -19249,15 +19249,15 @@ var scorecard_schema_default = {
       additionalProperties: false,
       required: ["id", "interpretation", "expects", "shows", "pass", "evidence"],
       properties: {
-        id: { $ref: "#/definitions/text" },
-        interpretation: { type: "string", minLength: 10 },
-        expects: { $ref: "#/definitions/text" },
-        shows: { $ref: "#/definitions/text" },
+        id: { type: "string", minLength: 1, maxLength: 64 },
+        interpretation: { type: "string", minLength: 10, maxLength: 2e3 },
+        expects: { type: "string", minLength: 1, maxLength: 2e3 },
+        shows: { type: "string", minLength: 1, maxLength: 4e3 },
         pass: { type: "boolean" },
-        evidence: { type: "array", minItems: 1, items: { $ref: "#/definitions/text" } },
-        what: { $ref: "#/definitions/text" },
-        where: { $ref: "#/definitions/text" },
-        fix: { $ref: "#/definitions/text" }
+        evidence: { type: "array", minItems: 1, maxItems: 20, items: { type: "string", minLength: 1, maxLength: 300 } },
+        what: { type: "string", minLength: 1, maxLength: 2e3 },
+        where: { type: "string", minLength: 1, maxLength: 1e3 },
+        fix: { type: "string", minLength: 1, maxLength: 2e3 }
       },
       if: { properties: { pass: { const: false } }, required: ["pass"] },
       then: { properties: { what: true, where: true, fix: true }, required: ["what", "where", "fix"] }
@@ -19268,8 +19268,8 @@ var scorecard_schema_default = {
       required: ["score", "rationale", "improvement"],
       properties: {
         score: { type: "integer", minimum: 1, maximum: 4 },
-        rationale: { type: "string", minLength: 10 },
-        improvement: { type: "string", minLength: 10 }
+        rationale: { type: "string", minLength: 10, maxLength: 2e3 },
+        improvement: { type: "string", minLength: 10, maxLength: 2e3 }
       }
     },
     reviewer: {
@@ -19278,7 +19278,7 @@ var scorecard_schema_default = {
       required: ["n", "checks", "dimensions", "summary"],
       properties: {
         n: { type: "integer", minimum: 1 },
-        checks: { type: "array", items: { $ref: "#/definitions/answer" } },
+        checks: { type: "array", maxItems: 100, items: { $ref: "#/definitions/answer" } },
         dimensions: {
           type: "object",
           additionalProperties: false,
@@ -19290,7 +19290,7 @@ var scorecard_schema_default = {
             usefulness: { $ref: "#/definitions/dimension" }
           }
         },
-        summary: { $ref: "#/definitions/text" }
+        summary: { type: "string", minLength: 1, maxLength: 4e3 }
       }
     }
   }

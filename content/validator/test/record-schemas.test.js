@@ -404,6 +404,31 @@ test("getValidator('reviewer-output') accepts one reviewer object and rejects a 
   assert.equal(v(noSummary), false);
 });
 
+// Task 25 fix: reviewer text has upper bounds, so neither finish nor a hand-edited scorecard can carry a huge field.
+test("reviewer text fields have maximum lengths in the reviewer output and in the scorecard", () => {
+  const v = getValidator("reviewer-output");
+  const card = getValidator("scorecard");
+  const answer = reviewerOutput.checks[0];
+  const withAnswer = (edit) => ({ ...reviewerOutput, checks: [{ ...answer, ...edit }] });
+  const withDim = (edit) => ({ ...reviewerOutput, dimensions: { ...reviewerOutput.dimensions, clarity: { ...dim, ...edit } } });
+  const limits = [
+    [(len) => withAnswer({ interpretation: "i".repeat(len) }), 2000],
+    [(len) => withAnswer({ expects: "e".repeat(len) }), 2000],
+    [(len) => withAnswer({ shows: "s".repeat(len) }), 4000],
+    [(len) => withAnswer({ evidence: ["e".repeat(len)] }), 300],
+    [(len) => withDim({ rationale: "r".repeat(len) }), 2000],
+    [(len) => withDim({ improvement: "m".repeat(len) }), 2000],
+    [(len) => ({ ...reviewerOutput, summary: "x".repeat(len) }), 4000]
+  ];
+  for (const [make, max] of limits) {
+    assert.equal(v(make(max)), true, `${max} characters fit`);
+    assert.equal(v(make(max + 1)), false, `${max + 1} characters do not`);
+    assert.equal(card({ ...scorecard, reviewers: [make(max + 1)] }), false);
+  }
+  assert.equal(v(withAnswer({ evidence: Array(21).fill("index.md") })), false, "at most 20 locators");
+  assert.equal(v({ ...reviewerOutput, summary: "x".repeat(1_000_000) }), false);
+});
+
 // ---- session manifest (spec 6.4) and work manifest ---------------------------------------------
 
 const session = {
