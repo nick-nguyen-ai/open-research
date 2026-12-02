@@ -258,3 +258,30 @@ test("a mask is x characters and at most four digits; a long digit tail after x 
   assert.deepEqual(kinds('password: "xxxx48291736"'), ["secret"]);
   assert.deepEqual(kinds("password: XXXX482917365012"), ["secret"]);
 });
+
+// ---- long lines (Task 25 fix): every pattern runs in linear time ---------------------------------------
+
+// A one-line 1 MB value of each shape that made a pattern restart inside a long run of the characters it starts
+// with (e-mail local part, URL scheme). Each used to take minutes; the bound is generous so it never flakes.
+const LONG_FILLERS = ["a", "1", "a.", "a-", "aB1", "%a", "eyJa.", "sk-", "xoxz-", "AKIA", "x"];
+for (const filler of LONG_FILLERS) {
+  test(`a 1 MB line of ${JSON.stringify(filler)} is scanned in under 10 seconds`, () => {
+    const line = filler.repeat(Math.ceil(1_000_000 / filler.length));
+    const started = Date.now();
+    assert.deepEqual(scanText(line, safety), []);
+    assert.ok(Date.now() - started < 10_000, `took ${Date.now() - started} ms`);
+  });
+}
+
+test("a long run still finds the e-mail address or URL secret at its end", () => {
+  const run = "a".repeat(200_000);
+  assert.deepEqual(kinds(`${run}@real-company.org`), ["email"]);
+  assert.deepEqual(kinds(`${"a.".repeat(100_000)}postgres://admin:Hunter2Secret@db.internal.io/x`), ["secret"]);
+});
+
+test("a match starting after a non-letter scheme character or after an earlier e-mail match is still found", () => {
+  assert.deepEqual(scanDetailed("+postgres://admin:Hunter2Secret@db.internal.io/x", safety).map((h) => h.label ?? h.kind), ["connection-string"]);
+  assert.deepEqual(kinds("ops@example.com.x@real-company.org"), ["email"]);
+  assert.deepEqual(kinds("1ab@real-company.org"), ["email"]);
+  assert.deepEqual(kinds("see +https://deploy@real-company.org/x"), [], "URL userinfo after a plus is still not an e-mail");
+});

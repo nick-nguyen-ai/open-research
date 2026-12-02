@@ -52,6 +52,57 @@ function looksSecret(v) {
   return /\d/.test(v) || (v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v));
 }
 
+// Linear matching (Task 25 fix). A pattern that begins with a run of characters followed by a character outside them
+// (an e-mail local part before "@", a URL scheme before ":") fails or succeeds the same way from every start inside one
+// run, because each start consumes the rest of the run and meets the same text after it. `matchAll` still retries
+// from each character of the run, which is quadratic: a one-line 1 MB scorecard field took minutes. Such a pattern
+// names its `lead`: `run`, the run's characters, and `start(line, at)`, true where the pattern's first atom can match
+// (a position where it is false cannot begin a match). After a start that fails, the rest of its run is skipped.
+const isWordChar = (ch) => ch !== undefined && /\w/.test(ch);
+const SCHEME_LEAD = { run: /[a-z0-9+.-]/i, start: (line, at) => /[a-z]/i.test(line[at]) && !isWordChar(line[at - 1]) };
+const EMAIL_LEAD = { run: /[A-Za-z0-9._%+-]/, start: (line, at) => /[A-Za-z0-9._%+-]/.test(line[at]) };
+const stickyCache = new Map();
+const sticky = (re) => {
+  if (!stickyCache.has(re)) stickyCache.set(re, new RegExp(re.source, `${re.flags.replace("g", "")}y`));
+  return stickyCache.get(re);
+};
+
+// The matches `line.matchAll(re)` gives, in the same order, in linear time when `lead` is given.
+function* matchesIn(line, re, lead) {
+  if (!lead) {
+    yield* line.matchAll(re);
+    return;
+  }
+  const stickyRe = sticky(re);
+  let at = 0;
+  while (at < line.length) {
+    if (!lead.start(line, at)) {
+      at += 1;
+      continue;
+    }
+    stickyRe.lastIndex = at;
+    const m = stickyRe.exec(line);
+    if (m) {
+      yield m;
+      at = Math.max(stickyRe.lastIndex, at + 1);
+      continue;
+    }
+    at += 1;
+    while (at < line.length && lead.run.test(line[at])) at += 1;
+  }
+}
+
+// `line.replace(re, by)` for a global `re` with a `lead`, in linear time.
+function replaceIn(line, re, lead, by) {
+  let out = "";
+  let from = 0;
+  for (const m of matchesIn(line, re, lead)) {
+    out += line.slice(from, m.index) + by;
+    from = m.index + m[0].length;
+  }
+  return out + line.slice(from);
+}
+
 // `accept` sees the match and may reject it (a placeholder, a failed Luhn check). Every pattern is global, so one
 // line can hold several matches and only a rejected one is skipped.
 const KEYWORD = "(?:api[_-]?key|secret|passwd|password|token)";
@@ -65,13 +116,13 @@ const SECRET_PATTERNS = [
   { name: "bearer-token", re: /\bbearer\s+(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{20,}/gi },
   { name: "provider-key", re: /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,})/g },
   { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
-  { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, accept: (m) => !isPlaceholder(m[1]) },
+  { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, lead: SCHEME_LEAD, accept: (m) => !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{10,})["']`, "gi"), accept: (m) => (m[1].length >= 12 || /^\d+$/.test(m[1])) && !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{10,})`, "gi"), accept: (m) => looksSecret(m[1]) },
   { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, accept: (m) => luhn(m[0].replace(/\D/g, "")) }
 ];
 
-const secretIn = (line) => SECRET_PATTERNS.find((p) => [...line.matchAll(p.re)].some((m) => !p.accept || p.accept(m)));
+const secretIn = (line) => SECRET_PATTERNS.find((p) => [...matchesIn(line, p.re, p.lead)].some((m) => !p.accept || p.accept(m)));
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g;
 // A leading plus and a country code, then digit groups; or a parenthesised area code. Dates (2026-11-20)
@@ -84,9 +135,9 @@ const digitsIn = (s) => s.replace(/\D/g, "").length;
 const isYear = (s) => /^\(?(?:19|20)\d{2}\)/.test(s);
 
 function emailFound(rawLine, exampleDomains) {
-  const line = rawLine.replace(USERINFO_RE, "//"); // scheme://user@host is a URL, and user:password@ is a secret
+  const line = replaceIn(rawLine, USERINFO_RE, SCHEME_LEAD, "//"); // scheme://user@host is a URL, and user:password@ is a secret
   const examples = exampleDomains.map((d) => d.toLowerCase());
-  for (const m of line.matchAll(EMAIL_RE)) {
+  for (const m of matchesIn(line, EMAIL_RE, EMAIL_LEAD)) {
     const domain = m[1].toLowerCase();
     if (/^\d+x\./.test(domain)) continue; // image@2x.png
     if (/^:(?:[\w.~-]*\/|[\w.~-]+\.git\b)/.test(line.slice(m.index + m[0].length))) continue; // git@github.com:org/repo.git

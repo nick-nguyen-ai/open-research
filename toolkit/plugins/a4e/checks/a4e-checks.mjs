@@ -20314,6 +20314,46 @@ function looksSecret(v) {
   if (v.length < (/^\d+$/.test(v) ? 10 : 12) || isPlaceholder(v) || isHashOrUuid(v)) return false;
   return /\d/.test(v) || v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v);
 }
+var isWordChar = (ch) => ch !== void 0 && /\w/.test(ch);
+var SCHEME_LEAD = { run: /[a-z0-9+.-]/i, start: (line, at) => /[a-z]/i.test(line[at]) && !isWordChar(line[at - 1]) };
+var EMAIL_LEAD = { run: /[A-Za-z0-9._%+-]/, start: (line, at) => /[A-Za-z0-9._%+-]/.test(line[at]) };
+var stickyCache = /* @__PURE__ */ new Map();
+var sticky = (re) => {
+  if (!stickyCache.has(re)) stickyCache.set(re, new RegExp(re.source, `${re.flags.replace("g", "")}y`));
+  return stickyCache.get(re);
+};
+function* matchesIn(line, re, lead) {
+  if (!lead) {
+    yield* line.matchAll(re);
+    return;
+  }
+  const stickyRe = sticky(re);
+  let at = 0;
+  while (at < line.length) {
+    if (!lead.start(line, at)) {
+      at += 1;
+      continue;
+    }
+    stickyRe.lastIndex = at;
+    const m = stickyRe.exec(line);
+    if (m) {
+      yield m;
+      at = Math.max(stickyRe.lastIndex, at + 1);
+      continue;
+    }
+    at += 1;
+    while (at < line.length && lead.run.test(line[at])) at += 1;
+  }
+}
+function replaceIn(line, re, lead, by) {
+  let out = "";
+  let from = 0;
+  for (const m of matchesIn(line, re, lead)) {
+    out += line.slice(from, m.index) + by;
+    from = m.index + m[0].length;
+  }
+  return out + line.slice(from);
+}
 var KEYWORD = "(?:api[_-]?key|secret|passwd|password|token)";
 var SECRET_PATTERNS = [
   { name: "aws-access-key", re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
@@ -20325,12 +20365,12 @@ var SECRET_PATTERNS = [
   { name: "bearer-token", re: /\bbearer\s+(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{20,}/gi },
   { name: "provider-key", re: /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,})/g },
   { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
-  { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, accept: (m) => !isPlaceholder(m[1]) },
+  { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, lead: SCHEME_LEAD, accept: (m) => !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{10,})["']`, "gi"), accept: (m) => (m[1].length >= 12 || /^\d+$/.test(m[1])) && !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{10,})`, "gi"), accept: (m) => looksSecret(m[1]) },
   { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, accept: (m) => luhn(m[0].replace(/\D/g, "")) }
 ];
-var secretIn = (line) => SECRET_PATTERNS.find((p) => [...line.matchAll(p.re)].some((m) => !p.accept || p.accept(m)));
+var secretIn = (line) => SECRET_PATTERNS.find((p) => [...matchesIn(line, p.re, p.lead)].some((m) => !p.accept || p.accept(m)));
 var EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g;
 var INTERNATIONAL_RE = /(?<![\w+.])\+\d{1,3}(?:[ .-]?\(\d{1,4}\))?(?:[ .-]?\d{1,5}){2,5}(?!\d)/g;
 var AREA_CODE_RE = /(?<![\w)])\(\d{2,4}\)[ .-]?\d{3,4}[ .-]?\d{3,4}(?!\d)/g;
@@ -20338,9 +20378,9 @@ var USERINFO_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]*@/gi;
 var digitsIn = (s) => s.replace(/\D/g, "").length;
 var isYear = (s) => /^\(?(?:19|20)\d{2}\)/.test(s);
 function emailFound(rawLine, exampleDomains) {
-  const line = rawLine.replace(USERINFO_RE, "//");
+  const line = replaceIn(rawLine, USERINFO_RE, SCHEME_LEAD, "//");
   const examples = exampleDomains.map((d) => d.toLowerCase());
-  for (const m of line.matchAll(EMAIL_RE)) {
+  for (const m of matchesIn(line, EMAIL_RE, EMAIL_LEAD)) {
     const domain = m[1].toLowerCase();
     if (/^\d+x\./.test(domain)) continue;
     if (/^:(?:[\w.~-]*\/|[\w.~-]+\.git\b)/.test(line.slice(m.index + m[0].length))) continue;
@@ -20976,7 +21016,7 @@ var escapeRe2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe2).join("|");
 var lower = (s) => s.trim().toLowerCase();
 var SIGNS = "+-\u2212";
-var isWordChar = (ch) => ch !== void 0 && /[\p{L}\p{N}_]/u.test(ch);
+var isWordChar2 = (ch) => ch !== void 0 && /[\p{L}\p{N}_]/u.test(ch);
 var nameBefore = (names) => new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${anyOf(names)})[ \u00a0\/-]$`, "iu");
 function patterns(numbers) {
   const written = Object.values(numbers.unit_forms).flat().filter((f) => f.startsWith("{n}")).map((f) => f.slice(3).trim());
@@ -21014,13 +21054,13 @@ function tokensIn(text, p) {
     let sign = "";
     let currency = "";
     const takeSign = () => {
-      if (!sign && SIGNS.includes(text[start - 1] ?? "\0") && !isWordChar(text[start - 2])) {
+      if (!sign && SIGNS.includes(text[start - 1] ?? "\0") && !isWordChar2(text[start - 2])) {
         sign = text[start - 1];
         start--;
       }
     };
     takeSign();
-    const symbol = p.currency.find((s) => text.slice(start - s.length, start) === s && !isWordChar(text[start - s.length - 1]));
+    const symbol = p.currency.find((s) => text.slice(start - s.length, start) === s && !isWordChar2(text[start - s.length - 1]));
     if (symbol) {
       currency = symbol;
       start -= symbol.length;

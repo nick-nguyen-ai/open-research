@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -329,6 +329,22 @@ test("no message or fix leaks any part of the new secret kinds", () => {
         }
       }
     }
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("a scorecard holding a 1 MB text field is validated in under 10 seconds", () => {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-safety-long-"));
+  try {
+    const note = join(dir, "prompt-cache-evals");
+    cpSync(validNote, note, { recursive: true });
+    mkdirSync(join(note, "reviews"));
+    writeFileSync(join(note, "reviews", "round-01.json"), JSON.stringify({ schema: "a4e/scorecard@1", summary: "a".repeat(1_000_000) }, null, 2));
+    const started = Date.now();
+    const findings = runValidation(null, { contributionDir: note, standardDir: STANDARD_DIR, scope: { changed: new Set(["prompt-cache-evals"]), records: new Set() } });
+    assert.ok(Date.now() - started < 10_000, `took ${Date.now() - started} ms`);
+    assert.ok(findings.some((f) => f.rule === "scorecard"), "the invalid scorecard is still reported");
   } finally {
     cleanup(dir);
   }
