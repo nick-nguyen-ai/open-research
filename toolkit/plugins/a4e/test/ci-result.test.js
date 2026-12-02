@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -221,3 +221,22 @@ test("with the standard, each check heading carries the check's text", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the command line still runs when no standard is beside it, so a broken gate is still reported", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "a4e-ci-result-"));
+  try {
+    const checks = join(tmp, "checks");
+    mkdirSync(checks);
+    for (const name of ["ci-result.mjs", "a4e-checks.mjs"]) {
+      copyFileSync(fileURLToPath(new URL(`../checks/${name}`, import.meta.url)), join(checks, name));
+    }
+    const env = { ...process.env };
+    delete env.GITHUB_REPOSITORY;
+    const r = spawnSync(process.execPath, [join(checks, "ci-result.mjs"), "--pr", "3", "--jobs", "{}"], { encoding: "utf8", env });
+    assert.match(r.stderr, /no A4E standard found at .*check headings show ids only/);
+    assert.match(r.stderr, /GITHUB_REPOSITORY is not set/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+

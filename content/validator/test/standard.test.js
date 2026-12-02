@@ -202,7 +202,7 @@ test("the command line exits 2 when the standard is missing or not given", async
   const missing = join(tmpdir(), "a4e-no-such-standard");
   let r = await run(["--root", validRoot, "--standard", missing]);
   assert.equal(r.code, 2);
-  assert.match(r.err, new RegExp(`no A4E standard found at ${missing.replace(/\\/g, "\\\\")}`));
+  assert.ok(r.err.includes(`no A4E standard found at ${missing}`), r.err);
   r = await run(["--root", validRoot]);
   assert.equal(r.code, 2);
   assert.match(r.err, /--standard/);

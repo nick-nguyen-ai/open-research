@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { REPORT_MARKER, loadStandard, renderReport } from "./a4e-checks.mjs";
+import { ConfigError, REPORT_MARKER, loadStandard, renderReport } from "./a4e-checks.mjs";
 
 function defaultGh(args, input) {
   return execFileSync("gh", args, {
@@ -86,6 +86,18 @@ export function runCiResult({ pr, jobs, runUrl, headSha, repo, dir = ".", prDir 
   return "waiting";
 }
 
+// main's standard beside this file, the same one the gate judged the pull request by. A broken
+// standard makes the gate fail; the comment must still be posted, so headings fall back to bare ids.
+function standardBesideThis() {
+  try {
+    return loadStandard(join(dirname(fileURLToPath(import.meta.url)), "..", "standard"));
+  } catch (err) {
+    if (!(err instanceof ConfigError)) throw err;
+    console.error(`a4e ci-result: ${err.message}; check headings show ids only`);
+    return null;
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { values } = parseArgs({
     options: {
@@ -105,8 +117,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     repo: process.env.GITHUB_REPOSITORY,
     dir: values.dir,
     prDir: values["pr-dir"],
-    // main's standard beside this file, the same one the gate judged the pull request by.
-    standard: loadStandard(join(dirname(fileURLToPath(import.meta.url)), "..", "standard"))
+    standard: standardBesideThis()
   });
   console.log(`a4e ci-result: ${outcome}`);
 }

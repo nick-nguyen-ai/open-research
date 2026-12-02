@@ -3,7 +3,7 @@
   "releases": [
     {
       "criteria_version": "2026.12.0",
-      "standard_sha256": "6579c5aeb413035c7bf2d94318dbb366c40f36224d979d750b9262e153175581",
+      "standard_sha256": "e0f5fb3de8d2e9990b1948309583bf8cfdc5d44283b9ed3675b004a9d8ceadb9",
       "date": "2026-12-03",
       "final": false,
       "calibration_report": null
