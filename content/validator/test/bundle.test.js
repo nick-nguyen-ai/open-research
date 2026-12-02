@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +47,7 @@ test("the bundle imports and requires only Node built-ins", () => {
 
 test("the built bundle loads and runs", async () => {
   const mod = await import(pathToFileURL(bundlePath).href);
-  for (const name of ["runValidation", "loadContent", "loadContribution", "getValidator", "main"]) {
+  for (const name of ["runValidation", "loadContent", "loadContribution", "getValidator", "main", "renderReport", "autoMerge"]) {
     assert.equal(typeof mod[name], "function", name);
   }
   assert.equal(typeof mod.getValidator("contribution"), "function");
@@ -70,4 +70,29 @@ test("checks/validate.mjs reports the same findings as bin/validate.js", () => {
   assert.equal(b.status, 1);
   assert.deepEqual(JSON.parse(a.stdout), JSON.parse(b.stdout));
   assert.ok(JSON.parse(a.stdout).findings.length > 0);
+});
+
+test("checks/validate.mjs applies the auto-merge-paths.json beside it", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "a4e-validate-"));
+  try {
+    const checks = join(tmp, "checks");
+    mkdirSync(checks);
+    copyFileSync(validateMjs, join(checks, "validate.mjs"));
+    copyFileSync(bundlePath, join(checks, "a4e-checks.mjs"));
+    const changed = join(tmp, "changed.txt");
+    writeFileSync(changed, "content/contributions/a/index.md\nREADME.md\n");
+    const args = [validRoot, "--json", "--report", join(tmp, "report.md"), "--changed-files", changed];
+
+    // No rule file beside it: nothing merges and every changed path blocks.
+    let out = JSON.parse(run(join(checks, "validate.mjs"), args).stdout);
+    assert.deepEqual(out.blocking_paths, ["content/contributions/a/index.md", "README.md"]);
+
+    writeFileSync(join(checks, "auto-merge-paths.json"),
+      JSON.stringify({ allow: ["content/contributions/*/**"], deny: [], also_allow: [] }));
+    out = JSON.parse(run(join(checks, "validate.mjs"), args).stdout);
+    assert.deepEqual(out.blocking_paths, ["README.md"]);
+    assert.equal(out.auto_merge, false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

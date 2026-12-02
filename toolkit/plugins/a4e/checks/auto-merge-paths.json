@@ -1,0 +1,1 @@
+{ "allow": [], "deny": ["content/contributions/*/reviews/independent/**"], "also_allow": [] }

@@ -1,0 +1,189 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runCiResult } from "../checks/ci-result.mjs";
+
+const MARKER = "<!-- a4e-ci-report -->";
+const REPO = "owner/platform";
+const RUN_URL = "https://github.com/owner/platform/actions/runs/42";
+const HEAD = "a".repeat(40);
+
+// A stub gh: records every call and answers the comment listing with the given ids.
+function stubGh(markedIds = []) {
+  const calls = [];
+  const gh = (args, input) => {
+    calls.push({ args, input });
+    if (args[0] === "api" && args.includes("--paginate")) return markedIds.map((id) => `${id}\n`).join("");
+    return "";
+  };
+  return { gh, calls };
+}
+
+function needs(overrides = {}, gateExit = "0") {
+  const jobs = {
+    gate: { result: "success", outputs: { exit: gateExit } },
+    "pr-tests": { result: "success", outputs: {} },
+    "secrets-scan": { result: "success", outputs: {} },
+    "site-build": { result: "success", outputs: {} },
+    "link-check": { result: "success", outputs: {} }
+  };
+  for (const [name, result] of Object.entries(overrides)) jobs[name] = { ...jobs[name], result };
+  return JSON.stringify(jobs);
+}
+
+function workspace(result) {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-ci-result-"));
+  if (result !== undefined) writeFileSync(join(dir, "result.json"), typeof result === "string" ? result : JSON.stringify(result));
+  return dir;
+}
+
+function call(dir, gh, jobs, extra = {}) {
+  return runCiResult({ pr: "17", jobs, runUrl: RUN_URL, headSha: HEAD, repo: REPO, dir, prDir: join(dir, "pr"), gh, ...extra });
+}
+
+const clean = (autoMerge, blocking = []) => ({ findings: [], notices: [], auto_merge: autoMerge, blocking_paths: blocking });
+const kinds = (calls) => calls.map(({ args }) =>
+  args[0] === "pr" ? `pr ${args[1]}` : args.includes("DELETE") ? "delete" : "list");
+
+test("it deletes the earlier marked comments before posting the new report", () => {
+  const dir = workspace({
+    findings: [{ file: join(tmpdir(), "elsewhere", "x"), rule: "schema", check: "C-S1", message: "bad", fix: "fix it" }],
+    notices: [], auto_merge: true, blocking_paths: []
+  });
+  try {
+    const { gh, calls } = stubGh([101, 102]);
+    assert.equal(call(dir, gh, needs({ gate: "failure" }, "1")), "reported");
+    assert.deepEqual(kinds(calls), ["list", "delete", "delete", "pr comment"]);
+
+    const list = calls[0].args;
+    assert.deepEqual(list.slice(0, 3), ["api", "--paginate", `repos/${REPO}/issues/17/comments`]);
+    assert.ok(list.at(-1).includes(`startswith("${MARKER}")`));
+    assert.deepEqual(calls[1].args, ["api", "-X", "DELETE", `repos/${REPO}/issues/comments/101`]);
+    assert.deepEqual(calls[2].args, ["api", "-X", "DELETE", `repos/${REPO}/issues/comments/102`]);
+    assert.deepEqual(calls[3].args, ["pr", "comment", "17", "--repo", REPO, "--body-file", "-"]);
+
+    const body = calls[3].input;
+    assert.ok(body.startsWith(`${MARKER}\n`));
+    assert.match(body, /^#### C-S1$/m);
+    // The gate failed because of the findings, so it gets no section of its own.
+    assert.ok(!/^#### gate$/m.test(body));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a failed job adds its section to the findings in one comment", () => {
+  const dir = workspace();
+  const pr = join(dir, "pr");
+  writeFileSync(join(dir, "result.json"), JSON.stringify({
+    findings: [{ file: join(pr, "content", "contributions", "x", "index.md"), rule: "schema", check: "C-S1", message: "bad", fix: "fix it" }],
+    notices: [], auto_merge: false, blocking_paths: []
+  }));
+  try {
+    const { gh, calls } = stubGh();
+    assert.equal(call(dir, gh, needs({ gate: "failure", "site-build": "failure", "link-check": "skipped" }, "1")), "reported");
+    assert.deepEqual(kinds(calls), ["list", "pr comment"]);
+    const body = calls[1].input;
+    assert.deepEqual(body.split("\n").filter((l) => l.startsWith("#### ")), ["#### C-S1", "#### site-build"]);
+    assert.ok(body.includes(`- **Where:** ${RUN_URL}`));
+    assert.ok(body.includes("- **Where:** `content/contributions/x/index.md`"), "paths are shown relative to the pull request checkout");
+    assert.ok(body.includes("2 problems in 2 checks."));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a failed job with clean findings still blocks with a report", () => {
+  const dir = workspace(clean(true));
+  try {
+    const { gh, calls } = stubGh();
+    assert.equal(call(dir, gh, needs({ "pr-tests": "failure" })), "reported");
+    assert.deepEqual(kinds(calls), ["list", "pr comment"]);
+    assert.match(calls[1].input, /^#### pr-tests$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a gate that failed without findings, or left no result, is reported and never merges", () => {
+  for (const result of [clean(true), undefined, "not json"]) {
+    const dir = workspace(result);
+    try {
+      const { gh, calls } = stubGh();
+      const gateResult = result === undefined || result === "not json" ? "success" : "failure";
+      assert.equal(call(dir, gh, needs({ gate: gateResult }, "2")), "reported");
+      assert.deepEqual(kinds(calls), ["list", "pr comment"]);
+      assert.match(calls[1].input, /^#### gate$/m);
+      assert.match(calls[1].input, /`npm run validate`/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("it merges only when auto_merge is true and every job passed", () => {
+  const dir = workspace(clean(true));
+  try {
+    const { gh, calls } = stubGh([7]);
+    assert.equal(call(dir, gh, needs()), "merged");
+    assert.deepEqual(kinds(calls), ["list", "delete", "pr merge"]);
+    assert.deepEqual(calls[2].args, ["pr", "merge", "17", "--repo", REPO, "--squash", "--match-head-commit", HEAD]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a skipped or cancelled job never merges", () => {
+  for (const result of ["skipped", "cancelled"]) {
+    const dir = workspace(clean(true));
+    try {
+      const { gh, calls } = stubGh();
+      assert.notEqual(call(dir, gh, needs({ "link-check": result })), "merged");
+      assert.ok(!kinds(calls).includes("pr merge"), result);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("a pass that changes protected paths waits for an editor or the owner and names them", () => {
+  const dir = workspace(clean(false, ["README.md", "content/records/rulings/r-001.yaml"]));
+  try {
+    const { gh, calls } = stubGh([5]);
+    assert.equal(call(dir, gh, needs()), "waiting");
+    assert.deepEqual(kinds(calls), ["list", "delete", "pr comment"]);
+    const body = calls[2].input;
+    assert.ok(body.startsWith(`${MARKER}\n`));
+    assert.match(body, /^### A4E checks passed: waiting for an editor or the owner$/m);
+    assert.match(body, /^- `README\.md`$/m);
+    assert.match(body, /^- `content\/records\/rulings\/r-001\.yaml`$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a pass with no blocking paths but auto_merge false still waits", () => {
+  const dir = workspace(clean(false, []));
+  try {
+    const { gh, calls } = stubGh();
+    assert.equal(call(dir, gh, needs()), "waiting");
+    assert.match(calls[1].input, /cannot be merged automatically/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("missing arguments are refused before any gh call", () => {
+  const dir = workspace(clean(true));
+  try {
+    const { gh, calls } = stubGh();
+    assert.throws(() => call(dir, gh, needs(), { repo: undefined }), /GITHUB_REPOSITORY/);
+    assert.throws(() => call(dir, gh, needs(), { pr: "abc" }), /--pr/);
+    assert.throws(() => call(dir, gh, "{not json"), /--jobs/);
+    assert.equal(calls.length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

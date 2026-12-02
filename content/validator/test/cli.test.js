@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -119,6 +119,90 @@ test("--json prints findings and notices as one parseable object", async () => {
   assert.ok(parsed.findings.every((f) => typeof f.fix === "string" && f.fix.length > 0));
   assert.deepEqual(parsed.notices, []);
   assert.equal(bad.err, "");
+});
+
+test("--report writes the comment and --json gains auto_merge and blocking_paths", async () => {
+  const tmp = scratch();
+  try {
+    const report = join(tmp, "report.md");
+    const r = await run(["--root", brokenRoot, "--json", "--report", report]);
+    assert.equal(r.code, 1);
+    const parsed = JSON.parse(r.out);
+    assert.equal(parsed.auto_merge, false);
+    assert.deepEqual(parsed.blocking_paths, []);
+    const body = readFileSync(report, "utf8");
+    assert.ok(body.startsWith("<!-- a4e-ci-report -->\n"));
+    assert.match(body, /^#### C-S1$/m);
+    // Where is relative to the repository the content root sits in, never a runner path.
+    assert.match(body, /- \*\*Where:\*\* `broken-root\/contributions\/bad-finding\/index\.md`/);
+    assert.ok(!body.includes(fixtures.replace(/\\/g, "/")) && !body.includes(fixtures));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("--report on clean content writes an empty file", async () => {
+  const tmp = scratch();
+  try {
+    const report = join(tmp, "report.md");
+    writeFileSync(report, "stale");
+    assert.equal((await run(["--root", validRoot, "--report", report])).code, 0);
+    assert.equal(readFileSync(report, "utf8"), "");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("--auto-merge-paths decides auto_merge from the changed files", async () => {
+  const tmp = scratch();
+  try {
+    const rule = join(tmp, "auto-merge-paths.json");
+    writeFileSync(rule, JSON.stringify({ allow: ["content/contributions/*/**"], deny: [], also_allow: [] }));
+    const changed = join(tmp, "changed.txt");
+    const report = join(tmp, "report.md");
+    const args = ["--root", validRoot, "--json", "--report", report, "--auto-merge-paths", rule, "--changed-files", changed];
+
+    writeFileSync(changed, "content/contributions/a/index.md\n");
+    let parsed = JSON.parse((await run(args)).out);
+    assert.equal(parsed.auto_merge, true);
+    assert.deepEqual(parsed.blocking_paths, []);
+
+    writeFileSync(changed, "content/contributions/a/index.md\nREADME.md\n");
+    parsed = JSON.parse((await run(args)).out);
+    assert.equal(parsed.auto_merge, false);
+    assert.deepEqual(parsed.blocking_paths, ["README.md"]);
+
+    // Without the rule nothing merges automatically, and every changed path is named.
+    parsed = JSON.parse((await run(args.slice(0, 5).concat(["--changed-files", changed]))).out);
+    assert.equal(parsed.auto_merge, false);
+    assert.deepEqual(parsed.blocking_paths, ["content/contributions/a/index.md", "README.md"]);
+
+    // Without --changed-files (a push to main) nothing is mergeable.
+    parsed = JSON.parse((await run(args.slice(0, 7))).out);
+    assert.equal(parsed.auto_merge, false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("--auto-merge-paths naming a missing or malformed file exits 2", async () => {
+  const tmp = scratch();
+  try {
+    const missing = await run(["--root", validRoot, "--auto-merge-paths", join(tmp, "nope.json")]);
+    assert.equal(missing.code, 2);
+    assert.match(missing.err, /nope\.json/);
+    const bad = join(tmp, "bad.json");
+    writeFileSync(bad, JSON.stringify({ allow: "content/**" }));
+    const malformed = await run(["--root", validRoot, "--auto-merge-paths", bad]);
+    assert.equal(malformed.code, 2);
+    assert.match(malformed.err, /bad\.json/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("without --report the --json output is unchanged", async () => {
+  assert.deepEqual(Object.keys(JSON.parse((await run(["--root", validRoot, "--json"])).out)), ["findings", "notices"]);
 });
 
 test("a content root with no contributions folder is not an error", async () => {

@@ -1,9 +1,10 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runValidation } from "./runner.js";
 import { affectedIds } from "./scope.js";
+import { autoMerge, renderReport } from "./report.js";
 
 const DEFAULT_ROOT = fileURLToPath(new URL("../..", import.meta.url)); // content/
 
@@ -14,7 +15,9 @@ const OPTIONS = {
   "base-root": { type: "string" },
   standard: { type: "string" },
   today: { type: "string" },
-  json: { type: "boolean" }
+  json: { type: "boolean" },
+  report: { type: "string" },
+  "auto-merge-paths": { type: "string" }
 };
 
 class UsageError extends Error {}
@@ -33,6 +36,22 @@ function readPathList(value) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
   return readFileSync(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+}
+
+// The automatic-merge path rule: { allow, deny, also_allow }, each a list of globs.
+function readMergeRule(value) {
+  const path = resolve(value);
+  let rule;
+  try {
+    rule = JSON.parse(readFileSync(path, "utf8"));
+  } catch (err) {
+    throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
+  }
+  const lists = ["allow", "deny", "also_allow"];
+  const valid = rule && typeof rule === "object" &&
+    lists.every((k) => Array.isArray(rule[k]) && rule[k].every((g) => typeof g === "string"));
+  if (!valid) throw new UsageError(`--auto-merge-paths ${value}: ${path} must hold ${lists.join(", ")} as lists of globs`);
+  return rule;
 }
 
 function today(value) {
@@ -65,9 +84,18 @@ export async function main(argv, { stdout, stderr }) {
       opts.scope = affectedIds(opts.changedPaths);
     }
 
+    const mergeRule = values["auto-merge-paths"] === undefined ? null : readMergeRule(values["auto-merge-paths"]);
+
     const findings = runValidation(root, opts);
+    const output = { findings, notices: opts.notices };
+    if (values.report !== undefined) {
+      // Paths in the comment are relative to the repository the checked content sits in.
+      const repoRoot = dirname(root ?? opts.contributionDir);
+      writeFileSync(resolve(values.report), renderReport({ findings, jobs: [] }, null, { root: repoRoot }) ?? "");
+      Object.assign(output, autoMerge(opts.changedPaths ?? [], mergeRule));
+    }
     if (values.json) {
-      stdout.write(`${JSON.stringify({ findings, notices: opts.notices }, null, 2)}\n`);
+      stdout.write(`${JSON.stringify(output, null, 2)}\n`);
       return findings.length === 0 ? 0 : 1;
     }
 
