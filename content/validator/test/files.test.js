@@ -77,6 +77,8 @@ test("resolveInside rejects unsafe paths and accepts a plain one", () => {
     assert.deepEqual(resolveInside(dir, "../x"), { ok: false, reason: "parent-segment" });
     assert.deepEqual(resolveInside(dir, "a/../../x"), { ok: false, reason: "parent-segment" });
     assert.deepEqual(resolveInside(dir, "a\\b"), { ok: false, reason: "backslash" });
+    assert.deepEqual(resolveInside(dir, "real.txt:stream"), { ok: false, reason: "colon" });
+    assert.deepEqual(resolveInside(dir, "a/b:c/d"), { ok: false, reason: "colon" });
     assert.deepEqual(resolveInside(dir, "nope.txt"), { ok: false, reason: "missing" });
     assert.deepEqual(resolveInside(dir, ""), { ok: false, reason: "missing" });
     assert.deepEqual(resolveInside(dir, "."), { ok: false, reason: "outside" });
@@ -134,5 +136,27 @@ test("inventories follow N43", () => {
     assert.deepEqual(inv.scan.map((f) => f.path), ["index.md", "reviews/round-01.json"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a directory or symlink named a4e.yaml is not excluded", () => {
+  const dir = tmp();
+  try {
+    mkdirSync(join(dir, "a4e.yaml"));
+    writeFileSync(join(dir, "a4e.yaml/x.pdf"), "x");
+    writeFileSync(join(dir, "index.md"), "x");
+    assert.deepEqual(inventories(dir).submission.map((f) => f.path), ["a4e.yaml/x.pdf", "index.md"]);
+    assert.deepEqual(inventories(dir).fingerprint.map((f) => f.path), ["a4e.yaml/x.pdf", "index.md"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const dir2 = tmp();
+  try {
+    writeFileSync(join(dir2, "real.md"), "x");
+    if (trySymlink(join(dir2, "real.md"), join(dir2, "a4e.yaml"))) {
+      assert.deepEqual(inventories(dir2).submission.map((f) => [f.path, f.symlink]), [["a4e.yaml", true], ["real.md", false]]);
+    }
+  } finally {
+    rmSync(dir2, { recursive: true, force: true });
   }
 });

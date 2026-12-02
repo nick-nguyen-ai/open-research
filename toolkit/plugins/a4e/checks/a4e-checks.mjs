@@ -18366,6 +18366,7 @@ function resolveInside(baseDir, relPath) {
   if (relPath.includes("\\")) return { ok: false, reason: "backslash" };
   const segments = relPath.split("/");
   if (segments.includes("..")) return { ok: false, reason: "parent-segment" };
+  if (segments.some((s) => s.includes(":"))) return { ok: false, reason: "colon" };
   const base = resolve2(baseDir);
   const abs = resolve2(base, relPath);
   const rel = relative(base, abs);
@@ -18384,15 +18385,19 @@ function resolveInside(baseDir, relPath) {
   }
   return { ok: true, abs };
 }
+function isExcludable(name, stat) {
+  if (stat.isSymbolicLink()) return false;
+  return name === "a4e.yaml" ? stat.isFile() : true;
+}
 function listFiles(contributionDir, { exclude = [] } = {}) {
   const base = resolve2(contributionDir);
   const files = [];
   const walk2 = (dir, prefix) => {
     for (const name of readdirSync3(dir)) {
-      if (prefix === "" && exclude.includes(name)) continue;
       const abs = join3(dir, name);
       const path = prefix === "" ? name : `${prefix}/${name}`;
       const stat = lstatSync(abs);
+      if (prefix === "" && exclude.includes(name) && isExcludable(name, stat)) continue;
       if (stat.isSymbolicLink()) files.push({ path, abs, size: stat.size, symlink: true });
       else if (stat.isDirectory()) walk2(abs, path);
       else files.push({ path, abs, size: stat.size, symlink: false });
@@ -18430,10 +18435,12 @@ function check6(content) {
         );
         continue;
       }
-      if (f.size > MAX_FILE_BYTES) {
+      const oversize = f.size > MAX_FILE_BYTES;
+      if (oversize) {
         problem(`${f.path} is larger than 5 MB`, `shrink ${f.path} below 5 MB, or leave it out`);
       }
       if (text) {
+        if (oversize) continue;
         try {
           utf8.decode(readFileSync3(f.abs));
         } catch {

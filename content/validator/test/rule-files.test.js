@@ -71,6 +71,26 @@ test("a symbolic link is flagged and not followed", () => {
   }
 });
 
+test("a directory named a4e.yaml is inspected", () => {
+  const dir = folder({ "a4e.yaml/x.pdf": "%PDF" });
+  try {
+    assert.deepEqual(names(run(dir)), ["x.pdf"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an oversize text file gets only the size finding", () => {
+  const dir = folder({ "big.csv": Buffer.alloc(6 * 1024 * 1024, 0xff) });
+  try {
+    const findings = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /5 MB/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a4e.yaml is not part of the submission and is not judged", () => {
   const dir = folder({ "a4e.yaml": Buffer.from([0xff, 0xfe]) });
   try {

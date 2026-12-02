@@ -25,10 +25,12 @@ export function check(content) {
         );
         continue;
       }
-      if (f.size > MAX_FILE_BYTES) {
+      const oversize = f.size > MAX_FILE_BYTES;
+      if (oversize) {
         problem(`${f.path} is larger than 5 MB`, `shrink ${f.path} below 5 MB, or leave it out`);
       }
       if (text) {
+        if (oversize) continue;
         try {
           utf8.decode(readFileSync(f.abs));
         } catch {

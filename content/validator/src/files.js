@@ -62,6 +62,7 @@ export function resolveInside(baseDir, relPath) {
   if (relPath.includes("\\")) return { ok: false, reason: "backslash" };
   const segments = relPath.split("/");
   if (segments.includes("..")) return { ok: false, reason: "parent-segment" };
+  if (segments.some((s) => s.includes(":"))) return { ok: false, reason: "colon" };
 
   const base = resolve(baseDir);
   const abs = resolve(base, relPath);
@@ -83,6 +84,13 @@ export function resolveInside(baseDir, relPath) {
   return { ok: true, abs };
 }
 
+// A symbolic link is never excluded, so it cannot hide anything. The work manifest is excluded
+// only when it is a regular file: a directory named a4e.yaml is inspected like any other.
+function isExcludable(name, stat) {
+  if (stat.isSymbolicLink()) return false;
+  return name === "a4e.yaml" ? stat.isFile() : true;
+}
+
 // Every file under the folder, with POSIX paths sorted by byte order. A symbolic link is listed
 // as a file with `symlink: true` and is never followed. `exclude` holds top-level names.
 export function listFiles(contributionDir, { exclude = [] } = {}) {
@@ -90,10 +98,10 @@ export function listFiles(contributionDir, { exclude = [] } = {}) {
   const files = [];
   const walk = (dir, prefix) => {
     for (const name of readdirSync(dir)) {
-      if (prefix === "" && exclude.includes(name)) continue;
       const abs = join(dir, name);
       const path = prefix === "" ? name : `${prefix}/${name}`;
       const stat = lstatSync(abs);
+      if (prefix === "" && exclude.includes(name) && isExcludable(name, stat)) continue;
       if (stat.isSymbolicLink()) files.push({ path, abs, size: stat.size, symlink: true });
       else if (stat.isDirectory()) walk(abs, path);
       else files.push({ path, abs, size: stat.size, symlink: false });
