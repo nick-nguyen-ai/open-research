@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The a4e command: check, fingerprint, scan and safely show files, and prepare reviews, using only what ships in the plugin.
+// The a4e command: check, fingerprint, scan and safely show files, and prepare and finish reviews, using only what ships in the plugin.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator).
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -7,11 +7,11 @@ import { fileURLToPath } from "node:url";
 import {
   ConfigError, HandleError, checkPlatform, defaultExec, defaultHome, loadChecks, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
-import { SessionError, cleanSessions, prepare } from "../lib/session.mjs";
+import { SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export const HELP = `a4e - check, fingerprint, scan and safely show files, prepare reviews (no network needed)
+export const HELP = `a4e - check, fingerprint, scan and safely show files, prepare and finish reviews (no network needed)
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
@@ -26,13 +26,21 @@ usage:
                                   or unavailable-type)
   a4e evaluate prepare <dir> [--handle <login>]
                                   the same for the Write skill's Evaluator (no round, no cache)
+  a4e review finish --session <id> --output <file> [--output <file>...]
+                                  check the reviewers' outputs (one --output file per reviewer,
+                                  in reviewer order) and write reviews/round-NN.json; prints one
+                                  JSON object { mode, scorecard, file }
+  a4e evaluate finish --session <id> --output <file>
+                                  the same for the Evaluator: prints { mode, findings } with
+                                  findings.ready; writes nothing in the contribution
   a4e review sessions --clean     remove sessions older than 24 hours with their sandboxes;
                                   prints how many were removed
   a4e --help                      print this help
 
 --handle defaults to git config a4e.handle, then the signed-in gh user.
-exit codes: 0 clean (prepare: ready or cached), 1 findings or hits (prepare: script-findings or
-unavailable-type), 2 usage or configuration error
+exit codes: 0 clean (prepare: ready or cached; finish: decision pass, or ready), 1 findings or hits
+(prepare: script-findings or unavailable-type; finish: decision fail, or not ready), 2 usage,
+configuration, session or reviewer output error
 `;
 
 class UsageError extends Error {}
@@ -49,8 +57,10 @@ function stat(path) {
 }
 
 // Splits arguments into positionals, the allowed flags and the allowed options that take a value
-// (`--name value` or `--name=value`); "--" ends the options, so a path may start with "-".
-function parseArgs(args, allowed = [], valued = []) {
+// (`--name value` or `--name=value`); "--" ends the options, so a path may start with "-". An option in
+// `repeated` may be given more than once and its value is the list of values in order; any other valued
+// option given twice is a usage error.
+function parseArgs(args, allowed = [], valued = [], repeated = []) {
   const positionals = [];
   const flags = new Set();
   const values = {};
@@ -60,10 +70,12 @@ function parseArgs(args, allowed = [], valued = []) {
     const [name, inline] = arg.startsWith("--") && arg.includes("=") ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg, undefined];
     if (!options || arg === "-" || !arg.startsWith("-")) positionals.push(arg);
     else if (arg === "--") options = false;
-    else if (valued.includes(name)) {
+    else if (valued.includes(name) || repeated.includes(name)) {
       const value = inline ?? args[++i];
       if (value === undefined || value === "") throw new UsageError(`${name} needs a value`);
-      values[name] = value;
+      if (repeated.includes(name)) values[name] = [...(values[name] ?? []), value];
+      else if (Object.hasOwn(values, name)) throw new UsageError(`${name} is given more than once`);
+      else values[name] = value;
     } else if (inline === undefined && allowed.includes(arg)) flags.add(arg);
     else throw new UsageError(`unknown option ${arg}`);
   }
@@ -184,6 +196,24 @@ async function config(args, { stdout }, { home, exec }) {
   throw new UsageError("usage: a4e config set platform <path> | a4e config get");
 }
 
+// review finish | evaluate finish: one reviewer output file per --output, in reviewer order.
+async function finishSession(command, args, { stdout }, { home, exec }) {
+  const usage = `usage: a4e ${command} finish --session <id> --output <file>${command === "review" ? " [--output <file>...]" : ""}`;
+  const { positionals, values } = parseArgs(args, [], ["--session"], ["--output"]);
+  if (positionals.length || !values["--session"] || !values["--output"]) throw new UsageError(usage);
+  const outputs = values["--output"].map((name) => {
+    const file = resolve(name);
+    if (!stat(file)?.isFile()) throw new UsageError(`${name}: ${file} is not a file`);
+    return readFileSync(file, "utf8");
+  });
+  const mode = command === "review" ? "review" : "evaluator";
+  const result = await finish({ sessionId: values["--session"], outputs, mode, home, exec, pluginDir: PLUGIN_DIR });
+  stdout.write(`${JSON.stringify(result, null, 2)}
+`);
+  if (result.mode === "review") return result.scorecard.decision === "pass" ? 0 : 1;
+  return result.findings.ready ? 0 : 1;
+}
+
 // review prepare | evaluate prepare | review sessions --clean. Prints the status object as JSON.
 async function session(command, args, { stdout }, { home, exec }) {
   const [verb, ...rest] = args;
@@ -193,7 +223,8 @@ async function session(command, args, { stdout }, { home, exec }) {
     stdout.write(`${cleanSessions({ home })}\n`);
     return 0;
   }
-  if (verb !== "prepare") throw new UsageError(`usage: a4e ${command} prepare <dir> [--handle <login>]${command === "review" ? " | a4e review sessions --clean" : ""}`);
+  if (verb === "finish") return finishSession(command, rest, { stdout }, { home, exec });
+  if (verb !== "prepare") throw new UsageError(`usage: a4e ${command} prepare <dir> [--handle <login>] | a4e ${command} finish --session <id> --output <file>${command === "review" ? " | a4e review sessions --clean" : ""}`);
   const { positionals, values } = parseArgs(rest, [], ["--handle"]);
   const dir = folderArg(`${command} prepare`, positionals);
   const handle = await resolveHandle({ flag: values["--handle"], exec });
@@ -203,11 +234,12 @@ async function session(command, args, { stdout }, { home, exec }) {
 }
 
 // Errors that are the person's input or setup, not a bug: exit 2 with the message. The bundle's own
-// ConfigError and FingerprintError are other classes than the ones in lib/, so they are checked as well.
+// ConfigError, FingerprintError and ReviewOutputError are other classes than the ones in lib/, so they are
+// checked as well.
 async function isUserError(err) {
   if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError) return true;
   const checks = await loadChecks(PLUGIN_DIR);
-  return err instanceof checks.ConfigError || err instanceof checks.FingerprintError;
+  return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
 
 // Returns the exit code. `home` and `exec` are injected by tests.

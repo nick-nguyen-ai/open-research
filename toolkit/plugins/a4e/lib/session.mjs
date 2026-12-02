@@ -1,6 +1,9 @@
-// Review sessions (spec 6.4, B06, B11, B16, M17, N01, N27). `prepare` is the first half of a review: it
-// checks the contribution, returns a cached round when nothing that matters changed, and otherwise freezes
-// everything a clean-context reviewer and `finish` need:
+// Review sessions (spec 6.4, B03, B06, B11, B16, M11, M13, M17, M25, N01, N27, N28). `prepare` is the first
+// half of a review: it checks the contribution, returns a cached round when nothing that matters changed, and
+// otherwise freezes everything a clean-context reviewer and `finish` need. `finish` is the second half: it
+// takes the reviewers' raw outputs, rechecks that the session still describes the contribution, the sandbox
+// and the standard, and writes the scorecard (review mode) or returns the Evaluator's findings, using only
+// the session's frozen values. Files:
 //   ~/.a4e/sessions/<session-id>.json        the session manifest (content/schemas/session.schema.json)
 //   <os.tmpdir()>/a4e-sandbox-<session-id>/   the sandbox:
 //     contribution/       a copy of the fingerprint inventory's files only (never reviews/ or a4e.yaml)
@@ -13,10 +16,10 @@
 import { randomBytes } from "node:crypto";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { defaultHome, loadChecks } from "./config.mjs";
+import { claudeCodeVersion, defaultExec, defaultHome, loadChecks } from "./config.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HANDLE = /^[A-Za-z0-9-]{1,39}$/;
@@ -330,4 +333,213 @@ export function cleanSessions({ home = defaultHome(), now = new Date() } = {}) {
     }
   }
   return removed;
+}
+
+// ---- finish ------------------------------------------------------------------------------------------
+
+// What the scorecard says about how the reviewers were isolated (spec 6.4).
+const ISOLATION = "read-only reviewer subagent (Read, Glob, Grep) given only a temporary sandbox copy of the contribution";
+const FINISH_COMMAND = { review: "review finish", evaluator: "evaluate finish" };
+const MAX_LISTED_ERRORS = 5;
+
+const isFolder = (path) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+const schemaErrors = (errors) => (errors ?? []).slice(0, MAX_LISTED_ERRORS).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ");
+
+// The session file named by a session id, read and checked. A file that is not a usable session of this id is
+// refused and only that file (inside the sessions folder) is removed: its recorded paths are never trusted, so
+// a sandbox is removed only through `discard`, once `sandbox_dir` was found equal to `sandboxPath(id)`.
+function readSessionFile(checks, home, sessionId) {
+  const sandbox = sandboxPath(sessionId);
+  const file = join(sessionsDir(home), `${sessionId}.json`);
+  let info = null;
+  try {
+    info = lstatSync(file);
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  if (info === null) throw new SessionError(`no session ${sessionId}: it was finished, removed after 24 hours or never prepared; prepare again`);
+  if (!info.isFile()) throw new SessionError(`${file} is not a session file; remove it and prepare again`);
+  const refuse = (why) => {
+    rmSync(file, { force: true });
+    return new SessionError(`the session file ${file} ${why}; it was removed, prepare again`);
+  };
+  let session;
+  try {
+    session = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    throw refuse("is not valid JSON");
+  }
+  if (!checks.getValidator("session")(session)) throw refuse("is not a valid session");
+  if (session.session_id !== sessionId) throw refuse(`holds session ${session.session_id}, not ${sessionId}`);
+  if (session.sandbox_dir !== sandbox) throw refuse("names a sandbox that is not this session's");
+  if (session.mode === "review" && (!ROLES.includes(session.role) || !Number.isInteger(session.round))) {
+    throw refuse("is a review session without an author role and a round");
+  }
+  return { file, session, sandbox };
+}
+
+// Removes a session that is finished or can no longer be used: its sandbox (the path derived from the id,
+// already checked against the recorded one) and its file.
+function discard({ file, sandbox }) {
+  rmSync(sandbox, { recursive: true, force: true });
+  rmSync(file, { force: true });
+}
+
+// The manifest of the sandbox's contribution copy, or null when it is missing or cannot be read.
+function sandboxManifest(checks, sandbox) {
+  try {
+    return checks.manifest(join(sandbox, "contribution"));
+  } catch {
+    return null;
+  }
+}
+
+function standardHashNow(checks, pluginDir) {
+  try {
+    return checks.standardHash(join(resolve(pluginDir), "standard"));
+  } catch (err) {
+    if (err instanceof checks.ConfigError) return null;
+    throw err;
+  }
+}
+
+// Each raw output (JSON text, or an object) as a reviewer object numbered by its place in the list (R3: any
+// `n` the agent wrote is ignored), valid against `reviewer-output`, every evidence locator's path part
+// (before `#`) a path of the session's manifest exactly. Anything else is a ReviewOutputError.
+function readOutputs(checks, session, outputs) {
+  const fail = (message) => new checks.ReviewOutputError(message);
+  if (!Array.isArray(outputs) || outputs.length === 0) throw fail("no reviewer output was given");
+  const files = new Set(session.manifest.map((e) => e.path));
+  const validate = checks.getValidator("reviewer-output");
+  return outputs.map((raw, i) => {
+    const label = `reviewer output ${i + 1}`;
+    let value = raw;
+    if (typeof raw === "string") {
+      try {
+        value = JSON.parse(raw);
+      } catch (err) {
+        throw fail(`${label} is not valid JSON (${String(err.message).split(/\r?\n/)[0]})`);
+      }
+    }
+    if (value === null || typeof value !== "object" || Array.isArray(value)) throw fail(`${label} is not a JSON object`);
+    const { n: _written, ...answers } = value;
+    const reviewer = { n: i + 1, ...answers };
+    if (!validate(reviewer)) throw fail(`${label} does not have the reviewer output shape: ${schemaErrors(validate.errors)}`);
+    for (const answer of reviewer.checks) {
+      for (const locator of answer.evidence) {
+        const path = locator.split("#")[0];
+        if (!files.has(path)) {
+          throw fail(`${label} cites ${JSON.stringify(locator)} as evidence for ${answer.id}, but ${JSON.stringify(path)} is not a file of the contribution under review (a locator is a path from the contribution folder, optionally followed by #section)`);
+        }
+      }
+    }
+    return reviewer;
+  });
+}
+
+// finish({ sessionId, outputs, mode?, home?, pluginDir?, now?, exec? }) -> (exec answers `claude --version`;
+// mode, when given, must be the session's)
+//   { mode: "review", scorecard, file }
+//   | { mode: "evaluator", findings: { checks, dimensions, failed, ready_by_checks, ready, reviewer } }
+// Uses only the session's frozen values (N01). Throws SessionError when the session cannot be used (it is then
+// removed with its sandbox, except when the session file itself is not trustworthy) and ReviewOutputError when
+// an output is not usable (nothing is written and the session stays for a retry).
+export async function finish({ sessionId, outputs, mode, home = defaultHome(), pluginDir = PLUGIN_DIR, now = new Date(), exec = defaultExec } = {}) {
+  const checks = await loadChecks(pluginDir);
+  const found = readSessionFile(checks, home, sessionId);
+  const { session, sandbox } = found;
+  if (!Object.hasOwn(FINISH_COMMAND, session.mode)) throw new SessionError(`session ${sessionId} is a ${session.mode} session, which finish does not handle`);
+  if (mode !== undefined && mode !== session.mode) {
+    throw new SessionError(`session ${sessionId} was prepared for ${session.mode === "review" ? "a review" : "the Evaluator"}; finish it with ${FINISH_COMMAND[session.mode]}`);
+  }
+  const stale = (why) => {
+    discard(found);
+    return new SessionError(`${why}; prepare again`);
+  };
+
+  if (now.getTime() - sessionTime(sessionId) > SESSION_LIFETIME_MS) throw stale(`session ${sessionId} is older than 24 hours`);
+  const dir = session.contribution_dir;
+  if (!isAbsolute(dir) || resolve(dir) !== dir || basename(dir) !== session.contribution_id || !isFolder(dir)) {
+    throw stale(`the contribution folder ${dir} of session ${sessionId} is not there any more`);
+  }
+  const content = contentNow(checks, dir);
+  if (content === null || content.fingerprint !== session.fingerprint || !isDeepStrictEqual(content.manifest, session.manifest)) {
+    throw stale("the contribution changed during the review, so the review is not of its current content");
+  }
+  if (!isDeepStrictEqual(sandboxManifest(checks, sandbox), session.manifest)) {
+    throw stale("the sandbox copy changed during the review, so the reviewers may not have read the content that was frozen");
+  }
+  if (standardHashNow(checks, pluginDir) !== session.standard_sha256) {
+    throw stale("the plugin's standard changed since the review was prepared");
+  }
+
+  const reviewers = readOutputs(checks, session, outputs);
+  // The type's configuration as frozen: combine and evaluate read only these two fields.
+  const typeCfg = { reviewers: session.reviewers, dimension_minimums: session.dimension_minimums };
+
+  if (session.mode === "evaluator") {
+    if (reviewers.length !== 1) throw new checks.ReviewOutputError(`expected 1 reviewer output, got ${reviewers.length}`);
+    const result = checks.evaluate(typeCfg, session.applicable, reviewers[0]);
+    // Ready: no must-pass check failed and no dimension is below its minimum (ready_by_checks covers checks only).
+    const ready = result.ready_by_checks && !result.failed.some((f) => f.kind === "dimension");
+    discard(found);
+    return { mode: "evaluator", findings: { ...result, ready, reviewer: reviewers[0] } };
+  }
+
+  const result = checks.combine(typeCfg, session.applicable, reviewers);
+  const { running } = await claudeCodeVersion({ exec });
+  const nn = two(session.round);
+  const scorecard = {
+    schema: "a4e/scorecard@1", contribution: session.contribution_id, type: session.type, round: session.round,
+    fingerprint: session.fingerprint, manifest: session.manifest,
+    standard_sha256: session.standard_sha256, criteria_version: session.criteria_version,
+    reviewer_version: { requested_model_id: session.requested_model_id, prompt_sha256: session.prompt_sha256, claude_code_version: running },
+    run_by: { handle: session.handle, role: session.role }, session: sessionId, isolation: ISOLATION, created: now.toISOString(),
+    ...(session.previous ? { previous_round: { round: session.previous.round, failed: session.previous.failed.map((f) => f.id), diff: session.previous.diff } } : {}),
+    calibration: false, reviewers, combined: { checks: result.checks, dimensions: result.dimensions }, failed: result.failed, decision: result.decision
+  };
+  const validate = checks.getValidator("scorecard");
+  if (!validate(scorecard)) throw new checks.ReviewOutputError(`the scorecard cannot be written: ${schemaErrors(validate.errors)}`);
+
+  // The one file written in the contribution: reviews/round-NN.json, created only if it does not exist (N27).
+  const reviewsDir = join(dir, "reviews");
+  let reviewsInfo = null;
+  try {
+    reviewsInfo = lstatSync(reviewsDir);
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  if (reviewsInfo !== null && !reviewsInfo.isDirectory()) {
+    throw new SessionError(`${reviewsDir} is not a folder (it is a link or a file), so no scorecard is written through it; replace it with a folder and finish again`);
+  }
+  if (reviewsInfo === null) {
+    try {
+      mkdirSync(reviewsDir);
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+    }
+  }
+  const file = join(reviewsDir, `round-${nn}.json`);
+  try {
+    writeFileSync(file, json(scorecard), { flag: "wx" });
+  } catch (err) {
+    if (err.code === "EEXIST") throw stale(`round ${nn} already exists`);
+    throw err;
+  }
+
+  // The local snapshot the next round's index.md diff is made from (M17), copied from the verified sandbox.
+  if (session.manifest.some((e) => e.path === "index.md")) {
+    const snapshotDir = join(home, ".a4e", "rounds", session.contribution_id, session.role, `round-${nn}`);
+    mkdirSync(snapshotDir, { recursive: true, mode: 0o700 });
+    copyFileSync(join(sandbox, "contribution", "index.md"), join(snapshotDir, "index.md"));
+  }
+  discard(found);
+  return { mode: "review", scorecard, file };
 }
