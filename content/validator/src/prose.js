@@ -136,7 +136,7 @@ export function proseUnits(body) {
       flush();
       const text = collapse(cleanInline(h[2]));
       if (h[1].length === 2) section = text;
-      if (text) units.push({ kind: "heading", text, line: no, section, markers: markersIn(text) });
+      if (text) units.push({ kind: "heading", level: h[1].length, text, line: no, section, markers: markersIn(text) });
       continue;
     }
 
@@ -190,6 +190,20 @@ export function proseUnits(body) {
   }
   flush();
   return units;
+}
+
+// Every image in the text with its alt text and 1-based body line: `![alt](src)`, `![alt][ref]`
+// and `<img ...>` (alt is "" when the attribute is missing). Code and comments are not scanned.
+export function imageReferences(body) {
+  const out = [];
+  stripBlocks(body).forEach((raw, i) => {
+    const line = raw.replace(CODE_SPAN_RE, (c) => " ".repeat(c.length));
+    for (const m of line.matchAll(/!\[((?:[^\]\\]|\\.)*)\](?=\(|\[)/g)) out.push({ alt: m[1], line: i + 1 });
+    for (const m of line.matchAll(/<img\b[^>]*>/gi)) {
+      out.push({ alt: /\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0])?.slice(1).find((v) => v !== undefined) ?? "", line: i + 1 });
+    }
+  });
+  return out;
 }
 
 export function parseMarkers(body) {

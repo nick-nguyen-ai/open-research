@@ -177,15 +177,15 @@ var require_is_extendable = __commonJS({
 var require_extend_shallow = __commonJS({
   "node_modules/extend-shallow/index.js"(exports2, module2) {
     "use strict";
-    var isObject4 = require_is_extendable();
+    var isObject5 = require_is_extendable();
     module2.exports = function extend(o) {
-      if (!isObject4(o)) {
+      if (!isObject5(o)) {
         o = {};
       }
       var len = arguments.length;
       for (var i = 1; i < len; i++) {
         var obj = arguments[i];
-        if (isObject4(obj)) {
+        if (isObject5(obj)) {
           assign(o, obj);
         }
       }
@@ -318,7 +318,7 @@ var require_common = __commonJS({
     function isNothing(subject) {
       return typeof subject === "undefined" || subject === null;
     }
-    function isObject4(subject) {
+    function isObject5(subject) {
       return typeof subject === "object" && subject !== null;
     }
     function toArray(sequence) {
@@ -348,7 +348,7 @@ var require_common = __commonJS({
       return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
     }
     module2.exports.isNothing = isNothing;
-    module2.exports.isObject = isObject4;
+    module2.exports.isObject = isObject5;
     module2.exports.toArray = toArray;
     module2.exports.repeat = repeat;
     module2.exports.isNegativeZero = isNegativeZero;
@@ -19835,11 +19835,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check10 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check11 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check10, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check11, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -20039,7 +20039,7 @@ function proseUnits(body) {
       flush();
       const text = collapse(cleanInline(h[2]));
       if (h[1].length === 2) section2 = text;
-      if (text) units.push({ kind: "heading", text, line: no, section: section2, markers: markersIn(text) });
+      if (text) units.push({ kind: "heading", level: h[1].length, text, line: no, section: section2, markers: markersIn(text) });
       continue;
     }
     if (QUOTE_RE.test(line)) {
@@ -20094,6 +20094,17 @@ function proseUnits(body) {
   }
   flush();
   return units;
+}
+function imageReferences(body) {
+  const out = [];
+  stripBlocks(body).forEach((raw, i) => {
+    const line = raw.replace(CODE_SPAN_RE, (c) => " ".repeat(c.length));
+    for (const m of line.matchAll(/!\[((?:[^\]\\]|\\.)*)\](?=\(|\[)/g)) out.push({ alt: m[1], line: i + 1 });
+    for (const m of line.matchAll(/<img\b[^>]*>/gi)) {
+      out.push({ alt: /\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0])?.slice(1).find((v) => v !== void 0) ?? "", line: i + 1 });
+    }
+  });
+  return out;
 }
 function parseMarkers(body) {
   const text = cleanInline(stripBlocks(body).join("\n"));
@@ -20980,16 +20991,16 @@ function checkContribution2(c, standardPatterns, findings) {
       checkText2(unit.text, unit.line + offset, cites ? quotedSpans(unit.text) : []);
       continue;
     }
-    const rowLines = [];
-    for (let i = unit.line - 1; i < rawLines.length && rowLines.length < unit.cells.length; i++) {
+    const rowLines2 = [];
+    for (let i = unit.line - 1; i < rawLines.length && rowLines2.length < unit.cells.length; i++) {
       if (/^[ \t|:-]+$/.test(rawLines[i]) && rawLines[i].includes("-")) continue;
-      rowLines.push(i + 1);
+      rowLines2.push(i + 1);
     }
     const header = unit.cells[0] ?? [];
     unit.cells.forEach((row, r) => {
       row.forEach((cell, col) => {
         if (r > 0 && p.columns.has(lower(header[col] ?? ""))) return;
-        checkText2(cell, (rowLines[r] ?? unit.line) + offset);
+        checkText2(cell, (rowLines2[r] ?? unit.line) + offset);
       });
     });
   }
@@ -21171,8 +21182,122 @@ function checkContribution3(c, ctx, findings) {
   }
 }
 
+// content/validator/src/rules/style.js
+var style_exports = {};
+__export(style_exports, {
+  CHECKS: () => CHECKS10,
+  WORD_LIMIT: () => WORD_LIMIT,
+  check: () => check10
+});
+var CHECKS10 = ["C-S6"];
+var WORD_LIMIT = 26;
+var EM_DASH = "\u2014";
+var MARKER_RE3 = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
+var KEY_CITATION_RE = /\[@[^[\]]*\]/g;
+var AUTHOR_YEAR_RE = new RegExp("\\(\\p{Lu}[^()]*\\b(?:19|20)\\d\\d[a-z]?\\)", "gu");
+var QUOTED_RE = /"[^"]+"|“[^”]+”/g;
+var SEPARATOR_ROW_RE = /^[\s|:-]*-[\s|:-]*$/;
+var isObject4 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+function countedText(text, claims) {
+  const ids = [...text.matchAll(MARKER_RE3)].map((m) => m[1]);
+  const cites = ids.some((id) => claims.get(id)?.kind === "citation") || /\[@/.test(text) || new RegExp(CITATION_NUMBERS_RE.source).test(text) || new RegExp(AUTHOR_YEAR_RE.source, "u").test(text);
+  let t = text.replace(MARKER_RE3, " ").replace(KEY_CITATION_RE, " ").replace(CITATION_NUMBERS_RE, " ").replace(AUTHOR_YEAR_RE, " ");
+  if (cites) t = t.replace(QUOTED_RE, " ");
+  return t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).join(" ");
+}
+function splitHint(text) {
+  if (text.includes(";")) return "it has a semicolon: end the first sentence there";
+  const m = /, (?:but|and|which|so|because|while|whereas)\b/.exec(text) ?? / (?:because|while|whereas) /.exec(text);
+  if (m) return `it has "${m[0].trim().replace(/^,\s*/, ", ")}": a new sentence can start there`;
+  return "put one idea in each sentence";
+}
+function lengthFinding(file, line, kind, text, count) {
+  const start = text.split(/\s+/).slice(0, 6).join(" ");
+  const what = kind === "sentence" ? "sentence" : kind === "list-item" ? "list item" : "table cell";
+  const fix = kind === "sentence" ? `split it into two sentences (${splitHint(text)}), cut words that repeat what the context says, or, if the words are an exact quotation from a source, put them in quotation marks and cite the source in the same sentence or in a block quote` : kind === "list-item" ? "split it into two list items, or shorten it to 26 words or fewer; if the words are an exact quotation, put them in quotation marks and cite the source in the same item" : "shorten the cell to 26 words or fewer; move the explanation into a sentence below the table and keep the cell to a value or a short label";
+  return {
+    file,
+    rule: "style",
+    check: "C-S6",
+    line,
+    message: `line ${line}: the ${what} starting "${start}..." has ${count} words; the limit is ${WORD_LIMIT}`,
+    fix
+  };
+}
+function rowLines(bodyLines, first) {
+  const out = [];
+  for (let i = first - 1; i < bodyLines.length && bodyLines[i].trim() !== ""; i++) {
+    if (bodyLines[i].includes("|") && !SEPARATOR_ROW_RE.test(bodyLines[i])) out.push(i + 1);
+  }
+  return out;
+}
+function check10(content) {
+  const findings = [];
+  for (const c of content.contributions) checkContribution4(c, findings);
+  return findings;
+}
+function checkContribution4(c, findings) {
+  const body = c.body ?? "";
+  const offset = lineOffset(c);
+  const file = c.file;
+  const claims = /* @__PURE__ */ new Map();
+  for (const e of c.evidence?.claims ?? []) if (isObject4(e) && typeof e.id === "string" && !claims.has(e.id)) claims.set(e.id, e);
+  const bodyLines = String(body).split(/\r\n|\r|\n/);
+  let previous = null;
+  for (const unit of proseUnits(body)) {
+    if (unit.kind === "heading") {
+      if (previous !== null && unit.level > previous + 1) {
+        findings.push({
+          file,
+          rule: "style",
+          check: "C-S6",
+          line: unit.line + offset,
+          message: `line ${unit.line + offset}: heading "${unit.text}" is level ${unit.level} but follows a level ${previous} heading; a heading level is skipped`,
+          fix: `make it a level ${previous + 1} heading (${"#".repeat(previous + 1)}), or add the missing level ${previous + 1} heading above it`
+        });
+      }
+      previous = unit.level;
+    } else if (unit.kind === "sentence" || unit.kind === "list-item") {
+      const count = wordCount(countedText(unit.text, claims));
+      if (count > WORD_LIMIT) findings.push(lengthFinding(file, unit.line + offset, unit.kind, unit.text, count));
+    } else if (unit.kind === "table") {
+      const lines = rowLines(bodyLines, unit.line);
+      unit.cells.forEach((row, r) => {
+        for (const cell of row) {
+          const count = wordCount(countedText(cell, claims));
+          if (count > WORD_LIMIT) findings.push(lengthFinding(file, (lines[r] ?? unit.line) + offset, "table-cell", cell, count));
+        }
+      });
+    }
+  }
+  String(c.raw ?? body).split(/\r\n|\r|\n/).forEach((text, i) => {
+    const n = [...text].filter((ch) => ch === EM_DASH).length;
+    if (n === 0) return;
+    findings.push({
+      file,
+      rule: "style",
+      check: "C-S6",
+      line: i + 1,
+      message: `line ${i + 1}: ${n === 1 ? "an em dash" : `${n} em dashes`} (the character ${EM_DASH}); this platform does not use it`,
+      fix: "replace it with a plain hyphen (-), or with a comma, a colon or a full stop where that reads better"
+    });
+  });
+  for (const img of imageReferences(body)) {
+    if (img.alt.trim() !== "") continue;
+    findings.push({
+      file,
+      rule: "style",
+      check: "C-S6",
+      line: img.line + offset,
+      message: `line ${img.line + offset}: an image has empty alt text; every image needs alt text for readers who cannot see it`,
+      fix: "describe what the image shows and why it is there in the square brackets, for example ![Latency by cache size, falling from 240 ms to 80 ms](chart.png)"
+    });
+  }
+  findings.sort((a, b) => a.line - b.line);
+}
+
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports, claims_exports, numbers_exports, references_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -21428,6 +21553,7 @@ export {
   getValidator,
   hashFile,
   imageHeaderOk,
+  imageReferences,
   inventories,
   isText,
   listFiles,

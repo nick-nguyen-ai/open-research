@@ -8,7 +8,7 @@ export {
   isText, imageHeaderOk, resolveInside, listFiles, inventories
 } from "./files.js";
 export { hashFile, manifest, fingerprint, FingerprintError } from "./fingerprint.js";
-export { proseUnits, parseMarkers, sectionOf, wordCount } from "./prose.js";
+export { proseUnits, imageReferences, parseMarkers, sectionOf, wordCount } from "./prose.js";
 export { runField } from "./runs.js";
 export { EXEMPTIONS } from "./rules/numbers.js";
 export { IDENTIFIER_PATTERNS } from "./rules/references.js";
