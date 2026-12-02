@@ -38,7 +38,7 @@ function decimalsOf(value) {
 
 // The ways a registered value may be displayed: `78.9%` (the % attaches), `240 ms` or `240ms`, a bare
 // number when there is no unit. A number of a thousand or more may also carry thousands commas.
-export function formatValue(value, rounding, unit) {
+export function formatValue(value, rounding, unit, unitForms = {}) {
   const fixed = value.toFixed(rounding);
   const numbers = [fixed];
   const [whole, fraction] = fixed.split(".");
@@ -48,15 +48,18 @@ export function formatValue(value, rounding, unit) {
     numbers.push(`${whole.startsWith("-") ? "-" : ""}${grouped}${fraction === undefined ? "" : "." + fraction}`);
   }
   if (!unit) return numbers;
-  if (unit === "%") return numbers.map((n) => `${n}%`);
-  return numbers.flatMap((n) => [`${n} ${unit}`, `${n}${unit}`]);
+  const literal = unit === "%" ? numbers.map((n) => `${n}%`) : numbers.flatMap((n) => [`${n} ${unit}`, `${n}${unit}`]);
+  // The standard's written forms for this unit (numbers.yaml unit_forms), {n} standing for the number.
+  const written = (unitForms[unit] ?? []).flatMap((pattern) => numbers.map((n) => pattern.replace("{n}", n)));
+  return [...new Set([...literal, ...written])];
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // True when one of the forms stands in the text as its own number: not inside a longer number or
 // word, and not the tail of a negative number.
-function appearsIn(text, forms) {
+function appearsIn(rawText, forms) {
+  const text = rawText.replace(/−/g, "-");
   return forms.some((form) => {
     const sign = form.startsWith("-") ? "" : String.raw`(?<!(?<![\p{L}\p{N}])[-\u2212])`;
     const re = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?<![\p{N}][.,])${sign}${escapeRe(form).replace(/ /g, "[ \\u00a0]")}(?![\p{L}\p{N}_])(?![.,]\p{N})`, "u");
@@ -120,6 +123,12 @@ function checkContribution(c, ctx, findings) {
   const refKeys = new Set(evidence.references.filter(isObject).map((r) => r.key));
   const runs = new Map();
   for (const r of evidence.runs) if (typeof r.data?.id === "string" && !runs.has(r.data.id)) runs.set(r.data.id, r);
+  const unitForms = ctx.standard?.numbers?.unit_forms ?? {};
+  const knownUnits = new Set([
+    ...(ctx.standard?.numbers?.units ?? []),
+    ...Object.keys(unitForms),
+    ...Object.values(unitForms).flat().map((f) => f.replace("{n}", "").trim())
+  ]);
   const survey = c.frontmatter?.type === "paper" && c.frontmatter?.paper_kind === "survey";
 
   const add = (file, message, fix, line) => {
@@ -164,18 +173,46 @@ function checkContribution(c, ctx, findings) {
   // any of them and report once per value.
   const carrying = (id) => units.filter((u) => u.markers.includes(id) || (u.kind === "table" && u.text.includes(`[claim:${id}]`)));
 
+  const formsOf = (v, rounding) => {
+    const places = Math.max(rounding, decimalsOf(v.value));
+    return [...new Set([...formatValue(v.value, places, v.unit, unitForms), ...formatValue(v.value, decimalsOf(v.value), v.unit, unitForms)])];
+  };
+
+  // When the number is there but not with the registered unit, say what it is written with.
+  const unitHint = (texts, v, forms, rounding) => {
+    const bare = [...new Set([...formatValue(v.value, Math.max(rounding, decimalsOf(v.value))), ...formatValue(v.value, decimalsOf(v.value))])];
+    for (const raw of texts) {
+      const text = raw.replace(/−/g, "-");
+      for (const n of bare) {
+        const re = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?<![\p{N}][.,])${escapeRe(n)}(?![\p{N}_])(?![.,]\p{N})(%|[ \u00a0]?[\p{L}]+)?`, "u");
+        const m = re.exec(text);
+        if (!m) continue;
+        const tail = m[1] ?? "";
+        const word = tail.trim();
+        if (word !== "" && (word === "%" || !/^[ \u00a0]/.test(tail) || knownUnits.has(word))) {
+          return `${n} is there, but written as "${n}${tail}"; the registered unit is ${v.unit}`;
+        }
+        return `${n} is shown without its unit (${v.unit})`;
+      }
+    }
+    return null;
+  };
+
   const checkDisplay = (claim, v, rounding, hasFile) => {
     if (typeof v.value !== "number" || !used.has(claim.id)) return;
-    const places = Math.max(rounding, decimalsOf(v.value));
-    const forms = [...new Set([...formatValue(v.value, places, v.unit), ...formatValue(v.value, decimalsOf(v.value), v.unit)])];
+    const forms = formsOf(v, rounding);
     const where = carrying(claim.id);
     if (where.length === 0) return;
-    if (where.some((u) => appearsIn(u.text.replace(MARKER_TEXT_RE, ""), forms))) return;
+    const texts = where.map((u) => u.text.replace(MARKER_TEXT_RE, ""));
+    if (texts.some((t) => appearsIn(t, forms))) return;
     const lines = [...new Set(where.map((u) => u.line + offset))].sort((a, b) => a - b);
     const what = where.some((u) => u.kind === "table") ? "table" : "sentence";
+    const hint = v.unit ? unitHint(texts, v, forms, rounding) : null;
+    const accepted = forms.map((f) => `"${f}"`).join(" or ");
     add(c.file,
-      `claim "${claim.id}": the registered value ${forms[0]} is not shown in the ${what} that carries [claim:${claim.id}] (line ${lines.join(", ")})`,
-      `write ${forms[0]} in that ${what}, or correct the registered value${hasFile ? ", scale" : ""} or rounding in evidence/claims.yaml so it matches the text`,
+      `claim "${claim.id}": ${hint ?? `the registered value ${forms[0]} is not shown in the ${what} that carries [claim:${claim.id}]`} (line ${lines.join(", ")})`,
+      `write ${accepted} in that ${what}, or correct the registered value${hasFile ? ", scale" : ""} or rounding in evidence/claims.yaml so it matches the text` +
+        (v.unit ? `; if the text states the number on another scale (cents for dollars), register the value in that unit` : ""),
       lines[0]);
   };
 
@@ -314,7 +351,7 @@ function checkContribution(c, ctx, findings) {
     const label = `claim "${claim.id}": value ${v.value}${v.unit ? " " + v.unit : ""}`;
     if (v.file !== undefined && v.pointer !== undefined) checkFileValue(claim, v, rounding, false);
     if (!artifact || (v.file !== undefined && v.pointer !== undefined && v.locator === undefined)) return;
-    const forms = [...new Set([...formatValue(v.value, Math.max(rounding, decimalsOf(v.value)), v.unit), ...formatValue(v.value, decimalsOf(v.value), v.unit)])];
+    const forms = formsOf(v, rounding);
     if (artifact.kind !== "text") {
       addClaim(`${label} cannot be found in "${claim.artifact}", which is not a text file`,
         "show the number in a text artifact and register that, point to a JSON file with file and pointer, or remove the value");
@@ -363,7 +400,7 @@ function checkContribution(c, ctx, findings) {
     if (claim.kind === "result") {
       const csv = isObject(claim.table) || values.some((v) => typeof v.file === "string" && extensionOf(v.file) === ".csv");
       if (csv) {
-        addClaim(DEFERRED_MESSAGE, DEFERRED_FIX);
+        addClaim(`claim "${claim.id}": ${DEFERRED_MESSAGE}`, DEFERRED_FIX);
         for (const v of values) if (!(typeof v.file === "string" && extensionOf(v.file) === ".csv")) checkOne(claim, v, rounding);
         continue;
       }

@@ -129,3 +129,15 @@ test("THIRD_PARTY.md: the JOSS checklist rows promise only task 36, and say task
   }
 });
 
+
+test("THIRD_PARTY.md: the claim-check rows are idea only (task 15 wrote the rule from spec 5.3), with no task promise left", () => {
+  const rows = read("THIRD_PARTY.md").split("\n");
+  for (const path of ["validate_claims.py", "check_consistency.py", "audit_claims.py"]) {
+    const row = rows.find((r) => r.includes(`/${path} |`));
+    assert.ok(row, path);
+    assert.match(row, /\| idea only \|/);
+    assert.match(row, /nothing copied/);
+    assert.match(row, /written from spec 5\.3/);
+    assert.doesNotMatch(row, /TBD in task 15|not yet used/);
+  }
+});

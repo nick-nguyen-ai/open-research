@@ -38,7 +38,7 @@ test("toolkit.json shape matches plugin.json version and skill roster", () => {
   const plugin = JSON.parse(readFileSync(fileURLToPath(new URL("../../toolkit/plugins/a4e/.claude-plugin/plugin.json", import.meta.url)), "utf8"));
   assert.equal(toolkit.name, "a4e");
   assert.equal(toolkit.version, plugin.version);
-  assert.equal(toolkit.version, "2026.12.1");
+  assert.equal(toolkit.version, "2026.12.2");
   assert.equal(toolkit.skills.length, 5);
   assert.equal(toolkit.skills.filter((s) => !s.shipsIn).length, 0);
   assert.equal(toolkit.skills.filter((s) => s.shipsIn === "not yet available").length, 5);

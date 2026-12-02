@@ -90,6 +90,21 @@ function readLists(path, names) {
   return Object.fromEntries(names.map((n) => [n, data[n]]));
 }
 
+// numbers.yaml: the five lists, plus `unit_forms`, a map from a unit to the written forms it is
+// accepted in, each with {n} standing for the number (spec 5.3 rule 6).
+function readNumbers(path) {
+  const { unit_forms: forms, ...lists } = read(path) ?? {};
+  ensure(isObject(forms), path, "expected unit_forms: a map from a unit to its written forms");
+  for (const [unit, list] of Object.entries(forms)) {
+    ensure(isTextList(list) && list.length > 0, path, `unit_forms.${unit} must be a non-empty list of strings`);
+    for (const form of list) ensure(form.split("{n}").length === 2, path, `unit_forms.${unit}: "${form}" must contain {n} exactly once`);
+  }
+  const names = NUMBER_LISTS;
+  ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")} and unit_forms`);
+  for (const name of names) ensure(isTextList(lists[name]), path, `${name} must be a list of non-empty strings`);
+  return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms };
+}
+
 function validated(path, schema, data) {
   const validate = getValidator(schema);
   ensure(validate(data), path, formatErrors(validate.errors));
@@ -155,7 +170,7 @@ export function loadStandard(dir) {
     dimensions,
     common,
     types,
-    numbers: readLists(join(root, "numbers.yaml"), NUMBER_LISTS),
+    numbers: readNumbers(join(root, "numbers.yaml")),
     safety: readLists(join(root, "safety.yaml"), SAFETY_LISTS),
     promptSha256: hashFile(join(root, "reviewer-prompt.md")),
     sha256: standardHash(root),
@@ -202,7 +217,7 @@ const name = (type, plural) => TYPE_NAMES[type]?.[plural ? 1 : 0] ?? String(type
 
 // The one message every skill and the script checks give for a type the standard does not have
 // (spec 6.1, "Available types"), for example "Technical reports are not available in version
-// 2026.12.1 of the A4E standard. Available types: Note."
+// 2026.12.2 of the A4E standard. Available types: Note."
 export function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => (order.includes(t) ? order.indexOf(t) : order.length);

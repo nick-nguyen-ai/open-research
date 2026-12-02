@@ -12,3 +12,12 @@ labels: [section, figure, table, step, equation, appendix, page, line, port, sta
 names: [Python, GPT, CIFAR, ISO, TLS, HTTP]
 # A numeral joined by a hyphen to one of these suffixes is an identifier and exempt: `128-bit`.
 suffixes: [bit]
+# How a registered value may be written in the text (spec 5.3 rule 6). Each unit lists the forms it
+# is accepted in, with {n} standing for the number; a form is added to the literal ones (`{n}%` for
+# %, `{n} <unit>` and `{n}<unit>` for any other unit). A unit with no entry here is accepted only
+# in its literal forms. Adding a unit or a form is a standard release.
+unit_forms:
+  "%": ["{n} %", "{n} percent"]
+  USD: ["${n}", "US${n}", "{n} dollars"]
+  s: ["{n} sec", "{n} second", "{n} seconds"]
+  ms: ["{n} millisecond", "{n} milliseconds"]

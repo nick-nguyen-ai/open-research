@@ -19601,6 +19601,18 @@ function readLists(path, names) {
   for (const name2 of names) ensure(isTextList(data[name2]), path, `${name2} must be a list of non-empty strings`);
   return Object.fromEntries(names.map((n) => [n, data[n]]));
 }
+function readNumbers(path) {
+  const { unit_forms: forms, ...lists } = read(path) ?? {};
+  ensure(isObject(forms), path, "expected unit_forms: a map from a unit to its written forms");
+  for (const [unit, list] of Object.entries(forms)) {
+    ensure(isTextList(list) && list.length > 0, path, `unit_forms.${unit} must be a non-empty list of strings`);
+    for (const form of list) ensure(form.split("{n}").length === 2, path, `unit_forms.${unit}: "${form}" must contain {n} exactly once`);
+  }
+  const names = NUMBER_LISTS;
+  ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")} and unit_forms`);
+  for (const name2 of names) ensure(isTextList(lists[name2]), path, `${name2} must be a list of non-empty strings`);
+  return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms };
+}
 function validated(path, schema, data) {
   const validate = getValidator(schema);
   ensure(validate(data), path, formatErrors(validate.errors));
@@ -19656,7 +19668,7 @@ function loadStandard(dir) {
     dimensions,
     common,
     types,
-    numbers: readLists(join3(root, "numbers.yaml"), NUMBER_LISTS),
+    numbers: readNumbers(join3(root, "numbers.yaml")),
     safety: readLists(join3(root, "safety.yaml"), SAFETY_LISTS),
     promptSha256: hashFile(join3(root, "reviewer-prompt.md")),
     sha256: standardHash(root),
@@ -20367,7 +20379,7 @@ function decimalsOf(value) {
   if (!m) return 0;
   return Math.max(0, m[1].length - Number(m[2] ?? 0));
 }
-function formatValue(value, rounding, unit) {
+function formatValue(value, rounding, unit, unitForms = {}) {
   const fixed = value.toFixed(rounding);
   const numbers = [fixed];
   const [whole, fraction] = fixed.split(".");
@@ -20377,11 +20389,13 @@ function formatValue(value, rounding, unit) {
     numbers.push(`${whole.startsWith("-") ? "-" : ""}${grouped}${fraction === void 0 ? "" : "." + fraction}`);
   }
   if (!unit) return numbers;
-  if (unit === "%") return numbers.map((n) => `${n}%`);
-  return numbers.flatMap((n) => [`${n} ${unit}`, `${n}${unit}`]);
+  const literal = unit === "%" ? numbers.map((n) => `${n}%`) : numbers.flatMap((n) => [`${n} ${unit}`, `${n}${unit}`]);
+  const written = (unitForms[unit] ?? []).flatMap((pattern) => numbers.map((n) => pattern.replace("{n}", n)));
+  return [.../* @__PURE__ */ new Set([...literal, ...written])];
 }
 var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function appearsIn(text, forms) {
+function appearsIn(rawText, forms) {
+  const text = rawText.replace(/−/g, "-");
   return forms.some((form) => {
     const sign = form.startsWith("-") ? "" : String.raw`(?<!(?<![\p{L}\p{N}])[-\u2212])`;
     const re = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?<![\p{N}][.,])${sign}${escapeRe(form).replace(/ /g, "[ \\u00a0]")}(?![\p{L}\p{N}_])(?![.,]\p{N})`, "u");
@@ -20435,6 +20449,12 @@ function checkContribution(c, ctx, findings) {
   const refKeys = new Set(evidence.references.filter(isObject2).map((r) => r.key));
   const runs = /* @__PURE__ */ new Map();
   for (const r of evidence.runs) if (typeof r.data?.id === "string" && !runs.has(r.data.id)) runs.set(r.data.id, r);
+  const unitForms = ctx.standard?.numbers?.unit_forms ?? {};
+  const knownUnits = /* @__PURE__ */ new Set([
+    ...ctx.standard?.numbers?.units ?? [],
+    ...Object.keys(unitForms),
+    ...Object.values(unitForms).flat().map((f) => f.replace("{n}", "").trim())
+  ]);
   const survey = c.frontmatter?.type === "paper" && c.frontmatter?.paper_kind === "survey";
   const add = (file, message, fix, line) => {
     findings.push({ file, rule: "claims", check: "C-S3", ...line === void 0 ? {} : { line }, message, fix });
@@ -20475,19 +20495,43 @@ function checkContribution(c, ctx, findings) {
     return dataFiles.get(abs);
   };
   const carrying = (id) => units.filter((u) => u.markers.includes(id) || u.kind === "table" && u.text.includes(`[claim:${id}]`));
+  const formsOf = (v, rounding) => {
+    const places = Math.max(rounding, decimalsOf(v.value));
+    return [.../* @__PURE__ */ new Set([...formatValue(v.value, places, v.unit, unitForms), ...formatValue(v.value, decimalsOf(v.value), v.unit, unitForms)])];
+  };
+  const unitHint = (texts, v, forms, rounding) => {
+    const bare = [.../* @__PURE__ */ new Set([...formatValue(v.value, Math.max(rounding, decimalsOf(v.value))), ...formatValue(v.value, decimalsOf(v.value))])];
+    for (const raw of texts) {
+      const text = raw.replace(/−/g, "-");
+      for (const n of bare) {
+        const re = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?<![\p{N}][.,])${escapeRe(n)}(?![\p{N}_])(?![.,]\p{N})(%|[ \u00a0]?[\p{L}]+)?`, "u");
+        const m = re.exec(text);
+        if (!m) continue;
+        const tail = m[1] ?? "";
+        const word = tail.trim();
+        if (word !== "" && (word === "%" || !/^[ \u00a0]/.test(tail) || knownUnits.has(word))) {
+          return `${n} is there, but written as "${n}${tail}"; the registered unit is ${v.unit}`;
+        }
+        return `${n} is shown without its unit (${v.unit})`;
+      }
+    }
+    return null;
+  };
   const checkDisplay = (claim, v, rounding, hasFile) => {
     if (typeof v.value !== "number" || !used.has(claim.id)) return;
-    const places = Math.max(rounding, decimalsOf(v.value));
-    const forms = [.../* @__PURE__ */ new Set([...formatValue(v.value, places, v.unit), ...formatValue(v.value, decimalsOf(v.value), v.unit)])];
+    const forms = formsOf(v, rounding);
     const where = carrying(claim.id);
     if (where.length === 0) return;
-    if (where.some((u) => appearsIn(u.text.replace(MARKER_TEXT_RE, ""), forms))) return;
+    const texts = where.map((u) => u.text.replace(MARKER_TEXT_RE, ""));
+    if (texts.some((t) => appearsIn(t, forms))) return;
     const lines = [...new Set(where.map((u) => u.line + offset))].sort((a, b) => a - b);
     const what = where.some((u) => u.kind === "table") ? "table" : "sentence";
+    const hint = v.unit ? unitHint(texts, v, forms, rounding) : null;
+    const accepted = forms.map((f) => `"${f}"`).join(" or ");
     add(
       c.file,
-      `claim "${claim.id}": the registered value ${forms[0]} is not shown in the ${what} that carries [claim:${claim.id}] (line ${lines.join(", ")})`,
-      `write ${forms[0]} in that ${what}, or correct the registered value${hasFile ? ", scale" : ""} or rounding in evidence/claims.yaml so it matches the text`,
+      `claim "${claim.id}": ${hint ?? `the registered value ${forms[0]} is not shown in the ${what} that carries [claim:${claim.id}]`} (line ${lines.join(", ")})`,
+      `write ${accepted} in that ${what}, or correct the registered value${hasFile ? ", scale" : ""} or rounding in evidence/claims.yaml so it matches the text` + (v.unit ? `; if the text states the number on another scale (cents for dollars), register the value in that unit` : ""),
       lines[0]
     );
   };
@@ -20639,7 +20683,7 @@ function checkContribution(c, ctx, findings) {
     const label2 = `claim "${claim.id}": value ${v.value}${v.unit ? " " + v.unit : ""}`;
     if (v.file !== void 0 && v.pointer !== void 0) checkFileValue(claim, v, rounding, false);
     if (!artifact || v.file !== void 0 && v.pointer !== void 0 && v.locator === void 0) return;
-    const forms = [.../* @__PURE__ */ new Set([...formatValue(v.value, Math.max(rounding, decimalsOf(v.value)), v.unit), ...formatValue(v.value, decimalsOf(v.value), v.unit)])];
+    const forms = formsOf(v, rounding);
     if (artifact.kind !== "text") {
       addClaim(
         `${label2} cannot be found in "${claim.artifact}", which is not a text file`,
@@ -20694,7 +20738,7 @@ function checkContribution(c, ctx, findings) {
     if (claim.kind === "result") {
       const csv = isObject2(claim.table) || values.some((v) => typeof v.file === "string" && extensionOf(v.file) === ".csv");
       if (csv) {
-        addClaim(DEFERRED_MESSAGE, DEFERRED_FIX);
+        addClaim(`claim "${claim.id}": ${DEFERRED_MESSAGE}`, DEFERRED_FIX);
         for (const v of values) if (!(typeof v.file === "string" && extensionOf(v.file) === ".csv")) checkOne(claim, v, rounding);
         continue;
       }

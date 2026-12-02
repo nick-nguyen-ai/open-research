@@ -23,7 +23,7 @@ The nightly suite repeats one long system prompt for every case. Prefix caching 
 
 ## Evidence
 
-Cost fell from 0.42 USD to 0.17 USD per case. [claim:cost-drop]
+Cost fell from 0.42 dollars to 0.17 dollars per case. [claim:cost-drop]
 
 ## Limitations
 

@@ -30,7 +30,7 @@ const standard = loadStandard(STANDARD_DIR);
 const note = standard.types.note;
 
 test("the standard loads with its version, the four dimensions and the lists", () => {
-  assert.equal(standard.version.criteria_version, "2026.12.1");
+  assert.equal(standard.version.criteria_version, "2026.12.2");
   const agentModel = readFileSync(reviewerAgent, "utf8").match(/^model:\s*(\S+)\s*$/m)[1];
   assert.equal(standard.version.model_id, agentModel);
   assert.deepEqual(standard.dimensions.map((d) => d.id), ["soundness", "evidence", "clarity", "usefulness"]);
@@ -38,7 +38,7 @@ test("the standard loads with its version, the four dimensions and the lists", (
     assert.ok(d.question.length > 0);
     assert.deepEqual(Object.keys(d.anchors).sort(), ["1", "2", "3", "4"]);
   }
-  assert.deepEqual(Object.keys(standard.numbers).sort(), ["count_nouns", "labels", "names", "suffixes", "units"]);
+  assert.deepEqual(Object.keys(standard.numbers).sort(), ["count_nouns", "labels", "names", "suffixes", "unit_forms", "units"]);
   assert.deepEqual(Object.keys(standard.safety).sort(), ["example_email_domains", "restricted_markers"]);
   assert.match(standard.promptSha256, /^[0-9a-f]{64}$/);
   assert.match(standard.sha256, /^[0-9a-f]{64}$/);
@@ -188,7 +188,7 @@ test("runValidation without standardDir throws ConfigError; with it, rules see c
   } finally {
     RULES.pop();
   }
-  assert.equal(seen[0].version.criteria_version, "2026.12.1");
+  assert.equal(seen[0].version.criteria_version, "2026.12.2");
   assert.equal(seen[0].sha256, standard.sha256);
 });
 
@@ -208,4 +208,23 @@ test("the command line exits 2 when the standard is missing or not given", async
   assert.match(r.err, /--standard/);
   r = await run(["--root", validRoot, "--standard", STANDARD_DIR]);
   assert.equal(r.code, 0, r.err);
+});
+
+test("numbers.yaml carries unit_forms: a unit, then its written forms with {n}", () => {
+  const forms = loadStandard(STANDARD_DIR).numbers.unit_forms;
+  assert.ok(forms.USD.includes("${n}"));
+  assert.ok(forms["%"].includes("{n} percent"));
+  for (const list of Object.values(forms)) for (const form of list) assert.equal(form.split("{n}").length, 2);
+});
+
+test("a unit form without {n}, or twice, or an empty list is a ConfigError naming numbers.yaml", () => {
+  for (const bad of ['["dollars"]', '["{n} {n}"]', "[]"]) {
+    withCopy((dir) => {
+      const file = join(dir, "numbers.yaml");
+      writeFileSync(file, readFileSync(file, "utf8").replace(/^unit_forms:[\s\S]*$/m, `unit_forms:
+  USD: ${bad}
+`));
+      assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes("numbers.yaml") && err.message.includes("unit_forms.USD"), bad);
+    });
+  }
 });

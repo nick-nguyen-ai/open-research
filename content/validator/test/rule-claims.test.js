@@ -12,6 +12,7 @@ import { loadStandard } from "../src/standard.js";
 import { STANDARD_DIR } from "./standard-dir.js";
 
 const standard = loadStandard(STANDARD_DIR);
+const DEFERRED = "table claims and CSV pointers are not supported yet in this version of the A4E standard";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const NOTE = { id: "demo", type: "note" };
 
@@ -137,7 +138,7 @@ test("78% in prose backed by 78 ms fails", () => {
   }, (dir) => {
     const { findings } = run(dir);
     assert.equal(findings.length, 1);
-    assert.match(findings[0].message, /78 ms/);
+    assert.match(findings[0].message, /"78%".*registered unit is ms/);
   });
 });
 
@@ -354,6 +355,7 @@ test("duplicate claim ids and values: [] are rejected through runValidation", ()
   withDir({ body: "Text. [claim:a]", claims: [{ id: "a", kind: "result", text: "x", values: [] }] }, (dir) => {
     const findings = runValidation(undefined, { contributionDir: dir, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S3");
     assert.ok(findings.length >= 1);
+    assert.match(findings[0].message, /values.*(fewer than 1 items|must NOT have fewer)/s);
   });
 });
 
@@ -466,7 +468,7 @@ test("a table claim is refused as not supported yet", () => {
   }, (dir) => {
     const { findings } = run(dir);
     assert.equal(findings.length, 1);
-    assert.equal(findings[0].message, "table claims and CSV pointers are not supported yet in this version of the A4E standard");
+    assert.equal(findings[0].message, `claim "t": ${DEFERRED}`);
     assert.equal(findings[0].fix, "register the numbers as values with JSON or YAML pointers, or wait for a release that supports tables");
   });
 });
@@ -479,7 +481,7 @@ test("a CSV pointer is refused as not supported yet", () => {
   }, (dir) => {
     const { findings } = run(dir);
     assert.equal(findings.length, 1);
-    assert.equal(findings[0].message, "table claims and CSV pointers are not supported yet in this version of the A4E standard");
+    assert.equal(findings[0].message, `claim "t": ${DEFERRED}`);
   });
 });
 
@@ -492,4 +494,69 @@ test("an honest registry with several claims passes end to end", () => {
     ],
     files: { "results/treat-01/scores.json": JSON.stringify({ accuracy: 0.789, ms: 240 }) }, runs: treatRun
   }, (dir) => assert.deepEqual(run(dir).findings, []));
+});
+
+// ---- unit aliases, hints and forms (fix round 1) ---------------------------------------------------
+
+function shownAs(text, value, unit, rounding = 2, extra = {}) {
+  return withDir({
+    body: `${text} [claim:v]`,
+    claims: [{ id: "v", kind: "citation", text: "x", refs: ["k"], locator: "p. 1", values: [{ value, ...(unit ? { unit } : {}) }], rounding, ...extra }],
+    refs: [{ key: "k", title: "T", identifier: { kind: "doi", value: "10.1/x" }, checked: { status: "unchecked" } }]
+  }, (dir) => run(dir).findings);
+}
+
+test("the standard's unit forms are accepted: $0.42, US$0.42, 0.42 dollars, 78.9 percent, 78.9 %, 3 seconds, 250 milliseconds", () => {
+  for (const text of ["Cost was $0.42 per case.", "Cost was US$0.42 per case.", "Cost was 0.42 dollars per case.", "Cost was 0.42 USD per case."]) {
+    assert.deepEqual(shownAs(text, 0.42, "USD"), [], text);
+  }
+  for (const text of ["Accuracy was 78.9 percent.", "Accuracy was 78.9 %.", "Accuracy was 78.9%."]) {
+    assert.deepEqual(shownAs(text, 78.9, "%", 1), [], text);
+  }
+  assert.deepEqual(shownAs("It took 3 seconds.", 3, "s", 0), []);
+  assert.deepEqual(shownAs("It took 3 sec.", 3, "s", 0), []);
+  assert.deepEqual(shownAs("It took 250 milliseconds.", 250, "ms", 0), []);
+});
+
+test("a unit with no entry keeps the literal forms", () => {
+  assert.deepEqual(shownAs("It used 3 GB of memory.", 3, "GB", 0), []);
+  assert.equal(shownAs("It used 3 gigabytes of memory.", 3, "GB", 0).length, 1);
+});
+
+test("42 cents does not match 0.42 USD, and the fix says to register the value in cents", () => {
+  const findings = shownAs("Cost was 42 cents per case.", 0.42, "USD");
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].fix, /cents/);
+});
+
+test("formatValue takes the unit forms from the standard as data", () => {
+  const forms = standard.numbers.unit_forms;
+  assert.ok(formatValue(0.42, 2, "USD", forms).includes("$0.42"));
+  assert.ok(formatValue(78.9, 1, "%", forms).includes("78.9 percent"));
+  assert.deepEqual(formatValue(0.42, 2, "USD", { USD: ["{n} bucks"] }), ["0.42 USD", "0.42USD", "0.42 bucks"]);
+  assert.deepEqual(formatValue(240, 0, "ms"), ["240 ms", "240ms"]);
+});
+
+test("the right number with the wrong unit is named as such", () => {
+  const findings = shownAs("Accuracy was 78% here.", 78, "ms", 0);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /78.*"78%".*registered unit is ms/);
+});
+
+test("the right number with no unit written says the unit is missing", () => {
+  const findings = shownAs("Latency was 78 here.", 78, "ms", 0);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /78.*without its unit|no unit/);
+});
+
+test("when a value is missing the fix lists the accepted written forms", () => {
+  const findings = shownAs("Cost was high.", 0.42, "USD");
+  assert.equal(findings.length, 1);
+  for (const form of ["$0.42", "0.42 USD", "0.42 dollars"]) assert.ok(findings[0].fix.includes(form), form);
+});
+
+test("a Unicode minus sign is accepted as a minus", () => {
+  assert.deepEqual(shownAs("The change was −3.2% overall.", -3.2, "%", 1), []);
+  assert.deepEqual(shownAs("The change was -3.2% overall.", -3.2, "%", 1), []);
+  assert.equal(shownAs("The change was 3.2% overall.", -3.2, "%", 1).length, 1);
 });
