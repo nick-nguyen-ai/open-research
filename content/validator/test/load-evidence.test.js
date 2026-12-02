@@ -290,7 +290,8 @@ test("runValidation: an output path outside results/<run-id>/ gives a C-S3 findi
     `${RUN_HEAD}observed:\n  outputs:\n    - { path: results/other-run/scores.json, sha256: "${HASH}" }\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`
   );
   try {
-    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
+    // The claims rule also notices that the record no longer lists the file the claims use; this test is about the prefix.
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "claims");
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S3");
     assert.match(findings[0].message, /results\/other-run\/scores\.json.*must start with results\/eval-01\//);
@@ -305,7 +306,7 @@ test("runValidation: ./results/<id>/ and nested output paths pass the prefix che
     `${RUN_HEAD}observed:\n  outputs:\n    - { path: ./results/eval-01/a/b.json, sha256: "${HASH}" }\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`
   );
   try {
-    assert.deepEqual(runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S3"), []);
+    assert.deepEqual(runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S3" && f.rule !== "claims"), []);
   } finally {
     s.done();
   }

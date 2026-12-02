@@ -177,15 +177,15 @@ var require_is_extendable = __commonJS({
 var require_extend_shallow = __commonJS({
   "node_modules/extend-shallow/index.js"(exports2, module2) {
     "use strict";
-    var isObject2 = require_is_extendable();
+    var isObject3 = require_is_extendable();
     module2.exports = function extend(o) {
-      if (!isObject2(o)) {
+      if (!isObject3(o)) {
         o = {};
       }
       var len = arguments.length;
       for (var i = 1; i < len; i++) {
         var obj = arguments[i];
-        if (isObject2(obj)) {
+        if (isObject3(obj)) {
           assign(o, obj);
         }
       }
@@ -318,7 +318,7 @@ var require_common = __commonJS({
     function isNothing(subject) {
       return typeof subject === "undefined" || subject === null;
     }
-    function isObject2(subject) {
+    function isObject3(subject) {
       return typeof subject === "object" && subject !== null;
     }
     function toArray(sequence) {
@@ -348,7 +348,7 @@ var require_common = __commonJS({
       return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
     }
     module2.exports.isNothing = isNothing;
-    module2.exports.isObject = isObject2;
+    module2.exports.isObject = isObject3;
     module2.exports.toArray = toArray;
     module2.exports.repeat = repeat;
     module2.exports.isNegativeZero = isNegativeZero;
@@ -19811,11 +19811,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check7 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check8 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check7, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check8, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -20331,8 +20331,392 @@ function check6(content) {
   return findings;
 }
 
+// content/validator/src/rules/claims.js
+var claims_exports = {};
+__export(claims_exports, {
+  CHECKS: () => CHECKS7,
+  check: () => check7,
+  formatValue: () => formatValue
+});
+var import_yaml3 = __toESM(require_dist(), 1);
+import { readFileSync as readFileSync6 } from "node:fs";
+import { join as join6, posix as posix4 } from "node:path";
+
+// content/validator/src/runs.js
+var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
+function runField(record, name2) {
+  if (!RUN_FIELDS.includes(name2)) {
+    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
+  }
+  const observed = record?.observed?.[name2];
+  if (observed !== void 0) return observed;
+  return record?.supplied?.[name2];
+}
+
+// content/validator/src/rules/claims.js
+var CHECKS7 = ["C-S3"];
+var POINTER_EXTENSIONS = [".json", ".yaml", ".yml"];
+var SURVEY_FILES = ["survey/search-log.yaml", "survey/included.csv", "survey/excluded.csv"];
+var DEFERRED_MESSAGE = "table claims and CSV pointers are not supported yet in this version of the A4E standard";
+var DEFERRED_FIX = "register the numbers as values with JSON or YAML pointers, or wait for a release that supports tables";
+var MARKER_TEXT_RE = /\[claim:[a-z0-9][a-z0-9-]*\]/g;
+var isObject2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+var nonEmpty = (v) => typeof v === "string" && v.trim() !== "";
+function decimalsOf(value) {
+  const m = /^-?\d*\.?(\d*)(?:e([+-]?\d+))?$/i.exec(String(value));
+  if (!m) return 0;
+  return Math.max(0, m[1].length - Number(m[2] ?? 0));
+}
+function formatValue(value, rounding, unit) {
+  const fixed = value.toFixed(rounding);
+  const numbers = [fixed];
+  const [whole, fraction] = fixed.split(".");
+  const digits = whole.replace("-", "");
+  if (digits.length >= 4) {
+    const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    numbers.push(`${whole.startsWith("-") ? "-" : ""}${grouped}${fraction === void 0 ? "" : "." + fraction}`);
+  }
+  if (!unit) return numbers;
+  if (unit === "%") return numbers.map((n) => `${n}%`);
+  return numbers.flatMap((n) => [`${n} ${unit}`, `${n}${unit}`]);
+}
+var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function appearsIn(text, forms) {
+  return forms.some((form) => {
+    const sign = form.startsWith("-") ? "" : String.raw`(?<!(?<![\p{L}\p{N}])[-\u2212])`;
+    const re = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?<![\p{N}][.,])${sign}${escapeRe(form).replace(/ /g, "[ \\u00a0]")}(?![\p{L}\p{N}_])(?![.,]\p{N})`, "u");
+    return re.test(text);
+  });
+}
+function roundTo(x, places) {
+  const factor = 10 ** places;
+  return Math.sign(x) * Math.round(Number((Math.abs(x) * factor).toPrecision(12))) / factor;
+}
+var sameNumber = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+function lineOffset(c) {
+  if (typeof c.raw !== "string" || typeof c.body !== "string" || !c.raw.endsWith(c.body)) return 0;
+  return (c.raw.slice(0, c.raw.length - c.body.length).match(/\n/g) || []).length;
+}
+function resolvePointer(doc, pointer) {
+  if (pointer === "") return { found: true, value: doc };
+  let node = doc;
+  for (const raw of pointer.slice(1).split("/")) {
+    const token = raw.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (Array.isArray(node)) {
+      if (!/^(0|[1-9]\d*)$/.test(token) || Number(token) >= node.length) return { found: false };
+      node = node[Number(token)];
+    } else if (isObject2(node) && Object.hasOwn(node, token)) {
+      node = node[token];
+    } else {
+      return { found: false };
+    }
+  }
+  return { found: true, value: node };
+}
+function shown(value) {
+  return JSON.stringify(value) ?? String(value);
+}
+function check7(content, ctx) {
+  const findings = [];
+  for (const c of content.contributions) checkContribution(c, ctx, findings);
+  return findings;
+}
+function checkContribution(c, ctx, findings) {
+  const evidence = c.evidence ?? { claims: [], references: [], runs: [], files: [] };
+  const claims = evidence.claims.filter((e) => isObject2(e) && typeof e.id === "string");
+  const markers = parseMarkers(c.body ?? "");
+  if (claims.length === 0 && markers.length === 0) return;
+  const evidenceDir = join6(c.dir, "evidence");
+  const claimsFile = join6(evidenceDir, "claims.yaml");
+  const offset = lineOffset(c);
+  const byId2 = /* @__PURE__ */ new Map();
+  for (const claim of claims) if (!byId2.has(claim.id)) byId2.set(claim.id, claim);
+  const units = proseUnits(c.body ?? "");
+  const refKeys = new Set(evidence.references.filter(isObject2).map((r) => r.key));
+  const runs = /* @__PURE__ */ new Map();
+  for (const r of evidence.runs) if (typeof r.data?.id === "string" && !runs.has(r.data.id)) runs.set(r.data.id, r);
+  const survey = c.frontmatter?.type === "paper" && c.frontmatter?.paper_kind === "survey";
+  const add = (file, message, fix, line) => {
+    findings.push({ file, rule: "claims", check: "C-S3", ...line === void 0 ? {} : { line }, message, fix });
+  };
+  const addClaim = (message, fix) => add(claimsFile, message, fix);
+  const used = /* @__PURE__ */ new Set();
+  const unresolved = /* @__PURE__ */ new Set();
+  for (const m of markers) {
+    if (byId2.has(m.id)) {
+      used.add(m.id);
+    } else if (!unresolved.has(m.id)) {
+      unresolved.add(m.id);
+      add(
+        c.file,
+        `the marker [claim:${m.id}] on line ${m.line + offset} has no entry in evidence/claims.yaml`,
+        `add an entry with id "${m.id}" to evidence/claims.yaml, or remove the marker`,
+        m.line + offset
+      );
+    }
+  }
+  for (const id of byId2.keys()) {
+    if (used.has(id)) continue;
+    addClaim(
+      `claim "${id}" is in evidence/claims.yaml but no [claim:${id}] marker in index.md uses it`,
+      `put [claim:${id}] after the statement it supports, or remove the entry`
+    );
+  }
+  const dataFiles = /* @__PURE__ */ new Map();
+  const readData = (abs, ext) => {
+    if (!dataFiles.has(abs)) {
+      try {
+        const text = readFileSync6(abs, "utf8");
+        dataFiles.set(abs, { ok: true, doc: ext === ".json" ? JSON.parse(text) : (0, import_yaml3.parse)(text) });
+      } catch (err) {
+        dataFiles.set(abs, { ok: false, error: String(err.message).split("\n")[0] });
+      }
+    }
+    return dataFiles.get(abs);
+  };
+  const carrying = (id) => units.filter((u) => u.markers.includes(id) || u.kind === "table" && u.text.includes(`[claim:${id}]`));
+  const checkDisplay = (claim, v, rounding, hasFile) => {
+    if (typeof v.value !== "number" || !used.has(claim.id)) return;
+    const places = Math.max(rounding, decimalsOf(v.value));
+    const forms = [.../* @__PURE__ */ new Set([...formatValue(v.value, places, v.unit), ...formatValue(v.value, decimalsOf(v.value), v.unit)])];
+    const where = carrying(claim.id);
+    if (where.length === 0) return;
+    if (where.some((u) => appearsIn(u.text.replace(MARKER_TEXT_RE, ""), forms))) return;
+    const lines = [...new Set(where.map((u) => u.line + offset))].sort((a, b) => a - b);
+    const what = where.some((u) => u.kind === "table") ? "table" : "sentence";
+    add(
+      c.file,
+      `claim "${claim.id}": the registered value ${forms[0]} is not shown in the ${what} that carries [claim:${claim.id}] (line ${lines.join(", ")})`,
+      `write ${forms[0]} in that ${what}, or correct the registered value${hasFile ? ", scale" : ""} or rounding in evidence/claims.yaml so it matches the text`,
+      lines[0]
+    );
+  };
+  const checkFileValue = (claim, v, rounding, withRun) => {
+    const label2 = `claim "${claim.id}": value ${v.value}${v.unit ? " " + v.unit : ""}`;
+    const ext = extensionOf(v.file);
+    if (!POINTER_EXTENSIONS.includes(ext)) {
+      addClaim(
+        `${label2} points into "${v.file}", but only .json, .yaml and .yml files can carry a checked value`,
+        "write a small JSON file with the number and point to it, or register the number as an observation with a locator"
+      );
+      return;
+    }
+    const resolved = resolveInside(evidenceDir, v.file);
+    if (!resolved.ok && resolved.reason !== "missing") return;
+    let record = null;
+    if (withRun) {
+      if (!v.run) {
+        if (survey && SURVEY_FILES.includes(posix4.normalize(v.file))) {
+          record = null;
+        } else {
+          addClaim(
+            `${label2} names no run; a result value must name the run that wrote its file`,
+            "add run: <run-id> to the value and make sure evidence/runs/<run-id>.yaml lists the file"
+          );
+          return;
+        }
+      } else {
+        record = runs.get(v.run);
+        if (!record) {
+          addClaim(
+            `${label2} names run "${v.run}", which has no record`,
+            `add evidence/runs/${v.run}.yaml (the run wrapper writes it), or correct the run id in the claim`
+          );
+          return;
+        }
+        if (!getValidator("run-record")(record.data)) return;
+        const exit = runField(record.data, "exit_code");
+        if (exit !== 0) {
+          addClaim(
+            exit === "unknown" ? `${label2} names run "${v.run}", which has exit code unknown; an unknown exit code cannot back a result` : `${label2} names run "${v.run}", which has exit code ${exit ?? "missing"}; a run that did not exit with code 0 cannot back a result`,
+            `rerun the command under the run wrapper so it records an exit code of 0, then register the new run, or remove the claim`
+          );
+          return;
+        }
+      }
+    }
+    if (!resolved.ok) {
+      addClaim(`${label2} points into "${v.file}", which does not exist`, `write the file, or correct the path (relative to evidence/) in the claim`);
+      return;
+    }
+    if (record) {
+      const wanted = posix4.normalize(v.file);
+      const outputs = runField(record.data, "outputs");
+      const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix4.normalize(o.path) === wanted) : void 0;
+      if (!listed) {
+        addClaim(
+          `${label2}: run "${v.run}" does not list "${v.file}" among its outputs`,
+          `rerun so the run writes the file under evidence/results/${v.run}/ and lists it, or name the run that wrote it`
+        );
+        return;
+      }
+      const safe = resolveInside(evidenceDir, listed.path);
+      if (!safe.ok) {
+        addClaim(
+          `${label2}: run "${v.run}" lists the output path "${listed.path}", which is not allowed (${safe.reason})`,
+          "write the output path relative to evidence/, with forward slashes and no .. segments"
+        );
+        return;
+      }
+      const actual = hashFile(safe.abs);
+      if (String(listed.sha256).toLowerCase() !== actual) {
+        addClaim(
+          `${label2}: the SHA-256 of "${v.file}" is ${actual.slice(0, 12)}..., but run "${v.run}" recorded ${String(listed.sha256).slice(0, 12)}...; the file changed after the run`,
+          `rerun the command to regenerate the file and its record, or restore the file the run wrote`
+        );
+        return;
+      }
+    }
+    const data = readData(resolved.abs, ext);
+    if (!data.ok) {
+      addClaim(`${label2}: "${v.file}" cannot be parsed (${data.error})`, `correct the ${ext === ".json" ? "JSON" : "YAML"} syntax in the file, or rerun the command that wrote it`);
+      return;
+    }
+    const at = resolvePointer(data.doc, v.pointer);
+    if (!at.found) {
+      addClaim(
+        `${label2}: the pointer "${v.pointer}" resolves to nothing in "${v.file}"`,
+        "correct the pointer (a JSON Pointer such as /accuracy or /scores/0/f1), or register the file that holds the number"
+      );
+      return;
+    }
+    if (typeof at.value !== "number" || !Number.isFinite(at.value)) {
+      addClaim(
+        `${label2}: the pointer "${v.pointer}" in "${v.file}" holds ${shown(at.value)}, which is not a number`,
+        'write the number as a JSON or YAML number (78.9, not "78.9") in the file, or point to the field that holds it'
+      );
+      return;
+    }
+    const scale = v.scale ?? 1;
+    const expected = roundTo(at.value * scale, rounding);
+    if (!sameNumber(expected, v.value)) {
+      addClaim(
+        `${label2}: "${v.file}" holds ${at.value} at ${v.pointer}; times scale ${scale} and rounded to ${rounding} decimal place${rounding === 1 ? "" : "s"} that is ${expected}, not ${v.value}`,
+        `set value to ${expected}, or correct the scale, the rounding or the pointer, and make the text show the same number`
+      );
+    }
+  };
+  const artifactOf = (claim) => {
+    const resolved = resolveInside(evidenceDir, claim.artifact);
+    if (!resolved.ok) {
+      if (resolved.reason === "missing") {
+        addClaim(
+          `claim "${claim.id}": the artifact "${claim.artifact}" does not exist`,
+          "add the file under evidence/ (an example, a log excerpt or a screenshot), or correct the path in the claim"
+        );
+      }
+      return null;
+    }
+    if (isText(claim.artifact)) {
+      let text;
+      try {
+        text = readFileSync6(resolved.abs, "utf8");
+      } catch {
+        text = "";
+      }
+      if (!/\S/.test(text)) {
+        addClaim(
+          `claim "${claim.id}": the artifact "${claim.artifact}" is empty`,
+          "put the example or output the claim rests on into the file (at least one non-blank line)"
+        );
+        return null;
+      }
+      return { kind: "text", text };
+    }
+    if (isBinary(claim.artifact)) {
+      if (!imageHeaderOk(resolved.abs)) {
+        addClaim(
+          `claim "${claim.id}": the artifact "${claim.artifact}" is not a valid image (its header does not match its extension, or the file is empty)`,
+          "save the screenshot again as a real image file, or register a text artifact instead"
+        );
+        return null;
+      }
+      return { kind: "image" };
+    }
+    return { kind: "other" };
+  };
+  const checkObservationValue = (claim, v, rounding, artifact) => {
+    const label2 = `claim "${claim.id}": value ${v.value}${v.unit ? " " + v.unit : ""}`;
+    if (v.file !== void 0 && v.pointer !== void 0) checkFileValue(claim, v, rounding, false);
+    if (!artifact || v.file !== void 0 && v.pointer !== void 0 && v.locator === void 0) return;
+    const forms = [.../* @__PURE__ */ new Set([...formatValue(v.value, Math.max(rounding, decimalsOf(v.value)), v.unit), ...formatValue(v.value, decimalsOf(v.value), v.unit)])];
+    if (artifact.kind !== "text") {
+      addClaim(
+        `${label2} cannot be found in "${claim.artifact}", which is not a text file`,
+        "show the number in a text artifact and register that, point to a JSON file with file and pointer, or remove the value"
+      );
+      return;
+    }
+    if (v.locator !== void 0) {
+      const lines = artifact.text.split(/\r\n|\r|\n/);
+      if (lines.at(-1) === "") lines.pop();
+      const n = Number(v.locator.slice(1));
+      if (n < 1 || n > lines.length) {
+        addClaim(
+          `${label2}: the locator ${v.locator} is outside "${claim.artifact}", which has only ${lines.length} line${lines.length === 1 ? "" : "s"}`,
+          `correct the locator to the line of the artifact that shows ${forms[0]}`
+        );
+      } else if (!appearsIn(lines[n - 1], forms)) {
+        addClaim(
+          `${label2} is not on line ${n} of "${claim.artifact}"`,
+          `correct the locator to the line that shows ${forms[0]}, or correct the value`
+        );
+      }
+      return;
+    }
+    if (appearsIn(artifact.text, forms)) {
+      ctx.notices?.push(`${claim.id}: ${forms[0]} found in ${claim.artifact}; this is a presence check, not verification`);
+    } else {
+      addClaim(
+        `${label2} is not found in "${claim.artifact}"`,
+        `add the line that shows ${forms[0]} to the artifact, give the value a locator (L<n>) or a file and pointer, or correct the value`
+      );
+    }
+  };
+  for (const claim of byId2.values()) {
+    const values = Array.isArray(claim.values) ? claim.values.filter(isObject2) : [];
+    const rounding = Number.isInteger(claim.rounding) && claim.rounding >= 0 ? claim.rounding : 0;
+    if (claim.kind === "citation") {
+      const refs = Array.isArray(claim.refs) ? claim.refs : [];
+      for (const key of refs) {
+        if (refKeys.has(key)) continue;
+        addClaim(
+          `claim "${claim.id}" cites "${key}", which is not in evidence/references.yaml`,
+          `add an entry with key "${key}" to evidence/references.yaml, or correct the key in the claim`
+        );
+      }
+      if (!nonEmpty(claim.locator) && !nonEmpty(claim.excerpt)) {
+        ctx.notices?.push(`${claim.id}: no locator or excerpt; reviewers may report insufficient evidence`);
+      }
+      for (const v of values) checkDisplay(claim, v, rounding, false);
+      continue;
+    }
+    if (claim.kind === "result") {
+      const csv = isObject2(claim.table) || values.some((v) => typeof v.file === "string" && extensionOf(v.file) === ".csv");
+      if (csv) {
+        addClaim(DEFERRED_MESSAGE, DEFERRED_FIX);
+        for (const v of values) if (!(typeof v.file === "string" && extensionOf(v.file) === ".csv")) checkOne(claim, v, rounding);
+        continue;
+      }
+      for (const v of values) checkOne(claim, v, rounding);
+      continue;
+    }
+    if (claim.kind === "observation" && typeof claim.artifact === "string") {
+      const artifact = artifactOf(claim);
+      for (const v of values) {
+        checkObservationValue(claim, v, rounding, artifact);
+        checkDisplay(claim, v, rounding, v.file !== void 0);
+      }
+    }
+  }
+  function checkOne(claim, v, rounding) {
+    if (typeof v.file === "string" && typeof v.pointer === "string") checkFileValue(claim, v, rounding, true);
+    checkDisplay(claim, v, rounding, true);
+  }
+}
+
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports, claims_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -20357,7 +20741,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync3, readFileSync as readFileSync6, statSync as statSync4, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync7, statSync as statSync4, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -20487,13 +20871,13 @@ function readPathList(value) {
   if (!existsSync3(path) || !statSync4(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync6(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync7(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync6(path, "utf8"));
+    rule = JSON.parse(readFileSync7(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -20570,17 +20954,6 @@ ${findings.length} problem(s) found
     }
     throw err;
   }
-}
-
-// content/validator/src/runs.js
-var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
-function runField(record, name2) {
-  if (!RUN_FIELDS.includes(name2)) {
-    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
-  }
-  const observed = record?.observed?.[name2];
-  if (observed !== void 0) return observed;
-  return record?.supplied?.[name2];
 }
 export {
   BINARY_EXTENSIONS,
