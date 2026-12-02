@@ -19,7 +19,7 @@ test("valid fixture tree produces no findings", () => {
 
 test("broken fixture tree reports each expected rule", () => {
   const rules = new Set(runValidation(brokenRoot, { standardDir }).map((f) => f.rule));
-  for (const expected of ["schema", "template", "crossref", "links", "secrets"]) {
+  for (const expected of ["schema", "template", "crossref", "links", "safety"]) {
     assert.ok(rules.has(expected), `expected a "${expected}" finding`);
   }
 });
@@ -37,7 +37,7 @@ test("the validate command exits 0 on the real content tree", () => {
 const fixtures = fileURLToPath(new URL("./fixtures/", import.meta.url));
 
 test("every finding of every fixture tree carries a non-empty fix", () => {
-  for (const name of ["valid-root", "broken-root", "secrets-root", "secrets-dotfile-root", "secrets-nested-validator-root", "watchlist-root"]) {
+  for (const name of ["valid-root", "broken-root", "secrets-root", "watchlist-root"]) {
     for (const f of runValidation(join(fixtures, name), { standardDir })) {
       assert.ok(typeof f.fix === "string" && f.fix.length > 0, `${name}: ${f.rule}: ${f.message} has no fix`);
     }

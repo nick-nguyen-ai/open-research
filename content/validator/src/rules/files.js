@@ -1,15 +1,33 @@
 import { readFileSync } from "node:fs";
-import { inventories, imageHeaderOk, isBinary, isText, MAX_FILE_BYTES } from "../files.js";
+import { posix } from "node:path";
+import { DATA_EXTENSIONS, extensionOf, inventories, imageHeaderOk, isBinary, isText, MAX_FILE_BYTES } from "../files.js";
+import { runField } from "../runs.js";
 
 export const CHECKS = ["C-S8"];
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
+// A data file (.csv, .tsv, .jsonl) over 200 KB is allowed only when the run record that lists it as an
+// output declares `supplied.synthetic` (spec 5.2). Declared synthetic data is still scanned by C-S7.
+export const DATA_FILE_BYTES = 200 * 1024;
+
+// The paths, relative to the contribution folder, that runs declaring synthetic data list as outputs.
+function syntheticOutputs(contribution) {
+  const paths = new Set();
+  for (const run of contribution.evidence?.runs ?? []) {
+    if (run.data?.supplied?.synthetic === undefined || run.data.supplied.synthetic === null) continue;
+    for (const o of runField(run.data, "outputs") ?? []) {
+      if (typeof o?.path === "string") paths.add(posix.join("evidence", posix.normalize(o.path)));
+    }
+  }
+  return paths;
+}
+
 // C-S8 is an invariant check (spec 6.6): it runs on every contribution folder whatever the scope.
-// The 200 KB data rule needs run records and is added with the run-record checks.
 export function check(content) {
   const findings = [];
   for (const c of content.contributions) {
+    const synthetic = syntheticOutputs(c);
     for (const f of inventories(c.dir).submission) {
       const problem = (message, fix) => findings.push({ file: f.abs, rule: "files", check: "C-S8", message, fix });
       if (f.symlink) {
@@ -28,6 +46,12 @@ export function check(content) {
       const oversize = f.size > MAX_FILE_BYTES;
       if (oversize) {
         problem(`${f.path} is larger than 5 MB`, `shrink ${f.path} below 5 MB, or leave it out`);
+      }
+      if (text && !oversize && DATA_EXTENSIONS.includes(extensionOf(f.path)) && f.size > DATA_FILE_BYTES && !synthetic.has(f.path)) {
+        problem(
+          `${f.path} is a data file larger than 200 KB and no run declares it synthetic`,
+          `shrink ${f.path} below 200 KB, leave it out, or, when a generator wrote it, add supplied.synthetic (generator and seed) to the run record that lists it as an output`
+        );
       }
       if (text) {
         if (oversize) continue;

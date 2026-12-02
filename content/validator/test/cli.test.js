@@ -51,7 +51,7 @@ test("--contribution checks a folder outside the repository", async () => {
     const r = await run(["--contribution", folder, "--json"]);
     assert.equal(r.code, 1);
     const { findings } = JSON.parse(r.out);
-    assert.ok(findings.some((f) => f.rule === "secrets"));
+    assert.ok(findings.some((f) => f.rule === "safety"));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

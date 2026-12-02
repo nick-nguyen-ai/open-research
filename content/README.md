@@ -22,7 +22,7 @@ From the repo root:
     npm run validate
 
 Checks (all mechanical, all blocking in CI): schema validation, required
-template sections, cross-references, relative links, secrets/PII patterns.
+template sections, cross-references, relative links, safety scan (secrets, personal data, restricted markers).
 CI runs the same CLI plus a full-repo gitleaks scan. Reviewers gate
 publication; see docs/superpowers/specs/2026-12-02-a4e-plugin-design.md until
 docs/governance.md exists.

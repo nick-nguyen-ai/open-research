@@ -17821,18 +17821,18 @@ function isExcludable(name2, stat) {
 function listFiles(contributionDir, { exclude = [] } = {}) {
   const base = resolve(contributionDir);
   const files = [];
-  const walk2 = (dir, prefix) => {
+  const walk = (dir, prefix) => {
     for (const name2 of readdirSync(dir)) {
       const abs = join(dir, name2);
       const path = prefix === "" ? name2 : `${prefix}/${name2}`;
       const stat = lstatSync(abs);
       if (prefix === "" && exclude.includes(name2) && isExcludable(name2, stat)) continue;
       if (stat.isSymbolicLink()) files.push({ path, abs, size: stat.size, symlink: true });
-      else if (stat.isDirectory()) walk2(abs, path);
+      else if (stat.isDirectory()) walk(abs, path);
       else files.push({ path, abs, size: stat.size, symlink: false });
     }
   };
-  walk2(base, "");
+  walk(base, "");
   return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
 }
 function inventories(contributionDir) {
@@ -20272,15 +20272,17 @@ function check4(content) {
   return findings;
 }
 
-// content/validator/src/rules/secrets.js
-var secrets_exports = {};
-__export(secrets_exports, {
+// content/validator/src/rules/safety.js
+var safety_exports = {};
+__export(safety_exports, {
   CHECKS: () => CHECKS5,
   check: () => check5
 });
-import { readFileSync as readFileSync4, readdirSync as readdirSync4, statSync as statSync3 } from "node:fs";
-import { join as join5, extname } from "node:path";
-var PATTERNS = [
+import { readFileSync as readFileSync5 } from "node:fs";
+
+// content/validator/src/scan.js
+import { readFileSync as readFileSync4 } from "node:fs";
+var SECRET_PATTERNS = [
   { name: "aws-access-key", re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: "private-key", re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----/ },
   { name: "github-token", re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/ },
@@ -20289,73 +20291,168 @@ var PATTERNS = [
   { name: "assigned-secret", re: /(?:api[_-]?key|secret|password|token)\s*[:=]\s*["'][^"']{12,}["']/i },
   { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/ }
 ];
-var TEXT_EXT = /* @__PURE__ */ new Set([
-  ".md",
-  ".yaml",
-  ".yml",
-  ".json",
-  ".py",
-  ".js",
-  ".ts",
-  ".sh",
-  ".txt",
-  ".csv",
-  ".toml",
-  ".cfg",
-  ".ini",
-  ".pem",
-  ".key",
-  ".crt",
-  ".pub"
-]);
-var SKIP_DIRS_ANY_DEPTH = /* @__PURE__ */ new Set(["node_modules"]);
-var CHECKS5 = [];
-function check5(content) {
-  const findings = [];
-  const validatorDir = join5(content.root, "validator");
-  const excludedPaths = /* @__PURE__ */ new Set([validatorDir]);
-  walk(content.root, excludedPaths, (file) => {
-    if (!TEXT_EXT.has(extname(file))) return;
-    const lines = readFileSync4(file, "utf8").split("\n");
-    lines.forEach((line, i) => {
-      for (const p of PATTERNS) {
-        if (p.re.test(line)) {
-          findings.push({
-            file,
-            rule: "secrets",
-            message: `possible ${p.name} on line ${i + 1}`,
-            fix: "remove the secret from the file and rotate it, since it is now exposed"
-          });
-        }
-      }
-    });
+var EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g;
+var INTERNATIONAL_RE = /(?<![\w+.])\+\d{1,3}(?:[ .-]?\(\d{1,4}\))?(?:[ .-]?\d{1,5}){2,5}(?!\d)/g;
+var AREA_CODE_RE = /(?<![\w)])\(\d{2,4}\)[ .-]?\d{3,4}[ .-]?\d{3,4}(?!\d)/g;
+var digitsIn = (s) => s.replace(/\D/g, "").length;
+var isYear = (s) => /^\(?(?:19|20)\d{2}\)/.test(s);
+function emailFound(line, exampleDomains) {
+  const examples = exampleDomains.map((d) => d.toLowerCase());
+  for (const m of line.matchAll(EMAIL_RE)) {
+    const domain = m[1].toLowerCase();
+    if (/^\d+x\./.test(domain)) continue;
+    if (examples.some((d) => domain === d || domain.endsWith(`.${d}`))) continue;
+    return true;
+  }
+  return false;
+}
+function phoneFound(line) {
+  for (const m of line.matchAll(INTERNATIONAL_RE)) if (digitsIn(m[0]) >= 8 && digitsIn(m[0]) <= 15) return true;
+  for (const m of line.matchAll(AREA_CODE_RE)) if (!isYear(m[0]) && digitsIn(m[0]) >= 8) return true;
+  return false;
+}
+function scanDetailed(text, safety) {
+  const markers = (safety?.restricted_markers ?? []).filter((m) => m !== "").map((m) => m.toLowerCase());
+  const exampleDomains = safety?.example_email_domains ?? [];
+  const hits = [];
+  String(text).split(/\r\n|\r|\n/).forEach((line, i) => {
+    const at = i + 1;
+    const secret = SECRET_PATTERNS.find((p) => p.re.test(line));
+    if (secret) hits.push({ kind: "secret", line: at, label: secret.name });
+    if (emailFound(line, exampleDomains)) hits.push({ kind: "email", line: at });
+    if (phoneFound(line)) hits.push({ kind: "phone", line: at });
+    const lower2 = line.toLowerCase();
+    if (markers.some((m) => lower2.includes(m))) hits.push({ kind: "restricted-marker", line: at });
   });
+  return hits;
+}
+function scanText(text, safety) {
+  return scanDetailed(text, safety).map(({ kind, line }) => ({ kind, line }));
+}
+function scanFiles(baseDir, paths, safety) {
+  const out = [];
+  for (const path of paths) {
+    const resolved = resolveInside(baseDir, path);
+    if (!resolved.ok) throw new Error(`cannot scan ${path}: ${resolved.reason}`);
+    if (!isText(path)) {
+      out.push({ path, kind: "unscanned-binary", line: null });
+      continue;
+    }
+    for (const hit of scanText(readFileSync4(resolved.abs, "utf8"), safety)) out.push({ path, kind: hit.kind, line: hit.line });
+  }
+  return out;
+}
+
+// content/validator/src/rules/safety.js
+var CHECKS5 = ["C-S7"];
+var DATA_FIELDS = ["name", "version", "access", "classification"];
+var FIX = {
+  secret: (path) => `remove the secret from ${path} and rotate it, since it is now exposed; this check cannot be appealed`,
+  email: (path) => `remove the e-mail address from ${path}, or use an address at example.com; this check cannot be appealed`,
+  phone: (path) => `remove the phone number from ${path}; this check cannot be appealed`,
+  "restricted-marker": (path) => `remove the restricted data from ${path} and refer to it by name, version, access route and classification instead; this check cannot be appealed`
+};
+function describe(hit) {
+  if (hit.kind === "secret") return `a possible secret (${hit.label})`;
+  if (hit.kind === "email") return "an e-mail address that is not at an example domain";
+  if (hit.kind === "phone") return "a phone number";
+  return "a restricted-data marker";
+}
+function authorLines(text) {
+  const lines = text.split(/\r\n|\r|\n/);
+  const inside = /* @__PURE__ */ new Set();
+  if (lines[0]?.trim() !== "---") return inside;
+  let authors = false;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i].trim() === "---") break;
+    if (/^[A-Za-z_][\w-]*\s*:/.test(lines[i])) authors = /^authors\s*:/.test(lines[i]);
+    if (authors) inside.add(i + 1);
+  }
+  return inside;
+}
+function check5(content, ctx) {
+  const findings = [];
+  for (const c of content.contributions) {
+    for (const f of inventories(c.dir).scan) {
+      if (f.symlink || !isText(f.path)) continue;
+      const text = readFileSync5(f.abs, "utf8");
+      const inAuthors = f.path === "index.md" ? authorLines(text) : /* @__PURE__ */ new Set();
+      for (const hit of scanDetailed(text, ctx.standard.safety)) {
+        if (inAuthors.has(hit.line) && (hit.kind === "email" || hit.kind === "phone")) continue;
+        findings.push({
+          file: f.abs,
+          rule: "safety",
+          check: "C-S7",
+          line: hit.line,
+          message: `${f.path} has ${describe(hit)} on line ${hit.line}`,
+          fix: FIX[hit.kind](f.path)
+        });
+      }
+    }
+    for (const run of c.evidence?.runs ?? []) findings.push(...runDataFindings(run));
+  }
   return findings;
 }
-function walk(dir, excludedPaths, fn) {
-  for (const name2 of readdirSync4(dir)) {
-    const p = join5(dir, name2);
-    if (statSync3(p).isDirectory()) {
-      if (SKIP_DIRS_ANY_DEPTH.has(name2) || name2.startsWith(".") || excludedPaths.has(p)) continue;
-      walk(p, excludedPaths, fn);
-    } else {
-      fn(p);
-    }
+function runDataFindings(run) {
+  const out = [];
+  const id = typeof run.data?.id === "string" ? `run "${run.data.id}"` : "a run record";
+  for (const part of ["observed", "supplied"]) {
+    const list = run.data?.[part]?.data;
+    if (!Array.isArray(list)) continue;
+    list.forEach((entry, i) => {
+      const missing = DATA_FIELDS.filter((k) => typeof entry?.[k] !== "string" || entry[k].trim() === "");
+      if (missing.length === 0) return;
+      out.push({
+        file: run.file,
+        rule: "safety",
+        check: "C-S7",
+        message: `${id}: data entry ${i + 1} is missing ${missing.join(", ")}`,
+        fix: `give every data entry its name, version, access route and classification, so the data is referenced and never copied; add ${missing.join(", ")} to data entry ${i + 1} in ${part}.data`
+      });
+    });
   }
+  return out;
 }
 
 // content/validator/src/rules/files.js
 var files_exports = {};
 __export(files_exports, {
   CHECKS: () => CHECKS6,
+  DATA_FILE_BYTES: () => DATA_FILE_BYTES,
   check: () => check6
 });
-import { readFileSync as readFileSync5 } from "node:fs";
+import { readFileSync as readFileSync6 } from "node:fs";
+import { posix as posix4 } from "node:path";
+
+// content/validator/src/runs.js
+var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
+function runField(record, name2) {
+  if (!RUN_FIELDS.includes(name2)) {
+    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
+  }
+  const observed = record?.observed?.[name2];
+  if (observed !== void 0) return observed;
+  return record?.supplied?.[name2];
+}
+
+// content/validator/src/rules/files.js
 var CHECKS6 = ["C-S8"];
 var utf8 = new TextDecoder("utf-8", { fatal: true });
+var DATA_FILE_BYTES = 200 * 1024;
+function syntheticOutputs(contribution) {
+  const paths = /* @__PURE__ */ new Set();
+  for (const run of contribution.evidence?.runs ?? []) {
+    if (run.data?.supplied?.synthetic === void 0 || run.data.supplied.synthetic === null) continue;
+    for (const o of runField(run.data, "outputs") ?? []) {
+      if (typeof o?.path === "string") paths.add(posix4.join("evidence", posix4.normalize(o.path)));
+    }
+  }
+  return paths;
+}
 function check6(content) {
   const findings = [];
   for (const c of content.contributions) {
+    const synthetic = syntheticOutputs(c);
     for (const f of inventories(c.dir).submission) {
       const problem = (message, fix) => findings.push({ file: f.abs, rule: "files", check: "C-S8", message, fix });
       if (f.symlink) {
@@ -20375,10 +20472,16 @@ function check6(content) {
       if (oversize) {
         problem(`${f.path} is larger than 5 MB`, `shrink ${f.path} below 5 MB, or leave it out`);
       }
+      if (text && !oversize && DATA_EXTENSIONS.includes(extensionOf(f.path)) && f.size > DATA_FILE_BYTES && !synthetic.has(f.path)) {
+        problem(
+          `${f.path} is a data file larger than 200 KB and no run declares it synthetic`,
+          `shrink ${f.path} below 200 KB, leave it out, or, when a generator wrote it, add supplied.synthetic (generator and seed) to the run record that lists it as an output`
+        );
+      }
       if (text) {
         if (oversize) continue;
         try {
-          utf8.decode(readFileSync5(f.abs));
+          utf8.decode(readFileSync6(f.abs));
         } catch {
           problem(`${f.path} is not valid UTF-8 text`, `save ${f.path} as UTF-8, or delete it if it is not text`);
         }
@@ -20403,21 +20506,8 @@ __export(claims_exports, {
   sameNumber: () => sameNumber
 });
 var import_yaml3 = __toESM(require_dist(), 1);
-import { readFileSync as readFileSync6 } from "node:fs";
-import { join as join6, posix as posix4 } from "node:path";
-
-// content/validator/src/runs.js
-var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
-function runField(record, name2) {
-  if (!RUN_FIELDS.includes(name2)) {
-    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
-  }
-  const observed = record?.observed?.[name2];
-  if (observed !== void 0) return observed;
-  return record?.supplied?.[name2];
-}
-
-// content/validator/src/rules/claims.js
+import { readFileSync as readFileSync7 } from "node:fs";
+import { join as join5, posix as posix5 } from "node:path";
 var CHECKS7 = ["C-S3"];
 var POINTER_EXTENSIONS = [".json", ".yaml", ".yml"];
 var SURVEY_FILES = ["survey/search-log.yaml", "survey/included.csv", "survey/excluded.csv"];
@@ -20495,8 +20585,8 @@ function checkContribution(c, ctx, findings) {
   const claims = evidence.claims.filter((e) => isObject2(e) && typeof e.id === "string");
   const markers = parseMarkers(c.body ?? "");
   if (claims.length === 0 && markers.length === 0) return;
-  const evidenceDir = join6(c.dir, "evidence");
-  const claimsFile = join6(evidenceDir, "claims.yaml");
+  const evidenceDir = join5(c.dir, "evidence");
+  const claimsFile = join5(evidenceDir, "claims.yaml");
   const offset = lineOffset(c);
   const byId2 = /* @__PURE__ */ new Map();
   for (const claim of claims) if (!byId2.has(claim.id)) byId2.set(claim.id, claim);
@@ -20541,7 +20631,7 @@ function checkContribution(c, ctx, findings) {
   const readData = (abs, ext) => {
     if (!dataFiles.has(abs)) {
       try {
-        const text = readFileSync6(abs, "utf8");
+        const text = readFileSync7(abs, "utf8");
         dataFiles.set(abs, { ok: true, doc: ext === ".json" ? JSON.parse(text) : (0, import_yaml3.parse)(text) });
       } catch (err) {
         dataFiles.set(abs, { ok: false, error: String(err.message).split("\n")[0] });
@@ -20605,7 +20695,7 @@ function checkContribution(c, ctx, findings) {
     let record = null;
     if (withRun) {
       if (!v.run) {
-        if (survey && SURVEY_FILES.includes(posix4.normalize(v.file))) {
+        if (survey && SURVEY_FILES.includes(posix5.normalize(v.file))) {
           record = null;
         } else {
           addClaim(
@@ -20639,9 +20729,9 @@ function checkContribution(c, ctx, findings) {
       return;
     }
     if (record) {
-      const wanted = posix4.normalize(v.file);
+      const wanted = posix5.normalize(v.file);
       const outputs = runField(record.data, "outputs");
-      const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix4.normalize(o.path) === wanted) : void 0;
+      const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix5.normalize(o.path) === wanted) : void 0;
       if (!listed) {
         addClaim(
           `${label2}: run "${v.run}" does not list "${v.file}" among its outputs`,
@@ -20709,7 +20799,7 @@ function checkContribution(c, ctx, findings) {
     if (isText(claim.artifact)) {
       let text;
       try {
-        text = readFileSync6(resolved.abs, "utf8");
+        text = readFileSync7(resolved.abs, "utf8");
       } catch {
         text = "";
       }
@@ -21034,8 +21124,8 @@ __export(references_exports, {
   check: () => check9
 });
 var import_yaml4 = __toESM(require_dist(), 1);
-import { readFileSync as readFileSync7 } from "node:fs";
-import { join as join7 } from "node:path";
+import { readFileSync as readFileSync8 } from "node:fs";
+import { join as join6 } from "node:path";
 var CHECKS9 = ["C-S5"];
 var IDENTIFIER_PATTERNS = {
   doi: /^10\.\d{4,9}\/\S+$/,
@@ -21108,7 +21198,7 @@ function identifierProblem(kind, value) {
 function keyLines(file, list) {
   try {
     const lineCounter = new import_yaml4.LineCounter();
-    const doc = (0, import_yaml4.parseDocument)(readFileSync7(file, "utf8"), { lineCounter });
+    const doc = (0, import_yaml4.parseDocument)(readFileSync8(file, "utf8"), { lineCounter });
     return list.map((_, i) => {
       const node = doc.contents?.items?.[i]?.get?.("key", true);
       return node?.range ? lineCounter.linePos(node.range[0]).line : void 0;
@@ -21128,7 +21218,7 @@ function checkContribution3(c, ctx, findings) {
   const { keys: cited, bad, numeric } = citationsIn(c.body ?? "");
   if (entries.length === 0 && cited.size === 0 && bad.size === 0) return;
   const offset = lineOffset(c);
-  const refsFile = join7(c.dir, "evidence", "references.yaml");
+  const refsFile = join6(c.dir, "evidence", "references.yaml");
   const addFinding = (file, message, fix, line) => {
     findings.push({ file, rule: "references", check: "C-S5", ...line === void 0 ? {} : { line }, message, fix });
   };
@@ -21323,7 +21413,7 @@ function checkContribution4(c, findings) {
 }
 
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -21348,7 +21438,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync3, readFileSync as readFileSync8, statSync as statSync4, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync9, statSync as statSync3, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -21468,23 +21558,23 @@ var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
   const path = resolve4(value);
-  if (!existsSync3(path) || !statSync4(path).isDirectory()) {
+  if (!existsSync3(path) || !statSync3(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
   const path = resolve4(value);
-  if (!existsSync3(path) || !statSync4(path).isFile()) {
+  if (!existsSync3(path) || !statSync3(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync8(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync9(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync8(path, "utf8"));
+    rule = JSON.parse(readFileSync9(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -21594,6 +21684,8 @@ export {
   resolveInside,
   runField,
   runValidation,
+  scanFiles,
+  scanText,
   sectionOf,
   standardHash,
   unavailableTypeMessage,

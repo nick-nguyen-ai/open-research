@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check, CHECKS } from "../src/rules/files.js";
 import { runValidation } from "../src/runner.js";
+import { loadContribution } from "../src/load.js";
+import { stringify } from "yaml";
 import { STANDARD_DIR } from "./standard-dir.js";
 
 const validRoot = fileURLToPath(new URL("./fixtures/valid-root/", import.meta.url));
@@ -121,6 +123,53 @@ test("the rule runs in single-folder mode whatever the scope", () => {
   try {
     const findings = runValidation(null, { contributionDir: dir, scope: { ids: [] }, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S8");
     assert.equal(findings.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A run record whose output is evidence/results/r1/out.csv, with or without `synthetic`.
+const runRecord = (synthetic) => stringify({
+  id: "r1", recorded: "after-the-fact", role: "other",
+  observed: { outputs: [{ path: "results/r1/out.csv", sha256: "0".repeat(64) }], recorded_at: "2026-12-02T10:00:00Z" },
+  supplied: { command: "python gen.py", exit_code: 0, ...(synthetic ? { synthetic: { generator: "gen.py", seed: 1 } } : {}) }
+});
+const csv300k = `id,value\n${"1,2\n".repeat(75 * 1024)}`;
+
+test("a 300 KB CSV output of a synthetic run passes, and the same file without the declaration fails C-S8", () => {
+  const declared = folder({ "evidence/results/r1/out.csv": csv300k, "evidence/runs/r1.yaml": runRecord(true) });
+  const undeclared = folder({ "evidence/results/r1/out.csv": csv300k, "evidence/runs/r1.yaml": runRecord(false) });
+  try {
+    assert.deepEqual(check(loadContribution(declared)), []);
+    const findings = check(loadContribution(undeclared));
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].check, "C-S8");
+    assert.match(findings[0].message, /200 KB/);
+    assert.ok(findings[0].fix.includes("synthetic"));
+  } finally {
+    rmSync(declared, { recursive: true, force: true });
+    rmSync(undeclared, { recursive: true, force: true });
+  }
+});
+
+test("a data file at or under 200 KB needs no declaration; a large one no run lists is flagged; other types are not data files", () => {
+  const dir = folder({
+    "evidence/results/small.csv": "a\n".repeat(1000),
+    "evidence/results/big.tsv": "a\t1\n".repeat(80 * 1024),
+    "evidence/results/big.jsonl": '{"a":1}\n'.repeat(40 * 1024),
+    "notes.md": "words ".repeat(60 * 1024)
+  });
+  try {
+    assert.deepEqual(names(check(loadContribution(dir))), ["big.jsonl", "big.tsv"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a synthetic declaration covers only the outputs its own run lists", () => {
+  const dir = folder({ "evidence/results/r1/out.csv": csv300k, "evidence/results/r1/other.csv": csv300k, "evidence/runs/r1.yaml": runRecord(true) });
+  try {
+    assert.deepEqual(names(check(loadContribution(dir))), ["other.csv"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
