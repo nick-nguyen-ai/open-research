@@ -12,7 +12,7 @@ This version reads the person's own project only. If they ask you to read a pape
 ## Rules that always hold
 
 - Read never reads a file outside the folders the person names without asking first. A file the layout points to elsewhere (shared data, a configuration in another folder) is read only after the person agrees.
-- Read the content of every file through `show`, never by opening it directly: not with Read, Grep, `cat`, an editor, a script of your own or a git command that prints content. File names, from Glob or git, are fine.
+- Read the content of every file through `show`, never by opening it directly: not with Read, Grep, `cat`, an editor, a script of your own or a git command that prints content. File names, from Glob or git, are fine. This covers every file of the person's project; the skill's own reference files are read normally.
 - Every number in the inventory comes from a file read through `show`, and its locator points at the line or pointer that holds it.
 - A metric the person asks for that no file holds is reported as absent, never estimated.
 - An older file is `superseded` only when evidence links it to the newer one: a commit message, a shared configuration, or the person's own statement. Otherwise both files are `unknown`, and both are kept.
@@ -51,7 +51,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show <file>
 
 When `show` refuses a file, it exits 1 and prints one line per finding on standard error, `<file>: not shown, safety scan found <kind> on line <n>`, and nothing of the file. Then tell the person which file was refused and which kind of finding it was, read nothing from it, record the gap under "What is missing", and never try to open the file another way. Carry on with the other files. Suggest they remove the value from the file (and revoke it, if it is a real secret) and ask for the brief again.
 
-Exit code 2 means `show` could not run, usually because the path is wrong. Show the error line, correct the path if the mistake is yours, and otherwise record the file as not read.
+Exit code 2 means `show` could not run, usually because the path is wrong. Tell the person the error line, correct the path if the mistake is yours, and otherwise record the file as not read.
 
 ## 5. Build the inventory
 
@@ -76,4 +76,4 @@ In a few plain sentences, without pasting the brief:
 - what the inventory holds: the runs and their main results, with values;
 - each conflict, and the question only they can answer (usually which run is authoritative);
 - what is missing, including every file `show` refused and every requested metric that was not found;
-- the next step: once the conflicts are settled, `a4e:write` can draft a contribution from the brief.
+- the next step: `a4e:write` can draft a contribution from the brief, once any conflicts are settled.

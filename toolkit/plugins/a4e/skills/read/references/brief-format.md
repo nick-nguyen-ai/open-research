@@ -4,7 +4,7 @@ The context brief is the file the Read skill writes, and the file the Write skil
 
 ## Where it goes
 
-`.a4e/briefs/<slug>.md` in the person's project, where the project is the repository's top level, or the folder Claude Code was started in when there is no repository. `<slug>` is the name the person gives the brief, if they give one; otherwise it is the last part of the first folder they named (`experiments/ticket-routing` gives `ticket-routing`). Use lower case, digits and hyphens only.
+`.a4e/briefs/<slug>.md` in the person's project, where the project is the repository's top level, or the folder Claude Code was started in when there is no repository. `<slug>` is the name the person gives the brief, if they give one; otherwise it is the last part of the first folder they named (`experiments/search-ranking` gives `search-ranking`). Use lower case, digits and hyphens only.
 
 ## The template
 
@@ -44,23 +44,23 @@ reader_context:
 
 ## The sections
 
-The four sections come in this order, each present even when it holds only `None found.`.
+The four sections come in this order, and all four are always present.
 
 ### Evidence inventory
 
-One row per number the project's files hold that matters to the work: results, the size of the sample, settings that change a result (model, temperature, number of runs). A file of raw data does not get a row per value; it gets one row that says what it is.
+One row per number the project's files hold that matters to the work: results, the size of the sample, settings that change a result (model, temperature, number of runs). A file of raw data does not get a row per value; it gets one row that says what it is. If no file holds such a number, write `None found.` instead of the table.
 
 Every number in the inventory comes from a file read through `show`, and its locator points at the line or pointer that holds it.
 
-- **What was done**: the run or step, named as the files name it (for example "baseline run, prompt v1"). Take a run's role from what its file and the README say, not from the file name alone.
+- **What was done**: the run or step, named as the files name it (for example "second run, with retrieval"). Take a run's role from what its file and the README say, not from the file name alone.
 - **What was measured**: the metric and what it was measured on (for example "accuracy on 200 labelled tickets").
 - **Value**: the number as the file holds it, with only the unit the file itself states (in a key name, a column header or the text beside it). Do not round, convert or recompute it: `0.72` stays `0.72`. A number you would have to work out, such as the difference between two runs, does not go in the inventory.
 - **Backed by**: the locator, in one of two forms, with the path relative to the repository's top level:
   - `<path>:<line>` for a text file (Markdown, a log, a script, a notebook export), the line counted from 1 in what `show` printed;
-  - `<path>#<pointer>` for a structured file: a JSON pointer for JSON, YAML or a notebook (`results/baseline.json#/accuracy_percent`, `eval.ipynb#/cells/7/outputs/0/text/1`), or `row:<n>,col:<name>` for CSV, where row 1 is the first row after the header.
+  - `<path>#<pointer>` for a structured file: a JSON pointer for JSON, YAML or a notebook (`runs/run-3/metrics.json#/f1`, `eval.ipynb#/cells/7/outputs/0/text/1`), or `row:<n>,col:<name>` for CSV, where row 1 is the first row after the header.
 - **Code version**: the version of the code that produced the value, when a file states it (a commit or a version written in a run record or a result file). Otherwise the short hash of the commit that last changed the backing file, followed by "(file's commit)", since that commit records when the result was saved, not necessarily the code that made it. Write `uncommitted` when the file is not committed or has changed since, and `unknown` outside a git repository.
 - **Status**:
-  - `current`: no other file reports this measurement for this run.
+  - `current`: no other file reports this measurement for this run, or this file is the newer one of a `superseded` pair.
   - `superseded`: a newer file replaces this one, and evidence links the two: a commit message that says so, a shared configuration that shows a rerun, or the person's own statement. Name the newer file's locator and the evidence in the Gap column.
   - `unknown`: another file reports the same measurement and nothing shows which replaces which. Keep both rows. If their values differ, the disagreement also goes under Conflicts.
 - **Gap**: what this row lacks for someone else to check or repeat it (the data is not in the project, no seed is recorded, the prompt is not saved), or `none`.

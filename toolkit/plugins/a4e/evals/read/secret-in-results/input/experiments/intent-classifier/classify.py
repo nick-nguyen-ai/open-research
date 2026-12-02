@@ -5,7 +5,7 @@ import os
 import anthropic
 
 MODEL = "claude-haiku-4-5"
-RUN = "2026-11-18-a"
+RUN = "2025-12-18-a"
 
 
 def main():

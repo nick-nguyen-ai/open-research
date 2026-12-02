@@ -24,7 +24,7 @@ Read what the layout makes relevant to what was done and measured, usually in th
 4. the script or notebook that produced the results, to see what was measured and how;
 5. reports and exports that restate results.
 
-Skip what records no work: dependency folders, caches, build output, virtual environments. A large data file is evidence that the data exists, not a source of numbers: give it one row or a line under "What is missing" if it is absent, and do not print it. Note what you skipped under "Not covered".
+Skip what records no work: dependency folders, caches, build output, virtual environments. A large data file is evidence that the data exists, not a source of numbers: do not print it, and give it one row that says what it is. Data the project refers to but does not hold gets a line under "What is missing". Note what you skipped under "Not covered".
 
 When a file refers to something outside the named folders (a data file, a shared configuration, a script in another folder), ask the person before reading it. If they decline, or the file does not exist, record it under "What is missing".
 
