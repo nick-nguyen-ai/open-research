@@ -37,7 +37,7 @@ function driveServer(requests, expected, { server = serverPath, cwd = undefined 
   });
 }
 
-test("initialize → tools/list → tools/call search over the (currently empty) real corpus", async () => {
+test("initialize, tools/list and a4e_search return an empty result list when no index is built", async () => {
   const requests = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "0" } } },
     { jsonrpc: "2.0", method: "notifications/initialized" },

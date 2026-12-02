@@ -171,7 +171,7 @@ function readSkillRoster(skillsDir) {
       const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
       if (!m) throw new Error(`derive: ${d.name}/SKILL.md has no frontmatter`);
       const field = (key) => {
-        const kv = m[1].match(new RegExp(`^${key}:\s*(.*)$`, "m"));
+        const kv = m[1].match(new RegExp(String.raw`^${key}:\s*(.*)$`, "m"));
         return kv ? kv[1].trim().replace(/^"(.*)"$/, "$1") : "";
       };
       return { name: field("name") || d.name, purpose: field("description"), shipsIn: m[2].trim() ? null : "not yet available" };

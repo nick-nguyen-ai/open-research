@@ -11,8 +11,9 @@ test("deriveToolkit merges plugin.json version with marketplace roster", () => {
   assert.equal(t.name, "a4e");
   assert.equal(t.version, "9.9.9"); // pinning anchor comes from plugin.json
   assert.equal(t.source, "./plugins/a4e");
-  assert.equal(t.skills.length, 3);
-  assert.deepEqual(t.skills.find((s) => s.name === "judge"), { name: "judge", purpose: "advisory review", shipsIn: null });
+  assert.equal(t.skills.length, 4);
+  assert.deepEqual(t.skills.find((s) => s.name === "review"), { name: "review", purpose: "advisory review", shipsIn: null });
+  assert.deepEqual(t.skills.find((s) => s.name === "compact"), { name: "compact", purpose: "simple", shipsIn: null }); // no space after the colon
   assert.equal(t.skills.find((s) => s.name === "try-this-paper").shipsIn, "not yet available"); // stub: SKILL.md has no body
   assert.equal(t.install.init, "npx openresearch init");
   assert.equal(t.install.marketplaceAdd, "claude plugin marketplace add ./toolkit"); // no-remote

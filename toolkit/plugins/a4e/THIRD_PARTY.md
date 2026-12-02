@@ -41,7 +41,7 @@ Pinned on 2026-12-02 by resolving the 12-character prefixes of the literature re
 
 | repository | full commit | path | file licence | form | destination file | what changed | notices |
 |---|---|---|---|---|---|---|---|
-| withastro/astro | 009ec2469ef0e06e2a977fb3589b8b5d07836ad6 | examples/blog/src/content.config.ts | MIT (repository LICENSE; the example folder has no licence file of its own) | pattern | none (`content/validator/src/rules/schema.js`, `content/schemas/contribution.schema.json` follow the idea of a typed frontmatter schema with located errors; no code or text was copied) | pattern only, nothing copied | none required; MIT notice not triggered because nothing was copied |
+| withastro/astro | 009ec2469ef0e06e2a977fb3589b8b5d07836ad6 | examples/blog/src/content.config.ts | MIT (repository LICENSE; the example folder has no licence file of its own) | idea | none (`content/validator/src/rules/schema.js`, `content/schemas/contribution.schema.json` follow the idea of a typed frontmatter schema with located errors; no code or text was copied) | pattern only, nothing copied | none required; MIT notice not triggered because nothing was copied |
 
 ## Not pinned here
 

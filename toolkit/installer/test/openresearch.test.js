@@ -66,7 +66,7 @@ test("resolveExecutable returns the full path, probing Windows extensions", () =
 });
 
 // main() injection for hermetic tests: env plus an opts bag
-// { log, cwd, exists, read, spawn } — no real fs, PATH, or child processes.
+// { log, cwd, exists, read, spawn } - no real fs, PATH, or child processes.
 test("main init --dry-run prints the [dry-run] command plan and spawns nothing", () => {
   const lines = [];
   let spawned = 0;
@@ -102,7 +102,7 @@ test("main init with claude missing prints all manual commands, spawns nothing, 
   assert.equal(rc, 0);
   assert.equal(spawned, 0);
   assert.deepEqual(lines, [
-    "claude CLI not found — run these manually once it is installed:",
+    "claude CLI not found - run these manually once it is installed:",
     `claude plugin marketplace add ${join("/repo", "toolkit")}`,
     "claude plugin install a4e@a4e"
   ]);

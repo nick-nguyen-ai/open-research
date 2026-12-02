@@ -27,7 +27,7 @@ export function findRepoRoot(startDir, exists = existsSync) {
     if (exists(join(dir, "platform.config.json"))) return dir;
     const parent = dirname(dir);
     if (parent === dir) {
-      throw new Error("openresearch: platform.config.json not found — run inside an OpenResearch checkout.");
+      throw new Error("openresearch: platform.config.json not found - run inside an OpenResearch checkout.");
     }
     dir = parent;
   }
@@ -117,14 +117,14 @@ export function doctor({
   checks.push({
     name: "claude CLI",
     status: claude ? "ok" : "warn",
-    detail: claude ? "found on PATH" : "not on PATH — use the manual marketplace-add commands"
+    detail: claude ? "found on PATH" : "not on PATH - use the manual marketplace-add commands"
   });
 
   const gh = which("gh", { path, exists });
   checks.push({
     name: "gh CLI",
     status: gh ? "ok" : "warn",
-    detail: gh ? "found (auth not checked here — publish warns if unauthenticated)" : "not on PATH — publish uses the no-remote fallback"
+    detail: gh ? "found (auth not checked here - publish warns if unauthenticated)" : "not on PATH - publish uses the no-remote fallback"
   });
 
   const validatorPresent = repoRoot
@@ -133,13 +133,13 @@ export function doctor({
   checks.push({
     name: "validator",
     status: validatorPresent ? "ok" : "warn",
-    detail: validatorPresent ? "content/validator present — npm run validate available" : "run from the repo root to enable validation"
+    detail: validatorPresent ? "content/validator present - npm run validate available" : "run from the repo root to enable validation"
   });
 
   checks.push({
     name: "bedrock (probe stub)",
     status: "warn",
-    detail: "not probed — real Bedrock verification is port work"
+    detail: "not probed - real Bedrock verification is port work"
   });
 
   const mcpPresent = repoRoot
@@ -149,7 +149,7 @@ export function doctor({
     name: "mcp server",
     status: mcpPresent ? "ok" : "warn",
     detail: mcpPresent
-      ? "Q&A MCP server present — enable with `openresearch init` (sets mcp.enabled)"
+      ? "Q&A MCP server present - enable with `openresearch init` (sets mcp.enabled)"
       : "run from the repo root to detect the Q&A MCP server"
   });
 
@@ -169,7 +169,7 @@ function runPlan(plan, dryRun, {
     }
     // Windows: npm-installed CLIs are .cmd/.bat shims that spawnSync cannot
     // launch bare (ENOENT). Resolve the executable, and go through the shell
-    // for shims — quoting each arg that contains whitespace.
+    // for shims - quoting each arg that contains whitespace.
     const resolved = resolveExecutable(args[0], { path, exists }) ?? args[0];
     const lower = resolved.toLowerCase();
     let r;
@@ -180,7 +180,7 @@ function runPlan(plan, dryRun, {
       r = spawn(resolved, args.slice(1), { stdio: "inherit" });
     }
     if (r.error || r.status !== 0) {
-      throw new Error(`openresearch: command failed — ${args.join(" ")}`);
+      throw new Error(`openresearch: command failed - ${args.join(" ")}`);
     }
   }
   return plan;
@@ -212,7 +212,7 @@ export function main(argv, env = process.env, {
 
     if (!dryRun && !which("claude", { path, exists })) {
       // Manual-instructions path: print every command, spawn nothing, exit 0.
-      log("claude CLI not found — run these manually once it is installed:");
+      log("claude CLI not found - run these manually once it is installed:");
       for (const args of plan) log(args.join(" "));
       return 0;
     }
@@ -222,14 +222,14 @@ export function main(argv, env = process.env, {
         log("[dry-run] set mcp.enabled=true in platform.config.json");
       } else {
         enableMcp(repoRoot, { read, write });
-        log("mcp.enabled set true in platform.config.json — restart Claude Code to load the Q&A server");
+        log("mcp.enabled set true in platform.config.json - restart Claude Code to load the Q&A server");
       }
     }
     return plan;
   }
   if (command === "doctor") {
     const checks = doctor({ path, exists, repoRoot });
-    for (const c of checks) log(`[${c.status}] ${c.name} — ${c.detail}`);
+    for (const c of checks) log(`[${c.status}] ${c.name} - ${c.detail}`);
     if (checks.some((c) => c.status === "fail")) process.exitCode = 1;
     return checks;
   }

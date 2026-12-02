@@ -1,5 +1,5 @@
 ---
-name: judge
+name: review
 description: advisory review
 ---
 Body.
