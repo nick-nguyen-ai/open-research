@@ -177,15 +177,15 @@ var require_is_extendable = __commonJS({
 var require_extend_shallow = __commonJS({
   "node_modules/extend-shallow/index.js"(exports2, module2) {
     "use strict";
-    var isObject3 = require_is_extendable();
+    var isObject4 = require_is_extendable();
     module2.exports = function extend(o) {
-      if (!isObject3(o)) {
+      if (!isObject4(o)) {
         o = {};
       }
       var len = arguments.length;
       for (var i = 1; i < len; i++) {
         var obj = arguments[i];
-        if (isObject3(obj)) {
+        if (isObject4(obj)) {
           assign(o, obj);
         }
       }
@@ -318,7 +318,7 @@ var require_common = __commonJS({
     function isNothing(subject) {
       return typeof subject === "undefined" || subject === null;
     }
-    function isObject3(subject) {
+    function isObject4(subject) {
       return typeof subject === "object" && subject !== null;
     }
     function toArray(sequence) {
@@ -348,7 +348,7 @@ var require_common = __commonJS({
       return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
     }
     module2.exports.isNothing = isNothing;
-    module2.exports.isObject = isObject3;
+    module2.exports.isObject = isObject4;
     module2.exports.toArray = toArray;
     module2.exports.repeat = repeat;
     module2.exports.isNegativeZero = isNegativeZero;
@@ -19835,11 +19835,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check9 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check10 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check9, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check10, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -20995,8 +20995,142 @@ function checkContribution2(c, standardPatterns, findings) {
   }
 }
 
+// content/validator/src/rules/references.js
+var references_exports = {};
+__export(references_exports, {
+  CHECKS: () => CHECKS9,
+  IDENTIFIER_PATTERNS: () => IDENTIFIER_PATTERNS,
+  check: () => check9
+});
+import { join as join7 } from "node:path";
+var CHECKS9 = ["C-S5"];
+var IDENTIFIER_PATTERNS = {
+  doi: /^10\.\d{4,9}\/\S+$/,
+  // Modern (2007 onwards): 1706.03762, 2401.12345v2. Historical: hep-th/9901001, math.GT/0309136v2.
+  arxiv: [/^\d{4}\.\d{4,5}(v\d+)?$/, /^[a-z-]+(\.[A-Z]{2})?\/\d{7}(v\d+)?$/],
+  url: /^https:\/\/[^\s/?#]+\S*$/
+};
+var KEY = String.raw`[A-Za-z0-9][A-Za-z0-9_-]*`;
+var BRACKET_RE = /\[(@[^[\]]*)\]/g;
+var SEGMENT_RE = new RegExp(String.raw`^\s*@(${KEY})(?![A-Za-z0-9_-])`);
+var isObject3 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+function citationsIn(body) {
+  const keys = /* @__PURE__ */ new Map();
+  const bad = /* @__PURE__ */ new Map();
+  for (const unit of proseUnits(body)) {
+    for (const m of unit.text.matchAll(BRACKET_RE)) {
+      for (const segment of m[1].split(";")) {
+        const k = SEGMENT_RE.exec(segment);
+        if (k) {
+          if (!keys.has(k[1])) keys.set(k[1], unit.line);
+        } else if (!bad.has(m[0])) {
+          bad.set(m[0], { line: unit.line, segment: segment.trim() });
+        }
+      }
+    }
+  }
+  return { keys, bad };
+}
+function identifierProblem(kind, value) {
+  if (typeof value !== "string") return null;
+  if (kind === "doi") {
+    if (IDENTIFIER_PATTERNS.doi.test(value)) return null;
+    const bare = value.replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "").trim();
+    return {
+      what: `the DOI "${value}" is not well-formed (a DOI is 10.<4 to 9 digits>/<suffix>, with no spaces and no https://doi.org/ prefix)`,
+      fix: IDENTIFIER_PATTERNS.doi.test(bare) ? `write the identifier value as the bare DOI ${bare}` : "copy the DOI from the publisher's page or from Crossref, for example 10.1234/example.5678, and write it with no prefix"
+    };
+  }
+  if (kind === "arxiv") {
+    if (IDENTIFIER_PATTERNS.arxiv.some((re) => re.test(value))) return null;
+    const bare = value.replace(/^arxiv:\s*/i, "").replace(/^https?:\/\/arxiv\.org\/abs\//i, "").trim();
+    return {
+      what: `the arXiv identifier "${value}" is not well-formed (use 1706.03762 or 2401.12345v2, or an older form such as hep-th/9901001)`,
+      fix: IDENTIFIER_PATTERNS.arxiv.some((re) => re.test(bare)) ? `write the identifier value as ${bare}, with no prefix` : "copy the identifier from the arXiv abstract page, for example 1706.03762, and write it with no prefix"
+    };
+  }
+  if (kind === "url") {
+    if (IDENTIFIER_PATTERNS.url.test(value)) return null;
+    if (/^http:\/\//i.test(value)) {
+      return { what: `the URL "${value}" uses http://; a reference URL must use https://`, fix: `write the identifier value as ${value.replace(/^http:/i, "https:")}, or cite a source that is served over https` };
+    }
+    return { what: `the URL "${value}" is not a well-formed https URL`, fix: "write the full address starting with https://, for example https://example.org/paper" };
+  }
+  return null;
+}
+function check9(content, ctx) {
+  const findings = [];
+  for (const c of content.contributions) checkContribution3(c, ctx, findings);
+  return findings;
+}
+function checkContribution3(c, ctx, findings) {
+  const evidence = c.evidence ?? { claims: [], references: [], runs: [], files: [] };
+  const entries = evidence.references.filter((r) => isObject3(r) && typeof r.key === "string");
+  const { keys: cited, bad } = citationsIn(c.body ?? "");
+  if (entries.length === 0 && cited.size === 0 && bad.size === 0) return;
+  const offset = lineOffset(c);
+  const refsFile = join7(c.dir, "evidence", "references.yaml");
+  const add = (file, message, fix, line) => {
+    findings.push({ file, rule: "references", check: "C-S5", ...line === void 0 ? {} : { line }, message, fix });
+  };
+  const known = new Set(entries.map((r) => r.key));
+  const used = new Set(cited.keys());
+  for (const claim of evidence.claims) {
+    if (isObject3(claim) && claim.kind === "citation" && Array.isArray(claim.refs)) {
+      for (const key of claim.refs) if (typeof key === "string") used.add(key);
+    }
+  }
+  for (const [key, line] of cited) {
+    if (known.has(key)) continue;
+    add(
+      c.file,
+      `the citation [@${key}] on line ${line + offset} has no entry in evidence/references.yaml`,
+      `add an entry with key "${key}" to evidence/references.yaml (title, identifier and the online check), or correct the key in the text`,
+      line + offset
+    );
+  }
+  for (const [bracket, { line, segment }] of bad) {
+    add(
+      c.file,
+      `the citation ${bracket} on line ${line + offset} is not a list of keys: "${segment}" does not start with @key`,
+      "write each citation as [@key], and several as [@a; @b], with the keys from evidence/references.yaml",
+      line + offset
+    );
+  }
+  for (const r of entries) {
+    const label2 = `reference "${r.key}"`;
+    const id = isObject3(r.identifier) ? r.identifier : null;
+    const problem = id ? identifierProblem(id.kind, id.value) : null;
+    if (problem) add(refsFile, `${label2}: ${problem.what}`, problem.fix);
+    const checked = isObject3(r.checked) ? r.checked : null;
+    if (checked?.status === "not-found") {
+      add(
+        refsFile,
+        `${label2} was recorded as not-found: the online check found no source for ${id ? `${id.kind} ${id.value}` : "its identifier"}`,
+        "correct the identifier if it has a typing error and record the check again; if you cannot find the source, remove the entry and the statements that rely on it"
+      );
+    }
+    if (checked?.metadata === "mismatch") {
+      add(
+        refsFile,
+        `${label2}: the source behind ${id ? `${id.kind} ${id.value}` : "its identifier"} has a different title or year from the entry ("${r.title}"${r.year === void 0 ? "" : `, ${r.year}`})`,
+        "correct the title and year in the entry to match the source, or the identifier if it points at the wrong source, and record the check again"
+      );
+    } else if (checked?.metadata === "uncertain") {
+      ctx.notices?.push(`${r.key}: title or year could not be confirmed; reviewers check it`);
+    }
+    if (!used.has(r.key)) {
+      add(
+        refsFile,
+        `${label2} is in evidence/references.yaml but is never cited in index.md`,
+        `cite it with [@${r.key}] after the statement it supports, or remove the entry`
+      );
+    }
+  }
+}
+
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports, claims_exports, numbers_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports, claims_exports, numbers_exports, references_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -21241,6 +21375,7 @@ export {
   DATA_EXTENSIONS,
   EXEMPTIONS,
   FingerprintError,
+  IDENTIFIER_PATTERNS,
   REPORT_MARKER,
   TEXT_EXTENSIONS,
   TEXT_FILENAMES,

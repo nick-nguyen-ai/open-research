@@ -11,4 +11,5 @@ export { hashFile, manifest, fingerprint, FingerprintError } from "./fingerprint
 export { proseUnits, parseMarkers, sectionOf, wordCount } from "./prose.js";
 export { runField } from "./runs.js";
 export { EXEMPTIONS } from "./rules/numbers.js";
+export { IDENTIFIER_PATTERNS } from "./rules/references.js";
 export { ConfigError, loadStandard, standardHash, applicableChecks, appliesTo, unavailableTypeMessage } from "./standard.js";
