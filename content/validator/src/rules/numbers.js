@@ -11,7 +11,8 @@
 // - Spelled-out numbers are not detected: "errors fell from nine to two" passes.
 // - A number written as inline code escapes the check: `98%` passes.
 // - An integer of ten or fewer with no unit escapes, even before a count noun: "improved by 8" and
-//   "improved by 8 points" pass. Count nouns only tell a count (2024 samples) from a year.
+//   "8 files" pass. Points are a unit, so "8 points" is measured. Count nouns only tell a count
+//   (2024 samples) from a year.
 // - Coverage is by value, not by unit: a registered `100 %` also covers "100 samples" in the
 //   same sentence.
 // - A plain integer from 1900 to 2100 reads as a year: "improved by 2000", "from 2000" and

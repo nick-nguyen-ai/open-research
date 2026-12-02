@@ -265,6 +265,17 @@ test("count nouns only tell a year from a count: ten or fewer stays exempt, abov
   assertFlags("The method achieved 2024 correct predictions.", "2024 correct");
 });
 
+test("finding: improved by 8 points (points is a unit, percentage points)", () => {
+  const f = assertFlags("Accuracy improved by 8 points.", "8 points");
+  assert.match(f.message, /unit "points"/);
+  assertFlags("Accuracy rose 3 percentage points.", "3 percentage points");
+  assertFlags("Recall was down 2 pp.", "2 pp");
+  assertFlags("Recall moved by 1 point.", "1 point");
+  assertFlags("Recall moved by 1 percentage point.", "1 percentage point");
+  for (const u of ["points", "point", "percentage points", "percentage point", "pp"]) assert.ok(standard.numbers.units.includes(u), u);
+  assert.ok(!standard.numbers.count_nouns.includes("points"));
+});
+
 test("a unit makes a number measured at any size", () => {
   assertFlags("Each call took 3 ms.", "3 ms");
   assertFlags("Each call took 4 sec.", "4 sec");
@@ -380,9 +391,9 @@ test("the cells of a table claim are left to C-S3, which refuses table claims in
 
 test("limit: spelled-out numbers are not detected", () => assertClean("Errors fell from nine to two."));
 test("limit: a measured number in inline code escapes", () => assertClean("Accuracy was `98%` here."));
-test("limit: a small integer without a unit escapes, with or without a count noun", () => {
+test("limit: a small integer without a unit escapes, even before a count noun", () => {
   assertClean("Accuracy improved by 8.");
-  assertClean("Accuracy improved by 8 points.");
+  assertClean("We compared 8 files.");
 });
 
 // ---- end to end -------------------------------------------------------------------------------------------
