@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// The a4e command: check, fingerprint, scan and safely show files, using only what ships in the plugin.
+// The a4e command: check, fingerprint, scan and safely show files, and prepare reviews, using only what ships in the plugin.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator).
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, checkPlatform, defaultExec, defaultHome, loadChecks, readConfig, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, defaultHome, loadChecks, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
+import { SessionError, cleanSessions, prepare } from "../lib/session.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export const HELP = `a4e - check, fingerprint, scan and safely show files (no network needed)
+export const HELP = `a4e - check, fingerprint, scan and safely show files, prepare reviews (no network needed)
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
@@ -19,9 +20,19 @@ usage:
   a4e scan <path...>              run the safety scan on files or folders; prints kind and line only
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
+  a4e review prepare <dir> [--handle <login>]
+                                  freeze a review: session file and sandbox, or the cached round;
+                                  prints one JSON object (status ready, cached, script-findings
+                                  or unavailable-type)
+  a4e evaluate prepare <dir> [--handle <login>]
+                                  the same for the Write skill's Evaluator (no round, no cache)
+  a4e review sessions --clean     remove sessions older than 24 hours with their sandboxes;
+                                  prints how many were removed
   a4e --help                      print this help
 
-exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error
+--handle defaults to git config a4e.handle, then the signed-in gh user.
+exit codes: 0 clean (prepare: ready or cached), 1 findings or hits (prepare: script-findings or
+unavailable-type), 2 usage or configuration error
 `;
 
 class UsageError extends Error {}
@@ -37,18 +48,26 @@ function stat(path) {
   }
 }
 
-// Splits arguments into positionals and the allowed flags; "--" ends the options, so a path may start with "-".
-function parseArgs(args, allowed = []) {
+// Splits arguments into positionals, the allowed flags and the allowed options that take a value
+// (`--name value` or `--name=value`); "--" ends the options, so a path may start with "-".
+function parseArgs(args, allowed = [], valued = []) {
   const positionals = [];
   const flags = new Set();
+  const values = {};
   let options = true;
-  for (const arg of args) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    const [name, inline] = arg.startsWith("--") && arg.includes("=") ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg, undefined];
     if (!options || arg === "-" || !arg.startsWith("-")) positionals.push(arg);
     else if (arg === "--") options = false;
-    else if (allowed.includes(arg)) flags.add(arg);
+    else if (valued.includes(name)) {
+      const value = inline ?? args[++i];
+      if (value === undefined || value === "") throw new UsageError(`${name} needs a value`);
+      values[name] = value;
+    } else if (inline === undefined && allowed.includes(arg)) flags.add(arg);
     else throw new UsageError(`unknown option ${arg}`);
   }
-  return { positionals, flags };
+  return { positionals, flags, values };
 }
 
 function folderArg(command, positionals) {
@@ -165,6 +184,32 @@ async function config(args, { stdout }, { home, exec }) {
   throw new UsageError("usage: a4e config set platform <path> | a4e config get");
 }
 
+// review prepare | evaluate prepare | review sessions --clean. Prints the status object as JSON.
+async function session(command, args, { stdout }, { home, exec }) {
+  const [verb, ...rest] = args;
+  if (command === "review" && verb === "sessions") {
+    const { positionals, flags } = parseArgs(rest, ["--clean"]);
+    if (!flags.has("--clean") || positionals.length) throw new UsageError("usage: a4e review sessions --clean");
+    stdout.write(`${cleanSessions({ home })}\n`);
+    return 0;
+  }
+  if (verb !== "prepare") throw new UsageError(`usage: a4e ${command} prepare <dir> [--handle <login>]${command === "review" ? " | a4e review sessions --clean" : ""}`);
+  const { positionals, values } = parseArgs(rest, [], ["--handle"]);
+  const dir = folderArg(`${command} prepare`, positionals);
+  const handle = await resolveHandle({ flag: values["--handle"], exec });
+  const result = await prepare({ dir, mode: command === "review" ? "review" : "evaluator", handle, home, pluginDir: PLUGIN_DIR });
+  stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  return result.status === "ready" || result.status === "cached" ? 0 : 1;
+}
+
+// Errors that are the person's input or setup, not a bug: exit 2 with the message. The bundle's own
+// ConfigError and FingerprintError are other classes than the ones in lib/, so they are checked as well.
+async function isUserError(err) {
+  if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError) return true;
+  const checks = await loadChecks(PLUGIN_DIR);
+  return err instanceof checks.ConfigError || err instanceof checks.FingerprintError;
+}
+
 // Returns the exit code. `home` and `exec` are injected by tests.
 export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home = defaultHome(), exec = defaultExec } = {}) {
   const io = { stdout, stderr };
@@ -179,11 +224,12 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
       return 0;
     }
     if (command === "config") return await config(args, io, { home, exec });
+    if (command === "review" || command === "evaluate") return await session(command, args, io, { home, exec });
     const handlers = { check, show, fingerprint, scan };
-    if (!handlers[command]) throw new UsageError(`unknown command "${command}"; run a4e --help`);
+    if (!Object.hasOwn(handlers, command)) throw new UsageError(`unknown command "${command}"; run a4e --help`);
     return await handlers[command](args, io, await loadChecks(PLUGIN_DIR));
   } catch (err) {
-    if (err instanceof UsageError || err instanceof ConfigError) {
+    if (await isUserError(err)) {
       stderr.write(`a4e: ${err.message}\n`);
       return 2;
     }
