@@ -109,7 +109,7 @@
       "required": ["path", "sha256"],
       "properties": { "path": { "$ref": "#/definitions/text" }, "sha256": { "$ref": "#/definitions/hash" } }
     },
-    "combinedScore": { "type": "number", "minimum": 1, "maximum": 4 },
+    "combinedScore": { "type": "integer", "minimum": 1, "maximum": 4 },
     "answer": {
       "type": "object",
       "additionalProperties": false,

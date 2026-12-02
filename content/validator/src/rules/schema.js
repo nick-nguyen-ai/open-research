@@ -78,6 +78,13 @@ function explain(e, place) {
     };
   }
 
+  if (e.keyword === "minItems" && /\/outputs$/.test(at)) {
+    return {
+      message: `${at} is empty, but the run has exit_code 0`,
+      fix: "list the files the run wrote under outputs, or record the real exit code if the run failed"
+    };
+  }
+
   if (e.keyword === "enum") {
     return {
       message: `${at} ${e.message}: ${e.params.allowedValues.join(", ")}`,

@@ -106,3 +106,14 @@ test("no file in the plugin folder uses an em dash", () => {
     assert.ok(!readFileSync(f, "utf8").includes(String.fromCharCode(0x2014)), `${f} contains an em dash`);
   }
 });
+
+test("THIRD_PARTY.md: the claims-grounding and run-directory rows are idea only, with no task promise left", () => {
+  const rows = read("THIRD_PARTY.md").split("\n").filter((l) => /^\| SakanaAI\/AI-Scientist-v3 \|/.test(l));
+  for (const path of ["claims_grounding.schema.json", "docs/usage.md (run directory contract)"]) {
+    const row = rows.find((r) => r.includes(path));
+    assert.ok(row, path);
+    assert.match(row, /\| idea only \|/);
+    assert.match(row, /nothing copied/);
+    assert.doesNotMatch(row, /TBD in task 1[12]|not yet used/);
+  }
+});

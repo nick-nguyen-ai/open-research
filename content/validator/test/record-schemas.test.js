@@ -475,3 +475,26 @@ test("a work manifest validates and needs a contribution", () => {
   assert.equal(v({ ...manifest, pull_request: { number: 0, url: "u", branch: "b", head_commit: "c" } }), false);
   assert.equal(v({ ...manifest, runs: "treat-01" }), false);
 });
+
+// ---- fix round 1 ---------------------------------------------------------------------------------
+
+test("exit_code 0 with no outputs fails, for live and after-the-fact records", () => {
+  assert.equal(runOk(liveWith({ exit_code: 0, outputs: [] })), false);
+  assert.equal(runOk({ ...afterRecord, observed: { ...afterRecord.observed, outputs: [] } }), false);
+  assert.equal(runOk({ ...afterRecord, observed: { ...afterRecord.observed, outputs: [] }, supplied: { command: "x", exit_code: 1 } }), true);
+  assert.equal(runOk({ ...afterRecord, observed: { ...afterRecord.observed, outputs: [] }, supplied: { command: "x", exit_code: "unknown" } }), true);
+});
+
+test("a combined dimension score must be an integer from 1 to 4", () => {
+  const dims = (soundness) => ({ ...scorecard, combined: { ...scorecard.combined, dimensions: { ...scorecard.combined.dimensions, soundness } } });
+  assert.equal(cardOk(dims(3.5)), false);
+  assert.equal(cardOk(dims(5)), false);
+  assert.equal(cardOk(dims(2)), true);
+});
+
+test("a session from round 2 needs previous as an object; a bad handle fails", () => {
+  assert.equal(sessionOk({ ...session, round: 2, previous: null }), false);
+  assert.equal(sessionOk({ ...session, round: 1, previous: null }), true);
+  assert.equal(sessionOk({ ...session, handle: "bad handle" }), false);
+  assert.equal(sessionOk({ ...session, handle: "x".repeat(40) }), false);
+});

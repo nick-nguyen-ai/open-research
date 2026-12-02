@@ -81,6 +81,78 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "observed": {
+            "type": "object",
+            "properties": {
+              "exit_code": {
+                "const": 0
+              }
+            },
+            "required": [
+              "exit_code"
+            ]
+          }
+        },
+        "required": [
+          "observed"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed": {
+            "type": "object",
+            "properties": {
+              "outputs": {
+                "type": "array",
+                "minItems": 1
+              }
+            },
+            "required": [
+              "outputs"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "supplied": {
+            "type": "object",
+            "properties": {
+              "exit_code": {
+                "const": 0
+              }
+            },
+            "required": [
+              "exit_code"
+            ]
+          }
+        },
+        "required": [
+          "supplied"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed": {
+            "type": "object",
+            "properties": {
+              "outputs": {
+                "type": "array",
+                "minItems": 1
+              }
+            },
+            "required": [
+              "outputs"
+            ]
+          }
+        }
+      }
     }
   ],
   "definitions": {
@@ -220,8 +292,22 @@
       },
       "then": {
         "oneOf": [
-          { "properties": { "patch": true }, "required": ["patch"] },
-          { "properties": { "unrebuildable": true }, "required": ["unrebuildable"] }
+          {
+            "properties": {
+              "patch": true
+            },
+            "required": [
+              "patch"
+            ]
+          },
+          {
+            "properties": {
+              "unrebuildable": true
+            },
+            "required": [
+              "unrebuildable"
+            ]
+          }
         ]
       }
     },

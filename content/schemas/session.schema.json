@@ -12,7 +12,7 @@
     "session_id": { "$ref": "#/definitions/text" },
     "mode": { "enum": ["review", "evaluator", "calibration"] },
     "role": { "enum": ["author", "independent", "rerun", null] },
-    "handle": { "$ref": "#/definitions/text" },
+    "handle": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}$" },
     "contribution_id": { "$ref": "#/definitions/text" },
     "contribution_dir": { "$ref": "#/definitions/text" },
     "manifest": {
@@ -87,6 +87,8 @@
     "created": { "type": "string", "format": "date-time" },
     "run_dir": { "$ref": "#/definitions/text" }
   },
+  "if": { "properties": { "round": { "type": "integer", "minimum": 2 } }, "required": ["round"] },
+  "then": { "properties": { "previous": { "type": "object" } } },
   "definitions": {
     "text": { "type": "string", "minLength": 1 },
     "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },

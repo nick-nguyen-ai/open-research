@@ -272,7 +272,7 @@ test("runValidation: dirty code without patch or unrebuildable is explained", ()
     "  command: python eval.py",
     "  code: { repository: r, commit: c, dirty: true }",
     "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
-    "  exit_code: 0", "  outputs: []", "supplied: {}", ""
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
   ].join("\n");
   const s = withRun(live);
   try {
@@ -305,6 +305,19 @@ test("runValidation: ./results/<id>/ and nested output paths pass the prefix che
   );
   try {
     assert.deepEqual(runValidation(s.root, {}).filter((f) => f.check === "C-S3"), []);
+  } finally {
+    s.done();
+  }
+});
+
+test("runValidation: exit_code 0 with no outputs gives one C-S3 finding with a fix", () => {
+  const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`);
+  try {
+    const findings = runValidation(s.root, {});
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].check, "C-S3");
+    assert.match(findings[0].message, /outputs is empty, but the run has exit_code 0/);
+    assert.ok(findings[0].fix.length > 0);
   } finally {
     s.done();
   }

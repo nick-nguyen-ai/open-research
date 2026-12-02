@@ -18506,6 +18506,78 @@ var run_record_schema_default = {
           }
         }
       }
+    },
+    {
+      if: {
+        properties: {
+          observed: {
+            type: "object",
+            properties: {
+              exit_code: {
+                const: 0
+              }
+            },
+            required: [
+              "exit_code"
+            ]
+          }
+        },
+        required: [
+          "observed"
+        ]
+      },
+      then: {
+        properties: {
+          observed: {
+            type: "object",
+            properties: {
+              outputs: {
+                type: "array",
+                minItems: 1
+              }
+            },
+            required: [
+              "outputs"
+            ]
+          }
+        }
+      }
+    },
+    {
+      if: {
+        properties: {
+          supplied: {
+            type: "object",
+            properties: {
+              exit_code: {
+                const: 0
+              }
+            },
+            required: [
+              "exit_code"
+            ]
+          }
+        },
+        required: [
+          "supplied"
+        ]
+      },
+      then: {
+        properties: {
+          observed: {
+            type: "object",
+            properties: {
+              outputs: {
+                type: "array",
+                minItems: 1
+              }
+            },
+            required: [
+              "outputs"
+            ]
+          }
+        }
+      }
     }
   ],
   definitions: {
@@ -18645,8 +18717,22 @@ var run_record_schema_default = {
       },
       then: {
         oneOf: [
-          { properties: { patch: true }, required: ["patch"] },
-          { properties: { unrebuildable: true }, required: ["unrebuildable"] }
+          {
+            properties: {
+              patch: true
+            },
+            required: [
+              "patch"
+            ]
+          },
+          {
+            properties: {
+              unrebuildable: true
+            },
+            required: [
+              "unrebuildable"
+            ]
+          }
         ]
       }
     },
@@ -19061,7 +19147,7 @@ var scorecard_schema_default = {
       required: ["path", "sha256"],
       properties: { path: { $ref: "#/definitions/text" }, sha256: { $ref: "#/definitions/hash" } }
     },
-    combinedScore: { type: "number", minimum: 1, maximum: 4 },
+    combinedScore: { type: "integer", minimum: 1, maximum: 4 },
     answer: {
       type: "object",
       additionalProperties: false,
@@ -19148,7 +19234,7 @@ var session_schema_default = {
     session_id: { $ref: "#/definitions/text" },
     mode: { enum: ["review", "evaluator", "calibration"] },
     role: { enum: ["author", "independent", "rerun", null] },
-    handle: { $ref: "#/definitions/text" },
+    handle: { type: "string", pattern: "^[A-Za-z0-9-]{1,39}$" },
     contribution_id: { $ref: "#/definitions/text" },
     contribution_dir: { $ref: "#/definitions/text" },
     manifest: {
@@ -19223,6 +19309,8 @@ var session_schema_default = {
     created: { type: "string", format: "date-time" },
     run_dir: { $ref: "#/definitions/text" }
   },
+  if: { properties: { round: { type: "integer", minimum: 2 } }, required: ["round"] },
+  then: { properties: { previous: { type: "object" } } },
   definitions: {
     text: { type: "string", minLength: 1 },
     hash: { type: "string", pattern: "^[0-9a-f]{64}$" },
@@ -19382,6 +19470,12 @@ function explain(e, place) {
     return {
       message: `${at} must be empty when tools_not_applicable is set`,
       fix: 'keep either a "tools" list with at least one entry or "tools_not_applicable", not both'
+    };
+  }
+  if (e.keyword === "minItems" && /\/outputs$/.test(at)) {
+    return {
+      message: `${at} is empty, but the run has exit_code 0`,
+      fix: "list the files the run wrote under outputs, or record the real exit code if the run failed"
     };
   }
   if (e.keyword === "enum") {
