@@ -21,14 +21,14 @@ plugin version. Every command accepts `--dry-run` to print the exact commands it
 
 ## Plugin: `a4e` (v2026.12.5)
 
-Five skills, invoked as `a4e:<name>`. Each is a stub until its task lands in Stage 1.
+Five skills, invoked as `a4e:<name>`. A skill is a stub until its task lands in Stage 1.
 
 | skill | what it does | status |
 |---|---|---|
 | `read` | Read a paper or a contribution into a context brief with located evidence. | stub |
 | `implement` | Reproduce or apply a method in your project and record the runs. | stub |
 | `write` | Draft a contribution with a claim registry. | stub |
-| `review` | Independent review against the standard, ending in scorecards. | stub |
+| `review` | Independent review against the standard, ending in scorecards. | available |
 | `contribute` | Take a reviewed draft to a pull request. | stub |
 
 Two agents ship with the plugin: `reviewer` (independent review) and `evaluator` (the Write

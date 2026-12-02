@@ -41,4 +41,4 @@ Ticket: Quero cancelar a minha assinatura, mas não encontro a opção no site.
 Reply: Obrigado pelo seu contacto. Lamentamos a dificuldade. Pode cancelar a assinatura na sua conta, em Definições e depois Assinatura; se preferir, podemos cancelá-la por si.
 
 Model named in each response: claude-haiku-4-5-20251001 (all six).
-Reply language, judged by reading each reply: German, French, Spanish, Dutch, Italian and Portuguese, the same as each ticket.
+Reply language, identified by reading each reply: German, French, Spanish, Dutch, Italian and Portuguese, the same as each ticket.

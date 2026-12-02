@@ -20,7 +20,7 @@ tools:
 
 ## Summary
 
-Five identical requests to Claude Haiku 4.5 at temperature 0 returned three different summaries of the same support ticket. [claim:reruns-differ] Temperature is the request setting that controls how much randomness the model uses when it picks each word, and 0 is its lowest value. This covers one ticket, one prompt and one model version on one day, not how often replies differ in general. We are confident in the observation itself, because the artifact holds all five replies word for word, but five reruns cannot show a rate.
+Five identical requests to Claude Haiku 4.5 at temperature 0 returned three different summaries of the same support ticket. [claim:reruns-differ] Temperature, here, means the `temperature` field of the request, which the artifact shows set to 0. This covers one ticket, one prompt and one model version on one day, not how often replies differ in general. We are confident in the observation itself, because the artifact holds all five replies word for word, but five reruns cannot show a rate.
 
 ## Context
 
