@@ -8,9 +8,11 @@ units: [ms, s, secs, seconds, min, minutes, h, hours, GB, MB, tokens, points, po
 # a unit or one of these nouns follows it (`2024 samples` is a measured count). They make no other
 # integer measured: `2 files` stays exempt, and `12 files` is measured as an integer above 10.
 count_nouns: [correct, samples, rows, records, documents, predictions, tokens, examples, users, requests, items, cases, runs, steps, epochs, files, lines, errors, failures]
-# A number followed by one of these words (after a space) is a multiplier and measured: `3 times`.
-# `2x` and `2×` are multipliers too.
+# A number followed by one of these words is a multiplier, and measured, only when one of the
+# comparison words follows: `3 times faster`, `3 times as many`, `3 times the baseline` are measured;
+# `we repeated the run 3 times` is not. `2x` and `2×` are multipliers too.
 multiplier_words: [times]
+comparison_words: [faster, slower, more, less, fewer, larger, smaller, higher, lower, better, worse, cheaper, quicker, longer, shorter, as, the, that, its, their, our]
 # A number directly after one of these symbols is measured: `$0.40`, `US$5`.
 currency_symbols: ["$", "US$", "€", "£", "¥"]
 # A numeral directly after one of these labels is exempt: `section 3`, `port 8080`.

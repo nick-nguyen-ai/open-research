@@ -334,7 +334,20 @@ test("a multiplier word and a short unit form are data: 3 times faster, 4 secs",
   const f = assertFlags("The cache was 3 times faster.", "3 times");
   assert.match(f.message, /multiplier/);
   assertFlags("Each call took 4 secs.", "4 secs");
-  assertFlags("We repeated the run 3 times.", "3 times");
+});
+
+test("times is a multiplier only when a comparison word follows it", () => {
+  for (const w of ["faster", "slower", "more", "fewer", "as", "the", "that", "its", "their", "our"]) {
+    assert.ok(standard.numbers.comparison_words.includes(w), w);
+  }
+  assertFlags("The cache was 3 times faster.", "3 times");
+  assertFlags("It produced 3 times as many errors.", "3 times");
+  assertFlags("It cost 3 times the baseline.", "3 times");
+  assertClean("We repeated the run 3 times.");
+  assertClean("We tried it 5 times.");
+  assertClean("We tried it 5 times before it worked.");
+  const f = assertFlags("We ran it 50 times.", "50");
+  assert.match(f.message, /integer above 10/);
 });
 
 test("across one blank line only a caption-shaped line covers a table; a paragraph's marker does not", () => {

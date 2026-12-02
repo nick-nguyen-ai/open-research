@@ -19535,6 +19535,7 @@ var NUMBER_LISTS = [
   "units",
   "count_nouns",
   "multiplier_words",
+  "comparison_words",
   "currency_symbols",
   "labels",
   "names",
@@ -20821,7 +20822,7 @@ function patterns(numbers) {
     // fraction, then `%`, a multiplier or a unit (with or without a space), bounded by characters that
     // are not letters or digits. Digits joined to a dot and more digits (a version) are no token.
     token: new RegExp(
-      String.raw`(?<![\p{L}\p{N}_])(?<!\p{N}[.\/])(?!(?:19|20)\d0s(?![\p{L}\p{N}_]))` + String.raw`(?:(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?|(\.\d+))` + String.raw`([eE][+\-\u2212]?\d+)?` + String.raw`(?:\/(\d+(?:\.\d+)?))?` + String.raw`(?:(%|[x\u00d7])|[ \u00a0](${anyOf(numbers.multiplier_words)})|[ \u00a0]?(${units}))?` + String.raw`(?![\p{L}\p{N}_])(?![.\/]\p{N})`,
+      String.raw`(?<![\p{L}\p{N}_])(?<!\p{N}[.\/])(?!(?:19|20)\d0s(?![\p{L}\p{N}_]))` + String.raw`(?:(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?|(\.\d+))` + String.raw`([eE][+\-\u2212]?\d+)?` + String.raw`(?:\/(\d+(?:\.\d+)?))?` + String.raw`(?:(%|[x\u00d7])|[ \u00a0](${anyOf(numbers.multiplier_words)})(?=[ \u00a0]+(?:${anyOf(numbers.comparison_words)})(?![\p{L}\p{N}_]))|[ \u00a0]?(${units}))?` + String.raw`(?![\p{L}\p{N}_])(?![.\/]\p{N})`,
       "gu"
     ),
     countNoun: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),

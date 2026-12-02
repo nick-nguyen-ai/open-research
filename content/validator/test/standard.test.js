@@ -39,7 +39,7 @@ test("the standard loads with its version, the four dimensions and the lists", (
     assert.deepEqual(Object.keys(d.anchors).sort(), ["1", "2", "3", "4"]);
   }
   assert.deepEqual(Object.keys(standard.numbers).sort(), [
-    "count_nouns", "currency_symbols", "exempt_columns", "exempt_sections", "labels", "months", "multiplier_words", "names", "suffixes", "unit_forms",
+    "comparison_words", "count_nouns", "currency_symbols", "exempt_columns", "exempt_sections", "labels", "months", "multiplier_words", "names", "suffixes", "unit_forms",
     "units"
   ]);
   assert.deepEqual(Object.keys(standard.safety).sort(), ["example_email_domains", "restricted_markers"]);

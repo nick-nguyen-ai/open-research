@@ -20,7 +20,6 @@
 // - A version after a name that is neither in `names` nor in the frontmatter `tools` is flagged
 //   ("Llama 3.1"), as is a day before a month ("20 November 2026"); each finding says how to write it.
 // - Digits joined to letters are not read as numbers: "5k requests" and "4k-token" pass.
-// - `times` is a multiplier word, so a repetition count is flagged too: "we repeated the run 3 times".
 // - When a unit carries a marker that does not resolve (no entry, or values that are not numbers),
 //   C-S4 stays silent for that unit and C-S3 reports the marker; once C-S3 is fixed, the author may
 //   see C-S4 findings for that unit on the next run.
@@ -80,7 +79,7 @@ function patterns(numbers) {
         String.raw`(?:(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?|(\.\d+))` +
         String.raw`([eE][+\-\u2212]?\d+)?` +
         String.raw`(?:\/(\d+(?:\.\d+)?))?` +
-        String.raw`(?:(%|[x\u00d7])|[ \u00a0](${anyOf(numbers.multiplier_words)})|[ \u00a0]?(${units}))?` +
+        String.raw`(?:(%|[x\u00d7])|[ \u00a0](${anyOf(numbers.multiplier_words)})(?=[ \u00a0]+(?:${anyOf(numbers.comparison_words)})(?![\p{L}\p{N}_]))|[ \u00a0]?(${units}))?` +
         String.raw`(?![\p{L}\p{N}_])(?![.\/]\p{N})`,
       "gu"
     ),
