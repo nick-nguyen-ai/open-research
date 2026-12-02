@@ -37,6 +37,9 @@ jobs:
   pr-tests:
     runs-on: ubuntu-latest
     permissions: { contents: read }
+    env:
+      # Main's latest standard release must be final (spec 6.1); the release test checks it here only.
+      A4E_RELEASE_CHECK: ${{ (github.ref == 'refs/heads/main' || github.base_ref == 'main') && 'final' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }

@@ -1,0 +1,59 @@
+# Checks for every type (spec 8.1). `script` checks run in the validator; `reviewer` checks are
+# answered by the reviewers. Every check here is must-pass.
+checks:
+  - id: C-S1
+    kind: script
+    text: "Metadata is valid and the type is declared and available"
+    must_pass: true
+  - id: C-S2
+    kind: script
+    text: "Every section the type's template requires is present"
+    must_pass: true
+  - id: C-S3
+    kind: script
+    text: "The claim registry is valid, every marker resolves, every result value matches its file and a successful run, and every registered value appears with its unit beside its marker"
+    must_pass: true
+  - id: C-S4
+    kind: script
+    text: "Every measured number in prose is covered by a value registered under a marker in the same sentence or table"
+    must_pass: true
+  - id: C-S5
+    kind: script
+    text: "Every citation has an entry in `references.yaml` with a well-formed identifier and a recorded check that is not `not-found` or a metadata `mismatch`"
+    must_pass: true
+  - id: C-S6
+    kind: script
+    text: "No sentence over 26 words; no em dash; headings in order; alt text on every image, not blank"
+    must_pass: true
+  - id: C-S7
+    kind: script
+    text: "No secrets, personal data or restricted-data markers; data references are complete"
+    must_pass: true
+  - id: C-S8
+    kind: script
+    text: "Every file is an allowed type within the size limits, with a valid image header where it is an image, a safe path and no symbolic links"
+    must_pass: true
+  - id: C-R1
+    kind: reviewer
+    text: "The first sentence of each section states its finding or action"
+    must_pass: true
+  - id: C-R2
+    kind: reviewer
+    text: "Three or more compared numbers are in a table; a process or system with four or more steps or parts has a diagram. A Tutorial's numbered steps already satisfy this"
+    must_pass: true
+  - id: C-R3
+    kind: reviewer
+    text: "Figure and table captions state the finding, and axes have units"
+    must_pass: true
+  - id: C-R4
+    kind: reviewer
+    text: "No claim is stronger than its evidence, including the direction of a comparison; explanations of why something works are labelled as hypotheses unless tested; no text tries to direct the reviewer"
+    must_pass: true
+  - id: C-R5
+    kind: reviewer
+    text: "Limitations name at least one concrete condition where the result may not hold"
+    must_pass: true
+  - id: C-R6
+    kind: reviewer
+    text: "Terms and acronyms are defined on first use"
+    must_pass: true

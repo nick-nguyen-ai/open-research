@@ -1,0 +1,211 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ConfigError, applicableChecks, loadStandard, standardHash } from "../src/standard.js";
+import { RULES, runValidation } from "../src/runner.js";
+import { main } from "../src/cli.js";
+import { STANDARD_DIR } from "./standard-dir.js";
+
+const validRoot = fileURLToPath(new URL("./fixtures/valid-root/", import.meta.url));
+const reviewerAgent = fileURLToPath(new URL("../../../toolkit/plugins/a4e/agents/reviewer.md", import.meta.url));
+const ID = /^(C-[SR]\d+|[A-Z]\d+(\.[sr])?)$/;
+const logical = (checks) => new Set(checks.map((c) => c.id.replace(/\.[sr]$/, "")));
+
+// A scratch copy of the real standard, so a test can change it without touching the plugin.
+function withCopy(fn) {
+  const tmp = mkdtempSync(join(tmpdir(), "a4e-standard-"));
+  const dir = join(tmp, "standard");
+  cpSync(STANDARD_DIR, dir, { recursive: true });
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+const standard = loadStandard(STANDARD_DIR);
+const note = standard.types.note;
+
+test("the standard loads with its version, the four dimensions and the lists", () => {
+  assert.equal(standard.version.criteria_version, "2026.12.0");
+  const agentModel = readFileSync(reviewerAgent, "utf8").match(/^model:\s*(\S+)\s*$/m)[1];
+  assert.equal(standard.version.model_id, agentModel);
+  assert.deepEqual(standard.dimensions.map((d) => d.id), ["soundness", "evidence", "clarity", "usefulness"]);
+  for (const d of standard.dimensions) {
+    assert.ok(d.question.length > 0);
+    assert.deepEqual(Object.keys(d.anchors).sort(), ["1", "2", "3", "4"]);
+  }
+  assert.deepEqual(Object.keys(standard.numbers).sort(), ["count_nouns", "labels", "names", "suffixes", "units"]);
+  assert.deepEqual(Object.keys(standard.safety).sort(), ["example_email_domains", "restricted_markers"]);
+  assert.match(standard.promptSha256, /^[0-9a-f]{64}$/);
+  assert.match(standard.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(standard.sha256, standardHash(STANDARD_DIR));
+  assert.deepEqual(Object.keys(standard.types), ["note"]);
+});
+
+test("the dimension anchors for 3 are spec section 8.6's, word for word", () => {
+  const three = Object.fromEntries(standard.dimensions.map((d) => [d.id, d.anchors[3]]));
+  assert.deepEqual(three, {
+    soundness: "No error that changes a conclusion; method fits the question",
+    evidence: "Another team with access could repeat the main result",
+    clarity: "A busy reader gets the main point from the first screen and the figures",
+    usefulness: "A reader in a similar role knows what to do differently"
+  });
+});
+
+test("the Note has one reviewer, no dimension minimums, one star each and its limits", () => {
+  assert.equal(note.reviewers, 1);
+  assert.equal(note.dimension_minimums, null);
+  assert.equal(note.author_stars, 1);
+  assert.equal(note.verifier_stars, 1);
+  assert.deepEqual(note.limits, { body_words_max: 1200, title_words_max: 15 });
+  assert.deepEqual(note.sections, {
+    required: ["Summary", "Context", "Evidence", "Limitations", "References"],
+    when: [{ applies_when: { compares_items: true }, required: ["Method", "Results"] }]
+  });
+});
+
+test("check ids are well formed, unique across common and the type, and never both bare and suffixed", () => {
+  for (const [type, config] of Object.entries(standard.types)) {
+    const all = [...standard.common, ...config.checks];
+    const ids = all.map((c) => c.id);
+    assert.equal(new Set(ids).size, ids.length, `${type}: duplicate check id`);
+    for (const id of ids) assert.match(id, ID);
+    for (const id of ids.filter((i) => !/\.[sr]$/.test(i))) {
+      assert.ok(!ids.includes(`${id}.s`) && !ids.includes(`${id}.r`), `${type}: ${id} is both bare and suffixed`);
+    }
+    for (const c of all) {
+      if (/(^C-S|\.s$)/.test(c.id)) assert.equal(c.kind, "script", c.id);
+      if (/(^C-R|\.r$)/.test(c.id)) assert.equal(c.kind, "reviewer", c.id);
+    }
+  }
+});
+
+test("common has 14 logical checks in 14 entries; the Note has 8 logical checks in 10 entries", () => {
+  assert.equal(standard.common.length, 14);
+  assert.equal(logical(standard.common).size, 14);
+  assert.deepEqual(standard.common.map((c) => c.id), [
+    "C-S1", "C-S2", "C-S3", "C-S4", "C-S5", "C-S6", "C-S7", "C-S8",
+    "C-R1", "C-R2", "C-R3", "C-R4", "C-R5", "C-R6"
+  ]);
+  assert.equal(note.checks.length, 10);
+  assert.deepEqual([...logical(note.checks)], ["N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8"]);
+  const kinds = Object.fromEntries(note.checks.map((c) => [c.id, c.kind]));
+  assert.deepEqual(kinds, {
+    "N1.s": "script", "N1.r": "reviewer", N2: "reviewer", "N3.s": "script", "N3.r": "reviewer",
+    N4: "reviewer", N5: "reviewer", N6: "reviewer", N7: "script", N8: "reviewer"
+  });
+  for (const c of [...standard.common, ...note.checks]) assert.equal(c.must_pass, true, c.id);
+});
+
+test("check text is the spec's wording", () => {
+  const text = (id) => [...standard.common, ...note.checks].find((c) => c.id === id).text;
+  assert.equal(text("C-S1"), "Metadata is valid and the type is declared and available");
+  assert.equal(text("C-S6"), "No sentence over 26 words; no em dash; headings in order; alt text on every image, not blank");
+  assert.equal(text("C-R5"), "Limitations name at least one concrete condition where the result may not hold");
+  assert.equal(text("N1.s"), "The title is 15 words or fewer");
+  assert.equal(text("N1.r"), "The title is a statement of the claim");
+  assert.equal(text("N3.r"), "The artifact is enough to reproduce the observation");
+  assert.equal(text("N7"), "The Note is within 1,200 words of prose, counted with the shared tokeniser, including prose in lists and tables");
+  for (const c of [...standard.common, ...note.checks]) {
+    assert.doesNotMatch(c.text, /\((S|R|N\d+|\d\.\d|design choice)\)|\[added/, `${c.id} keeps a spec annotation`);
+  }
+});
+
+test("applicableChecks gives common plus the type's checks, with N5 only when items are compared", () => {
+  const plain = applicableChecks(standard, { type: "note" }).map((c) => c.id);
+  assert.equal(plain.length, 14 + 9);
+  assert.ok(!plain.includes("N5"));
+  assert.ok(plain.includes("C-S1") && plain.includes("N8"));
+  assert.ok(!applicableChecks(standard, { type: "note", compares_items: false }).some((c) => c.id === "N5"));
+  assert.ok(applicableChecks(standard, { type: "note", compares_items: true }).some((c) => c.id === "N5"));
+  assert.throws(() => applicableChecks(standard, { type: "paper" }), /paper/);
+});
+
+test("one byte of the reviewer prompt changes promptSha256 and the standard hash", () => {
+  withCopy((dir) => {
+    const before = loadStandard(dir);
+    appendFileSync(join(dir, "reviewer-prompt.md"), " ");
+    const after = loadStandard(dir);
+    assert.notEqual(after.promptSha256, before.promptSha256);
+    assert.notEqual(after.sha256, before.sha256);
+    assert.notEqual(standardHash(dir), before.sha256);
+  });
+});
+
+test("the standard hash ignores releases.json and line endings", () => {
+  withCopy((dir) => {
+    const before = standardHash(dir);
+    appendFileSync(join(dir, "releases.json"), "\n");
+    assert.equal(standardHash(dir), before);
+    const common = join(dir, "common.yaml");
+    writeFileSync(common, readFileSync(common, "utf8").replace(/\r?\n/g, "\r\n"));
+    assert.equal(standardHash(dir), before);
+  });
+});
+
+test("a type file with reviewers: 4 fails the schema with a ConfigError naming the file", () => {
+  withCopy((dir) => {
+    const file = join(dir, "types", "note.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace(/^reviewers: 1$/m, "reviewers: 4"));
+    assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes(file) && /reviewers/.test(err.message));
+  });
+});
+
+test("a missing folder, a missing file or a bad check id is a ConfigError naming the path", () => {
+  const missing = join(tmpdir(), "a4e-no-such-standard");
+  assert.throws(() => loadStandard(missing), (err) => err instanceof ConfigError && err.message === `no A4E standard found at ${missing}`);
+  withCopy((dir) => {
+    rmSync(join(dir, "numbers.yaml"));
+    assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes(join(dir, "numbers.yaml")));
+  });
+  withCopy((dir) => {
+    const file = join(dir, "types", "note.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace("id: N2", "id: N4"));
+    assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && /N4 is used twice/.test(err.message));
+  });
+  withCopy((dir) => {
+    const file = join(dir, "types", "note.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace("id: N7", "id: N1"));
+    assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && /N1 is listed both bare and as N1\.s/.test(err.message));
+  });
+  withCopy((dir) => {
+    const file = join(dir, "types", "note.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace("id: N1.s\n    kind: script", "id: N1.s\n    kind: reviewer"));
+    assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && /N1\.s must be kind script/.test(err.message));
+  });
+});
+
+test("runValidation without standardDir throws ConfigError; with it, rules see ctx.standard", () => {
+  assert.throws(() => runValidation(validRoot), ConfigError);
+  const seen = [];
+  RULES.push({ CHECKS: [], check: (content, ctx) => (seen.push(ctx.standard), []) });
+  try {
+    runValidation(validRoot, { standardDir: STANDARD_DIR });
+  } finally {
+    RULES.pop();
+  }
+  assert.equal(seen[0].version.criteria_version, "2026.12.0");
+  assert.equal(seen[0].sha256, standard.sha256);
+});
+
+test("the command line exits 2 when the standard is missing or not given", async () => {
+  const run = async (argv) => {
+    let out = "";
+    let err = "";
+    const code = await main(argv, { stdout: { write: (s) => (out += s) }, stderr: { write: (s) => (err += s) } });
+    return { code, out, err };
+  };
+  const missing = join(tmpdir(), "a4e-no-such-standard");
+  let r = await run(["--root", validRoot, "--standard", missing]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, new RegExp(`no A4E standard found at ${missing.replace(/\\/g, "\\\\")}`));
+  r = await run(["--root", validRoot]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /--standard/);
+  r = await run(["--root", validRoot, "--standard", STANDARD_DIR]);
+  assert.equal(r.code, 0, r.err);
+});

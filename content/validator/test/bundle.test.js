@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { STANDARD_DIR } from "./standard-dir.js";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const bundlePath = join(repo, "toolkit/plugins/a4e/checks/a4e-checks.mjs");
@@ -51,7 +52,7 @@ test("the built bundle loads and runs", async () => {
     assert.equal(typeof mod[name], "function", name);
   }
   assert.equal(typeof mod.getValidator("contribution"), "function");
-  assert.deepEqual(mod.runValidation(validRoot), []);
+  assert.deepEqual(mod.runValidation(validRoot, { standardDir: STANDARD_DIR }), []);
 });
 
 function run(script, args) {
@@ -79,6 +80,7 @@ test("checks/validate.mjs applies the auto-merge-paths.json beside it", () => {
     mkdirSync(checks);
     copyFileSync(validateMjs, join(checks, "validate.mjs"));
     copyFileSync(bundlePath, join(checks, "a4e-checks.mjs"));
+    cpSync(STANDARD_DIR, join(tmp, "standard"), { recursive: true });
     const changed = join(tmp, "changed.txt");
     writeFileSync(changed, "content/contributions/a/index.md\nREADME.md\n");
     const args = [validRoot, "--json", "--report", join(tmp, "report.md"), "--changed-files", changed];
@@ -92,6 +94,26 @@ test("checks/validate.mjs applies the auto-merge-paths.json beside it", () => {
     out = JSON.parse(run(join(checks, "validate.mjs"), args).stdout);
     assert.deepEqual(out.blocking_paths, ["README.md"]);
     assert.equal(out.auto_merge, false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("checks/validate.mjs always passes the standard beside it, and exits 2 when there is none", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "a4e-validate-"));
+  try {
+    const checks = join(tmp, "checks");
+    mkdirSync(checks);
+    copyFileSync(validateMjs, join(checks, "validate.mjs"));
+    copyFileSync(bundlePath, join(checks, "a4e-checks.mjs"));
+    const missing = run(join(checks, "validate.mjs"), [validRoot, "--json"]);
+    assert.equal(missing.status, 2);
+    assert.match(missing.stderr, /no A4E standard found at /);
+    assert.ok(missing.stderr.includes(join(tmp, "standard")), missing.stderr);
+
+    cpSync(STANDARD_DIR, join(tmp, "standard"), { recursive: true });
+    const present = run(join(checks, "validate.mjs"), [validRoot, "--json"]);
+    assert.equal(present.status, 0, present.stderr);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

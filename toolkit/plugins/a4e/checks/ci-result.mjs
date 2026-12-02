@@ -4,10 +4,10 @@
 // the jobs' results, and never checks out or runs code from the pull request.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { REPORT_MARKER, renderReport } from "./a4e-checks.mjs";
+import { REPORT_MARKER, loadStandard, renderReport } from "./a4e-checks.mjs";
 
 function defaultGh(args, input) {
   return execFileSync("gh", args, {
@@ -40,8 +40,9 @@ function waitingComment(blockingPaths, everyJobPassed) {
 // `jobs` is the workflow's `toJSON(needs)`: { <job>: { result, outputs } }. `dir` holds the gate's
 // downloaded artifact; `prDir` is where the gate checked out the pull request, so finding paths
 // can be shown relative to it. `gh(args, input)` runs the GitHub CLI and returns its stdout.
+// `standard` (from loadStandard) gives each check's heading its text; null leaves the bare id.
 // Returns "reported", "merged" or "waiting".
-export function runCiResult({ pr, jobs, runUrl, headSha, repo, dir = ".", prDir = "pr", gh = defaultGh }) {
+export function runCiResult({ pr, jobs, runUrl, headSha, repo, dir = ".", prDir = "pr", standard = null, gh = defaultGh }) {
   if (!/^\d+$/.test(String(pr ?? ""))) throw new Error(`--pr must be a pull request number, got ${pr}`);
   if (!repo) throw new Error("GITHUB_REPOSITORY is not set: cannot tell which repository to comment on");
   let needs;
@@ -62,7 +63,7 @@ export function runCiResult({ pr, jobs, runUrl, headSha, repo, dir = ".", prDir 
     return { name, result: jobResult, url: runUrl };
   });
   const everyJobPassed = Object.values(needs).every((job) => job.result === "success") && result !== null;
-  const report = renderReport({ findings, jobs: jobList }, null, { root: resolve(prDir) });
+  const report = renderReport({ findings, jobs: jobList }, standard, { root: resolve(prDir) });
 
   const ids = gh([
     "api", "--paginate", `repos/${repo}/issues/${pr}/comments`,
@@ -103,7 +104,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     headSha: values["head-sha"],
     repo: process.env.GITHUB_REPOSITORY,
     dir: values.dir,
-    prDir: values["pr-dir"]
+    prDir: values["pr-dir"],
+    // main's standard beside this file, the same one the gate judged the pull request by.
+    standard: loadStandard(join(dirname(fileURLToPath(import.meta.url)), "..", "standard"))
   });
   console.log(`a4e ci-result: ${outcome}`);
 }

@@ -1,0 +1,14 @@
+# The lists C-S4 uses to tell a measured number from an exempt one (spec 5.3). Each list holds
+# exactly the entries the spec names. A new entry is a standard release, added with a test in
+# both directions.
+# A number followed by one of these units is measured: `240 ms`, `3 GB`.
+units: [ms, s, seconds, min, minutes, h, hours, GB, MB, tokens]
+# An integer directly followed by one of these nouns is measured: `5 errors`.
+count_nouns: [points, samples, records, rows, correct, errors]
+# A numeral directly after one of these labels is exempt: `section 3`, `port 8080`.
+labels: [section, figure, table, step, equation, appendix, page, line, port, status, round]
+# A numeral directly after one of these names is a version and exempt: `Python 3.12`, `GPT-4`,
+# `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`.
+names: [Python, GPT, CIFAR, ISO, TLS, HTTP]
+# A numeral joined by a hyphen to one of these suffixes is an identifier and exempt: `128-bit`.
+suffixes: [bit]

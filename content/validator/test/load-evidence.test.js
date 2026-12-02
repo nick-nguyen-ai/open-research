@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadContent, loadContribution } from "../src/load.js";
 import { runValidation } from "../src/runner.js";
+import { STANDARD_DIR } from "./standard-dir.js";
 import { hashFile } from "../src/fingerprint.js";
 
 const fixture = fileURLToPath(new URL("./fixtures/evidence-root/", import.meta.url));
@@ -179,7 +180,7 @@ test("runValidation: a string value gives exactly one C-S3 finding", () => {
     writeFileSync(file, readFileSync(file, "utf8").replace("value: 0.42", 'value: "0.42"'));
   });
   try {
-    const findings = runValidation(s.root, {});
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
     const cs3 = findings.filter((f) => f.check === "C-S3");
     assert.equal(cs3.length, 1);
     assert.match(cs3[0].file, /claims\.yaml$/);
@@ -192,7 +193,7 @@ test("runValidation: a string value gives exactly one C-S3 finding", () => {
 });
 
 test("runValidation: the fixture is clean", () => {
-  assert.deepEqual(runValidation(fixture, {}), []);
+  assert.deepEqual(runValidation(fixture, { standardDir: STANDARD_DIR }), []);
 });
 
 test("runValidation: a bad reference gives a C-S5 finding", () => {
@@ -201,7 +202,7 @@ test("runValidation: a bad reference gives a C-S5 finding", () => {
     writeFileSync(file, readFileSync(file, "utf8").replace("status: resolved", "status: ok"));
   });
   try {
-    const findings = runValidation(s.root, {});
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S5");
     assert.match(findings[0].message, /resolved/);
@@ -244,7 +245,7 @@ const HASH = "f20f7604e53946bc507eca3e28599c5e5e6b5cf71f52e6c3079b9f062149a83c";
 test("runValidation: an invalid run record gives a C-S3 finding on the run file with a fix", () => {
   const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n`);
   try {
-    const findings = runValidation(s.root, {});
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S3");
     assert.match(findings[0].file, /runs[\\/]eval-01\.yaml$/);
@@ -258,7 +259,7 @@ test("runValidation: an invalid run record gives a C-S3 finding on the run file 
 test("runValidation: an exit_code that is neither an integer nor unknown is explained", () => {
   const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: later\n`);
   try {
-    const findings = runValidation(s.root, {});
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
     assert.equal(findings.length, 1);
     assert.match(findings[0].message, /exit_code is not an accepted value; an integer, or "unknown"/);
   } finally {
@@ -276,7 +277,7 @@ test("runValidation: dirty code without patch or unrebuildable is explained", ()
   ].join("\n");
   const s = withRun(live);
   try {
-    const findings = runValidation(s.root, {}).filter((f) => f.check === "C-S3");
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S3");
     assert.equal(findings.length, 1);
     assert.match(findings[0].message, /dirty: true.*"patch" or "unrebuildable"/);
   } finally {
@@ -289,7 +290,7 @@ test("runValidation: an output path outside results/<run-id>/ gives a C-S3 findi
     `${RUN_HEAD}observed:\n  outputs:\n    - { path: results/other-run/scores.json, sha256: "${HASH}" }\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`
   );
   try {
-    const findings = runValidation(s.root, {});
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S3");
     assert.match(findings[0].message, /results\/other-run\/scores\.json.*must start with results\/eval-01\//);
@@ -304,7 +305,7 @@ test("runValidation: ./results/<id>/ and nested output paths pass the prefix che
     `${RUN_HEAD}observed:\n  outputs:\n    - { path: ./results/eval-01/a/b.json, sha256: "${HASH}" }\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`
   );
   try {
-    assert.deepEqual(runValidation(s.root, {}).filter((f) => f.check === "C-S3"), []);
+    assert.deepEqual(runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S3"), []);
   } finally {
     s.done();
   }
@@ -313,7 +314,7 @@ test("runValidation: ./results/<id>/ and nested output paths pass the prefix che
 test("runValidation: exit_code 0 with no outputs gives one C-S3 finding with a fix", () => {
   const s = withRun(`${RUN_HEAD}observed:\n  outputs: []\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`);
   try {
-    const findings = runValidation(s.root, {});
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR });
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S3");
     assert.match(findings[0].message, /outputs is empty, but the run has exit_code 0/);

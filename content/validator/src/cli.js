@@ -3,6 +3,7 @@ import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runValidation } from "./runner.js";
+import { ConfigError, loadStandard } from "./standard.js";
 import { affectedIds } from "./scope.js";
 import { autoMerge, renderReport } from "./report.js";
 
@@ -77,7 +78,11 @@ export async function main(argv, { stdout, stderr }) {
     } else {
       root = existingDir("--root", values.root ?? positionals[0] ?? DEFAULT_ROOT);
     }
-    if (values.standard !== undefined) opts.standardDir = existingDir("--standard", values.standard);
+    // The standard is required. Whether the folder holds one is for loadStandard to say (exit 2).
+    if (values.standard === undefined) {
+      throw new UsageError("no A4E standard given: pass --standard <folder>, the plugin's standard/ folder");
+    }
+    opts.standardDir = resolve(values.standard);
     if (values["base-root"] !== undefined) opts.baseRoot = existingDir("--base-root", values["base-root"]);
     if (values["changed-files"] !== undefined) {
       opts.changedPaths = readPathList(values["changed-files"]);
@@ -91,7 +96,8 @@ export async function main(argv, { stdout, stderr }) {
     if (values.report !== undefined) {
       // Paths in the comment are relative to the repository the checked content sits in.
       const repoRoot = dirname(root ?? opts.contributionDir);
-      writeFileSync(resolve(values.report), renderReport({ findings, jobs: [] }, null, { root: repoRoot }) ?? "");
+      const standard = loadStandard(opts.standardDir);
+      writeFileSync(resolve(values.report), renderReport({ findings, jobs: [] }, standard, { root: repoRoot }) ?? "");
       Object.assign(output, autoMerge(opts.changedPaths ?? [], mergeRule));
     }
     if (values.json) {
@@ -111,7 +117,7 @@ export async function main(argv, { stdout, stderr }) {
     for (const n of opts.notices) stdout.write(`notice: ${n}\n`);
     return findings.length === 0 ? 0 : 1;
   } catch (err) {
-    if (err instanceof UsageError || err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
+    if (err instanceof UsageError || err instanceof ConfigError || err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
       stderr.write(`validate: ${err.message}\n`);
       return 2;
     }

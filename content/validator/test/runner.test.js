@@ -4,19 +4,21 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mkdtempSync, cpSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { runValidation, RULES } from "../src/runner.js";
 import { loadContent } from "../src/load.js";
+import { STANDARD_DIR } from "./standard-dir.js";
 
 const validRoot = fileURLToPath(new URL("./fixtures/valid-root/", import.meta.url));
 const brokenRoot = fileURLToPath(new URL("./fixtures/broken-root/", import.meta.url));
+const standardDir = STANDARD_DIR;
 
 test("valid fixture tree produces no findings", () => {
-  assert.deepEqual(runValidation(validRoot), []);
+  assert.deepEqual(runValidation(validRoot, { standardDir }), []);
 });
 
 test("broken fixture tree reports each expected rule", () => {
-  const rules = new Set(runValidation(brokenRoot).map((f) => f.rule));
+  const rules = new Set(runValidation(brokenRoot, { standardDir }).map((f) => f.rule));
   for (const expected of ["schema", "template", "crossref", "links", "secrets"]) {
     assert.ok(rules.has(expected), `expected a "${expected}" finding`);
   }
@@ -24,7 +26,7 @@ test("broken fixture tree reports each expected rule", () => {
 
 test("real repo content validates clean", () => {
   const realRoot = fileURLToPath(new URL("../..", import.meta.url));
-  assert.deepEqual(runValidation(realRoot), []);
+  assert.deepEqual(runValidation(realRoot, { standardDir }), []);
 });
 
 test("the validate command exits 0 on the real content tree", () => {
@@ -36,7 +38,7 @@ const fixtures = fileURLToPath(new URL("./fixtures/", import.meta.url));
 
 test("every finding of every fixture tree carries a non-empty fix", () => {
   for (const name of ["valid-root", "broken-root", "secrets-root", "secrets-dotfile-root", "secrets-nested-validator-root", "watchlist-root"]) {
-    for (const f of runValidation(join(fixtures, name))) {
+    for (const f of runValidation(join(fixtures, name), { standardDir })) {
       assert.ok(typeof f.fix === "string" && f.fix.length > 0, `${name}: ${f.rule}: ${f.message} has no fix`);
     }
   }
@@ -55,12 +57,13 @@ test("rules receive ctx with the documented defaults", () => {
   const probe = { CHECKS: [], check: (content, ctx) => (seen.push(ctx), []) };
   RULES.push(probe);
   try {
-    runValidation(validRoot, { today: "2026-01-02" });
+    runValidation(validRoot, { today: "2026-01-02", standardDir });
   } finally {
     RULES.pop();
   }
   const ctx = seen[0];
-  assert.equal(ctx.standard, null);
+  assert.equal(ctx.standard.version.criteria_version, "2026.12.0");
+  assert.equal(ctx.standard.dir, resolve(standardDir));
   assert.equal(ctx.scope, null);
   assert.equal(ctx.today, "2026-01-02");
   assert.equal(ctx.baseContent, null);
@@ -76,7 +79,7 @@ test("scope, changedPaths and notices are passed through; the notices array is t
   const notices = [];
   const scope = { changed: new Set(["a"]), records: new Set() };
   try {
-    runValidation(validRoot, { scope, changedPaths: ["content/contributions/a/index.md"], notices });
+    runValidation(validRoot, { scope, changedPaths: ["content/contributions/a/index.md"], notices, standardDir });
   } finally {
     RULES.pop();
   }
@@ -90,7 +93,7 @@ test("baseRoot loads ctx.baseContent", () => {
   const probe = { CHECKS: [], check: (content, ctx) => (seen.push(ctx.baseContent), []) };
   RULES.push(probe);
   try {
-    runValidation(validRoot, { baseRoot: validRoot });
+    runValidation(validRoot, { baseRoot: validRoot, standardDir });
   } finally {
     RULES.pop();
   }
@@ -103,13 +106,13 @@ test("contributionDir validates just that folder, wherever it is", () => {
   try {
     const folder = join(tmp, "prompt-cache-evals");
     cpSync(join(validRoot, "contributions", "prompt-cache-evals"), folder, { recursive: true });
-    assert.deepEqual(runValidation(null, { contributionDir: folder }), []);
-    assert.deepEqual(runValidation(brokenRoot, { contributionDir: folder }), []);
+    assert.deepEqual(runValidation(null, { contributionDir: folder, standardDir }), []);
+    assert.deepEqual(runValidation(brokenRoot, { contributionDir: folder, standardDir }), []);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
 
 test("runValidation with neither a root nor a contribution folder throws", () => {
-  assert.throws(() => runValidation(null, {}), /root/);
+  assert.throws(() => runValidation(null, { standardDir }), /root/);
 });

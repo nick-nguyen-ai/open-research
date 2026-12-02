@@ -1,0 +1,31 @@
+# The four dimensions (spec 8.6). Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent);
+# each score carries a short rationale and one suggested improvement. The 3 anchors are the spec's.
+dimensions:
+  - id: soundness
+    question: "Are the claims and method correct?"
+    anchors:
+      1: "An error changes a main conclusion, or the method cannot answer the question"
+      2: "An error weakens a conclusion without reversing it, or the method fits the question only in part"
+      3: "No error that changes a conclusion; method fits the question"
+      4: "Every conclusion follows from the evidence, and the method is a strong fit with its alternatives considered"
+  - id: evidence
+    question: "Could someone else reproduce it from what is provided?"
+    anchors:
+      1: "Another team could not repeat the main result, because key code, data or settings are missing"
+      2: "Another team could repeat part of the main result, but would have to guess missing steps or settings"
+      3: "Another team with access could repeat the main result"
+      4: "Another team with access could repeat every reported result from the provided files alone"
+  - id: clarity
+    question: "Is it plain, concise and well illustrated?"
+    anchors:
+      1: "A reader cannot find the main point without reading the whole text closely"
+      2: "A careful reader finds the main point, but the text is wordy or the figures do not help"
+      3: "A busy reader gets the main point from the first screen and the figures"
+      4: "A busy reader gets the main point from the first screen, and every section, table and figure earns its place"
+  - id: usefulness
+    question: "Could a colleague act on it?"
+    anchors:
+      1: "A reader in a similar role finds nothing they could act on"
+      2: "A reader in a similar role sees why it matters but not what to do differently"
+      3: "A reader in a similar role knows what to do differently"
+      4: "A reader in a similar role knows what to do differently, and when it applies and when it does not"

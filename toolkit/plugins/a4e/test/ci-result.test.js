@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { runCiResult } from "../checks/ci-result.mjs";
+import { loadStandard } from "../checks/a4e-checks.mjs";
 
 const MARKER = "<!-- a4e-ci-report -->";
 const REPO = "owner/platform";
@@ -202,4 +203,21 @@ test("the command line parses its flags and refuses to run without GITHUB_REPOSI
   const bad = spawnSync(process.execPath, [script, "--nope"], { encoding: "utf8", env });
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /--nope/);
+});
+
+test("with the standard, each check heading carries the check's text", () => {
+  const dir = workspace();
+  const pr = join(dir, "pr");
+  writeFileSync(join(dir, "result.json"), JSON.stringify({
+    findings: [{ file: join(pr, "content", "contributions", "x", "index.md"), rule: "schema", check: "C-S1", message: "bad", fix: "fix it" }],
+    notices: [], auto_merge: false, blocking_paths: []
+  }));
+  try {
+    const { gh, calls } = stubGh();
+    const standard = loadStandard(fileURLToPath(new URL("../standard", import.meta.url)));
+    assert.equal(call(dir, gh, needs({ gate: "failure" }, "1"), { standard }), "reported");
+    assert.match(calls[1].input, /^#### C-S1: Metadata is valid and the type is declared and available$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

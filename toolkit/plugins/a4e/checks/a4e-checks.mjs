@@ -177,15 +177,15 @@ var require_is_extendable = __commonJS({
 var require_extend_shallow = __commonJS({
   "node_modules/extend-shallow/index.js"(exports2, module2) {
     "use strict";
-    var isObject = require_is_extendable();
+    var isObject2 = require_is_extendable();
     module2.exports = function extend(o) {
-      if (!isObject(o)) {
+      if (!isObject2(o)) {
         o = {};
       }
       var len = arguments.length;
       for (var i = 1; i < len; i++) {
         var obj = arguments[i];
-        if (isObject(obj)) {
+        if (isObject2(obj)) {
           assign(o, obj);
         }
       }
@@ -318,7 +318,7 @@ var require_common = __commonJS({
     function isNothing(subject) {
       return typeof subject === "undefined" || subject === null;
     }
-    function isObject(subject) {
+    function isObject2(subject) {
       return typeof subject === "object" && subject !== null;
     }
     function toArray(sequence) {
@@ -348,7 +348,7 @@ var require_common = __commonJS({
       return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
     }
     module2.exports.isNothing = isNothing;
-    module2.exports.isObject = isObject;
+    module2.exports.isObject = isObject2;
     module2.exports.toArray = toArray;
     module2.exports.repeat = repeat;
     module2.exports.isNegativeZero = isNegativeZero;
@@ -3431,7 +3431,7 @@ var require_gray_matter = __commonJS({
     var excerpt = require_excerpt();
     var engines2 = require_engines();
     var toFile = require_to_file();
-    var parse2 = require_parse();
+    var parse3 = require_parse();
     var utils = require_utils();
     function matter2(input, options2) {
       if (input === "") {
@@ -3483,7 +3483,7 @@ var require_gray_matter = __commonJS({
         file.empty = file.content;
         file.data = {};
       } else {
-        file.data = parse2(file.language, file.matter, opts);
+        file.data = parse3(file.language, file.matter, opts);
       }
       if (closeIndex === len) {
         file.content = "";
@@ -10763,7 +10763,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    function parse2(src, reviver, options2) {
+    function parse3(src, reviver, options2) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
         _reviver = reviver;
@@ -10804,7 +10804,7 @@ var require_public_api = __commonJS({
         return value.toString(options2);
       return new Document.Document(value, _replacer, options2).toString(options2);
     }
-    exports2.parse = parse2;
+    exports2.parse = parse3;
     exports2.parseAllDocuments = parseAllDocuments;
     exports2.parseDocument = parseDocument;
     exports2.stringify = stringify;
@@ -13814,7 +13814,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve4.call(this, root, ref);
+      let _sch = resolve5.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -13841,7 +13841,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve4(root, ref) {
+    function resolve5(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -14468,21 +14468,21 @@ var require_fast_uri = __commonJS({
         normalizeString(uri, options2);
       } else if (typeof uri === "object") {
         uri = /** @type {T} */
-        parse2(serialize(uri, options2), options2);
+        parse3(serialize(uri, options2), options2);
       }
       return uri;
     }
-    function resolve4(baseURI, relativeURI, options2) {
+    function resolve5(baseURI, relativeURI, options2) {
       const schemelessOptions = options2 ? Object.assign({ scheme: "null" }, options2) : { scheme: "null" };
-      const resolved = resolveComponent(parse2(baseURI, schemelessOptions), parse2(relativeURI, schemelessOptions), schemelessOptions, true);
+      const resolved = resolveComponent(parse3(baseURI, schemelessOptions), parse3(relativeURI, schemelessOptions), schemelessOptions, true);
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
     function resolveComponent(base, relative4, options2, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
-        base = parse2(serialize(base, options2), options2);
-        relative4 = parse2(serialize(relative4, options2), options2);
+        base = parse3(serialize(base, options2), options2);
+        relative4 = parse3(serialize(relative4, options2), options2);
       }
       options2 = options2 || {};
       if (!options2.tolerant && relative4.scheme) {
@@ -14705,7 +14705,7 @@ var require_fast_uri = __commonJS({
       }
       return { parsed, malformedAuthorityOrPort };
     }
-    function parse2(uri, opts) {
+    function parse3(uri, opts) {
       return parseWithStatus(uri, opts).parsed;
     }
     function normalizeString(uri, opts) {
@@ -14730,11 +14730,11 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve4,
+      resolve: resolve5,
       resolveComponent,
       equal,
       serialize,
-      parse: parse2
+      parse: parse3
     };
     module2.exports = fastUri;
     module2.exports.default = fastUri;
@@ -18121,13 +18121,11 @@ function readRounds(content, dir, into) {
   into.sort((a, b) => a.round - b.round);
 }
 
-// content/validator/src/rules/schema.js
-var schema_exports = {};
-__export(schema_exports, {
-  CHECKS: () => CHECKS,
-  check: () => check
-});
-import { join as join3, posix as posix3 } from "node:path";
+// content/validator/src/standard.js
+var import_yaml2 = __toESM(require_dist(), 1);
+import { createHash as createHash2 } from "node:crypto";
+import { readFileSync as readFileSync3, readdirSync as readdirSync3, statSync as statSync2 } from "node:fs";
+import { basename as basename2, join as join3, resolve as resolve2 } from "node:path";
 
 // content/validator/src/schemas.js
 var import_ajv = __toESM(require_ajv(), 1);
@@ -18419,6 +18417,104 @@ var references_schema_default = {
         }
       }
     }
+  }
+};
+
+// content/schemas/review-type.schema.json
+var review_type_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Review type (toolkit/plugins/a4e/standard/types/<type>.yaml)",
+  type: "object",
+  additionalProperties: false,
+  required: ["reviewers", "sections", "dimension_minimums", "checks", "author_stars", "verifier_stars"],
+  properties: {
+    reviewers: { enum: [1, 2, 3] },
+    sections: {
+      type: "object",
+      additionalProperties: false,
+      required: ["required"],
+      properties: {
+        required: { $ref: "#/definitions/sectionList" },
+        when: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["applies_when", "required"],
+            properties: {
+              applies_when: { $ref: "#/definitions/appliesWhen" },
+              required: { $ref: "#/definitions/sectionList" }
+            }
+          }
+        }
+      }
+    },
+    dimension_minimums: {
+      oneOf: [
+        { type: "null" },
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["soundness", "evidence", "clarity", "usefulness"],
+          properties: {
+            soundness: { $ref: "#/definitions/score" },
+            evidence: { $ref: "#/definitions/score" },
+            clarity: { $ref: "#/definitions/score" },
+            usefulness: { $ref: "#/definitions/score" }
+          }
+        }
+      ]
+    },
+    checks: { $ref: "#/definitions/checkList" },
+    author_stars: { type: "integer", minimum: 0 },
+    verifier_stars: { type: "integer", minimum: 0 },
+    limits: {
+      type: "object",
+      additionalProperties: false,
+      minProperties: 1,
+      properties: {
+        abstract_words: {
+          type: "array",
+          items: { type: "integer", minimum: 1 },
+          minItems: 2,
+          maxItems: 2
+        },
+        body_words_max: { type: "integer", minimum: 1 },
+        title_words_max: { type: "integer", minimum: 1 }
+      }
+    }
+  },
+  definitions: {
+    score: { type: "integer", minimum: 1, maximum: 4 },
+    sectionList: {
+      type: "array",
+      minItems: 1,
+      uniqueItems: true,
+      items: { type: "string", minLength: 1 }
+    },
+    appliesWhen: {
+      type: "object",
+      additionalProperties: false,
+      minProperties: 1,
+      properties: {
+        paper_kind: { enum: ["empirical", "survey"] },
+        compares_items: { type: "boolean" }
+      }
+    },
+    check: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "kind", "text", "must_pass"],
+      properties: {
+        id: { type: "string", pattern: "^(C-[SR][0-9]+|[A-Z][0-9]+(\\.[sr])?)$" },
+        kind: { enum: ["script", "reviewer"] },
+        text: { type: "string", minLength: 1 },
+        must_pass: { type: "boolean" },
+        applies_when: { $ref: "#/definitions/appliesWhen" }
+      }
+    },
+    checkList: { type: "array", minItems: 1, items: { $ref: "#/definitions/check" } }
   }
 };
 
@@ -19384,6 +19480,7 @@ var SCHEMAS = {
   claims: claims_schema_default,
   contribution: contribution_schema_default,
   references: references_schema_default,
+  "review-type": review_type_schema_default,
   "run-record": run_record_schema_default,
   scorecard: scorecard_schema_default,
   session: session_schema_default,
@@ -19402,13 +19499,198 @@ validators["reviewer-output"] = ajv.compile({
   ...scorecard_schema_default.definitions.reviewer,
   definitions: scorecard_schema_default.definitions
 });
+validators["check-list"] = ajv.compile({
+  $schema: review_type_schema_default.$schema,
+  title: "Check list",
+  $ref: "#/definitions/checkList",
+  definitions: review_type_schema_default.definitions
+});
 function getValidator(name) {
   const v = validators[name];
   if (!v) throw new Error(`No schema named "${name}" in content/schemas/`);
   return v;
 }
+function formatErrors(errors) {
+  return (errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ");
+}
+
+// content/validator/src/standard.js
+var ConfigError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ConfigError";
+  }
+};
+var REQUIRED_FILES = [
+  "version.json",
+  "releases.json",
+  "dimensions.yaml",
+  "common.yaml",
+  "numbers.yaml",
+  "safety.yaml",
+  "reviewer-prompt.md"
+];
+var DIMENSIONS = ["soundness", "evidence", "clarity", "usefulness"];
+var NUMBER_LISTS = ["units", "count_nouns", "labels", "names", "suffixes"];
+var SAFETY_LISTS = ["restricted_markers", "example_email_domains"];
+var VERSION = /^\d{4}\.\d{1,2}\.\d+$/;
+var isDir = (path) => {
+  try {
+    return statSync2(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+var isFile = (path) => {
+  try {
+    return statSync2(path).isFile();
+  } catch {
+    return false;
+  }
+};
+var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+var isText2 = (v) => typeof v === "string" && v.trim().length > 0;
+var isTextList = (v) => Array.isArray(v) && v.every(isText2);
+function read(path) {
+  const text = readFileSync3(path, "utf8");
+  try {
+    return path.endsWith(".json") ? JSON.parse(text) : (0, import_yaml2.parse)(text);
+  } catch (err) {
+    throw new ConfigError(`${path}: cannot be parsed (${err.message})`);
+  }
+}
+function ensure(ok, path, message) {
+  if (!ok) throw new ConfigError(`${path}: ${message}`);
+}
+function readVersion(path) {
+  const v = read(path);
+  ensure(isObject(v) && Object.keys(v).length === 2, path, "expected exactly { criteria_version, model_id }");
+  ensure(
+    typeof v.criteria_version === "string" && VERSION.test(v.criteria_version),
+    path,
+    `criteria_version must be written YYYY.M.N, got ${JSON.stringify(v.criteria_version)}`
+  );
+  ensure(isText2(v.model_id), path, "model_id must name the exact reviewer model");
+  return { criteria_version: v.criteria_version, model_id: v.model_id };
+}
+function checkReleases(path) {
+  const r = read(path);
+  ensure(
+    isObject(r) && Array.isArray(r.releases) && r.releases.length > 0,
+    path,
+    "expected { calibration_required_from, releases: [...] } with at least one release"
+  );
+}
+function readDimensions(path) {
+  const d = read(path);
+  ensure(isObject(d) && Array.isArray(d.dimensions), path, "expected { dimensions: [...] }");
+  ensure(d.dimensions.map((x) => x?.id).join() === DIMENSIONS.join(), path, `the dimensions must be ${DIMENSIONS.join(", ")}, in that order`);
+  return d.dimensions.map((x) => {
+    ensure(isText2(x.question), path, `${x.id} has no question`);
+    ensure(
+      isObject(x.anchors) && ["1", "2", "3", "4"].every((k) => isText2(x.anchors[k])) && Object.keys(x.anchors).length === 4,
+      path,
+      `${x.id} needs one anchor for each score 1, 2, 3 and 4`
+    );
+    return { id: x.id, question: x.question, anchors: { 1: x.anchors[1], 2: x.anchors[2], 3: x.anchors[3], 4: x.anchors[4] } };
+  });
+}
+function readLists(path, names) {
+  const data = read(path);
+  ensure(isObject(data) && Object.keys(data).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}`);
+  for (const name of names) ensure(isTextList(data[name]), path, `${name} must be a list of non-empty strings`);
+  return Object.fromEntries(names.map((n) => [n, data[n]]));
+}
+function validated(path, schema, data) {
+  const validate = getValidator(schema);
+  ensure(validate(data), path, formatErrors(validate.errors));
+  return data;
+}
+function checkIds(checks, path) {
+  const seen = /* @__PURE__ */ new Set();
+  for (const c of checks) {
+    ensure(!seen.has(c.id), path, `check id ${c.id} is used twice`);
+    seen.add(c.id);
+    const script = /^C-S|\.s$/.test(c.id);
+    const reviewer = /^C-R|\.r$/.test(c.id);
+    ensure(!(script && c.kind !== "script"), path, `${c.id} must be kind script`);
+    ensure(!(reviewer && c.kind !== "reviewer"), path, `${c.id} must be kind reviewer`);
+  }
+  for (const id of seen) {
+    if (/\.[sr]$/.test(id)) continue;
+    ensure(!seen.has(`${id}.s`) && !seen.has(`${id}.r`), path, `check ${id} is listed both bare and as ${id}.s or ${id}.r`);
+  }
+}
+function readTypes(dir) {
+  ensure(isDir(dir), dir, "missing; the standard needs a types/ folder with one file per available type");
+  const types = {};
+  for (const name of readdirSync3(dir).sort()) {
+    const path = join3(dir, name);
+    ensure(name.endsWith(".yaml") && isFile(path), path, "types/ holds only <type>.yaml files");
+    types[basename2(name, ".yaml")] = { path, config: validated(path, "review-type", read(path)) };
+  }
+  ensure(Object.keys(types).length > 0, dir, "no type is available: add at least one <type>.yaml");
+  return types;
+}
+function loadStandard(dir) {
+  const root = resolve2(dir);
+  if (!isDir(root)) throw new ConfigError(`no A4E standard found at ${root}`);
+  for (const name of REQUIRED_FILES) ensure(isFile(join3(root, name)), join3(root, name), `missing; the standard needs ${name}`);
+  const version = readVersion(join3(root, "version.json"));
+  checkReleases(join3(root, "releases.json"));
+  const dimensions = readDimensions(join3(root, "dimensions.yaml"));
+  const commonPath = join3(root, "common.yaml");
+  const commonFile = read(commonPath);
+  ensure(isObject(commonFile) && Object.keys(commonFile).join() === "checks", commonPath, "expected { checks: [...] }");
+  const common = validated(commonPath, "check-list", commonFile.checks);
+  for (const c of common) ensure(/^C-[SR]\d+$/.test(c.id), commonPath, `${c.id}: a common check id is C-S<n> or C-R<n>`);
+  checkIds(common, commonPath);
+  const types = {};
+  for (const [type, { path, config }] of Object.entries(readTypes(join3(root, "types")))) {
+    for (const c of config.checks) ensure(!c.id.startsWith("C-"), path, `${c.id}: C- ids belong to common.yaml`);
+    checkIds([...common, ...config.checks], path);
+    types[type] = config;
+  }
+  return {
+    version,
+    dimensions,
+    common,
+    types,
+    numbers: readLists(join3(root, "numbers.yaml"), NUMBER_LISTS),
+    safety: readLists(join3(root, "safety.yaml"), SAFETY_LISTS),
+    promptSha256: hashFile(join3(root, "reviewer-prompt.md")),
+    sha256: standardHash(root),
+    dir: root
+  };
+}
+function standardHash(dir) {
+  const root = resolve2(dir);
+  if (!isDir(root)) throw new ConfigError(`no A4E standard found at ${root}`);
+  const lines = listFiles(root, { exclude: ["releases.json"] }).map((file) => {
+    if (file.symlink) throw new ConfigError(`${file.abs}: the standard cannot hold a symbolic link`);
+    return `${file.path}\0${hashFile(file.abs)}
+`;
+  });
+  return createHash2("sha256").update(`a4e-standard v1
+${lines.join("")}`).digest("hex");
+}
+function appliesTo(appliesWhen, frontmatter) {
+  if (!appliesWhen) return true;
+  return Object.entries(appliesWhen).every(([key, want]) => typeof want === "boolean" ? (frontmatter?.[key] ?? false) === want : frontmatter?.[key] === want);
+}
+function applicableChecks(standard, frontmatter) {
+  const type = standard.types[frontmatter?.type];
+  if (!type) throw new Error(`type ${JSON.stringify(frontmatter?.type)} is not available in this standard`);
+  return [...standard.common, ...type.checks].filter((c) => appliesTo(c.applies_when, frontmatter));
+}
 
 // content/validator/src/rules/schema.js
+var schema_exports = {};
+__export(schema_exports, {
+  CHECKS: () => CHECKS,
+  check: () => check
+});
+import { join as join4, posix as posix3 } from "node:path";
 var CHECKS = ["C-S1", "C-S3", "C-S5"];
 var PLACE_RUN = "the run record";
 var RENAMED = { tier: "type", status: "lifecycle" };
@@ -19565,13 +19847,13 @@ function checkEvidence(content, findings) {
         checkOutputPrefix(run, findings);
       }
     }
-    const evidenceDir = join3(c.dir, "evidence");
+    const evidenceDir = join4(c.dir, "evidence");
     if (evidence.claims.length > 0 && !claims(evidence.claims)) {
-      findings.push(findingFor(join3(evidenceDir, "claims.yaml"), claims.errors, { check: "C-S3", place: "the claim" }));
+      findings.push(findingFor(join4(evidenceDir, "claims.yaml"), claims.errors, { check: "C-S3", place: "the claim" }));
     }
     if (evidence.references.length > 0 && !references(evidence.references)) {
       findings.push(
-        findingFor(join3(evidenceDir, "references.yaml"), references.errors, { check: "C-S5", place: "the reference" })
+        findingFor(join4(evidenceDir, "references.yaml"), references.errors, { check: "C-S5", place: "the reference" })
       );
     }
   }
@@ -19682,19 +19964,19 @@ __export(links_exports, {
   check: () => check4
 });
 import { existsSync as existsSync2 } from "node:fs";
-import { resolve as resolve2, dirname, sep as sep2 } from "node:path";
+import { resolve as resolve3, dirname, sep as sep2 } from "node:path";
 var LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 var CHECKS4 = [];
 function check4(content) {
   const findings = [];
-  const rootAbs = resolve2(content.root);
+  const rootAbs = resolve3(content.root);
   for (const c of content.contributions) {
     for (const m of c.body.matchAll(LINK_RE)) {
       const target = m[1];
       if (/^(?:https?:)?\/\//i.test(target) || target.startsWith("#") || target.startsWith("mailto:")) {
         continue;
       }
-      const targetPath = resolve2(dirname(c.file), target.split("#")[0]);
+      const targetPath = resolve3(dirname(c.file), target.split("#")[0]);
       if (targetPath !== rootAbs && !targetPath.startsWith(rootAbs + sep2)) {
         findings.push({
           file: c.file,
@@ -19721,8 +20003,8 @@ __export(secrets_exports, {
   CHECKS: () => CHECKS5,
   check: () => check5
 });
-import { readFileSync as readFileSync3, readdirSync as readdirSync3, statSync as statSync2 } from "node:fs";
-import { join as join4, extname } from "node:path";
+import { readFileSync as readFileSync4, readdirSync as readdirSync4, statSync as statSync3 } from "node:fs";
+import { join as join5, extname } from "node:path";
 var PATTERNS = [
   { name: "aws-access-key", re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: "private-key", re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----/ },
@@ -19755,11 +20037,11 @@ var SKIP_DIRS_ANY_DEPTH = /* @__PURE__ */ new Set(["node_modules"]);
 var CHECKS5 = [];
 function check5(content) {
   const findings = [];
-  const validatorDir = join4(content.root, "validator");
+  const validatorDir = join5(content.root, "validator");
   const excludedPaths = /* @__PURE__ */ new Set([validatorDir]);
   walk(content.root, excludedPaths, (file) => {
     if (!TEXT_EXT.has(extname(file))) return;
-    const lines = readFileSync3(file, "utf8").split("\n");
+    const lines = readFileSync4(file, "utf8").split("\n");
     lines.forEach((line, i) => {
       for (const p of PATTERNS) {
         if (p.re.test(line)) {
@@ -19776,9 +20058,9 @@ function check5(content) {
   return findings;
 }
 function walk(dir, excludedPaths, fn) {
-  for (const name of readdirSync3(dir)) {
-    const p = join4(dir, name);
-    if (statSync2(p).isDirectory()) {
+  for (const name of readdirSync4(dir)) {
+    const p = join5(dir, name);
+    if (statSync3(p).isDirectory()) {
       if (SKIP_DIRS_ANY_DEPTH.has(name) || name.startsWith(".") || excludedPaths.has(p)) continue;
       walk(p, excludedPaths, fn);
     } else {
@@ -19793,7 +20075,7 @@ __export(files_exports, {
   CHECKS: () => CHECKS6,
   check: () => check6
 });
-import { readFileSync as readFileSync4 } from "node:fs";
+import { readFileSync as readFileSync5 } from "node:fs";
 var CHECKS6 = ["C-S8"];
 var utf8 = new TextDecoder("utf-8", { fatal: true });
 function check6(content) {
@@ -19821,7 +20103,7 @@ function check6(content) {
       if (text) {
         if (oversize) continue;
         try {
-          utf8.decode(readFileSync4(f.abs));
+          utf8.decode(readFileSync5(f.abs));
         } catch {
           problem(`${f.path} is not valid UTF-8 text`, `save ${f.path} as UTF-8, or delete it if it is not text`);
         }
@@ -19839,12 +20121,13 @@ function check6(content) {
 // content/validator/src/runner.js
 var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, secrets_exports, files_exports];
 function runValidation(root, opts = {}) {
-  const { contributionDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
+  const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
+  if (!standardDir) throw new ConfigError("runValidation needs the A4E standard: pass standardDir, the plugin's standard/ folder");
+  const standard = loadStandard(standardDir);
   const content = contributionDir ? loadContribution(contributionDir) : loadContent(root);
   const ctx = {
-    standard: null,
-    // Task 13 loads it from opts.standardDir and makes it required
+    standard,
     scope,
     today: today2 ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
     baseContent: baseRoot ? loadContent(baseRoot) : null,
@@ -19861,8 +20144,8 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync3, readFileSync as readFileSync5, statSync as statSync3, writeFileSync } from "node:fs";
-import { dirname as dirname2, relative as relative3, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync3, readFileSync as readFileSync6, statSync as statSync4, writeFileSync } from "node:fs";
+import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -19916,7 +20199,7 @@ function renderReport({ findings = [], jobs = [] }, standard, { root } = {}) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(f);
   }
-  const checkIds = [...groups.keys()].filter((k) => k.startsWith("check:")).map((k) => k.slice(6)).sort(byId);
+  const checkIds2 = [...groups.keys()].filter((k) => k.startsWith("check:")).map((k) => k.slice(6)).sort(byId);
   const rules = [...groups.keys()].filter((k) => k.startsWith("rule:")).map((k) => k.slice(5)).sort(byId);
   const asItem = (f) => ({
     what: f.message,
@@ -19924,7 +20207,7 @@ function renderReport({ findings = [], jobs = [] }, standard, { root } = {}) {
     fix: f.fix
   });
   const problems = findings.length + failedJobs.length;
-  const sections = checkIds.length + rules.length + failedJobs.length;
+  const sections = checkIds2.length + rules.length + failedJobs.length;
   const lines = [
     REPORT_MARKER,
     "### A4E checks failed: merge blocked",
@@ -19932,7 +20215,7 @@ function renderReport({ findings = [], jobs = [] }, standard, { root } = {}) {
     `${plural(problems, "problem")} in ${plural(sections, "check")}. Fix them and push; this comment is replaced.`,
     ""
   ];
-  for (const id of checkIds) {
+  for (const id of checkIds2) {
     const text = checkText(standard, id);
     lines.push(...section(text ? `${id}: ${text}` : id, groups.get(`check:${id}`).map(asItem)));
   }
@@ -19980,24 +20263,24 @@ var OPTIONS = {
 var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
-  const path = resolve3(value);
-  if (!existsSync3(path) || !statSync3(path).isDirectory()) {
+  const path = resolve4(value);
+  if (!existsSync3(path) || !statSync4(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
-  const path = resolve3(value);
-  if (!existsSync3(path) || !statSync3(path).isFile()) {
+  const path = resolve4(value);
+  if (!existsSync3(path) || !statSync4(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync5(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync6(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
-  const path = resolve3(value);
+  const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync5(path, "utf8"));
+    rule = JSON.parse(readFileSync6(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -20026,7 +20309,10 @@ async function main(argv, { stdout, stderr }) {
     } else {
       root = existingDir("--root", values.root ?? positionals[0] ?? DEFAULT_ROOT);
     }
-    if (values.standard !== void 0) opts.standardDir = existingDir("--standard", values.standard);
+    if (values.standard === void 0) {
+      throw new UsageError("no A4E standard given: pass --standard <folder>, the plugin's standard/ folder");
+    }
+    opts.standardDir = resolve4(values.standard);
     if (values["base-root"] !== void 0) opts.baseRoot = existingDir("--base-root", values["base-root"]);
     if (values["changed-files"] !== void 0) {
       opts.changedPaths = readPathList(values["changed-files"]);
@@ -20037,7 +20323,8 @@ async function main(argv, { stdout, stderr }) {
     const output = { findings, notices: opts.notices };
     if (values.report !== void 0) {
       const repoRoot = dirname2(root ?? opts.contributionDir);
-      writeFileSync(resolve3(values.report), renderReport({ findings, jobs: [] }, null, { root: repoRoot }) ?? "");
+      const standard = loadStandard(opts.standardDir);
+      writeFileSync(resolve4(values.report), renderReport({ findings, jobs: [] }, standard, { root: repoRoot }) ?? "");
       Object.assign(output, autoMerge(opts.changedPaths ?? [], mergeRule));
     }
     if (values.json) {
@@ -20063,7 +20350,7 @@ ${findings.length} problem(s) found
 `);
     return findings.length === 0 ? 0 : 1;
   } catch (err) {
-    if (err instanceof UsageError || err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
+    if (err instanceof UsageError || err instanceof ConfigError || err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
       stderr.write(`validate: ${err.message}
 `);
       return 2;
@@ -20280,11 +20567,14 @@ function runField(record, name) {
 }
 export {
   BINARY_EXTENSIONS,
+  ConfigError,
   DATA_EXTENSIONS,
   FingerprintError,
   REPORT_MARKER,
   TEXT_EXTENSIONS,
   TEXT_FILENAMES,
+  applicableChecks,
+  appliesTo,
   autoMerge,
   fingerprint,
   getValidator,
@@ -20295,6 +20585,7 @@ export {
   listFiles,
   loadContent,
   loadContribution,
+  loadStandard,
   main,
   manifest,
   parseMarkers,
@@ -20304,5 +20595,6 @@ export {
   runField,
   runValidation,
   sectionOf,
+  standardHash,
   wordCount
 };

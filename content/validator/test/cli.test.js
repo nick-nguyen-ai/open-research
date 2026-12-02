@@ -6,15 +6,18 @@ import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { main } from "../src/cli.js";
+import { STANDARD_DIR } from "./standard-dir.js";
 
 const fixtures = fileURLToPath(new URL("./fixtures/", import.meta.url));
 const validRoot = join(fixtures, "valid-root");
 const brokenRoot = join(fixtures, "broken-root");
 const bin = fileURLToPath(new URL("../bin/validate.js", import.meta.url));
 
-async function run(argv) {
+// Runs main with the plugin's standard unless the test names its own (or none, with standard: null).
+async function run(argv, { standard = STANDARD_DIR } = {}) {
   let out = "";
   let err = "";
+  if (standard !== null && !argv.includes("--standard")) argv = ["--standard", standard, ...argv];
   const code = await main(argv, { stdout: { write: (s) => (out += s) }, stderr: { write: (s) => (err += s) } });
   return { code, out, err };
 }
@@ -68,11 +71,23 @@ test("--contribution on a folder without index.md exits 1 with a finding", async
 test("--standard naming a missing folder exits 2 and names it", async () => {
   const r = await run(["--root", validRoot, "--standard", "missing/"]);
   assert.equal(r.code, 2);
-  assert.match(r.err, /missing\//);
+  assert.ok(r.err.includes(`no A4E standard found at ${join(process.cwd(), "missing")}`), r.err);
 });
 
-test("--standard naming an existing folder is accepted", async () => {
-  assert.equal((await run(["--root", validRoot, "--standard", fixtures])).code, 0);
+test("--standard naming a folder that is not a standard exits 2 and names the missing file", async () => {
+  const r = await run(["--root", validRoot, "--standard", fixtures]);
+  assert.equal(r.code, 2);
+  assert.ok(r.err.includes(join(fixtures, "version.json")), r.err);
+});
+
+test("without --standard the command line exits 2 and asks for it", async () => {
+  const r = await run(["--root", validRoot], { standard: null });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /no A4E standard given: pass --standard <folder>/);
+});
+
+test("--standard naming the plugin's standard is accepted", async () => {
+  assert.equal((await run(["--root", validRoot, "--standard", STANDARD_DIR])).code, 0);
 });
 
 test("usage errors exit 2: unknown flag, missing value, bad date, missing root", async () => {
@@ -132,7 +147,8 @@ test("--report writes the comment and --json gains auto_merge and blocking_paths
     assert.deepEqual(parsed.blocking_paths, []);
     const body = readFileSync(report, "utf8");
     assert.ok(body.startsWith("<!-- a4e-ci-report -->\n"));
-    assert.match(body, /^#### C-S1$/m);
+    // The heading carries the check's text from the standard.
+    assert.match(body, /^#### C-S1: Metadata is valid and the type is declared and available$/m);
     // Where is relative to the repository the content root sits in, never a runner path.
     assert.match(body, /- \*\*Where:\*\* `broken-root\/contributions\/bad-finding\/index\.md`/);
     assert.ok(!body.includes(fixtures.replace(/\\/g, "/")) && !body.includes(fixtures));

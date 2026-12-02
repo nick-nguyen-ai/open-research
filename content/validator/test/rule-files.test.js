@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check, CHECKS } from "../src/rules/files.js";
 import { runValidation } from "../src/runner.js";
+import { STANDARD_DIR } from "./standard-dir.js";
 
 const validRoot = fileURLToPath(new URL("./fixtures/valid-root/", import.meta.url));
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -105,11 +106,11 @@ test("through runValidation a fixture with diagram.svg gives one C-S8 finding wi
   try {
     cpSync(validRoot, root, { recursive: true });
     writeFileSync(join(root, "contributions/prompt-cache-evals/diagram.svg"), "<svg/>");
-    const findings = runValidation(root).filter((f) => f.check === "C-S8");
+    const findings = runValidation(root, { standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S8");
     assert.equal(findings.length, 1);
     assert.ok(findings[0].fix.length > 0);
     assert.ok(findings[0].file.endsWith("diagram.svg"));
-    assert.deepEqual(runValidation(root).filter((f) => f.check !== "C-S8"), []);
+    assert.deepEqual(runValidation(root, { standardDir: STANDARD_DIR }).filter((f) => f.check !== "C-S8"), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -118,7 +119,7 @@ test("through runValidation a fixture with diagram.svg gives one C-S8 finding wi
 test("the rule runs in single-folder mode whatever the scope", () => {
   const dir = folder({ "diagram.svg": "<svg/>" });
   try {
-    const findings = runValidation(null, { contributionDir: dir, scope: { ids: [] } }).filter((f) => f.check === "C-S8");
+    const findings = runValidation(null, { contributionDir: dir, scope: { ids: [] }, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S8");
     assert.equal(findings.length, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });

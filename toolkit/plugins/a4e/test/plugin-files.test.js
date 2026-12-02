@@ -117,3 +117,15 @@ test("THIRD_PARTY.md: the claims-grounding and run-directory rows are idea only,
     assert.doesNotMatch(row, /TBD in task 1[12]|not yet used/);
   }
 });
+
+test("THIRD_PARTY.md: the JOSS checklist rows promise only task 36, and say task 13 copied nothing", () => {
+  const rows = read("THIRD_PARTY.md").split("\n").filter((l) => /^\| openjournals\/joss \|/.test(l));
+  for (const path of ["docs/review_checklist.md", "docs/review_criteria.md"]) {
+    const row = rows.find((r) => r.includes(`| ${path} |`));
+    assert.ok(row, path);
+    assert.doesNotMatch(row, /TBD in task 13/);
+    assert.match(row, /TBD in task 36/);
+    assert.match(row, /task 13 copied nothing/);
+  }
+});
+

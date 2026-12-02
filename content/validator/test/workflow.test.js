@@ -48,6 +48,11 @@ test("pr-tests runs with a read-only token, no secrets and no persisted credenti
   assert.match(runsOf("pr-tests"), /npm ci && npm test/);
 });
 
+test("pr-tests asks for a final standard release on main and in pull requests into main, and nowhere else", () => {
+  assert.equal(jobs["pr-tests"].env.A4E_RELEASE_CHECK,
+    "${{ (github.ref == 'refs/heads/main' || github.base_ref == 'main') && 'final' || '' }}");
+});
+
 test("gate runs main's checks against the pull request's content", () => {
   const checkouts = usesOf("gate", "actions/checkout");
   assert.equal(checkouts.length, 2);
