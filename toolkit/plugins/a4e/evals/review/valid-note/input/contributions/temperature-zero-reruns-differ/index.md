@@ -24,7 +24,7 @@ Five identical requests to Claude Haiku 4.5, each with the request's `temperatur
 
 ## Context
 
-Tests comparing replies word for word at temperature 0 assume a request always returns the same text; this Note shows one that did not. Our regression tests, the checks we rerun after every prompt change, made that assumption. Colleagues with similar tests can check whether theirs make it too.
+Tests comparing replies word for word with `temperature` at 0 assume a request always returns the same text; this Note shows one that did not. Our regression tests, the checks we rerun after every prompt change, made that assumption. Colleagues with similar tests can check whether theirs make it too.
 
 ## Evidence
 
