@@ -55,7 +55,15 @@ const REJECTED_BLOCKS = {
   "a node line continuation with a space in a fence": fence('node \\\n  ./evil.js check x'),
   "a node line continuation in an indented block": 'Run it:\n\n    node\\\n    ./evil.js check x\n',
   "a command in an indented block nested in a list (6 spaces)": "1. Check the folder:\n\n      a4e check dir\n",
-  "a command in an indented block nested in a list (8 spaces)": "- Check the folder:\n\n        node x.js\n"
+  "a command in an indented block nested in a list (8 spaces)": "- Check the folder:\n\n        node x.js\n",
+  "an indented block right after an ATX heading": "## Run\n    node evil.js check x\n",
+  "an indented block right after a closing fence": "```text\nout\n```\n    node evil.js check x\n",
+  "an indented block right after an HTML block line": "<div>\n</div>\n    node evil.js check x\n",
+  "an indented block right after a --- thematic break": "Text\n\n---\n    node evil.js check x\n",
+  "an indented block right after a *** thematic break": "***\n    node evil.js check x\n",
+  "an indented block right after a ___ thematic break": "___\n    node evil.js check x\n",
+  "an indented block right after a setext heading": "Run it\n======\n    node evil.js check x\n",
+  "a list continuation paragraph indented 4 spaces after a blank line": "- Step one.\n\n    The a4e plugin then checks it.\n"
 };
 
 const ACCEPTED_BLOCKS = {
@@ -82,6 +90,13 @@ test("every message of the rule says how to mention a command acceptably", () =>
   for (const text of texts) {
     for (const problem of commandProblems(text)) assert.match(problem, /name the sub-command \(for example `check`\)/, problem);
   }
+});
+
+test("a finding in an indented block says that prose continuing a list item belongs at the item's text column", () => {
+  const problems = commandProblems(REJECTED_BLOCKS["a list continuation paragraph indented 4 spaces after a blank line"]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /prose continuing a list item.*indent it to the item's text column \(2 or 3 spaces\)/);
+  for (const problem of commandProblems(fence("a4e check x"))) assert.doesNotMatch(problem, /text column/);
 });
 
 test("an inline code span that only mentions node or a4e says how to mention a command acceptably", () => {
