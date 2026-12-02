@@ -229,7 +229,8 @@ function guardedGit(exec, dir) {
     const drivers = new Set();
     for (const entry of listing.split("\0")) {
       const key = entry.split("\n")[0];
-      if (key.startsWith("filter.") && key.lastIndexOf(".") > "filter.".length) drivers.add(key.slice("filter.".length, key.lastIndexOf(".")));
+      // filter.<name>.<setting>; the name may be empty (`[filter ""]`, used by `filter=` in .gitattributes).
+      if (key.startsWith("filter.") && key.lastIndexOf(".") >= "filter.".length) drivers.add(key.slice("filter.".length, key.lastIndexOf(".")));
     }
     if ([...drivers].some((name) => name.includes("="))) return false;
     filterGuards = [...drivers].flatMap((name) => ["clean=", "smudge=", "process=", "required=false"].flatMap((setting) => ["-c", `filter.${name}.${setting}`]));

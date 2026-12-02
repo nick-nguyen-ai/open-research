@@ -629,7 +629,7 @@ test("a4e history lists no uncommitted files, and runs nothing, when a filter's 
     const r = history(["."], repo, home);
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(markersIn(markers), []);
-    assert.match(r.out, /\nAdd data\n|\n[0-9a-f]{7,} \d{4}-\d{2}-\d{2} Add data\n/, "the commits are still listed");
+    assert.match(r.out, /\n[0-9a-f]{7,} \d{4}-\d{2}-\d{2} Add data\n/, "the commits are still listed");
     assert.match(r.out, /\nnot committed: not listed, because the repository's settings name a file filter that cannot be switched off safely\n/);
 
     plainGit(repo, home, ["status", "--porcelain"]);
@@ -762,6 +762,33 @@ test("a4e history does not run the person's own Git LFS filter, which would run 
 
     plainGit(repo, home, ["status", "--porcelain"]);
     assert.deepEqual(markersIn(markers), ["extension"], "plain git status runs the extension through the LFS filter");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history switches off a filter driver with an empty name too", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  const markers = join(home, "markers");
+  try {
+    mkdirSync(markers);
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, ".gitattributes"), "*.dat filter=\n");
+    writeFileSync(join(repo, "data.dat"), "same content\n");
+    gitIn(repo, home, ["add", "."]);
+    gitIn(repo, home, ["commit", "-q", "-m", "Add data"]);
+    const config = join(repo, ".git", "config");
+    writeFileSync(config, `${readFileSync(config, "utf8")}[filter ""]\n\tclean = ${markerCommand(join(markers, "clean"))}\n`);
+    makeStatDirty(join(repo, "data.dat"));
+
+    const r = history(["."], repo, home);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(markersIn(markers), []);
+    assert.match(r.out, /\nnot committed: none\n/);
+
+    plainGit(repo, home, ["status", "--porcelain"]);
+    assert.deepEqual(markersIn(markers), ["clean"], "plain git status does run the empty-named filter");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
