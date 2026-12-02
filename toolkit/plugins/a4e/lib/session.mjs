@@ -12,14 +12,14 @@
 //     reviewer-prompt.md  the standard's reviewer prompt
 //     previous.json       from round 2 (review mode): failed items, changed files and the index.md diff
 // Nothing is written unless every step succeeds: a refused or failed prepare leaves no session and no sandbox.
-// `home` (default A4E_HOME, else the user's home folder) and `now` are injectable for tests.
+// `home` (a folder whose .a4e is used; default: a4eHome in config.mjs) and `now` are injectable for tests.
 import { randomBytes } from "node:crypto";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { claudeCodeVersion, defaultExec, defaultHome, loadChecks } from "./config.mjs";
+import { a4eHome, claudeCodeVersion, defaultExec, loadChecks } from "./config.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HANDLE = /^[A-Za-z0-9-]{1,39}$/;
@@ -35,7 +35,7 @@ export class SessionError extends Error {
   }
 }
 
-const sessionsDir = (home) => join(home, ".a4e", "sessions");
+const sessionsDir = (home) => join(a4eHome({ home }), "sessions");
 const MAX_ID_TRIES = 5;
 
 // The one place a sandbox path comes from: <os.tmpdir()>/a4e-sandbox-<session-id>. Anything that is not a
@@ -147,7 +147,7 @@ export function unifiedDiff(oldText, newText, { from = "a", to = "b", context = 
 function previousRound(checks, latest, { dir, home, id, role, manifest }) {
   const card = latest.data;
   const failed = card.failed.map(({ id: fid, kind, what, where, fix }) => ({ id: fid, kind, what, where, fix }));
-  const snapshot = join(home, ".a4e", "rounds", id, role, `round-${two(latest.round)}`, "index.md");
+  const snapshot = join(a4eHome({ home }), "rounds", id, role, `round-${two(latest.round)}`, "index.md");
   const reviewed = card.manifest.find((e) => e.path === "index.md")?.sha256;
   let indexDiff = "unknown";
   if (reviewed && existsSync(snapshot) && statSync(snapshot).isFile() && checks.hashFile(snapshot) === reviewed) {
@@ -211,7 +211,7 @@ function finding(file, message, fix) {
 // the default draws the id's random part from node:crypto)
 //   { status: "unavailable-type", message } | { status: "script-findings", findings }
 //   | { status: "cached", scorecard, file } | { status: "ready", sessionId, sandboxDir, promptPath, reviewers }
-export async function prepare({ dir, mode, role = "author", handle, home = defaultHome(), pluginDir = PLUGIN_DIR, now = new Date(), randomHex = cryptoHex } = {}) {
+export async function prepare({ dir, mode, role = "author", handle, home, pluginDir = PLUGIN_DIR, now = new Date(), randomHex = cryptoHex } = {}) {
   if (mode !== "review" && mode !== "evaluator") throw new SessionError(`mode ${JSON.stringify(mode)} is not available; use review or evaluator`);
   if (mode === "review" && !ROLES.includes(role)) throw new SessionError(`role ${JSON.stringify(role)} is not available yet; reviews run as author`);
   if (typeof handle !== "string" || !HANDLE.test(handle)) {
@@ -314,7 +314,7 @@ export async function prepare({ dir, mode, role = "author", handle, home = defau
 // from the session id and the sandbox path is derived from it, so no path read from a session file is ever
 // removed; an entry whose name is not a session id, or that is not a file, is left alone, and an entry that
 // cannot be removed is skipped and not counted.
-export function cleanSessions({ home = defaultHome(), now = new Date() } = {}) {
+export function cleanSessions({ home, now = new Date() } = {}) {
   const folder = sessionsDir(home);
   if (!existsSync(folder)) return 0;
   let removed = 0;
@@ -494,7 +494,7 @@ function readOutputs(checks, session, outputs) {
 // Uses only the session's frozen values (N01). Throws SessionError when the session cannot be used (it is then
 // removed with its sandbox, except for a mode mismatch or a reviews/ that is not a folder) and ReviewOutputError
 // when an output is not usable (nothing is written and the session stays for a retry).
-export async function finish({ sessionId, outputs, mode, home = defaultHome(), pluginDir = PLUGIN_DIR, now = new Date(), exec = defaultExec } = {}) {
+export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGIN_DIR, now = new Date(), exec = defaultExec } = {}) {
   const checks = await loadChecks(pluginDir);
   const found = readSessionFile(checks, home, sessionId);
   const { session, sandbox } = found;
@@ -580,7 +580,7 @@ export async function finish({ sessionId, outputs, mode, home = defaultHome(), p
 
   // The local snapshot the next round's index.md diff is made from (M17), copied from the verified sandbox.
   if (session.manifest.some((e) => e.path === "index.md")) {
-    const snapshotDir = join(home, ".a4e", "rounds", session.contribution_id, session.role, `round-${nn}`);
+    const snapshotDir = join(a4eHome({ home }), "rounds", session.contribution_id, session.role, `round-${nn}`);
     mkdirSync(snapshotDir, { recursive: true, mode: 0o700 });
     copyFileSync(join(sandbox, "contribution", "index.md"), join(snapshotDir, "index.md"));
   }

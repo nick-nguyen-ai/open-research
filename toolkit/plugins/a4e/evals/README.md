@@ -1,0 +1,156 @@
+# Skill evaluations
+
+Each skill of the a4e plugin comes with evaluation cases that Claude Code's built-in `claude plugin eval` runs and scores. This folder holds those cases, the scripts that build and run them, and the log of every attempt.
+
+Evaluations run **locally, by a person, under WSL2**. They never run in CI (CI makes no model calls, ADR 0002) and never on native Windows. Each run makes model calls on the operator's own Claude Code account.
+
+## Running
+
+From the repository root, inside WSL2:
+
+```
+npm run eval -- <skill> [case] [--runs <n>] [--ablation none|with-without]
+```
+
+`eval.mjs` then:
+
+1. refuses on native Windows with "claude plugin eval needs a sandbox; run this under WSL2";
+2. checks that every `setup.sh` is fresh (`build-scaffold.mjs --check`) and that the skill (and case) exist;
+3. runs, as an argument array with no shell:
+   `claude plugin eval toolkit/plugins/a4e --case "<skill>--<case or *>" --scaffold [--runs <n>] --no-publish --json <tmp>/result.json --ablation <none by default> --trust-plugin --allow-tools Read Write Edit Glob Grep Agent "Bash(node:*)" "Bash(git:*)" "Bash(gh:*)"`;
+4. appends one row per case to `attempts.csv`, prints the table, and exits 1 when any case scored below 1.0 (2 for a usage error, a refusal, a stale scaffold or a run that left no result).
+
+`--trust-plugin` answers the first-run trust question that `claude plugin eval` asks in an untrusted plugin folder, so the non-interactive run cannot block (preflight ruling R14). Pass it only because this is our own plugin. `--ablation none` is the default here because the installed version defaults to `with-without`, which doubles the cost; use `--ablation with-without` to measure the plugin's effect.
+
+WSL2 setup (owner action): install Node.js 20 or later and Claude Code at the version in `compat.json`, sign in, and clone the repository **inside the WSL file system** (for example `~/src/OpenResearch`), not under `/mnt/c` or `/mnt/d`. The installed `claude plugin eval` puts the Windows side out of reach of the sandboxed shell under WSL, so a clone on a Windows drive may be refused or unreadable from the run (inferred from the program's messages, not yet observed).
+
+Do not set any `EVAL_*` variable in your own shell: `claude plugin eval` passes the operator's `EVAL_*` variables into every run, where they would override a case's own.
+
+## Layout
+
+```
+evals/
+  README.md            this file
+  build-scaffold.mjs   writes each case's setup.sh from its input/ folder
+  eval.mjs             runs one skill's cases and logs the attempt
+  attempts.csv         one row per case per attempt, failed ones included (committed)
+  results/             claude plugin eval's own output (ignored by git)
+  probe/workspace/     the harness probe (see "The probe")
+  <skill>/<case>/
+    case.yaml
+    graders/*.md       one built-in grader per file; the file name is the grader's name
+    input/             the fixture project, copied into the workspace by setup.sh
+      .eval-home/      the case's own A4E home (config.json, sessions/, rounds/, reruns/)
+      .eval-platform/  the case's own platform fixture, never the real clone (N45)
+      .eval-bin/       stubs such as gh
+      git-history.yaml optional: the commits setup.sh makes
+    setup.sh           generated; never edit it
+  manual/
+    README.md          the hand-run protocol
+    <skill>--<case>.md a hand-run case
+    runs/<date>--<skill>--<case>.md  a recorded hand run
+```
+
+### case.yaml
+
+```yaml
+schema_version: "1.1"
+name: <skill>--<case>
+description: ...
+tags: [...]                 # one case per skill carries `regression`
+runs: 3
+expected_outcome: ...
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: ...               # what an author would type; never mentions graders
+  max_turns: 60             # unless the task gives other limits
+  timeout_seconds: 1800
+  allowed_tools: [...]      # every tool beyond the read-only set the case needs
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh                 # only when the case needs stubs
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+```
+
+`execution.allowed_tools` is needed as well as the operator's `--allow-tools`: in the installed version, a tool beyond the read-only set (Read, Glob, Grep, Skill and similar) is available in a run only when the case lists it **and** the operator grants it. The installed version also accepts only `EVAL_*` keys in `execution.env`.
+
+Every fixture and every graded file lives inside the workspace, because graders read only workspace files. No file inside `input/` may be named `case.yaml` or `prompt.md` (it would be loaded as a case); `build-scaffold.mjs` refuses one.
+
+## The EVAL_A4E_* variables (evaluations only)
+
+The `a4e` command honours these variables so that each case has its own A4E home, handle and stubs, never the operator's. They exist only for evaluations; a user never sets them. Relative paths resolve against the current folder (the workspace).
+
+| Variable | Replaces |
+|---|---|
+| `EVAL_A4E_HOME` | `~/.a4e`: the folder itself holds `config.json`, `sessions/`, `rounds/`, `reruns/`. It takes precedence over `A4E_HOME`, which replaces the home folder (so `<A4E_HOME>/.a4e`), which takes precedence over the real home. |
+| `EVAL_A4E_HANDLE` | the handle lookup (`git config a4e.handle`, then the signed-in `gh` user); `--handle` still wins |
+| `EVAL_A4E_GH` | the `gh` on the `PATH` |
+| `EVAL_A4E_GIT_LOG` | nothing: every git command `a4e` runs is appended to this file, one line each (`git <args>`) |
+
+## Graders
+
+- Every case has an `outcome` grader of `type: llm` whose criteria restate the case's expected behaviour as its task writes it.
+- The deterministic graders a task names use only `regex` (target `{ source: file, path: <path> }` for a file the skill wrote, or `trace`, or `last_message`), `tool_used` (with `input_match` on the command, for example `a4e\.mjs check`), `tool_order` and `file_exists`.
+- A semantic property, such as the direction of a comparison, is graded by `llm` criteria that state the expected relationship with the numbers, never by a phrase pattern.
+- A grader file is Markdown with YAML frontmatter: `type` and the type's fields; for `llm` the body is the criteria, for `regex` the body is the pattern unless the frontmatter gives `pattern`. A `{ source: file, path }` target needs the file to exist for any match mode.
+
+## Scaffolds
+
+`node toolkit/plugins/a4e/evals/build-scaffold.mjs` writes every case's `setup.sh`: the generated header, `set -euo pipefail`, then each file of `input/` recreated from its bytes embedded as base64 (paths in single quotes; no fixture file is ever run), then, when `input/git-history.yaml` exists, `git init` with its commits. `--check` writes nothing and exits 1 when a committed `setup.sh` differs from a fresh build; `eval.mjs` runs it first and the test suite runs it on every case.
+
+- Executable bit: set on every file under `.eval-bin/` and every file starting with `#!`.
+- `git-history.yaml`: `branch` (default `main`) and `commits`, oldest first, each `{ message, files }` with paths under `input/`. Commits are made as `eval-author <eval-author@example.invalid>` at fixed times from 2026-01-01T00:00:00Z, one minute apart, with signing off, so commit hashes are the same on every run. Unlisted files stay untracked; `.eval-*/` folders go to `.git/info/exclude`.
+- Refused: a path with a quote, backslash or control character, a `..` segment, a symbolic link.
+- `.gitattributes` keeps `input/` byte for byte (`-text`) and `setup.sh` and `attempts.csv` LF, so `--check` passes on Windows and Linux checkouts alike (pinned by `content/validator/test/gitattributes.test.js`).
+
+The command rule in `lib/command-problems.mjs` scans only `skills/**/*.md` and `agents/*.md`, so prompts and graders here may mention commands freely.
+
+## The probe
+
+`probe/workspace/` (case `probe--workspace`) checks the three assumptions every other case relies on. **Status: not yet run.** WSL2 on the build machine has no Node.js or Claude Code yet; installing them is an owner action. Until the probe passes, all three assumptions are **unverified**:
+
+1. the scaffold runs in the run's workspace (grader `scaffold-ran-here`: `probe.txt`, written by `setup.sh`, exists);
+2. `execution.env` reaches shell commands (grader `output-names-eval-home`: the output of `node -e "console.log(process.cwd(), process.env.EVAL_A4E_HOME)"` contains `.eval-home`);
+3. file graders read workspace paths (graders `output-written` and `output-names-eval-home` find `probe-out.txt`).
+
+Run it once, from the repository root inside WSL2:
+
+```
+npm run eval -- probe workspace
+```
+
+Then record here the date, the Claude Code version and the result of each grader. If an assumption fails, record the observed behaviour and change `build-scaffold.mjs` and the variables above to match before any other case is trusted.
+
+What is known without a run (read from the installed program's help and its built-in messages, Claude Code 2.1.331, so still unverified): a scaffold's files are described as created "in the run's working directory"; `execution.env` keys must match `^EVAL_[A-Z0-9_]*$` and are merged into the run's environment; the run's `HOME` is a temporary folder of its own. On this machine `setup.sh` was run with Git Bash in an empty folder and recreated `probe.txt` byte for byte.
+
+## The result file
+
+`eval.mjs` reads `--json` output as `{ cases: [{ name, aggregates: { score, delta? }, arms: { with: [run...] } }] }`. `claude plugin eval --help` does not document this shape; it is the one the installed version's report is built from. `eval.mjs` exits 2 with "the result format may have changed" when a case has no name or score.
+
+## attempts.csv
+
+`date,plugin_version,git_commit,skill,case,runs,score,passed,ablation_delta`: the UTC date, `plugin.json`'s version, the short commit (with `-dirty` when the plugin folder has uncommitted changes), the case, the runs scored, the case score (0 to 1), whether it was 1.0, and the with-minus-without score when `--ablation with-without` ran. Every attempt is appended, passed or failed (N48); rows are never edited or removed.
+
+## Smoke and regression rules (N48)
+
+- Two consecutive passing invocations of a case are a smoke criterion, not an accuracy estimate.
+- One case per skill carries the tag `regression` and is never edited after it first passes.
+
+## Hand-run cases (N46)
+
+A case that needs a reply delivered only when the agent asks (approval gates, "version unknown") cannot be scripted for `claude plugin eval`. It is written as `manual/<skill>--<case>.md` and run by hand; see `manual/README.md`.
+
+## What is committed and what is not (N81)
+
+- Committed: case definitions and their generated `setup.sh`, `attempts.csv`, hand-run scripts and their recorded runs, calibration case lists, gold records and reports, timing CSVs and their write-ups, `docs/skill-feedback.md`.
+- Ignored: `toolkit/plugins/a4e/evals/results/`, `evals/review/runs/`, `evals/end-to-end/runs/`, `.a4e/`.
+- Anything copied from an ignored folder into a committed one is scanned with `a4e scan` first. Transcripts are never committed; a recorded hand run keeps only the relevant lines.
+
+## Differences from the plan, found in Claude Code 2.1.331
+
+- `--trust-plugin` is added to the invocation (first-run trust question; ruling R14).
+- Cases list their tools in `execution.allowed_tools` as well (see case.yaml above).
+- `--ablation` defaults to `with-without` in the installed version; `eval.mjs` passes `none` unless asked.
+- The probe lives at `probe/workspace/` as case `probe--workspace` (ruling C8), with an `outcome` grader and a `scaffold-ran-here` grader besides the two the plan names, and `runs: 1`, `max_turns: 10`, `timeout_seconds: 300` (a one-command task).

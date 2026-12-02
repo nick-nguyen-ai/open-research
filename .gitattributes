@@ -31,3 +31,6 @@ content/**/*.gif binary
 content/**/*.webp binary
 toolkit/plugins/a4e/checks/a4e-checks.mjs text eol=lf
 toolkit/plugins/a4e/bin/a4e.mjs text eol=lf
+toolkit/plugins/a4e/evals/**/input/** -text
+toolkit/plugins/a4e/evals/**/setup.sh text eol=lf
+toolkit/plugins/a4e/evals/attempts.csv text eol=lf

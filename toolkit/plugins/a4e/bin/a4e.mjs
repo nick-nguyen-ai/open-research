@@ -5,7 +5,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, checkPlatform, defaultExec, defaultHome, loadChecks, readConfig, resolveHandle, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, outputTooLarge, prepare } from "../lib/session.mjs";
 
@@ -245,8 +245,9 @@ async function isUserError(err) {
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
 
-// Returns the exit code. `home` and `exec` are injected by tests.
-export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home = defaultHome(), exec = defaultExec } = {}) {
+// Returns the exit code. `home` and `exec` are injected by tests; without `home` the A4E home comes from
+// the environment (a4eHome in lib/config.mjs).
+export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec } = {}) {
   const io = { stdout, stderr };
   try {
     const [command, ...args] = argv;
