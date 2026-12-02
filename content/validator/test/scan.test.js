@@ -239,5 +239,15 @@ test("an all-digit value or a long version suffix after a secret keyword is stil
   for (const text of ["password: 4829173650", "DB_PASSWORD=73920184657201", "token: 1.2.3-a8Fk29dLq0Zx77PqLm3xx"]) {
     assert.deepEqual(scanText(text, safety), [{ kind: "secret", line: 1 }], text);
   }
-  assert.deepEqual(scanText("secret: 9781234567897\ntoken: 0-306-40615-2", safety), []);
+  assert.deepEqual(scanText("secret: 978-1-23456-789-0\ntoken: 0-306-40615-2", safety), []);
+});
+
+test("a mask needs a boundary on both sides, and an ISBN needs its real digit count", () => {
+  for (const text of [
+    "password: Pa55-xxxxQ9z8w7k", "password: 4829-1736-5021-7", "password: 12345-1234567-1234567-9",
+    "token: 978-12345-1234567-1234567-1", "secret: 9781234567897", 'password: "4829173650"'
+  ]) {
+    assert.deepEqual(scanText(text, safety), [{ kind: "secret", line: 1 }], text);
+  }
+  assert.deepEqual(scanText(["token: gpt-4-turbo", "api_key: v1-default", "model_token: claude-3-5", "password: xxxx-xxxx-1"].join("\n"), safety), []);
 });

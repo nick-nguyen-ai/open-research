@@ -94,7 +94,7 @@ test("N7 counts prose inside a list and a table", () => {
   const body = `${words(500)}.\n\n- ${words(400, "item")}\n\n| a | b |\n| --- | --- |\n| ${words(300, "cell")} | x |\n`;
   const f = only(run({ body }), "N7");
   assert.equal(f.length, 1);
-  assert.match(f[0].message, /1,?20\d|1,?2\d\d words|\b12\d\d\b/);
+  assert.match(f[0].message, /1203 words/);
   assert.ok(f[0].fix);
   // The same words without the list and the table are under the limit.
   assert.deepEqual(only(run({ body: `${words(500)}.` }), "N7"), []);

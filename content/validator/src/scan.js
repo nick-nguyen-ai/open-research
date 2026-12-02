@@ -8,7 +8,7 @@ import { isBinary, resolveInside } from "./files.js";
 // number, and a string it does not know is not found. A hit is not appealable.
 //
 // Known limits: a secret split over two lines is not found; an unquoted value is found only when the key names a secret
-// and the value has a digit (10 or more characters) or mixed case (16 or more); a secret in a format not listed above is not found.
+// and the value has a digit (12 or more characters, 10 when all digits) or mixed case (16 or more); a secret in a format not listed above is not found.
 //
 // A hit carries only its kind and line, so no caller can print the matched text by accident.
 
@@ -17,14 +17,21 @@ import { isBinary, resolveInside } from "./files.js";
 const PLACEHOLDER_RE = /^(?:<[^>]*>|\$\{?\w[^\s]*|\{\{.*\}\}|%\w+%|(?:process\.env|os\.environ|os\.getenv|ENV|env)\b.*)$/i;
 // A value holding one of these words is an example, not a secret, but only as a whole word: bounded on both sides by the
 // start or end of the value or a separator (_ - . space < >), so "Gx7kLmYOURq2pZ8wN4" is not skipped. A value that starts
-// with "changeme" is a placeholder, a run of four or more x after a boundary is a mask, and "here" counts only as a last word.
-const PLACEHOLDER_WORDS = /^changeme|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}|here$)/i;
-// A date or timestamp, an ISBN (10 or 13 digits with hyphens, or 978/979 and 10 digits) or a version string (suffix of at most
+// with "changeme" is a placeholder, a run of four or more x between two boundaries, or a value of x and digits only, is a mask, and "here" counts only as a last word.
+const PLACEHOLDER_WORDS = /^changeme|^x{4,}[0-9]*$|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}(?=$|[_\-. <>])|here$)/i;
+// A date or timestamp, an hyphenated ISBN (see isIsbn) or a version string (suffix of at most
 // 20 characters) is a value that can follow a key such as token, not a secret.
-const PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|97[89]\d{10}|97[89]-\d{1,5}-\d{1,7}-\d{1,7}-\d|\d{1,5}-\d{1,7}-\d{1,7}-[\dXx]|v?\d+(?:\.\d+)+(?:[+-][\w.]{1,20})?)$/;
+const PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|v?\d+(?:\.\d+)+(?:[+-][\w.]{1,20})?)$/;
+// A hyphenated ISBN: ISBN-10 is exactly 10 characters without hyphens (the last may be X); ISBN-13 is exactly 13 digits
+// starting 978 or 979. An unhyphenated digit run is never exempt.
+const isIsbn = (v) => {
+  const digits = v.replace(/-/g, "");
+  if (/^\d{1,5}(?:-\d{1,7}){2}-[\dXx]$/.test(v)) return digits.length === 10;
+  return /^97[89](?:-\d{1,7}){4}$/.test(v) && digits.length === 13;
+};
 const isPlaceholder = (v) => {
   const value = v.trim().replace(/^["']|["']$/g, "");
-  return PLACEHOLDER_RE.test(value) || PLACEHOLDER_WORDS.test(value) || PLAIN_VALUE_RE.test(value);
+  return PLACEHOLDER_RE.test(value) || PLACEHOLDER_WORDS.test(value) || PLAIN_VALUE_RE.test(value) || isIsbn(value);
 };
 const isHashOrUuid = (v) => /^[0-9a-f]{32,64}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -38,10 +45,10 @@ function luhn(digits) {
   return sum % 10 === 0;
 }
 
-// An unquoted value is a secret only when it looks like one: 10 or more characters, no placeholder, not a hash or a
+// An unquoted value is a secret only when it looks like one: 12 or more characters (10 when all digits), no placeholder, not a hash or a
 // UUID, and either a digit in it or a mix of upper and lower case at 16 or more characters.
 function looksSecret(v) {
-  if (v.length < 10 || isPlaceholder(v) || isHashOrUuid(v)) return false;
+  if (v.length < (/^\d+$/.test(v) ? 10 : 12) || isPlaceholder(v) || isHashOrUuid(v)) return false;
   return /\d/.test(v) || (v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v));
 }
 
@@ -59,7 +66,7 @@ const SECRET_PATTERNS = [
   { name: "provider-key", re: /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,})/g },
   { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
   { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, accept: (m) => !isPlaceholder(m[1]) },
-  { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{12,})["']`, "gi"), accept: (m) => !isPlaceholder(m[1]) },
+  { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{10,})["']`, "gi"), accept: (m) => (m[1].length >= 12 || /^\d+$/.test(m[1])) && !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{10,})`, "gi"), accept: (m) => looksSecret(m[1]) },
   { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, accept: (m) => luhn(m[0].replace(/\D/g, "")) }
 ];

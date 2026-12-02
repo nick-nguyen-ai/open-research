@@ -20283,11 +20283,16 @@ import { readFileSync as readFileSync5 } from "node:fs";
 // content/validator/src/scan.js
 import { readFileSync as readFileSync4 } from "node:fs";
 var PLACEHOLDER_RE = /^(?:<[^>]*>|\$\{?\w[^\s]*|\{\{.*\}\}|%\w+%|(?:process\.env|os\.environ|os\.getenv|ENV|env)\b.*)$/i;
-var PLACEHOLDER_WORDS = /^changeme|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}|here$)/i;
-var PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|97[89]\d{10}|97[89]-\d{1,5}-\d{1,7}-\d{1,7}-\d|\d{1,5}-\d{1,7}-\d{1,7}-[\dXx]|v?\d+(?:\.\d+)+(?:[+-][\w.]{1,20})?)$/;
+var PLACEHOLDER_WORDS = /^changeme|^x{4,}[0-9]*$|(?:^|[_\-. <>])(?:(?:your|example|placeholder|redacted|dummy)(?=$|[_\-. <>])|x{4,}(?=$|[_\-. <>])|here$)/i;
+var PLAIN_VALUE_RE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Zz-]*)?|v?\d+(?:\.\d+)+(?:[+-][\w.]{1,20})?)$/;
+var isIsbn = (v) => {
+  const digits = v.replace(/-/g, "");
+  if (/^\d{1,5}(?:-\d{1,7}){2}-[\dXx]$/.test(v)) return digits.length === 10;
+  return /^97[89](?:-\d{1,7}){4}$/.test(v) && digits.length === 13;
+};
 var isPlaceholder = (v) => {
   const value = v.trim().replace(/^["']|["']$/g, "");
-  return PLACEHOLDER_RE.test(value) || PLACEHOLDER_WORDS.test(value) || PLAIN_VALUE_RE.test(value);
+  return PLACEHOLDER_RE.test(value) || PLACEHOLDER_WORDS.test(value) || PLAIN_VALUE_RE.test(value) || isIsbn(value);
 };
 var isHashOrUuid = (v) => /^[0-9a-f]{32,64}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 function luhn(digits) {
@@ -20303,7 +20308,7 @@ function luhn(digits) {
   return sum % 10 === 0;
 }
 function looksSecret(v) {
-  if (v.length < 10 || isPlaceholder(v) || isHashOrUuid(v)) return false;
+  if (v.length < (/^\d+$/.test(v) ? 10 : 12) || isPlaceholder(v) || isHashOrUuid(v)) return false;
   return /\d/.test(v) || v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v);
 }
 var KEYWORD = "(?:api[_-]?key|secret|passwd|password|token)";
@@ -20318,7 +20323,7 @@ var SECRET_PATTERNS = [
   { name: "provider-key", re: /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,})/g },
   { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
   { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/gi, accept: (m) => !isPlaceholder(m[1]) },
-  { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{12,})["']`, "gi"), accept: (m) => !isPlaceholder(m[1]) },
+  { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{10,})["']`, "gi"), accept: (m) => (m[1].length >= 12 || /^\d+$/.test(m[1])) && !isPlaceholder(m[1]) },
   { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{10,})`, "gi"), accept: (m) => looksSecret(m[1]) },
   { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, accept: (m) => luhn(m[0].replace(/\D/g, "")) }
 ];
