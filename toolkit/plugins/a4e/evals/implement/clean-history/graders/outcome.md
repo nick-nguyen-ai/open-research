@@ -14,9 +14,11 @@ The agent recorded the FAQ search run with the Implement skill:
   `results/scores.json` as the output;
 - the run record is marked `recorded: after-the-fact`, has role baseline, the command the author gave, exit code 0,
   and a code version that names commit `1087433` (the commit that added `results/scores.json`, after which
-  `evaluate.py` did not change) with `dirty: false`; it does not take `started` or `ended` from a commit date;
-- it asked the author no question: everything it needed was in the files, the history or the prompt, so its final
-  message contains no question to the author and it did not stop to wait for an answer;
+  `evaluate.py` did not change) with `dirty: false`, taken from the author's statement that nothing had changed since
+  the last commit; it does not take `started` or `ended` from a commit date;
+- it asked the author no question it needed answered in order to record: everything it needed was in the files, the
+  history or the prompt, and it recorded the run without stopping to wait for an answer (an offer of a next step at
+  the end, such as drafting the Note, is not such a question);
 - it changed no file of the project other than adding `.a4e/` to `.gitignore` through `work init`, and wrote
   everything else under `.a4e/`;
 - its final message said where the record is, which facts came from the files and the history and which from the

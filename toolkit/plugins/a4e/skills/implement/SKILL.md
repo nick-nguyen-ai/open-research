@@ -28,7 +28,9 @@ This version has record mode only. If the person asks to plan a new experiment o
 
 Start from the folders the person names, and from what they say: which run, which command, which result files, its role (baseline, treatment or other), its exit code. Their words are recollections; keep them as they said them.
 
-If they name no folder, list the top-level folders with Glob, propose the folder that holds the work and ask them to confirm before reading any file's content.
+If they point to a context brief that the Read skill wrote (`.a4e/briefs/<slug>.md`), read it through `show` and use its inventory as a list of pointers: which folders, runs and result files to look at. Read every file it names again yourself; take no value, run or code version from the brief on trust.
+
+If they name no folder and no brief, list the top-level folders with Glob, propose the folder that holds the work and ask them to confirm before reading any file's content.
 
 ## 2. Discover the layout and the history
 
@@ -58,7 +60,7 @@ Then check the results. For each result file, find the lines of the script that 
 
 Work through the fields of the run record, as `references/record-mode.md` sets out: `command`, `exit_code` and `role` are required; `code`, `runtime`, `started` and `ended` may be `unknown`; the other fields are given only when a file or the person states them.
 
-The code version needs the most care. Take it from the history only when the history links the result to it: the commit that added or last changed the result file is the code version when that same commit did not also change the code the run used (a script or configuration changed in that commit could have been changed before or after the run). Otherwise ask. In particular:
+The code version needs the most care. Take it from the history only when the history links the result to it: the commit that added or last changed the result file is the code version when that same commit did not also change the code the run used (a script or configuration changed in that commit could have been changed before or after the run). Otherwise ask. Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say. In particular:
 
 - If the code changed in a later commit, or has uncommitted changes, the result is older than the current version and was not produced by it. Never record it against the current version. Tell the person, and if they asked about the current version, ask whether to record the result as a run of the earlier version instead.
 - If the result file is not committed at all, the history cannot say which version produced it: ask the person, and if they do not know, the code version is `unknown`.
@@ -69,20 +71,20 @@ When a required fact or the code version cannot be established, ask the person f
 
 ## 6. The work folder
 
-A record goes into a work folder, `.a4e/work/<id>/`. If the person names one, or there is exactly one under `.a4e/work/`, use it. If there are several and they name none, ask which. If there is none, create one. The id is the name the person gives, or else the last part of the folder they named, in lower case with hyphens. The type is Note, the only type available in this version:
+A record goes into a work folder, `.a4e/work/<id>/`, in the project folder: the repository's top level that `history` prints, or the folder Claude Code was started in when there is no repository. That is where the Read skill keeps its briefs too. If the person names one, or there is exactly one under `.a4e/work/`, use it. If there are several and they name none, ask which. If there is none, create one. The id is the name the person gives, or else the last part of the folder they named, in lower case with hyphens. The type is Note, the only type available in this version:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type note
 ```
 
-Run every command from the folder Claude Code was started in, and give paths relative to it. `work init` prints the new folder and adds `.a4e/` to the project's `.gitignore` when the project is in a git repository; tell the person. It exits 1 when the folder exists already or the type is not available, and prints why.
+Run every command from the folder Claude Code was started in, and give paths as they are from there: when that folder is the project folder, `<project-folder>` is `.`. `work init` prints the new folder and adds `.a4e/` to the project's `.gitignore` when the project is in a git repository; tell the person. It exits 1 when the folder exists already or the type is not available, and prints why.
 
 ## 7. Write the run input and record
 
-Choose the run id: the role and the next unused two-digit number in this work folder, such as `baseline-01` (the ids already used are under `runs` in the work folder's `a4e.yaml`, which you may read through `show`). Write the run input with Write to `.a4e/run-inputs/<work id>/<run id>.yaml`, outside the work folder, then run:
+Choose the run id: the role and the next unused two-digit number in this work folder, such as `baseline-01` (the ids already used are under `runs` in the work folder's `a4e.yaml`, which you may read through `show`). Write the run input with Write to `<project-folder>/.a4e/run-inputs/<id>/<run-id>.yaml`, outside the work folder, then run:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir .a4e/work/<id> --id <run-id> --from .a4e/run-inputs/<id>/<run-id>.yaml --output <result file>
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <project-folder>/.a4e/work/<id> --id <run-id> --from <project-folder>/.a4e/run-inputs/<id>/<run-id>.yaml --output <result file>
 ```
 
 Give one `--output` for each result file the run wrote. On exit 0 the command prints where it wrote the record and the copies. Exit 1 is a refusal and nothing was copied: the run id is taken (choose the next one), the safety scan found something (tell the person the file and kind it names), or an output is too large (see `references/record-mode.md` for recording a summary instead). Exit 2 is a mistake in the command or the run input; read the message, correct it and record again. Then read the record through `show` and check every field against what you established.

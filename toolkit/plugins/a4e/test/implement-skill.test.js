@@ -100,8 +100,12 @@ test("the skill states the record-mode rules", () => {
     "Implement writes no run record for that result",
     "Implement never runs the person's code",
     "Implement writes only under `.a4e/` in the person's project.",
-    "`recorded: after-the-fact`"
+    "`recorded: after-the-fact`",
+    "Read every file it names again yourself; take no value, run or code version from the brief on trust.",
+    "Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say.",
+    "the repository's top level that `history` prints, or the folder Claude Code was started in when there is no repository"
   ]) assert.ok(skill.includes(rule), `SKILL.md: ${rule}`);
+  assert.ok(flat(read(GUIDE)).includes("`dirty` comes from the person"), "record-mode.md: dirty");
   assert.ok(skill.includes("references/record-mode.md"), "the reference file");
 });
 
@@ -111,7 +115,7 @@ test("the skill runs no git itself: history, show, work init and record in the a
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>',
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>',
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type note',
-    'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir .a4e/work/<id> --id <run-id> --from'
+    'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <project-folder>/.a4e/work/<id> --id <run-id> --from'
   ]) assert.ok(skill.includes(command), `SKILL.md: ${command}`);
   assert.ok(skill.includes("Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history`."));
   assert.ok(skill.includes("A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own."));
@@ -285,12 +289,13 @@ test("the implement runs are listed as owed, the hand-run case included", () => 
   for (const name of ["clean-history", "old-result-file", "hard-coded-output", "implement--version-unknown"]) assert.ok(row.includes(name), `${name} is owed`);
 });
 
-test("THIRD_PARTY.md records what Task 30 used: the AI-Scientist-v3 rows and the Curie idea", () => {
+test("THIRD_PARTY.md records the Task 30 rows as not read (idea only, nothing copied) and the Curie idea", () => {
   const text = read("THIRD_PARTY.md");
-  const used = text.slice(text.indexOf("## Used"), text.indexOf("## Not pinned here"));
+  const pinned = text.slice(text.indexOf("## Pinned, not yet used"), text.indexOf("## Used"));
   for (const path of ["src/prompts/harness_edit.md L22-53", "src/prompts/shared/evaluator_reproducibility.md"]) {
-    const row = used.split("\n").find((l) => l.includes(path));
-    assert.ok(row && row.includes("skills/implement"), `${path} is in Used with the implement skill as destination`);
+    const row = pinned.split("\n").find((l) => l.includes(path));
+    assert.ok(row, `${path} stays in the pinned table: its file was not read`);
+    assert.ok(row.includes("idea only") && row.includes("skills/implement") && row.includes("the upstream file was not read"), row);
   }
   assert.ok(!text.includes("TBD in task 30"), "no row is left waiting for task 30");
   assert.match(text, /Just-Curieous\/Curie[^\n]*Task 30[^\n]*idea only/);

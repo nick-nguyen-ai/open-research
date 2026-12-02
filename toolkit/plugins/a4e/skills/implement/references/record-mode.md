@@ -11,7 +11,7 @@ An observed fact is something you can point at: a line a file holds (read throug
 | `command` | the person's shell history file (the one they named) or a README shows the command that wrote the result, and nothing contradicts it | ask; if they do not know, `unknown` |
 | `exit_code` | rarely: a log the run wrote that states its exit code | ask; if they do not know, `unknown` |
 | `role` | the person says it (baseline, treatment or other) | ask; it has no `unknown` |
-| `code` | the history links the result to a commit (see below) | ask; if they do not know, `unknown` |
+| `code` | the history links the result to a commit (see below); `dirty` always comes from the person | ask; if they do not know, `unknown` |
 | `runtime`, `started`, `ended` | a file the run wrote states them | `unknown`; do not ask unless the person offers them |
 | `seeds`, `settings`, `models`, `data`, `hardware` | a file the run used or wrote states them, or the person says them | leave the field out |
 | `synthetic` | the person declares that the data is synthetic and names its generator | leave it out |
@@ -36,7 +36,7 @@ Write the commit in quotes: a short hash can be all digits, and without quotes Y
 
 Find the commit that added or last changed the result file in the `history` list. Then look at the code the run used (the script, and any configuration or prompt file it reads):
 
-- The code did not change in that commit, and no commit between its own last change and that commit changed it: the code version is that commit, with `dirty: false`. The history cannot show edits that were never committed, so say in your summary that `dirty: false` means "no change the history shows".
+- The code did not change in that commit: the commit is the code version. `dirty` is a different fact: whether the code had changes that were not committed when the run was made. The history cannot show that, so `dirty` comes from the person. Use what they said (for example "nothing had changed since my last commit" is `dirty: false`); if they did not say, ask. If they do not know, the code version as a whole is `code: unknown`, because `code` needs all three fields.
 - The code changed in the same commit as the result: the result may come from the code before or after that change. Ask.
 - The code changed in a later commit, or is listed as not committed: the result is older than the current code and was not produced by it. Never record it against the current version. The earlier commit above may still be its code version; when the person asked about the current version, tell them what you found and ask whether to record the result as a run of the earlier version.
 - The result file is not committed, or under `state not known`: the history cannot link it to any version. Ask; if the person does not know, write `code: unknown`.
@@ -57,7 +57,7 @@ When you find one, do not record that result. Tell the person what you found, wi
 
 ## The run input file
 
-Write the run input with Write to `.a4e/run-inputs/<work id>/<run id>.yaml`. It lies outside the work folder, so it never becomes part of the contribution. It holds `role` and the `supplied` fields, exactly as established:
+Write the run input with Write to `<project-folder>/.a4e/run-inputs/<id>/<run-id>.yaml`, where the project folder is the one that holds `.a4e/work/` (see `SKILL.md`, step 6). It lies outside the work folder, so it never becomes part of the contribution. It holds `role` and the `supplied` fields, exactly as established:
 
 ```yaml
 role: baseline
@@ -97,7 +97,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> -
 This follows release 2026.12.5 of the A4E standard, in which the Note is the only available contribution type. Tell the person what applies to their record.
 
 - `exit_code: unknown`: the record cannot back a result value. The script checks refuse a registered result whose run's exit code is not 0 (check C-S3). Its outputs still count as evidence that exists (check N3.s), and the script checks allow such an output to be the artifact of an observation, which names no run.
-- `exit_code: 0` with `code`, `command`, `runtime`, `started` or `ended` as `unknown`: the script checks allow the record to back a result value, because they check only the exit code, that the run lists the file and that the file's hash matches. Whether the record is enough for a reader to reproduce the result (check N3.r) and whether a claim goes beyond it (N4, C-R4) is for the reviewer to judge. The standard has no rule that settles how a reviewer weighs an unknown code version or command; say so plainly, and do not promise a pass.
+- `exit_code: 0` with `code`, `command`, `runtime`, `started` or `ended` as `unknown`: the script checks allow the record to back a result value, because they check only the exit code, that the run lists the file and that the file's hash matches. Whether the record is enough for a reader to reproduce the result (check N3.r) and whether a claim goes beyond it (N4, C-R4) is for the reviewer to decide. The standard has no rule that settles how a reviewer weighs an unknown code version or command; say so plainly, and do not promise a pass.
 - Tutorials, Technical reports and Papers are not available in this version, and the standard has no checks for them yet, so nothing can be said about what a record supports there.
 
 ## Honest records
