@@ -21,14 +21,14 @@ A demo reranker contribution used as a watchlist resulting_contribution target.
 
 Context body long enough to satisfy the template minimum length rule for findings here.
 
-## Technique
-
-Rerank the top candidates with a small cross-encoder.
-
 ## Evidence
 
 Ndcg rose on the demo eval set.
 
-## How to replicate
+## Limitations
 
-Run the demo bundle.
+This is a demo and measures nothing.
+
+## References
+
+None.

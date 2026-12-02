@@ -21,10 +21,14 @@ Caching the shared prefix lowered the cost per case. [claim:cost-drop]
 
 The nightly suite repeats one long system prompt for every case. Prefix caching avoids repeated work. [claim:prior-cache]
 
-## Technique
-
-Mark the shared prefix as cacheable and keep case text after it.
-
 ## Evidence
 
 Cost fell from 0.42 to 0.17 dollars per case. [claim:cost-drop]
+
+## Limitations
+
+One suite was measured.
+
+## References
+
+None.

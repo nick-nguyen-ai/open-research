@@ -1,5 +1,6 @@
 import { join, posix } from "node:path";
 import { getValidator } from "../schemas.js";
+import { unavailableTypeMessage } from "../standard.js";
 
 export const CHECKS = ["C-S1", "C-S3", "C-S5"];
 
@@ -139,21 +140,33 @@ function findingFor(file, errors, { check = "C-S1", place = "the frontmatter" } 
   return { file, rule: "schema", check, message: messages.join("; "), fix: fixes.join("; ") };
 }
 
-export function check(content) {
+export function check(content, ctx) {
   const findings = [];
 
   const validate = getValidator("contribution");
   for (const c of content.contributions) {
     if (!validate(c.frontmatter)) {
       findings.push(findingFor(c.file, validate.errors));
-    } else if (c.frontmatter.id !== c.dirName) {
-      findings.push({
-        file: c.file,
-        rule: "schema",
-        check: "C-S1",
-        message: `frontmatter id "${c.frontmatter.id}" must match directory name "${c.dirName}"`,
-        fix: `rename the folder to "${c.frontmatter.id}" or set id to "${c.dirName}"`
-      });
+    } else {
+      if (c.frontmatter.id !== c.dirName) {
+        findings.push({
+          file: c.file,
+          rule: "schema",
+          check: "C-S1",
+          message: `frontmatter id "${c.frontmatter.id}" must match directory name "${c.dirName}"`,
+          fix: `rename the folder to "${c.frontmatter.id}" or set id to "${c.dirName}"`
+        });
+      }
+      // A type the schema knows but the standard has no file for is not available yet (spec 6.1).
+      if (ctx?.standard && !ctx.standard.types[c.frontmatter.type]) {
+        findings.push({
+          file: c.file,
+          rule: "schema",
+          check: "C-S1",
+          message: unavailableTypeMessage(ctx.standard, c.frontmatter.type),
+          fix: "Choose an available type, or wait for a plugin release that adds it."
+        });
+      }
     }
   }
 

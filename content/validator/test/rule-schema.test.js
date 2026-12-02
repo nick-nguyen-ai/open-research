@@ -220,3 +220,27 @@ test("every finding carries the check id and a non-empty fix", () => {
     assert.ok(f.fix.trim().length > 0, JSON.stringify(f));
   }
 });
+
+// ---- type availability (spec 6.1) ----------------------------------------------------------------
+
+import { loadStandard, unavailableTypeMessage } from "../src/standard.js";
+import { STANDARD_DIR } from "./standard-dir.js";
+
+const standard = loadStandard(STANDARD_DIR);
+
+function runWithStandard(frontmatter) {
+  return check(content({ contributions: [{ dirName: "prompt-cache-evals", dir: "d", file: "f", frontmatter, body: "", raw: "" }] }), { standard });
+}
+
+test("a type the standard has no file for gives one C-S1 finding with the unavailable-type message", () => {
+  const findings = runWithStandard({ ...goodFm, type: "tutorial" });
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S1");
+  assert.equal(findings[0].message, unavailableTypeMessage(standard, "tutorial"));
+  assert.match(findings[0].message, /^Tutorials are not available in version \S+ of the A4E standard\. Available types: Note\.$/);
+  assert.equal(findings[0].fix, "Choose an available type, or wait for a plugin release that adds it.");
+});
+
+test("an available type gives no availability finding", () => {
+  assert.deepEqual(runWithStandard(goodFm), []);
+});

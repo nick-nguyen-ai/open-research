@@ -1,34 +1,34 @@
-export const REQUIRED_HEADINGS = {
-  "technical-report": ["Abstract", "Background", "Method", "Results", "Discussion", "How to replicate"],
-  paper: ["Abstract", "Introduction", "Related work", "Method", "Results", "Discussion", "Conclusion", "How to replicate"],
-  tutorial: ["You'll need", "You'll build", "Steps", "Wrap-up"],
-  note: []
-};
+// C-S2: every section the type's template requires is present. The sections come from the
+// standard's type file (`sections.required`, plus each `when` group whose condition holds for the
+// contribution's frontmatter), not from this file. A contribution whose type the standard does not
+// have is the schema rule's finding (C-S1), so it is skipped here.
+import { sectionOf } from "../prose.js";
+import { appliesTo } from "../standard.js";
 
-export const CHECKS = [];
+export const CHECKS = ["C-S2"];
 
-export function check(content) {
+function requiredSections(type, frontmatter) {
+  const required = [...type.sections.required];
+  for (const group of type.sections.when ?? []) {
+    if (appliesTo(group.applies_when, frontmatter)) required.push(...group.required);
+  }
+  return [...new Set(required)];
+}
+
+export function check(content, ctx) {
   const findings = [];
   for (const c of content.contributions) {
-    const required = REQUIRED_HEADINGS[c.frontmatter.type];
-    if (!required) continue; // unknown type is the schema rule's finding, not ours
-    const headings = [...c.body.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]);
-    for (const h of required) {
-      if (!headings.includes(h)) {
-        findings.push({
-          file: c.file,
-          rule: "template",
-          message: `missing required section "## ${h}" for type "${c.frontmatter.type}"`,
-          fix: `add a "## ${h}" heading and its content to index.md`
-        });
-      }
-    }
-    if (c.body.trim().length < 100) {
+    const type = ctx.standard.types[c.frontmatter.type];
+    if (!type) continue;
+    for (const heading of requiredSections(type, c.frontmatter)) {
+      // sectionOf reads `##` headings only and ignores headings inside code and comments.
+      if (sectionOf(c.body, heading)) continue;
       findings.push({
         file: c.file,
         rule: "template",
-        message: "body is under 100 characters - add substance before publishing",
-        fix: "write the body of the contribution; it must be at least 100 characters"
+        check: "C-S2",
+        message: `missing required section "## ${heading}" for type "${c.frontmatter.type}"`,
+        fix: `add a "## ${heading}" heading and its content to index.md`
       });
     }
   }

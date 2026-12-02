@@ -189,3 +189,24 @@ export function applicableChecks(standard, frontmatter) {
   if (!type) throw new Error(`type ${JSON.stringify(frontmatter?.type)} is not available in this standard`);
   return [...standard.common, ...type.checks].filter((c) => appliesTo(c.applies_when, frontmatter));
 }
+
+// How a type is named to a person: "Note" for one, "Notes" for several. The order is the order
+// the types are listed in a message.
+const TYPE_NAMES = {
+  note: ["Note", "Notes"],
+  tutorial: ["Tutorial", "Tutorials"],
+  "technical-report": ["Technical report", "Technical reports"],
+  paper: ["Paper", "Papers"]
+};
+const name = (type, plural) => TYPE_NAMES[type]?.[plural ? 1 : 0] ?? String(type);
+
+// The one message every skill and the script checks give for a type the standard does not have
+// (spec 6.1, "Available types"), for example "Technical reports are not available in version
+// 2026.12.1 of the A4E standard. Available types: Note."
+export function unavailableTypeMessage(standard, type) {
+  const order = Object.keys(TYPE_NAMES);
+  const rank = (t) => (order.includes(t) ? order.indexOf(t) : order.length);
+  const available = Object.keys(standard.types).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  return `${name(type, true)} are not available in version ${standard.version.criteria_version} of the A4E standard. ` +
+    `Available types: ${available.map((t) => name(t, false)).join(", ")}.`;
+}

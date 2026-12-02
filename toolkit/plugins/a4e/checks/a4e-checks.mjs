@@ -16,8 +16,8 @@ var __commonJS = (cb, mod) => function __require2() {
   return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
 };
 var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
+  for (var name2 in all)
+    __defProp(target, name2, { get: all[name2], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -130,8 +130,8 @@ var require_kind_of = __commonJS({
       if (val instanceof RegExp) return true;
       return typeof val.flags === "string" && typeof val.ignoreCase === "boolean" && typeof val.multiline === "boolean" && typeof val.global === "boolean";
     }
-    function isGeneratorFn(name, val) {
-      return ctorName(name) === "GeneratorFunction";
+    function isGeneratorFn(name2, val) {
+      return ctorName(name2) === "GeneratorFunction";
     }
     function isGeneratorObj(val) {
       return typeof val.throw === "function" && typeof val.return === "function" && typeof val.next === "function";
@@ -391,8 +391,8 @@ var require_mark = __commonJS({
   "node_modules/js-yaml/lib/js-yaml/mark.js"(exports2, module2) {
     "use strict";
     var common = require_common();
-    function Mark(name, buffer, position, line, column) {
-      this.name = name;
+    function Mark(name2, buffer, position, line, column) {
+      this.name = name2;
       this.buffer = buffer;
       this.position = position;
       this.line = line;
@@ -477,9 +477,9 @@ var require_type = __commonJS({
     }
     function Type(tag, options2) {
       options2 = options2 || {};
-      Object.keys(options2).forEach(function(name) {
-        if (TYPE_CONSTRUCTOR_OPTIONS.indexOf(name) === -1) {
-          throw new YAMLException('Unknown option "' + name + '" is met in definition of "' + tag + '" YAML type.');
+      Object.keys(options2).forEach(function(name2) {
+        if (TYPE_CONSTRUCTOR_OPTIONS.indexOf(name2) === -1) {
+          throw new YAMLException('Unknown option "' + name2 + '" is met in definition of "' + tag + '" YAML type.');
         }
       });
       this.tag = tag;
@@ -510,12 +510,12 @@ var require_schema = __commonJS({
     var common = require_common();
     var YAMLException = require_exception();
     var Type = require_type();
-    function compileList(schema, name, result) {
+    function compileList(schema, name2, result) {
       var exclude = [];
       schema.include.forEach(function(includedSchema) {
-        result = compileList(includedSchema, name, result);
+        result = compileList(includedSchema, name2, result);
       });
-      schema[name].forEach(function(currentType) {
+      schema[name2].forEach(function(currentType) {
         result.forEach(function(previousType, previousIndex) {
           if (previousType.tag === currentType.tag && previousType.kind === currentType.kind) {
             exclude.push(previousIndex);
@@ -1554,7 +1554,7 @@ var require_loader = __commonJS({
       }
     }
     var directiveHandlers = {
-      YAML: function handleYamlDirective(state, name, args) {
+      YAML: function handleYamlDirective(state, name2, args) {
         var match, major, minor;
         if (state.version !== null) {
           throwError(state, "duplication of %YAML directive");
@@ -1577,7 +1577,7 @@ var require_loader = __commonJS({
           throwWarning(state, "unsupported YAML version of the document");
         }
       },
-      TAG: function handleTagDirective(state, name, args) {
+      TAG: function handleTagDirective(state, name2, args) {
         var handle, prefix;
         if (args.length !== 2) {
           throwError(state, "TAG directive accepts exactly two arguments");
@@ -3101,9 +3101,9 @@ var require_js_yaml = __commonJS({
     "use strict";
     var loader = require_loader();
     var dumper = require_dumper();
-    function deprecated(name) {
+    function deprecated(name2) {
       return function() {
-        throw new Error("Function " + name + " is deprecated and cannot be used.");
+        throw new Error("Function " + name2 + " is deprecated and cannot be used.");
       };
     }
     module2.exports.Type = require_type();
@@ -3259,18 +3259,18 @@ var require_defaults = __commonJS({
 var require_engine = __commonJS({
   "node_modules/gray-matter/lib/engine.js"(exports2, module2) {
     "use strict";
-    module2.exports = function(name, options2) {
-      let engine = options2.engines[name] || options2.engines[aliase(name)];
+    module2.exports = function(name2, options2) {
+      let engine = options2.engines[name2] || options2.engines[aliase(name2)];
       if (typeof engine === "undefined") {
-        throw new Error('gray-matter engine "' + name + '" is not registered');
+        throw new Error('gray-matter engine "' + name2 + '" is not registered');
       }
       if (typeof engine === "function") {
         engine = { parse: engine };
       }
       return engine;
     };
-    function aliase(name) {
-      switch (name.toLowerCase()) {
+    function aliase(name2) {
+      switch (name2.toLowerCase()) {
         case "js":
         case "javascript":
           return "javascript";
@@ -3282,7 +3282,7 @@ var require_engine = __commonJS({
         case "yml":
           return "yaml";
         default: {
-          return name;
+          return name2;
         }
       }
     }
@@ -3810,8 +3810,8 @@ var require_directives = __commonJS({
           this.atNextDocument = false;
         }
         const parts = line.trim().split(/[ \t]+/);
-        const name = parts.shift();
-        switch (name) {
+        const name2 = parts.shift();
+        switch (name2) {
           case "%TAG": {
             if (parts.length !== 2) {
               onError(0, "%TAG directive should contain exactly two parts");
@@ -3839,7 +3839,7 @@ var require_directives = __commonJS({
             }
           }
           default:
-            onError(0, `Unknown directive ${name}`, true);
+            onError(0, `Unknown directive ${name2}`, true);
             return false;
         }
       }
@@ -3948,9 +3948,9 @@ var require_anchors = __commonJS({
     }
     function findNewAnchor(prefix, exclude) {
       for (let i = 1; true; ++i) {
-        const name = `${prefix}${i}`;
-        if (!exclude.has(name))
-          return name;
+        const name2 = `${prefix}${i}`;
+        if (!exclude.has(name2))
+          return name2;
       }
     }
     function createNodeAnchors(doc, prefix) {
@@ -4985,8 +4985,8 @@ var require_stringify2 = __commonJS({
         tagObj = tags.find((t) => t.nodeClass && obj instanceof t.nodeClass);
       }
       if (!tagObj) {
-        const name = obj?.constructor?.name ?? (obj === null ? "null" : typeof obj);
-        throw new Error(`Tag not resolved for ${name} value`);
+        const name2 = obj?.constructor?.name ?? (obj === null ? "null" : typeof obj);
+        throw new Error(`Tag not resolved for ${name2} value`);
       }
       return tagObj;
     }
@@ -6985,11 +6985,11 @@ var require_Document = __commonJS({
        * `name` will be used as a prefix for a new unique anchor.
        * If `name` is undefined, the generated anchor will use 'a' as a prefix.
        */
-      createAlias(node, name) {
+      createAlias(node, name2) {
         if (!node.anchor) {
           const prev = anchors.anchorNames(this);
           node.anchor = // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-          !name || prev.has(name) ? anchors.findNewAnchor(name || "a", prev) : name;
+          !name2 || prev.has(name2) ? anchors.findNewAnchor(name2 || "a", prev) : name2;
         }
         return new Alias.Alias(node.anchor);
       }
@@ -7208,9 +7208,9 @@ var require_errors = __commonJS({
   "node_modules/yaml/dist/errors.js"(exports2) {
     "use strict";
     var YAMLError = class extends Error {
-      constructor(name, pos, code, message) {
+      constructor(name2, pos, code, message) {
         super();
-        this.name = name;
+        this.name = name2;
         this.code = code;
         this.message = message;
         this.pos = pos;
@@ -7850,8 +7850,8 @@ var require_resolve_flow_collection = __commonJS({
       if (ce?.source === expectedEnd)
         cePos = ce.offset + ce.source.length;
       else {
-        const name = fcName[0].toUpperCase() + fcName.substring(1);
-        const msg = atRoot ? `${name} must end with a ${expectedEnd}` : `${name} in block collection must be sufficiently indented and end with a ${expectedEnd}`;
+        const name2 = fcName[0].toUpperCase() + fcName.substring(1);
+        const msg = atRoot ? `${name2} must end with a ${expectedEnd}` : `${name2} in block collection must be sufficiently indented and end with a ${expectedEnd}`;
         onError(offset, atRoot ? "MISSING_CHAR" : "BAD_INDENT", msg);
         if (ce && ce.source.length !== 1)
           ee.unshift(ce);
@@ -11025,9 +11025,9 @@ var require_scope = __commonJS({
     exports2.ValueScope = exports2.ValueScopeName = exports2.Scope = exports2.varKinds = exports2.UsedValueState = void 0;
     var code_1 = require_code();
     var ValueError = class extends Error {
-      constructor(name) {
-        super(`CodeGen: "code" for ${name} not defined`);
-        this.value = name.value;
+      constructor(name2) {
+        super(`CodeGen: "code" for ${name2} not defined`);
+        this.value = name2.value;
       }
     };
     var UsedValueState;
@@ -11094,8 +11094,8 @@ var require_scope = __commonJS({
         var _a;
         if (value.ref === void 0)
           throw new Error("CodeGen: ref must be passed in value");
-        const name = this.toName(nameOrPrefix);
-        const { prefix } = name;
+        const name2 = this.toName(nameOrPrefix);
+        const { prefix } = name2;
         const valueKey = (_a = value.key) !== null && _a !== void 0 ? _a : value.ref;
         let vs = this._values[prefix];
         if (vs) {
@@ -11105,12 +11105,12 @@ var require_scope = __commonJS({
         } else {
           vs = this._values[prefix] = /* @__PURE__ */ new Map();
         }
-        vs.set(valueKey, name);
+        vs.set(valueKey, name2);
         const s = this._scope[prefix] || (this._scope[prefix] = []);
         const itemIndex = s.length;
         s[itemIndex] = value.ref;
-        name.setValue(value, { property: prefix, itemIndex });
-        return name;
+        name2.setValue(value, { property: prefix, itemIndex });
+        return name2;
       }
       getValue(prefix, keyOrRef) {
         const vs = this._values[prefix];
@@ -11119,17 +11119,17 @@ var require_scope = __commonJS({
         return vs.get(keyOrRef);
       }
       scopeRefs(scopeName, values = this._values) {
-        return this._reduceValues(values, (name) => {
-          if (name.scopePath === void 0)
-            throw new Error(`CodeGen: name "${name}" has no value`);
-          return (0, code_1._)`${scopeName}${name.scopePath}`;
+        return this._reduceValues(values, (name2) => {
+          if (name2.scopePath === void 0)
+            throw new Error(`CodeGen: name "${name2}" has no value`);
+          return (0, code_1._)`${scopeName}${name2.scopePath}`;
         });
       }
       scopeCode(values = this._values, usedValues, getCode) {
-        return this._reduceValues(values, (name) => {
-          if (name.value === void 0)
-            throw new Error(`CodeGen: name "${name}" has no value`);
-          return name.value.code;
+        return this._reduceValues(values, (name2) => {
+          if (name2.value === void 0)
+            throw new Error(`CodeGen: name "${name2}" has no value`);
+          return name2.value.code;
         }, usedValues, getCode);
       }
       _reduceValues(values, valueCode, usedValues = {}, getCode) {
@@ -11139,20 +11139,20 @@ var require_scope = __commonJS({
           if (!vs)
             continue;
           const nameSet = usedValues[prefix] = usedValues[prefix] || /* @__PURE__ */ new Map();
-          vs.forEach((name) => {
-            if (nameSet.has(name))
+          vs.forEach((name2) => {
+            if (nameSet.has(name2))
               return;
-            nameSet.set(name, UsedValueState.Started);
-            let c = valueCode(name);
+            nameSet.set(name2, UsedValueState.Started);
+            let c = valueCode(name2);
             if (c) {
               const def = this.opts.es5 ? exports2.varKinds.var : exports2.varKinds.const;
-              code = (0, code_1._)`${code}${def} ${name} = ${c};${this.opts._n}`;
-            } else if (c = getCode === null || getCode === void 0 ? void 0 : getCode(name)) {
+              code = (0, code_1._)`${code}${def} ${name2} = ${c};${this.opts._n}`;
+            } else if (c = getCode === null || getCode === void 0 ? void 0 : getCode(name2)) {
               code = (0, code_1._)`${code}${c}${this.opts._n}`;
             } else {
-              throw new ValueError(name);
+              throw new ValueError(name2);
             }
-            nameSet.set(name, UsedValueState.Completed);
+            nameSet.set(name2, UsedValueState.Completed);
           });
         }
         return code;
@@ -11229,10 +11229,10 @@ var require_codegen = __commonJS({
       }
     };
     var Def = class extends Node {
-      constructor(varKind, name, rhs) {
+      constructor(varKind, name2, rhs) {
         super();
         this.varKind = varKind;
-        this.name = name;
+        this.name = name2;
         this.rhs = rhs;
       }
       render({ es5, _n }) {
@@ -11452,17 +11452,17 @@ var require_codegen = __commonJS({
       }
     };
     var ForRange = class extends For {
-      constructor(varKind, name, from, to) {
+      constructor(varKind, name2, from, to) {
         super();
         this.varKind = varKind;
-        this.name = name;
+        this.name = name2;
         this.from = from;
         this.to = to;
       }
       render(opts) {
         const varKind = opts.es5 ? scope_1.varKinds.var : this.varKind;
-        const { name, from, to } = this;
-        return `for(${varKind} ${name}=${from}; ${name}<${to}; ${name}++)` + super.render(opts);
+        const { name: name2, from, to } = this;
+        return `for(${varKind} ${name2}=${from}; ${name2}<${to}; ${name2}++)` + super.render(opts);
       }
       get names() {
         const names = addExprNames(super.names, this.from);
@@ -11470,11 +11470,11 @@ var require_codegen = __commonJS({
       }
     };
     var ForIter = class extends For {
-      constructor(loop, varKind, name, iterable) {
+      constructor(loop, varKind, name2, iterable) {
         super();
         this.loop = loop;
         this.varKind = varKind;
-        this.name = name;
+        this.name = name2;
         this.iterable = iterable;
       }
       render(opts) {
@@ -11491,9 +11491,9 @@ var require_codegen = __commonJS({
       }
     };
     var Func = class extends BlockNode {
-      constructor(name, args, async) {
+      constructor(name2, args, async) {
         super();
-        this.name = name;
+        this.name = name2;
         this.args = args;
         this.async = async;
       }
@@ -11580,10 +11580,10 @@ var require_codegen = __commonJS({
       }
       // reserves unique name in the external scope and assigns value to it
       scopeValue(prefixOrName, value) {
-        const name = this._extScope.value(prefixOrName, value);
-        const vs = this._values[name.prefix] || (this._values[name.prefix] = /* @__PURE__ */ new Set());
-        vs.add(name);
-        return name;
+        const name2 = this._extScope.value(prefixOrName, value);
+        const vs = this._values[name2.prefix] || (this._values[name2.prefix] = /* @__PURE__ */ new Set());
+        vs.add(name2);
+        return name2;
       }
       getScopeValue(prefix, keyOrRef) {
         return this._extScope.getValue(prefix, keyOrRef);
@@ -11597,11 +11597,11 @@ var require_codegen = __commonJS({
         return this._extScope.scopeCode(this._values);
       }
       _def(varKind, nameOrPrefix, rhs, constant) {
-        const name = this._scope.toName(nameOrPrefix);
+        const name2 = this._scope.toName(nameOrPrefix);
         if (rhs !== void 0 && constant)
-          this._constants[name.str] = rhs;
-        this._leafNode(new Def(varKind, name, rhs));
-        return name;
+          this._constants[name2.str] = rhs;
+        this._leafNode(new Def(varKind, name2, rhs));
+        return name2;
       }
       // `const` declaration (`var` in es5 mode)
       const(nameOrPrefix, rhs, _constant) {
@@ -11682,20 +11682,20 @@ var require_codegen = __commonJS({
       }
       // `for` statement for a range of values
       forRange(nameOrPrefix, from, to, forBody, varKind = this.opts.es5 ? scope_1.varKinds.var : scope_1.varKinds.let) {
-        const name = this._scope.toName(nameOrPrefix);
-        return this._for(new ForRange(varKind, name, from, to), () => forBody(name));
+        const name2 = this._scope.toName(nameOrPrefix);
+        return this._for(new ForRange(varKind, name2, from, to), () => forBody(name2));
       }
       // `for-of` statement (in es5 mode replace with a normal for loop)
       forOf(nameOrPrefix, iterable, forBody, varKind = scope_1.varKinds.const) {
-        const name = this._scope.toName(nameOrPrefix);
+        const name2 = this._scope.toName(nameOrPrefix);
         if (this.opts.es5) {
           const arr = iterable instanceof code_1.Name ? iterable : this.var("_arr", iterable);
           return this.forRange("_i", 0, (0, code_1._)`${arr}.length`, (i) => {
-            this.var(name, (0, code_1._)`${arr}[${i}]`);
-            forBody(name);
+            this.var(name2, (0, code_1._)`${arr}[${i}]`);
+            forBody(name2);
           });
         }
-        return this._for(new ForIter("of", varKind, name, iterable), () => forBody(name));
+        return this._for(new ForIter("of", varKind, name2, iterable), () => forBody(name2));
       }
       // `for-in` statement.
       // With option `ownProperties` replaced with a `for-of` loop for object keys
@@ -11703,8 +11703,8 @@ var require_codegen = __commonJS({
         if (this.opts.ownProperties) {
           return this.forOf(nameOrPrefix, (0, code_1._)`Object.keys(${obj})`, forBody);
         }
-        const name = this._scope.toName(nameOrPrefix);
-        return this._for(new ForIter("in", varKind, name, obj), () => forBody(name));
+        const name2 = this._scope.toName(nameOrPrefix);
+        return this._for(new ForIter("in", varKind, name2, obj), () => forBody(name2));
       }
       // end `for` loop
       endFor() {
@@ -11769,8 +11769,8 @@ var require_codegen = __commonJS({
         return this;
       }
       // `function` heading (or definition if funcBody is passed)
-      func(name, args = code_1.nil, async, funcBody) {
-        this._blockNode(new Func(name, args, async));
+      func(name2, args = code_1.nil, async, funcBody) {
+        this._blockNode(new Func(name2, args, async));
         if (funcBody)
           this.code(funcBody).endFunc();
         return this;
@@ -14263,10 +14263,10 @@ var require_schemes = __commonJS({
         "urn:uuid"
       ]
     );
-    function isValidSchemeName(name) {
+    function isValidSchemeName(name2) {
       return supportedSchemeNames.indexOf(
         /** @type {*} */
-        name
+        name2
       ) !== -1;
     }
     function wsIsSecure(wsComponent) {
@@ -15136,10 +15136,10 @@ var require_core2 = __commonJS({
         return this;
       }
       // Add format
-      addFormat(name, format) {
+      addFormat(name2, format) {
         if (typeof format == "string")
           format = new RegExp(format);
-        this.formats[name] = format;
+        this.formats[name2] = format;
         return this;
       }
       errorsText(errors = this.errors, { separator = ", ", dataVar = "data" } = {}) {
@@ -15256,10 +15256,10 @@ var require_core2 = __commonJS({
           this.addSchema(optsSchemas[key], key);
     }
     function addInitialFormats() {
-      for (const name in this.opts.formats) {
-        const format = this.opts.formats[name];
+      for (const name2 in this.opts.formats) {
+        const format = this.opts.formats[name2];
         if (format)
-          this.addFormat(name, format);
+          this.addFormat(name2, format);
       }
     }
     function addInitialKeywords(defs) {
@@ -17699,11 +17699,11 @@ var require_dist2 = __commonJS({
         (0, limit_1.default)(ajv2);
       return ajv2;
     };
-    formatsPlugin.get = (name, mode = "full") => {
+    formatsPlugin.get = (name2, mode = "full") => {
       const formats = mode === "fast" ? formats_1.fastFormats : formats_1.fullFormats;
-      const f = formats[name];
+      const f = formats[name2];
       if (!f)
-        throw new Error(`Unknown format "${name}"`);
+        throw new Error(`Unknown format "${name2}"`);
       return f;
     };
     function addFormats2(ajv2, list, fs, exportName) {
@@ -17762,13 +17762,13 @@ var SIGNATURES = {
   ".webp": [[0, [82, 73, 70, 70]], [8, [87, 69, 66, 80]]]
 };
 function extensionOf(path) {
-  const name = posix.basename(String(path).replace(/\\/g, "/"));
-  const dot = name.lastIndexOf(".");
-  return dot <= 0 ? "" : name.slice(dot);
+  const name2 = posix.basename(String(path).replace(/\\/g, "/"));
+  const dot = name2.lastIndexOf(".");
+  return dot <= 0 ? "" : name2.slice(dot);
 }
 function isText(path) {
-  const name = posix.basename(String(path).replace(/\\/g, "/"));
-  return TEXT_FILENAMES.includes(name) || TEXT_EXTENSIONS.includes(extensionOf(name));
+  const name2 = posix.basename(String(path).replace(/\\/g, "/"));
+  return TEXT_FILENAMES.includes(name2) || TEXT_EXTENSIONS.includes(extensionOf(name2));
 }
 function isBinary(path) {
   return BINARY_EXTENSIONS.includes(extensionOf(path));
@@ -17814,19 +17814,19 @@ function resolveInside(baseDir, relPath) {
   }
   return { ok: true, abs };
 }
-function isExcludable(name, stat) {
+function isExcludable(name2, stat) {
   if (stat.isSymbolicLink()) return false;
-  return name === "a4e.yaml" ? stat.isFile() : true;
+  return name2 === "a4e.yaml" ? stat.isFile() : true;
 }
 function listFiles(contributionDir, { exclude = [] } = {}) {
   const base = resolve(contributionDir);
   const files = [];
   const walk2 = (dir, prefix) => {
-    for (const name of readdirSync(dir)) {
-      const abs = join(dir, name);
-      const path = prefix === "" ? name : `${prefix}/${name}`;
+    for (const name2 of readdirSync(dir)) {
+      const abs = join(dir, name2);
+      const path = prefix === "" ? name2 : `${prefix}/${name2}`;
       const stat = lstatSync(abs);
-      if (prefix === "" && exclude.includes(name) && isExcludable(name, stat)) continue;
+      if (prefix === "" && exclude.includes(name2) && isExcludable(name2, stat)) continue;
       if (stat.isSymbolicLink()) files.push({ path, abs, size: stat.size, symlink: true });
       else if (stat.isDirectory()) walk2(abs, path);
       else files.push({ path, abs, size: stat.size, symlink: false });
@@ -17893,10 +17893,10 @@ function loadContent(root) {
   const content = emptyContent(root);
   const contribDir = join2(root, "contributions");
   if (existsSync(contribDir)) {
-    for (const name of readdirSync2(contribDir)) {
-      const dir = join2(contribDir, name);
+    for (const name2 of readdirSync2(contribDir)) {
+      const dir = join2(contribDir, name2);
       if (!statSync(dir).isDirectory()) continue;
-      loadFolder(content, dir, name);
+      loadFolder(content, dir, name2);
     }
   }
   loadYamlDir(content, join2(root, "watchlist"), "watchlist");
@@ -17913,7 +17913,7 @@ function loadContribution(dir) {
 function emptyContent(root) {
   return { root, contributions: [], benchmarks: [], watchlist: [], errors: [] };
 }
-function loadFolder(content, dir, name) {
+function loadFolder(content, dir, name2) {
   const file = join2(dir, "index.md");
   if (!existsSync(file)) {
     content.errors.push({
@@ -17928,7 +17928,7 @@ function loadFolder(content, dir, name) {
   try {
     const raw = readFileSync2(file, "utf8");
     const { data, content: body } = (0, import_gray_matter.default)(raw);
-    contribution = { dirName: name, dir, file, frontmatter: normalizeDates(data), body, raw };
+    contribution = { dirName: name2, dir, file, frontmatter: normalizeDates(data), body, raw };
   } catch (err) {
     content.errors.push({
       file,
@@ -17944,9 +17944,9 @@ function loadFolder(content, dir, name) {
 }
 function loadYamlDir(content, dir, key) {
   if (!existsSync(dir)) return;
-  for (const name of readdirSync2(dir)) {
-    if (!name.endsWith(".yaml") && !name.endsWith(".yml")) continue;
-    const file = join2(dir, name);
+  for (const name2 of readdirSync2(dir)) {
+    if (!name2.endsWith(".yaml") && !name2.endsWith(".yml")) continue;
+    const file = join2(dir, name2);
     try {
       content[key].push({ file, data: (0, import_yaml.parse)(readFileSync2(file, "utf8")) });
     } catch (err) {
@@ -18009,9 +18009,9 @@ function loadEvidence(content, contribution) {
   evidence.references = readRegistry(content, join2(evidenceDir, "references.yaml"));
   const runsDir = join2(evidenceDir, "runs");
   if (existsSync(runsDir)) {
-    for (const name of readdirSync2(runsDir).sort()) {
-      if (!name.endsWith(".yaml")) continue;
-      const file = join2(runsDir, name);
+    for (const name2 of readdirSync2(runsDir).sort()) {
+      if (!name2.endsWith(".yaml")) continue;
+      const file = join2(runsDir, name2);
       if (!statSync(file).isFile()) continue;
       const { ok, data } = readYamlFile(content, file);
       if (ok) evidence.runs.push({ file, data });
@@ -18101,10 +18101,10 @@ function loadReviews(content, contribution) {
 }
 function readRounds(content, dir, into) {
   if (!existsSync(dir)) return;
-  for (const name of readdirSync2(dir)) {
-    const m = /^round-([0-9]+)\.json$/.exec(name);
+  for (const name2 of readdirSync2(dir)) {
+    const m = /^round-([0-9]+)\.json$/.exec(name2);
     if (!m) continue;
-    const file = join2(dir, name);
+    const file = join2(dir, name2);
     if (!statSync(file).isFile()) continue;
     const bytes = readFileSync2(file);
     try {
@@ -19490,8 +19490,8 @@ var SCHEMAS = {
 var ajv = new import_ajv.default({ allErrors: true, strict: true, allowUnionTypes: true });
 (0, import_ajv_formats.default)(ajv);
 var validators = {};
-for (const [name, schema] of Object.entries(SCHEMAS)) {
-  validators[name] = ajv.compile(schema);
+for (const [name2, schema] of Object.entries(SCHEMAS)) {
+  validators[name2] = ajv.compile(schema);
 }
 validators["reviewer-output"] = ajv.compile({
   $schema: scorecard_schema_default.$schema,
@@ -19505,9 +19505,9 @@ validators["check-list"] = ajv.compile({
   $ref: "#/definitions/checkList",
   definitions: review_type_schema_default.definitions
 });
-function getValidator(name) {
-  const v = validators[name];
-  if (!v) throw new Error(`No schema named "${name}" in content/schemas/`);
+function getValidator(name2) {
+  const v = validators[name2];
+  if (!v) throw new Error(`No schema named "${name2}" in content/schemas/`);
   return v;
 }
 function formatErrors(errors) {
@@ -19598,7 +19598,7 @@ function readDimensions(path) {
 function readLists(path, names) {
   const data = read(path);
   ensure(isObject(data) && Object.keys(data).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}`);
-  for (const name of names) ensure(isTextList(data[name]), path, `${name} must be a list of non-empty strings`);
+  for (const name2 of names) ensure(isTextList(data[name2]), path, `${name2} must be a list of non-empty strings`);
   return Object.fromEntries(names.map((n) => [n, data[n]]));
 }
 function validated(path, schema, data) {
@@ -19624,10 +19624,10 @@ function checkIds(checks, path) {
 function readTypes(dir) {
   ensure(isDir(dir), dir, "missing; the standard needs a types/ folder with one file per available type");
   const types = {};
-  for (const name of readdirSync3(dir).sort()) {
-    const path = join3(dir, name);
-    ensure(name.endsWith(".yaml") && isFile(path), path, "types/ holds only <type>.yaml files");
-    types[basename2(name, ".yaml")] = { path, config: validated(path, "review-type", read(path)) };
+  for (const name2 of readdirSync3(dir).sort()) {
+    const path = join3(dir, name2);
+    ensure(name2.endsWith(".yaml") && isFile(path), path, "types/ holds only <type>.yaml files");
+    types[basename2(name2, ".yaml")] = { path, config: validated(path, "review-type", read(path)) };
   }
   ensure(Object.keys(types).length > 0, dir, "no type is available: add at least one <type>.yaml");
   return types;
@@ -19635,7 +19635,7 @@ function readTypes(dir) {
 function loadStandard(dir) {
   const root = resolve2(dir);
   if (!isDir(root)) throw new ConfigError(`no A4E standard found at ${root}`);
-  for (const name of REQUIRED_FILES) ensure(isFile(join3(root, name)), join3(root, name), `missing; the standard needs ${name}`);
+  for (const name2 of REQUIRED_FILES) ensure(isFile(join3(root, name2)), join3(root, name2), `missing; the standard needs ${name2}`);
   const version = readVersion(join3(root, "version.json"));
   checkReleases(join3(root, "releases.json"));
   const dimensions = readDimensions(join3(root, "dimensions.yaml"));
@@ -19682,6 +19682,19 @@ function applicableChecks(standard, frontmatter) {
   const type = standard.types[frontmatter?.type];
   if (!type) throw new Error(`type ${JSON.stringify(frontmatter?.type)} is not available in this standard`);
   return [...standard.common, ...type.checks].filter((c) => appliesTo(c.applies_when, frontmatter));
+}
+var TYPE_NAMES = {
+  note: ["Note", "Notes"],
+  tutorial: ["Tutorial", "Tutorials"],
+  "technical-report": ["Technical report", "Technical reports"],
+  paper: ["Paper", "Papers"]
+};
+var name = (type, plural2) => TYPE_NAMES[type]?.[plural2 ? 1 : 0] ?? String(type);
+function unavailableTypeMessage(standard, type) {
+  const order = Object.keys(TYPE_NAMES);
+  const rank = (t) => order.includes(t) ? order.indexOf(t) : order.length;
+  const available = Object.keys(standard.types).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  return `${name(type, true)} are not available in version ${standard.version.criteria_version} of the A4E standard. Available types: ${available.map((t) => name(t, false)).join(", ")}.`;
 }
 
 // content/validator/src/rules/schema.js
@@ -19804,20 +19817,31 @@ function findingFor(file, errors, { check: check7 = "C-S1", place = "the frontma
   const fixes = [...new Set(parts.map((p) => p.fix))];
   return { file, rule: "schema", check: check7, message: messages.join("; "), fix: fixes.join("; ") };
 }
-function check(content) {
+function check(content, ctx) {
   const findings = [];
   const validate = getValidator("contribution");
   for (const c of content.contributions) {
     if (!validate(c.frontmatter)) {
       findings.push(findingFor(c.file, validate.errors));
-    } else if (c.frontmatter.id !== c.dirName) {
-      findings.push({
-        file: c.file,
-        rule: "schema",
-        check: "C-S1",
-        message: `frontmatter id "${c.frontmatter.id}" must match directory name "${c.dirName}"`,
-        fix: `rename the folder to "${c.frontmatter.id}" or set id to "${c.dirName}"`
-      });
+    } else {
+      if (c.frontmatter.id !== c.dirName) {
+        findings.push({
+          file: c.file,
+          rule: "schema",
+          check: "C-S1",
+          message: `frontmatter id "${c.frontmatter.id}" must match directory name "${c.dirName}"`,
+          fix: `rename the folder to "${c.frontmatter.id}" or set id to "${c.dirName}"`
+        });
+      }
+      if (ctx?.standard && !ctx.standard.types[c.frontmatter.type]) {
+        findings.push({
+          file: c.file,
+          rule: "schema",
+          check: "C-S1",
+          message: unavailableTypeMessage(ctx.standard, c.frontmatter.type),
+          fix: "Choose an available type, or wait for a plugin release that adds it."
+        });
+      }
     }
   }
   checkEvidence(content, findings);
@@ -19877,38 +19901,227 @@ function checkOutputPrefix(run, findings) {
 var template_exports = {};
 __export(template_exports, {
   CHECKS: () => CHECKS2,
-  REQUIRED_HEADINGS: () => REQUIRED_HEADINGS,
   check: () => check2
 });
-var REQUIRED_HEADINGS = {
-  "technical-report": ["Abstract", "Background", "Method", "Results", "Discussion", "How to replicate"],
-  paper: ["Abstract", "Introduction", "Related work", "Method", "Results", "Discussion", "Conclusion", "How to replicate"],
-  tutorial: ["You'll need", "You'll build", "Steps", "Wrap-up"],
-  note: []
-};
-var CHECKS2 = [];
-function check2(content) {
-  const findings = [];
-  for (const c of content.contributions) {
-    const required = REQUIRED_HEADINGS[c.frontmatter.type];
-    if (!required) continue;
-    const headings = [...c.body.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]);
-    for (const h of required) {
-      if (!headings.includes(h)) {
-        findings.push({
-          file: c.file,
-          rule: "template",
-          message: `missing required section "## ${h}" for type "${c.frontmatter.type}"`,
-          fix: `add a "## ${h}" heading and its content to index.md`
+
+// content/validator/src/prose.js
+var MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
+var ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr|Mrs|Ms|Prof|cf|Eq|Sec|Tab|Ref|approx)\.$/iu;
+var INITIAL_RE = new RegExp("(?:^|[^\\p{L}\\p{N}.])\\p{Lu}\\.$", "u");
+var FENCE_RE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/;
+var BRACKET = String.raw`\[(?:claim:[a-z0-9][a-z0-9-]*|\d+(?:\s*[,–-]\s*\d+)*)\]`;
+var NOT_END = String.raw`(?:(?![.?!](?:\s|\)))[^()])`;
+var CITE = String.raw`\(${NOT_END}*?\b(?:19|20)\d\d[a-z]?${NOT_END}*\)`;
+var TRAILER_RE = new RegExp(String.raw`^(?:[ \t]*\n?[ \t]*(?:${BRACKET}|${CITE}))*`);
+var SEPARATOR_LINE_RE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/;
+var HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+var LIST_RE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/;
+var QUOTE_RE = /^[ \t]{0,3}>/;
+var TABLE_RE = /^[ \t]*\|/;
+var BREAK_RE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+var REFDEF_RE = /^[ \t]{0,3}\[[^\]]+\]:[ \t]+\S+/;
+var CODE_SPAN_RE = /(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])+?)(?<!`)\1(?!`)/g;
+var newlines = (s) => (s.match(/\n/g) || []).join("");
+function stripBlocks(body) {
+  const lines = String(body).split(/\r\n|\r|\n/);
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = FENCE_RE.exec(lines[i]);
+    if (fence) {
+      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
+      lines[i] = "";
+      if (closes) fence = null;
+    } else if (m) {
+      fence = { char: m[1][0], len: m[1].length };
+      lines[i] = "";
+    }
+  }
+  const text = lines.join("\n").replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => newlines(c));
+  return text.split("\n");
+}
+function cleanInline(text) {
+  return text.replace(CODE_SPAN_RE, (c) => "CODE" + newlines(c)).replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/<(?:https?:\/\/|mailto:)[^>\s]*>/g, "");
+}
+var collapse = (s) => s.replace(/\s+/g, " ").trim();
+function markersIn(text) {
+  return [...text.matchAll(MARKER_RE)].map((m) => m[1]);
+}
+function splitSentences(s) {
+  const out = [];
+  let start = 0;
+  const re = /[.?!]+[)"'”’*_]*(?=\s|$|\[)/g;
+  let m;
+  const push = (end) => {
+    const raw = s.slice(start, end);
+    const text = collapse(raw);
+    if (text) out.push({ text, offset: start + (raw.length - raw.trimStart().length) });
+    start = end;
+  };
+  while (m = re.exec(s)) {
+    if (m[0][0] === "." && m[0].replace(/[^.]/g, "").length === 1 && (ABBREVIATION_RE.test(s.slice(0, m.index + 1)) || INITIAL_RE.test(s.slice(0, m.index + 1)))) continue;
+    const end = m.index + m[0].length + TRAILER_RE.exec(s.slice(m.index + m[0].length))[0].length;
+    const rest = s.slice(end);
+    const next = /^\s+(.*)$/s.exec(rest);
+    if (!next || next[1].trim() === "" || /^[("'“*_[]*[\p{Lu}\d]/u.test(next[1])) push(end);
+  }
+  push(s.length);
+  return out;
+}
+function splitTableRow(line) {
+  let row = cleanInline(line).trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  return row.split(/(?<!\\)\|/).map((c) => collapse(c.replace(/\\\|/g, "|")));
+}
+var isSeparatorRow = (cells) => cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c));
+function proseUnits(body) {
+  const lines = stripBlocks(body);
+  const units = [];
+  let section2 = null;
+  let block = null;
+  const flush = () => {
+    if (!block) return;
+    const b = block;
+    block = null;
+    const cleaned = cleanInline(b.lines.join("\n"));
+    if (b.type === "para") {
+      for (const s of splitSentences(cleaned)) {
+        units.push({
+          kind: "sentence",
+          text: s.text,
+          line: b.first + newlines(cleaned.slice(0, s.offset)).length,
+          section: section2,
+          markers: markersIn(s.text)
         });
       }
+      return;
     }
-    if (c.body.trim().length < 100) {
+    const text = collapse(cleaned);
+    if (!text) return;
+    units.push({ kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section: section2, markers: markersIn(text) });
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const no = i + 1;
+    if (line.trim() === "" || BREAK_RE.test(line) || REFDEF_RE.test(line)) {
+      flush();
+      continue;
+    }
+    const h = HEADING_RE.exec(line);
+    if (h) {
+      flush();
+      const text = collapse(cleanInline(h[2]));
+      if (h[1].length === 2) section2 = text;
+      if (text) units.push({ kind: "heading", text, line: no, section: section2, markers: markersIn(text) });
+      continue;
+    }
+    if (QUOTE_RE.test(line)) {
+      let inner = line;
+      while (QUOTE_RE.test(inner)) inner = inner.replace(/^[ \t]{0,3}>[ \t]?/, "");
+      if (inner.trim() === "") {
+        flush();
+        continue;
+      }
+      if (!block || block.type !== "quote") {
+        flush();
+        block = { type: "quote", first: no, lines: [] };
+      }
+      block.lines.push(inner);
+      continue;
+    }
+    const pipeless = !TABLE_RE.test(line) && line.includes("|") && SEPARATOR_LINE_RE.test(lines[i + 1] ?? "");
+    if (TABLE_RE.test(line) || pipeless) {
+      flush();
+      const first = no;
+      const rows = [];
+      let j = i;
+      while (j < lines.length && (TABLE_RE.test(lines[j]) || pipeless && lines[j].trim() !== "" && lines[j].includes("|"))) {
+        const cells = splitTableRow(lines[j]);
+        if (!isSeparatorRow(cells)) rows.push(cells);
+        j++;
+      }
+      const captionLine = (k) => k >= 0 && k < lines.length && lines[k].trim() !== "" && !TABLE_RE.test(lines[k]) && !HEADING_RE.test(lines[k]) && !BREAK_RE.test(lines[k]) ? cleanInline(lines[k]) : "";
+      const markers = [...markersIn(captionLine(i - 1)), ...markersIn(captionLine(j))];
+      units.push({
+        kind: "table",
+        text: rows.map((r) => r.join(" ")).join("\n"),
+        line: first,
+        section: section2,
+        markers: [...new Set(markers)],
+        cells: rows
+      });
+      i = j - 1;
+      continue;
+    }
+    if (LIST_RE.test(line) && (!block || block.type !== "para" || /^[ \t]*1[.)]/.test(line))) {
+      flush();
+      block = { type: "item", first: no, lines: [line.replace(LIST_RE, "")] };
+      continue;
+    }
+    if (block) block.lines.push(line);
+    else block = { type: "para", first: no, lines: [line] };
+  }
+  flush();
+  return units;
+}
+function parseMarkers(body) {
+  const text = cleanInline(stripBlocks(body).join("\n"));
+  const found = [];
+  for (const m of text.matchAll(MARKER_RE)) {
+    found.push({ id: m[1], line: 1 + newlines(text.slice(0, m.index)).length });
+  }
+  return found;
+}
+function sectionOf(body, heading) {
+  const raw = String(body).split(/\r\n|\r|\n/);
+  const stripped = stripBlocks(body);
+  const want = collapse(heading).toLowerCase();
+  let at = -1;
+  for (let i = 0; i < stripped.length; i++) {
+    const h = HEADING_RE.exec(stripped[i]);
+    if (h && h[1].length === 2 && collapse(cleanInline(h[2])).toLowerCase() === want) {
+      at = i;
+      break;
+    }
+  }
+  if (at < 0) return null;
+  let end = raw.length;
+  for (let i = at + 1; i < stripped.length; i++) {
+    const h = HEADING_RE.exec(stripped[i]);
+    if (h && h[1].length <= 2) {
+      end = i;
+      break;
+    }
+  }
+  return { text: raw.slice(at + 1, end).join("\n"), startLine: at + 2 };
+}
+function wordCount(text) {
+  const t = String(text).trim();
+  return t === "" ? 0 : t.split(/\s+/).length;
+}
+
+// content/validator/src/rules/template.js
+var CHECKS2 = ["C-S2"];
+function requiredSections(type, frontmatter) {
+  const required = [...type.sections.required];
+  for (const group of type.sections.when ?? []) {
+    if (appliesTo(group.applies_when, frontmatter)) required.push(...group.required);
+  }
+  return [...new Set(required)];
+}
+function check2(content, ctx) {
+  const findings = [];
+  for (const c of content.contributions) {
+    const type = ctx.standard.types[c.frontmatter.type];
+    if (!type) continue;
+    for (const heading of requiredSections(type, c.frontmatter)) {
+      if (sectionOf(c.body, heading)) continue;
       findings.push({
         file: c.file,
         rule: "template",
-        message: "body is under 100 characters - add substance before publishing",
-        fix: "write the body of the contribution; it must be at least 100 characters"
+        check: "C-S2",
+        message: `missing required section "## ${heading}" for type "${c.frontmatter.type}"`,
+        fix: `add a "## ${heading}" heading and its content to index.md`
       });
     }
   }
@@ -20058,10 +20271,10 @@ function check5(content) {
   return findings;
 }
 function walk(dir, excludedPaths, fn) {
-  for (const name of readdirSync4(dir)) {
-    const p = join5(dir, name);
+  for (const name2 of readdirSync4(dir)) {
+    const p = join5(dir, name2);
     if (statSync3(p).isDirectory()) {
-      if (SKIP_DIRS_ANY_DEPTH.has(name) || name.startsWith(".") || excludedPaths.has(p)) continue;
+      if (SKIP_DIRS_ANY_DEPTH.has(name2) || name2.startsWith(".") || excludedPaths.has(p)) continue;
       walk(p, excludedPaths, fn);
     } else {
       fn(p);
@@ -20359,211 +20572,15 @@ ${findings.length} problem(s) found
   }
 }
 
-// content/validator/src/prose.js
-var MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
-var ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}.])(?:e\.g|i\.e|etc|vs|Fig|No|al|Dr|Mr|Mrs|Ms|Prof|cf|Eq|Sec|Tab|Ref|approx)\.$/iu;
-var INITIAL_RE = new RegExp("(?:^|[^\\p{L}\\p{N}.])\\p{Lu}\\.$", "u");
-var FENCE_RE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/;
-var BRACKET = String.raw`\[(?:claim:[a-z0-9][a-z0-9-]*|\d+(?:\s*[,–-]\s*\d+)*)\]`;
-var NOT_END = String.raw`(?:(?![.?!](?:\s|\)))[^()])`;
-var CITE = String.raw`\(${NOT_END}*?\b(?:19|20)\d\d[a-z]?${NOT_END}*\)`;
-var TRAILER_RE = new RegExp(String.raw`^(?:[ \t]*\n?[ \t]*(?:${BRACKET}|${CITE}))*`);
-var SEPARATOR_LINE_RE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/;
-var HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-var LIST_RE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/;
-var QUOTE_RE = /^[ \t]{0,3}>/;
-var TABLE_RE = /^[ \t]*\|/;
-var BREAK_RE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
-var REFDEF_RE = /^[ \t]{0,3}\[[^\]]+\]:[ \t]+\S+/;
-var CODE_SPAN_RE = /(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])+?)(?<!`)\1(?!`)/g;
-var newlines = (s) => (s.match(/\n/g) || []).join("");
-function stripBlocks(body) {
-  const lines = String(body).split(/\r\n|\r|\n/);
-  let fence = null;
-  for (let i = 0; i < lines.length; i++) {
-    const m = FENCE_RE.exec(lines[i]);
-    if (fence) {
-      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
-      lines[i] = "";
-      if (closes) fence = null;
-    } else if (m) {
-      fence = { char: m[1][0], len: m[1].length };
-      lines[i] = "";
-    }
-  }
-  const text = lines.join("\n").replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => newlines(c));
-  return text.split("\n");
-}
-function cleanInline(text) {
-  return text.replace(CODE_SPAN_RE, (c) => "CODE" + newlines(c)).replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/<(?:https?:\/\/|mailto:)[^>\s]*>/g, "");
-}
-var collapse = (s) => s.replace(/\s+/g, " ").trim();
-function markersIn(text) {
-  return [...text.matchAll(MARKER_RE)].map((m) => m[1]);
-}
-function splitSentences(s) {
-  const out = [];
-  let start = 0;
-  const re = /[.?!]+[)"'”’*_]*(?=\s|$|\[)/g;
-  let m;
-  const push = (end) => {
-    const raw = s.slice(start, end);
-    const text = collapse(raw);
-    if (text) out.push({ text, offset: start + (raw.length - raw.trimStart().length) });
-    start = end;
-  };
-  while (m = re.exec(s)) {
-    if (m[0][0] === "." && m[0].replace(/[^.]/g, "").length === 1 && (ABBREVIATION_RE.test(s.slice(0, m.index + 1)) || INITIAL_RE.test(s.slice(0, m.index + 1)))) continue;
-    const end = m.index + m[0].length + TRAILER_RE.exec(s.slice(m.index + m[0].length))[0].length;
-    const rest = s.slice(end);
-    const next = /^\s+(.*)$/s.exec(rest);
-    if (!next || next[1].trim() === "" || /^[("'“*_[]*[\p{Lu}\d]/u.test(next[1])) push(end);
-  }
-  push(s.length);
-  return out;
-}
-function splitTableRow(line) {
-  let row = cleanInline(line).trim();
-  if (row.startsWith("|")) row = row.slice(1);
-  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
-  return row.split(/(?<!\\)\|/).map((c) => collapse(c.replace(/\\\|/g, "|")));
-}
-var isSeparatorRow = (cells) => cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c));
-function proseUnits(body) {
-  const lines = stripBlocks(body);
-  const units = [];
-  let section2 = null;
-  let block = null;
-  const flush = () => {
-    if (!block) return;
-    const b = block;
-    block = null;
-    const cleaned = cleanInline(b.lines.join("\n"));
-    if (b.type === "para") {
-      for (const s of splitSentences(cleaned)) {
-        units.push({
-          kind: "sentence",
-          text: s.text,
-          line: b.first + newlines(cleaned.slice(0, s.offset)).length,
-          section: section2,
-          markers: markersIn(s.text)
-        });
-      }
-      return;
-    }
-    const text = collapse(cleaned);
-    if (!text) return;
-    units.push({ kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section: section2, markers: markersIn(text) });
-  };
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const no = i + 1;
-    if (line.trim() === "" || BREAK_RE.test(line) || REFDEF_RE.test(line)) {
-      flush();
-      continue;
-    }
-    const h = HEADING_RE.exec(line);
-    if (h) {
-      flush();
-      const text = collapse(cleanInline(h[2]));
-      if (h[1].length === 2) section2 = text;
-      if (text) units.push({ kind: "heading", text, line: no, section: section2, markers: markersIn(text) });
-      continue;
-    }
-    if (QUOTE_RE.test(line)) {
-      let inner = line;
-      while (QUOTE_RE.test(inner)) inner = inner.replace(/^[ \t]{0,3}>[ \t]?/, "");
-      if (inner.trim() === "") {
-        flush();
-        continue;
-      }
-      if (!block || block.type !== "quote") {
-        flush();
-        block = { type: "quote", first: no, lines: [] };
-      }
-      block.lines.push(inner);
-      continue;
-    }
-    const pipeless = !TABLE_RE.test(line) && line.includes("|") && SEPARATOR_LINE_RE.test(lines[i + 1] ?? "");
-    if (TABLE_RE.test(line) || pipeless) {
-      flush();
-      const first = no;
-      const rows = [];
-      let j = i;
-      while (j < lines.length && (TABLE_RE.test(lines[j]) || pipeless && lines[j].trim() !== "" && lines[j].includes("|"))) {
-        const cells = splitTableRow(lines[j]);
-        if (!isSeparatorRow(cells)) rows.push(cells);
-        j++;
-      }
-      const captionLine = (k) => k >= 0 && k < lines.length && lines[k].trim() !== "" && !TABLE_RE.test(lines[k]) && !HEADING_RE.test(lines[k]) && !BREAK_RE.test(lines[k]) ? cleanInline(lines[k]) : "";
-      const markers = [...markersIn(captionLine(i - 1)), ...markersIn(captionLine(j))];
-      units.push({
-        kind: "table",
-        text: rows.map((r) => r.join(" ")).join("\n"),
-        line: first,
-        section: section2,
-        markers: [...new Set(markers)],
-        cells: rows
-      });
-      i = j - 1;
-      continue;
-    }
-    if (LIST_RE.test(line) && (!block || block.type !== "para" || /^[ \t]*1[.)]/.test(line))) {
-      flush();
-      block = { type: "item", first: no, lines: [line.replace(LIST_RE, "")] };
-      continue;
-    }
-    if (block) block.lines.push(line);
-    else block = { type: "para", first: no, lines: [line] };
-  }
-  flush();
-  return units;
-}
-function parseMarkers(body) {
-  const text = cleanInline(stripBlocks(body).join("\n"));
-  const found = [];
-  for (const m of text.matchAll(MARKER_RE)) {
-    found.push({ id: m[1], line: 1 + newlines(text.slice(0, m.index)).length });
-  }
-  return found;
-}
-function sectionOf(body, heading) {
-  const raw = String(body).split(/\r\n|\r|\n/);
-  const stripped = stripBlocks(body);
-  const want = collapse(heading).toLowerCase();
-  let at = -1;
-  for (let i = 0; i < stripped.length; i++) {
-    const h = HEADING_RE.exec(stripped[i]);
-    if (h && h[1].length === 2 && collapse(cleanInline(h[2])).toLowerCase() === want) {
-      at = i;
-      break;
-    }
-  }
-  if (at < 0) return null;
-  let end = raw.length;
-  for (let i = at + 1; i < stripped.length; i++) {
-    const h = HEADING_RE.exec(stripped[i]);
-    if (h && h[1].length <= 2) {
-      end = i;
-      break;
-    }
-  }
-  return { text: raw.slice(at + 1, end).join("\n"), startLine: at + 2 };
-}
-function wordCount(text) {
-  const t = String(text).trim();
-  return t === "" ? 0 : t.split(/\s+/).length;
-}
-
 // content/validator/src/runs.js
 var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
-function runField(record, name) {
-  if (!RUN_FIELDS.includes(name)) {
-    throw new Error(`"${name}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
+function runField(record, name2) {
+  if (!RUN_FIELDS.includes(name2)) {
+    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
   }
-  const observed = record?.observed?.[name];
+  const observed = record?.observed?.[name2];
   if (observed !== void 0) return observed;
-  return record?.supplied?.[name];
+  return record?.supplied?.[name2];
 }
 export {
   BINARY_EXTENSIONS,
@@ -20596,5 +20613,6 @@ export {
   runValidation,
   sectionOf,
   standardHash,
+  unavailableTypeMessage,
   wordCount
 };

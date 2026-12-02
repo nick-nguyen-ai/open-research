@@ -10,4 +10,4 @@ export {
 export { hashFile, manifest, fingerprint, FingerprintError } from "./fingerprint.js";
 export { proseUnits, parseMarkers, sectionOf, wordCount } from "./prose.js";
 export { runField } from "./runs.js";
-export { ConfigError, loadStandard, standardHash, applicableChecks, appliesTo } from "./standard.js";
+export { ConfigError, loadStandard, standardHash, applicableChecks, appliesTo, unavailableTypeMessage } from "./standard.js";
