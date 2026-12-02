@@ -20282,25 +20282,55 @@ import { readFileSync as readFileSync5 } from "node:fs";
 
 // content/validator/src/scan.js
 import { readFileSync as readFileSync4 } from "node:fs";
+var PLACEHOLDER_RE = /^(?:<[^>]*>|\$\{?\w[^\s]*|\{\{.*\}\}|%\w+%|(?:process\.env|os\.environ|os\.getenv|ENV|env)\b.*)$/i;
+var isPlaceholder = (v) => PLACEHOLDER_RE.test(v.trim().replace(/^["']|["']$/g, ""));
+var isHashOrUuid = (v) => /^[0-9a-f]{32,64}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+function luhn(digits) {
+  let sum = 0;
+  [...digits].reverse().forEach((ch, i) => {
+    let d = Number(ch);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  });
+  return sum % 10 === 0;
+}
+function looksSecret(v) {
+  if (v.length < 12 || isPlaceholder(v) || isHashOrUuid(v)) return false;
+  return /\d/.test(v) || v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v);
+}
+var KEYWORD = "(?:api[_-]?key|secret|passwd|password|token)";
 var SECRET_PATTERNS = [
-  { name: "aws-access-key", re: /\bAKIA[0-9A-Z]{16}\b/ },
-  { name: "private-key", re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----/ },
-  { name: "github-token", re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/ },
-  { name: "slack-token", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
-  { name: "bearer-token", re: /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/ },
-  { name: "assigned-secret", re: /(?:api[_-]?key|secret|password|token)\s*[:=]\s*["'][^"']{12,}["']/i },
-  { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/ }
+  { name: "aws-access-key", re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
+  { name: "aws-secret-key", re: /aws_?secret_?(?:access_?)?key["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])/gi },
+  { name: "private-key", re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP |DSA |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/g },
+  { name: "github-token", re: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b/g },
+  { name: "slack-token", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g },
+  { name: "slack-webhook", re: /hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/g },
+  { name: "bearer-token", re: /\bbearer\s+(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{20,}/gi },
+  { name: "provider-key", re: /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,})/g },
+  { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
+  { name: "connection-string", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s@/]+)@/gi, accept: (m) => !isPlaceholder(m[1]) },
+  { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*["']([^"']{12,})["']`, "gi"), accept: (m) => !isPlaceholder(m[1]) },
+  { name: "assigned-secret", re: new RegExp(`${KEYWORD}["']?\\s*[:=]\\s*([^\\s"'#,;]{12,})`, "gi"), accept: (m) => looksSecret(m[1]) },
+  { name: "card-number", re: /\b(?:4[0-9]{3}|5[1-5][0-9]{2})[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, accept: (m) => luhn(m[0].replace(/\D/g, "")) }
 ];
+var secretIn = (line) => SECRET_PATTERNS.find((p) => [...line.matchAll(p.re)].some((m) => !p.accept || p.accept(m)));
 var EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g;
 var INTERNATIONAL_RE = /(?<![\w+.])\+\d{1,3}(?:[ .-]?\(\d{1,4}\))?(?:[ .-]?\d{1,5}){2,5}(?!\d)/g;
 var AREA_CODE_RE = /(?<![\w)])\(\d{2,4}\)[ .-]?\d{3,4}[ .-]?\d{3,4}(?!\d)/g;
+var USERINFO_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]*@/gi;
 var digitsIn = (s) => s.replace(/\D/g, "").length;
 var isYear = (s) => /^\(?(?:19|20)\d{2}\)/.test(s);
-function emailFound(line, exampleDomains) {
+function emailFound(rawLine, exampleDomains) {
+  const line = rawLine.replace(USERINFO_RE, "//");
   const examples = exampleDomains.map((d) => d.toLowerCase());
   for (const m of line.matchAll(EMAIL_RE)) {
     const domain = m[1].toLowerCase();
     if (/^\d+x\./.test(domain)) continue;
+    if (/^:[^\s]/.test(line.slice(m.index + m[0].length))) continue;
     if (examples.some((d) => domain === d || domain.endsWith(`.${d}`))) continue;
     return true;
   }
@@ -20317,7 +20347,7 @@ function scanDetailed(text, safety) {
   const hits = [];
   String(text).split(/\r\n|\r|\n/).forEach((line, i) => {
     const at = i + 1;
-    const secret = SECRET_PATTERNS.find((p) => p.re.test(line));
+    const secret = secretIn(line);
     if (secret) hits.push({ kind: "secret", line: at, label: secret.name });
     if (emailFound(line, exampleDomains)) hits.push({ kind: "email", line: at });
     if (phoneFound(line)) hits.push({ kind: "phone", line: at });
@@ -20334,7 +20364,7 @@ function scanFiles(baseDir, paths, safety) {
   for (const path of paths) {
     const resolved = resolveInside(baseDir, path);
     if (!resolved.ok) throw new Error(`cannot scan ${path}: ${resolved.reason}`);
-    if (!isText(path)) {
+    if (isBinary(path)) {
       out.push({ path, kind: "unscanned-binary", line: null });
       continue;
     }
@@ -20346,11 +20376,12 @@ function scanFiles(baseDir, paths, safety) {
 // content/validator/src/rules/safety.js
 var CHECKS5 = ["C-S7"];
 var DATA_FIELDS = ["name", "version", "access", "classification"];
+var LIMIT = " This scan checks a fixed set of patterns, so a clean result is not proof that nothing sensitive is present.";
 var FIX = {
-  secret: (path) => `remove the secret from ${path} and rotate it, since it is now exposed; this check cannot be appealed`,
-  email: (path) => `remove the e-mail address from ${path}, or use an address at example.com; this check cannot be appealed`,
-  phone: (path) => `remove the phone number from ${path}; this check cannot be appealed`,
-  "restricted-marker": (path) => `remove the restricted data from ${path} and refer to it by name, version, access route and classification instead; this check cannot be appealed`
+  secret: (path) => `remove the secret from ${path} and rotate it, since it is now exposed; this check cannot be appealed.${LIMIT}`,
+  email: (path) => `remove the e-mail address from ${path}, or use an address at example.com; this check cannot be appealed.${LIMIT}`,
+  phone: (path) => `remove the phone number from ${path}; this check cannot be appealed.${LIMIT}`,
+  "restricted-marker": (path) => `remove the restricted data from ${path} and refer to it by name, version, access route and classification instead; this check cannot be appealed.${LIMIT}`
 };
 function describe(hit) {
   if (hit.kind === "secret") return `a possible secret (${hit.label})`;
@@ -20374,7 +20405,7 @@ function check5(content, ctx) {
   const findings = [];
   for (const c of content.contributions) {
     for (const f of inventories(c.dir).scan) {
-      if (f.symlink || !isText(f.path)) continue;
+      if (f.symlink || isBinary(f.path)) continue;
       const text = readFileSync5(f.abs, "utf8");
       const inAuthors = f.path === "index.md" ? authorLines(text) : /* @__PURE__ */ new Set();
       for (const hit of scanDetailed(text, ctx.standard.safety)) {

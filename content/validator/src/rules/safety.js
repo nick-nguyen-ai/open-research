@@ -1,16 +1,17 @@
 import { readFileSync } from "node:fs";
-import { inventories, isText } from "../files.js";
+import { inventories, isBinary } from "../files.js";
 import { scanDetailed } from "../scan.js";
 
 export const CHECKS = ["C-S7"];
 
 const DATA_FIELDS = ["name", "version", "access", "classification"];
 
+const LIMIT = " This scan checks a fixed set of patterns, so a clean result is not proof that nothing sensitive is present.";
 const FIX = {
-  secret: (path) => `remove the secret from ${path} and rotate it, since it is now exposed; this check cannot be appealed`,
-  email: (path) => `remove the e-mail address from ${path}, or use an address at example.com; this check cannot be appealed`,
-  phone: (path) => `remove the phone number from ${path}; this check cannot be appealed`,
-  "restricted-marker": (path) => `remove the restricted data from ${path} and refer to it by name, version, access route and classification instead; this check cannot be appealed`
+  secret: (path) => `remove the secret from ${path} and rotate it, since it is now exposed; this check cannot be appealed.${LIMIT}`,
+  email: (path) => `remove the e-mail address from ${path}, or use an address at example.com; this check cannot be appealed.${LIMIT}`,
+  phone: (path) => `remove the phone number from ${path}; this check cannot be appealed.${LIMIT}`,
+  "restricted-marker": (path) => `remove the restricted data from ${path} and refer to it by name, version, access route and classification instead; this check cannot be appealed.${LIMIT}`
 };
 
 function describe(hit) {
@@ -42,7 +43,7 @@ export function check(content, ctx) {
   const findings = [];
   for (const c of content.contributions) {
     for (const f of inventories(c.dir).scan) {
-      if (f.symlink || !isText(f.path)) continue; // C-S8 reports both; a link is never followed
+      if (f.symlink || isBinary(f.path)) continue; // an image is not text; a link is never followed (C-S8 reports it). Every other file is scanned, even one the allow-list rejects
       const text = readFileSync(f.abs, "utf8");
       const inAuthors = f.path === "index.md" ? authorLines(text) : new Set();
       for (const hit of scanDetailed(text, ctx.standard.safety)) {

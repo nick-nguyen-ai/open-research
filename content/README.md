@@ -26,3 +26,8 @@ template sections, cross-references, relative links, safety scan (secrets, perso
 CI runs the same CLI plus a full-repo gitleaks scan. Reviewers gate
 publication; see docs/superpowers/specs/2026-12-02-a4e-plugin-design.md until
 docs/governance.md exists.
+
+The safety scan (check C-S7) covers a fixed set of patterns in every file a contribution
+submits, and a hit cannot be appealed. A clean result is not proof that nothing sensitive is
+present: it does not look inside images, and it does not find a secret split over two lines or in
+a format it does not list.

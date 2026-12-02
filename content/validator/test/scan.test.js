@@ -106,3 +106,93 @@ test("scanFiles refuses a path that leaves the folder or does not exist", () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- fix round 1: coverage, false positives, files outside the allow-list ----
+
+const labelsOf = (text) => scanDetailed(text, safety).filter((h) => h.kind === "secret").map((h) => h.label);
+const FAKE40 = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+
+test("more secret shapes are flagged: AWS secret key, ASIA, github_pat, other private keys, bearer in any case, connection strings, .env lines, unquoted assignments, provider prefixes", () => {
+  const cases = [
+    `aws_secret_access_key = ${FAKE40}`,
+    `AWS_SECRET_ACCESS_KEY="${FAKE40}"`,
+    "id ASIAIOSFODNN7EXAMPLE",
+    `export T=github_pat_${"A1b2C3d4E5".repeat(3)}`,
+    "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+    "-----BEGIN DSA PRIVATE KEY-----",
+    "-----BEGIN PRIVATE KEY-----",
+    'curl -H "authorization: bearer abc123def456ghi789jkl012"',
+    "DATABASE_URL=postgres://admin:s3cretpw@db.internal:5432/app",
+    "uri: mongodb+srv://user:pa55word@cluster0.mongodb.net/test",
+    "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD",
+    "DB_PASSWORD=Tr0ub4dor3xyzabc",
+    "api_key: 9f8e7d6c5b4a3b2c1d0e",
+    "key sk-ant-api03-abcdefghijklmnopqrstuvwxyz",
+    `maps AIza${"a1B2c3D4e5".repeat(3)}abcde`,
+    "stripe sk_live_abcdefghijklmnop1234",
+    "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk",
+    "hook https://hooks.slack" + ".com/services/T01234567/B01234567/abcdefghijklmnopqrstuvwx"
+  ];
+  for (const text of cases) assert.deepEqual(scanText(`x\n${text}\n`, safety).map((h) => h.kind + h.line), ["secret2"], text);
+});
+
+test("a user:password in a URL is a secret, not an e-mail address", () => {
+  assert.deepEqual(scanText("uri: mongodb+srv://user:pa55word@cluster0.mongodb.net/test", safety), [{ kind: "secret", line: 1 }]);
+});
+
+test("scp-style git addresses and URL userinfo are not e-mail addresses", () => {
+  assert.deepEqual(scanText("git clone git@github.com:org/repo.git\nssh://git@gitlab.internal.io/x.git\nhttps://deploy@host.internal.io/x", safety), []);
+  assert.deepEqual(kinds("mail jane@corp.test: thanks"), ["email"]);
+});
+
+test("a card-number-shaped id needs a valid Luhn check digit", () => {
+  assert.deepEqual(kinds("id 4111 1111 1111 1111"), ["secret"]);
+  assert.deepEqual(kinds("id 4111 1111 1111 1112"), []);
+  assert.deepEqual(kinds("order 5555555555554444"), ["secret"]);
+  assert.deepEqual(kinds("order 5123456789012345"), []);
+});
+
+test("placeholders and env references are not secrets", () => {
+  const text = [
+    'password: "<your-password-here>"', "password = <your-password>", "api_key: ${API_KEY}", "token: $GITHUB_TOKEN",
+    'password = "${DB_PASSWORD}"', "api_key = process.env.API_KEY", 'secret = os.environ["APP_SECRET_VALUE"]',
+    "export API_KEY=$API_KEY", "OPENAI_API_KEY={{ secrets.openai_key }}", 'api_key = os.getenv("OPENAI_API_KEY")',
+    "postgres://user:<password>@host/db", "postgres://user:${DB_PASSWORD}@host/db"
+  ].join("\n");
+  assert.deepEqual(scanText(text, safety), []);
+});
+
+test("ordinary text, short and empty values, hashes and ids are not flagged", () => {
+  const text = [
+    "The password is stored in the vault, and the token is rotated weekly.",
+    "api_key: null", 'password: ""', "password: hunter2", "token: abc123", "max_tokens: 4096000000000", "tokenizer: bert-base-uncased-model",
+    "commit: 3f786850e387550fdab836ed7e6dc881de23001b", "token_sha: 3f786850e387550fdab836ed7e6dc881de23001b",
+    "id: 123e4567-e89b-12d3-a456-426614174000", "secret_id: 123e4567-e89b-12d3-a456-426614174000",
+    "image: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "Authorization: Bearer ${TOKEN}", "bearer of bad news about the results", "Bearer authentication is described below"
+  ].join("\n");
+  assert.deepEqual(scanText(text, safety), []);
+});
+
+test("dates, timestamps, ISBN, versions, DOI, SHA, UUID and local addresses are not personal data", () => {
+  const text = [
+    "2026-11-20", "2026-11-20T10:00:00+10:00", "2026-11-20 10:00:00 +0000", "ISBN 978-1-23456-789-0", "version 1.2.3+build.5",
+    "doi:10.1000/xyz123", "user@example.com", "name@localhost", "sha 3f786850e387550fdab836ed7e6dc881de23001b",
+    "uuid 123e4567-e89b-12d3-a456-426614174000", "$API_KEY and process.env.API_KEY"
+  ].join("\n");
+  assert.deepEqual(scanText(text, safety), []);
+});
+
+test("scanFiles scans every file except images: .env and .ipynb are scanned, a .png is unscanned-binary", () => {
+  const dir = folder({ ".env": "KEY=AKIAIOSFODNN7EXAMPLE\n", "notebook.ipynb": '{"x": "AKIAIOSFODNN7EXAMPLE"}', "plot.png": Buffer.from([0x89, 0x50]), "a.pdf": Buffer.from("%PDF AKIAIOSFODNN7EXAMPLE") });
+  try {
+    assert.deepEqual(scanFiles(dir, [".env", "notebook.ipynb", "plot.png", "a.pdf"], safety), [
+      { path: ".env", kind: "secret", line: 1 },
+      { path: "notebook.ipynb", kind: "secret", line: 1 },
+      { path: "plot.png", kind: "unscanned-binary", line: null },
+      { path: "a.pdf", kind: "secret", line: 1 }
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

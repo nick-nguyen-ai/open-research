@@ -279,3 +279,57 @@ test("the rule runs whatever the scope: invariant check", () => {
     cleanup(dir);
   }
 });
+
+// ---- fix round 1 ----
+
+test("a file the allow-list rejects is still scanned: .env and .ipynb with a key give a C-S7 finding that says to rotate", () => {
+  const dir = make({ files: { ".env": `KEY=${AWS}\n`, "notebook.ipynb": `{"c": "${AWS}"}` } });
+  try {
+    const findings = scan(dir);
+    assert.deepEqual(findings.map(base).sort(), [".env", "notebook.ipynb"]);
+    for (const f of findings) {
+      assert.equal(f.check, "C-S7");
+      assert.match(f.fix, /rotate/);
+    }
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("every fix says the scan covers a fixed set of patterns and a clean result is not proof", () => {
+  const dir = make({ body: `${AWS}\n\njane@corp.test\n\n+61 2 9999 9999\n\nPROJECT-ATLAS` });
+  try {
+    const findings = scan(dir, withMarker);
+    assert.equal(findings.length, 4);
+    for (const f of findings) assert.match(f.fix, /fixed set of patterns.*not proof/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("no message or fix leaks any part of the new secret kinds", () => {
+  const samples = {
+    "aws-secret-key": ["aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "wJalrXUt", "EXAMPLEKEY"],
+    "connection-string": ["DATABASE_URL=postgres://admin:s3cretpw@db.internal:5432/app", "s3cretpw", "admin", "db.internal"],
+    "assigned-secret": ["DB_PASSWORD=Tr0ub4dor3xyzabc", "Tr0ub4dor", "xyzabc"],
+    "jwt": ["jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk", "eyJhbGci", "abcdefghijk"],
+    "provider-key": ["key sk-ant-api03-abcdefghijklmnopqrstuvwxyz", "api03", "abcdefghij"],
+    "card-number": ["card 4111 1111 1111 1111", "4111", "1111"]
+  };
+  const body = Object.values(samples).map(([t]) => t).join("\n\n");
+  const dir = make({ body });
+  try {
+    const findings = scan(dir);
+    assert.equal(findings.length, Object.keys(samples).length);
+    for (const f of findings) {
+      for (const [, ...bits] of Object.values(samples)) {
+        for (const b of bits) {
+          assert.ok(!f.message.includes(b), `message leaks ${b}`);
+          assert.ok(!f.fix.includes(b), `fix leaks ${b}`);
+        }
+      }
+    }
+  } finally {
+    cleanup(dir);
+  }
+});
