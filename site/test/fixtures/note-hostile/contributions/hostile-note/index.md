@@ -46,5 +46,10 @@ Inline <img src=x onerror="alert('a4e-hostile img')"> image and <span onclick="a
 
 ![js image](javascript:alert('a4e-hostile'))
 ![data image](data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+)
+![svg image](evidence/evil.svg)
+![svg named png](evidence/fake.png)
+![escaping image](evidence/..%5C..%5Cprefix-cache-wait%5Cevidence%5Cwait-chart.png)
+[assets link](/_astro/evil.svg)
+[https colon](https:evil.example)
 
 [evil]: javascript:alert('a4e-hostile-reference')

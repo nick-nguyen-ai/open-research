@@ -4,15 +4,19 @@
 // the same `markdownConfig` object astro.config.mjs uses, so they test the pipeline the site builds with.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
-import { escapeText, markdownConfig, safeHref, safeImageSrc } from "../src/lib/render.mjs";
+import { escapeText, insideFolder, markdownConfig, safeHref, safeImageSrc } from "../src/lib/render.mjs";
 import { contentRoot, siteDataDir } from "../src/lib/site-paths.mjs";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const processor = await createMarkdownProcessor(markdownConfig);
-const FILE = pathToFileURL(join(REPO, "site", "test", "fixtures", "unit", "contributions", "x", "index.md"));
+// The fixture Note's index.md: a local image is checked against the files of its folder.
+const NOTE_DIR = join(REPO, "site", "test", "fixtures", "note-v1", "contributions", "prefix-cache-wait");
+const FILE = pathToFileURL(join(NOTE_DIR, "index.md"));
 const render = async (md) => (await processor.render(md, { fileURL: FILE })).code;
 
 // No element of the output is a script, style, iframe, object or embed, and no tag carries an event handler.
@@ -63,6 +67,77 @@ test("safeImageSrc keeps https and a relative path inside the contribution; refu
   for (const src of ["http://example.org/a.png", "data:image/png;base64,AAAA", "javascript:alert(1)", "/favicon.svg",
     "../other/a.png", "evidence/../../a.png", "//evil.example/a.png", "\\\\evil.example\\a.png"]) {
     assert.equal(safeImageSrc(src), null, src);
+  }
+});
+
+test("safeHref refuses a scheme written without // (https:host): a browser on an http page would leave the site", () => {
+  for (const url of ["https:evil.example", "https:javascript:alert(1)", "http:evil.example/x", "HTTPS:/evil.example"]) {
+    assert.equal(safeHref(url), null, url);
+  }
+  assert.equal(safeHref("http:/\\/evil.example"), "http:/\\/evil.example", "an explicit http link stays a link");
+});
+
+test("safeHref refuses a link to the site's build assets (/_astro/), however it reaches them", () => {
+  for (const url of ["/_astro/evil.DTeZniYj.svg", "/_ASTRO/x.svg", "../../_astro/evil.svg", "/%5Fastro/evil.svg", "./../../_astro/x.js"]) {
+    assert.equal(safeHref(url), null, url);
+  }
+});
+
+test("safeImageSrc refuses encoded or backslash separators, .. segments and absolute paths", () => {
+  for (const src of ["evidence/..%5C..%5Csecret.png", "evidence/..%2F..%2Fsecret.png", "evidence/%2e%2e/%2e%2e/secret.png",
+    "evidence%2Fchart.png", "evidence\\chart.png", "evidence/%255C/chart.png", "D:/Project/secret.png", "C:\\secret.png",
+    "/abs/secret.png", "evidence/chart.png?x=1", "evidence/chart.png#a", "evidence/%E0%A4%A.png"]) {
+    assert.equal(safeImageSrc(src), null, src);
+  }
+});
+
+test("safeImageSrc accepts only raster images for a local path: an SVG or any other file is refused", () => {
+  for (const src of ["evidence/a.png", "evidence/a.JPG", "evidence/a.jpeg", "evidence/a.gif", "evidence/a.webp"]) {
+    assert.equal(safeImageSrc(src), src, src);
+  }
+  for (const src of ["evidence/evil.svg", "evidence/evil.SVG", "evidence/page.html", "evidence/a.png.svg", "evidence/noext", "evidence/a.avif"]) {
+    assert.equal(safeImageSrc(src), null, src);
+  }
+});
+
+test("safeImageSrc with the contribution's folder: the file must exist inside it and start like the image it names", () => {
+  const work = mkdtempSync(join(tmpdir(), "a4e-image-"));
+  try {
+    const dir = join(work, "contrib");
+    mkdirSync(join(dir, "evidence"), { recursive: true });
+    copyFileSync(join(NOTE_DIR, "evidence", "wait-chart.png"), join(dir, "evidence", "chart.png"));
+    writeFileSync(join(dir, "evidence", "fake.png"), "<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>");
+    copyFileSync(join(NOTE_DIR, "evidence", "wait-chart.png"), join(work, "secret.png"));
+    assert.equal(safeImageSrc("evidence/chart.png", dir), "evidence/chart.png");
+    assert.equal(safeImageSrc("./evidence/chart.png", dir), "./evidence/chart.png");
+    assert.equal(safeImageSrc("evidence/fake.png", dir), null, "an SVG named .png");
+    assert.equal(safeImageSrc("evidence/missing.png", dir), null, "a file that is not there");
+    assert.equal(safeImageSrc("evidence/..%5C..%5Csecret.png", dir), null);
+    assert.equal(safeImageSrc(join(work, "secret.png"), dir), null, "an absolute path");
+    assert.equal(safeImageSrc("https://example.org/a.png", dir), "https://example.org/a.png");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("insideFolder: a path that resolves outside the folder is refused, also through a link on disk", () => {
+  const work = mkdtempSync(join(tmpdir(), "a4e-inside-"));
+  try {
+    const dir = join(work, "contrib");
+    mkdirSync(dir);
+    writeFileSync(join(work, "secret.png"), "x");
+    assert.equal(insideFolder(dir, "../secret.png"), false);
+    assert.equal(insideFolder(dir, join(work, "secret.png")), false);
+    let linked = true;
+    try {
+      symlinkSync(work, join(dir, "evidence"), "junction");
+    } catch (err) {
+      linked = false;
+      console.log(`# symlink case skipped: ${err.code}`);
+    }
+    if (linked) assert.equal(insideFolder(dir, "evidence/secret.png"), false, "a junction out of the folder");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
 });
 
@@ -131,7 +206,7 @@ test("a label defined twice is judged by its first definition, as CommonMark ren
   assert.match(link, /<p>x<\/p>/);
   const kept = await render("[x][e]\n\n[e]: https://ok.example\n[e]: javascript:alert(1)");
   assert.deepEqual(urlsOf(kept), ["https://ok.example"]);
-  const image = await processor.render("![chart][i]\n\n[i]: ../../secret.png\n[i]: evidence/chart.png", { fileURL: FILE });
+  const image = await processor.render("![chart][i]\n\n[i]: ../../secret.png\n[i]: evidence/wait-chart.png", { fileURL: FILE });
   assert.match(image.code, /<p>chart<\/p>/);
   assert.deepEqual(image.metadata.localImagePaths, []);
 });
@@ -193,9 +268,44 @@ test("an image with a javascript:, data:, http: or escaping source is shown as i
 test("an https image is kept as an img; a relative image goes to Astro's image pipeline", async () => {
   const remote = await render("![remote chart](https://example.org/a.png)");
   assert.deepEqual(urlsOf(remote), ["https://example.org/a.png"]);
-  const local = await processor.render("![local chart](evidence/chart.png)", { fileURL: FILE });
-  assert.deepEqual(local.metadata.localImagePaths, ["evidence/chart.png"]);
-  assert.match(local.code, /<img __ASTRO_IMAGE_="[^"]*evidence\/chart\.png/);
+  const local = await processor.render("![local chart](evidence/wait-chart.png)", { fileURL: FILE });
+  assert.deepEqual(local.metadata.localImagePaths, ["evidence/wait-chart.png"]);
+  assert.match(local.code, /<img __ASTRO_IMAGE_="[^"]*evidence\/wait-chart\.png/);
+});
+
+test("a local SVG, a mislabelled or missing image and an encoded separator become alt text; nothing reaches Astro's image import", async () => {
+  for (const src of ["evidence/evil.svg", "evidence/run-log.txt", "evidence/missing.png", "evidence/..%5C..%5Csecret.png",
+    "evidence/..%2F..%2Fsecret.png", "evidence\\wait-chart.png"]) {
+    const out = await processor.render(`![chart one](${src})`, { fileURL: FILE });
+    assert.match(out.code, /<p>chart one<\/p>/, src);
+    assert.deepEqual(out.metadata.localImagePaths, [], src);
+  }
+});
+
+test("a local image is refused when the processor is given no file to check it against", async () => {
+  const out = await processor.render("![chart one](evidence/wait-chart.png)");
+  assert.match(out.code, /<p>chart one<\/p>/);
+});
+
+test("a link to the site's build assets is rendered as text", async () => {
+  const html = await render("[open the chart](/_astro/evil.DTeZniYj.svg) and [up](../../_astro/x.svg)");
+  assertNoLink(html);
+  assert.match(html, /<p>open the chart and up<\/p>/);
+});
+
+test("a https:host link is rendered as text", async () => {
+  for (const md of ["[a](https:evil.example)", "[a](https:javascript:alert(1))"]) {
+    const html = await render(md);
+    assertNoLink(html);
+  }
+});
+
+test("@astrojs/markdown-remark is declared at exactly the version astro itself pins, so the tests run the site's processor", () => {
+  const site = JSON.parse(readFileSync(join(REPO, "site", "package.json"), "utf8"));
+  const astro = JSON.parse(readFileSync(join(REPO, "node_modules", "astro", "package.json"), "utf8"));
+  const installed = JSON.parse(readFileSync(join(REPO, "node_modules", "@astrojs", "markdown-remark", "package.json"), "utf8"));
+  assert.equal(site.devDependencies["@astrojs/markdown-remark"], astro.dependencies["@astrojs/markdown-remark"]);
+  assert.equal(installed.version, astro.dependencies["@astrojs/markdown-remark"]);
 });
 
 test("a claim marker is shown as plain text", async () => {
