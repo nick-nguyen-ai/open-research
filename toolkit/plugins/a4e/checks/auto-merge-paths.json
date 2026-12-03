@@ -1,1 +1,1 @@
-{ "allow": [], "deny": ["content/contributions/*/reviews/independent/**"], "also_allow": [] }
+{ "allow": ["content/contributions/*/**"], "deny": ["content/contributions/*/reviews/independent/**"], "also_allow": ["content/records/verifications/**", "content/records/discrepancies/**"] }

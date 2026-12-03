@@ -133,13 +133,12 @@ test("failed job sections follow the check sections, with each job's own fix", (
   assert.ok(body.includes("- **Fix:** re-run the job and read its log"));
 });
 
-// The full list Task 37 commits, used here as a fixture.
+// The full list Task 37 commits; the committed file is compared with it below.
 const TASK_37_RULE = {
   allow: ["content/contributions/*/**"],
   deny: ["content/contributions/*/reviews/independent/**"],
   also_allow: ["content/records/verifications/**", "content/records/discrepancies/**"]
 };
-const COMMITTED_RULE = { allow: [], deny: ["content/contributions/*/reviews/independent/**"], also_allow: [] };
 
 test("path rule: a contribution's files merge automatically, protected paths do not", () => {
   const ok = (p) => autoMerge([p], TASK_37_RULE).auto_merge;
@@ -165,10 +164,11 @@ test("path rule: one blocking path blocks the pull request and is named", () => 
   });
 });
 
-test("path rule: with the committed file nothing merges automatically", () => {
+test("path rule: the committed file is the Task 37 list, switched on at the Stage 1 boundary", () => {
   const committed = JSON.parse(readFileSync(join(repoRoot, "toolkit/plugins/a4e/checks/auto-merge-paths.json"), "utf8"));
-  assert.deepEqual(committed, COMMITTED_RULE);
-  for (const p of ["content/contributions/demo/index.md", "README.md", "content/records/verifications/v.yaml"]) {
+  assert.deepEqual(committed, TASK_37_RULE);
+  assert.deepEqual(autoMerge(["content/contributions/demo/index.md"], committed), { auto_merge: true, blocking_paths: [] });
+  for (const p of ["README.md", "content/contributions/demo/reviews/independent/round-01.json", "toolkit/plugins/a4e/checks/auto-merge-paths.json"]) {
     assert.deepEqual(autoMerge([p], committed), { auto_merge: false, blocking_paths: [p] });
   }
 });

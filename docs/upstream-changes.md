@@ -883,3 +883,12 @@ Three rules govern this file:
 1. Take `2026.12.6` first. Then set the new release entry's `standardHash` with `final: true`, bump every version literal together and make the fixture scorecards again.
 2. Run the owed skill evaluations on Linux, macOS or WSL before you rely on the skills' behaviour.
 **Check:** `npm test` passes; `A4E_RELEASE_CHECK=final node --test toolkit/plugins/a4e/test/standard.test.js` passes.
+
+## 2026-12-03 - Automatic merge switched on at the Stage 1 boundary
+**What and why:** Task 7 committed an empty automatic-merge path list, so nothing merged automatically while main's checks lacked the scorecard rule and type availability. They reach main in the same merge as this entry, so the list is filled with Task 7's: a pull request whose every changed path is in a contribution's folder (except its independent scorecards), or a verification or discrepancy record, merges automatically once every check passes. Everything else waits for an editor or the owner. This entry stands alone: reverting it empties the list again, and nothing else depends on it.
+**Contracts affected:** `toolkit/plugins/a4e/checks/auto-merge-paths.json` is `{ "allow": ["content/contributions/*/**"], "deny": ["content/contributions/*/reviews/independent/**"], "also_allow": ["content/records/verifications/**", "content/records/discrepancies/**"] }`, read by `checks/validate.mjs` beside it and acted on by `checks/ci-result.mjs`; the governance document's automatic-merge sentences.
+**Files:** `toolkit/plugins/a4e/checks/auto-merge-paths.json`, `content/validator/test/{report,governance-doc}.test.js`, `docs/governance.md`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Fill your `auto-merge-paths.json` only when your main runs the scorecard rule and type availability, in the same merge that brings them.
+2. Make the CI results required checks and protect the workflow files first (`docs/internal-integration.md` sections 1 and 2): a pull request that edits the workflow is not bound by the list.
+**Check:** `npm test` passes; a pull request that changes only `content/contributions/<id>/index.md` and passes every check is merged by the `report` job.

@@ -89,7 +89,7 @@ Until Stage 2, only the Note is available. Until Stage 3, Technical reports are 
 - Any other pull request waits for an editor or the owner to merge it [here: CI, Stage 1].
 - Required status checks, branch protection and code-owner approval protect the standard, the checks and the governance files [deployment].
 
-Until the end of Stage 1, automatic merge is not switched on. Every pull request waits, and the owner merges it by hand after CI passes.
+Automatic merge is switched on for the paths listed in `auto-merge-paths.json`: a contribution's own folder except its independent scorecards, and verification and discrepancy records. Every other pull request waits, and an editor or the owner merges it by hand after CI passes.
 
 ### What decides publication
 
@@ -273,7 +273,7 @@ Until Stage 5, stars are not shown. They are derived later from the merged histo
 - Changes to the editors file are merged by an editor or the owner, never automatically [here: the automatic-merge path list in CI, Stage 1].
 - Code-owner approval for the editors file is built by the deployment [deployment].
 
-The pilot does not meet the two-editor rule yet. It has one founding editor today, the repository owner (GitHub handle nick-nguyen-ai). The second founding editor is due before the first Paper. Until then, an appeal on the owner's own contribution has no editor free of a conflict. Until Stage 3, the editors file does not exist, and this document names the editors. Until Stage 4, Papers are not available. Until Stage 5, star totals are not shown. The owner appoints the founding editors. Until the end of Stage 1, automatic merge is not switched on, so the owner merges every pull request by hand.
+The pilot does not meet the two-editor rule yet. It has one founding editor today, the repository owner (GitHub handle nick-nguyen-ai). The second founding editor is due before the first Paper. Until then, an appeal on the owner's own contribution has no editor free of a conflict. Until Stage 3, the editors file does not exist, and this document names the editors. Until Stage 4, Papers are not available. Until Stage 5, star totals are not shown. The owner appoints the founding editors. The automatic-merge path list leaves out this document and the list of editors, so an editor or the owner merges changes to them.
 
 ## Misconduct and sanctions
 
@@ -307,7 +307,7 @@ Until Stage 3, the owner records a misconduct decision in the pull request. Unti
 - Authors update their plugin to the released version [process].
 - A scorecard made with an older standard is refused for a changed contribution, with a message to update [here: the scorecard rule in CI, Stage 1].
 
-Until Stage 3, releases ship without a calibration report, and the pilot label says so. Until the end of Stage 1, no release carries that pilot label, and automatic merge is not switched on.
+Until Stage 3, releases ship without a calibration report, and the pilot label says so. Until the end of Stage 1, no release carries that pilot label.
 
 ## Published work when the standard changes or a failure is confirmed
 

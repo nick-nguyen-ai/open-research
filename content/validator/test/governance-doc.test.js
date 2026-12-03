@@ -237,13 +237,16 @@ test("a rule enforced from a later stage says how it is followed until then, in 
   }
 });
 
-test("a rule about automatic merge says what is true until automatic merge is switched on", () => {
-  const units = proseUnits(governance());
-  const items = ruleItems(governance()).filter((u) => /automatic-merge path list|merges automatically/.test(u.text));
+test("a rule about automatic merge matches the committed path list: switched on, and said so where the rules are", () => {
+  const committed = JSON.parse(readRepo("toolkit/plugins/a4e/checks/auto-merge-paths.json"));
+  assert.ok(committed.allow.length > 0, "automatic merge is switched on at the Stage 1 boundary");
+  const text = governance();
+  assert.doesNotMatch(text, /automatic merge is not switched on/i);
+  const units = proseUnits(text);
+  const items = ruleItems(text).filter((u) => /automatic-merge path list|merges automatically/.test(u.text));
   assert.ok(items.length >= 3);
-  for (const item of items) {
-    assert.ok(units.some((u) => u.kind === "sentence" && u.section === item.section && u.text.startsWith("Until the end of Stage 1,")), `line ${item.line}: its section needs "Until the end of Stage 1, ..."`);
-  }
+  // The section that holds the merge rules names the committed list.
+  assert.ok(units.some((u) => u.kind === "sentence" && u.text.startsWith("Automatic merge is switched on for the paths listed in")));
 });
 
 // Each `[call]` rule of the document, by a phrase it holds, with a phrase of the spec rule (section 9 or the 6.2
