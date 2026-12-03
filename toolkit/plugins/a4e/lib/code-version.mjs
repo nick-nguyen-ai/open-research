@@ -5,7 +5,8 @@
 // The commit is inferred only when all of these hold:
 // - git runs, the repository is trusted, has commits, is neither a shallow nor a partial clone, and its filters can
 //   be switched off;
-// - no named file is stored through a filter (its state cannot be known with filters off);
+// - no named file is stored through a filter (its state cannot be known with filters off), and none is marked
+//   assume-unchanged or skip-worktree in the index (status would not show its changes);
 // - the result is in HEAD and has no uncommitted change;
 // - the result's commit, the newest commit that added or changed the result, holds the result as it is now;
 // - every named file's history shows only adds and changes (no rename, copy, delete or type change), no merge
@@ -59,6 +60,7 @@ const REASONS = {
   gitFailed: () => "git could not read the repository's history",
   unsafeFilter: () => "the repository's settings name a file filter that cannot be switched off safely",
   filtered: (name) => `${name} is stored through a filter such as Git LFS, so its state cannot be known`,
+  hidden: (name) => `${name} is marked in git's index so that its changes are not shown (assume-unchanged or skip-worktree), so its state cannot be known`,
   notCommitted: (name) => `the result ${name} is not committed`,
   uncommitted: (name) => `the result ${name} has changes that are not committed`,
   moved: (name) => `${name} was renamed, moved, copied or deleted in its history`,
@@ -154,6 +156,12 @@ export async function decideCodeVersion({ result, code, exec, label = quoteName 
     }
     const firstFiltered = named.find((p) => filtered.has(p));
     if (firstFiltered !== undefined) return answer(REASONS.filtered(label(firstFiltered)));
+    // status trusts the index: a file marked assume-unchanged (a lower-case tag) or skip-worktree (S) is never
+    // compared with the working copy, so its changes cannot be seen.
+    const hidden = new Set((await git(["ls-files", "-v", "-z", "--", ...named.map(literal)])).split("\0")
+      .filter((entry) => /^([a-z]|S) /.test(entry)).map((entry) => entry.slice(2)));
+    const firstHidden = named.find((p) => hidden.has(p));
+    if (firstHidden !== undefined) return answer(REASONS.hidden(label(firstHidden)));
 
     const blob = async (rev, path) => {
       try {

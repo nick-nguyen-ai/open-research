@@ -38,8 +38,9 @@ usage:
   a4e code-version --result <file> --code <file> [--code <file>]...
                                   whether the history establishes which commit of the code produced
                                   a result file (--code for each script, configuration or prompt file
-                                  the run used): prints "inferred from the history (not observed):
-                                  <commit>", the result's commit, or "not established: <reason>",
+                                  the run used): prints 'inferred from the history (not observed):
+                                  "<commit>"', the result's commit in quotes as a run input needs
+                                  it, or "not established: <reason>",
                                   then "older than the current code: ..." for each code file changed
                                   after the result's commit; reads no file content; a name the safety
                                   scan flags is withheld; exit 0 for either answer, 2 for a missing
@@ -512,7 +513,9 @@ async function codeVersion(args, { stdout }, checks, exec) {
     return kinds.length ? `<name withheld: safety scan found ${kinds.join(" and ")}>` : quoteName(name);
   };
   const { commit, reason, olderThan } = await decideCodeVersion({ result: values["--result"], code: values["--code"], exec, label });
-  const answer = commit === null ? `${NOT_ESTABLISHED_PREFIX}${reason}` : `${INFERRED_PREFIX}${commit}`;
+  // The commit is printed in double quotes, as a run input needs it: a short hash can be all digits, which YAML reads
+  // as a number without them, and record refuses a number.
+  const answer = commit === null ? `${NOT_ESTABLISHED_PREFIX}${reason}` : `${INFERRED_PREFIX}"${commit}"`;
   const notice = (name) => `older than the current code: ${name} changed after the result's commit; never attribute this result to the current code`;
   const lines = [answer, ...olderThan.map(notice)];
   const flagged = new Set(checks.scanText(lines.join("\n")).map((h) => h.line));

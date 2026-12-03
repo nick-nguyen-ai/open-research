@@ -28,7 +28,7 @@ When the person's statement and a file disagree (they say exit code 0 and the ru
 ```yaml
 code:
   repository: faq-project   # the last part of the top level `history` prints, never an address
-  commit: "1087433"         # the commit `code-version` printed, always in quotes
+  commit: "1087433"         # the commit as `code-version` printed it, quotes included
   dirty: false
 ```
 
@@ -40,7 +40,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" code-version --result <result file> --c
 
 Give the result file, and one `--code` for every file of code the run used: the script, and each configuration or prompt file it reads. The command reads the whole history of those files, never their content, and prints one answer:
 
-- `inferred from the history (not observed): <commit>`: record that commit as the code version. Write it in quotes: a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses. In your summary, always say that the code version was inferred from the history, not observed.
+- `inferred from the history (not observed): "<commit>"`: record that commit as the code version, as printed, quotes included: a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses. In your summary, always say that the code version was inferred from the history, not observed.
 - `not established: <reason>`: the history cannot show which version produced the result. Ask the person one question: which version of the code produced it, and tell them the reason. If they do not know, write `code: unknown`.
 
 After either answer it may print `older than the current code: <file> changed after the result's commit; ...`. The result was not produced by the current code: never record it against the current version, and never tell the person it was. If they asked about the current version, tell them what the command found, and ask whether to record the result as a run of the earlier version.

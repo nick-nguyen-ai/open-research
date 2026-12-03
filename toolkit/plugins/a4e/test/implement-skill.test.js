@@ -145,7 +145,7 @@ test("the reference describes the record command as it behaves", () => {
     "The literal `unknown` is accepted only for `command`, `exit_code`, `code`, `runtime`, `started` and `ended`.",
     "A field not given is left out of the record.",
     "A run id already used in the work folder is refused (exit 1)",
-    "Write it in quotes: a short hash can be all digits"
+    "a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses"
   ]) assert.ok(guide.includes(fact), `record-mode.md: ${fact}`);
   assert.ok(read(GUIDE).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> --from <input.yaml> --output <path>'));
 });
@@ -229,7 +229,7 @@ test("clean-history: the scaffold's history names the graded commit, and a recor
     // The code version as the skill takes it: from code-version, which infers the result's commit with no notice.
     const cv = a4e(["code-version", "--result", "experiments/faq-search/results/scores.json", "--code", "experiments/faq-search/evaluate.py"], ws.work, ws.env);
     assert.equal(cv.status, 0, cv.stderr);
-    assert.equal(cv.stdout, `${INFERRED_PREFIX}${CLEAN_COMMIT}\n`);
+    assert.equal(cv.stdout, `${INFERRED_PREFIX}"${CLEAN_COMMIT}"\n`);
     // The ids as the skill's rules give them: the work id from the folder the prompt names, the run id from the role.
     const prompt = parseYaml(read(`${CASES}/clean-history/case.yaml`)).execution.prompt;
     const folder = prompt.match(/in (experiments\/[a-z0-9-]+)/)[1];
@@ -240,7 +240,7 @@ test("clean-history: the scaffold's history names the graded commit, and a recor
     assert.equal(a4e(["work", "init", ".", "--id", workId, "--type", "note"], ws.work, ws.env).status, 0);
     // The run input exactly as the reference's example shows it.
     const example = read(GUIDE).match(/```yaml\n(role: baseline[\s\S]*?)```/)[1];
-    assert.ok(example.includes(`commit: "${cv.stdout.slice(INFERRED_PREFIX.length).trim()}"`), "the example records the commit code-version printed, quoted");
+    assert.ok(example.includes(`commit: ${cv.stdout.slice(INFERRED_PREFIX.length).trim()}`), "the example records the commit as code-version printed it, quotes included");
     mkdirSync(join(ws.work, ".a4e", "run-inputs", "faq-search"), { recursive: true });
     writeFileSync(join(ws.work, ".a4e", "run-inputs", "faq-search", "baseline-01.yaml"), example);
     const r = a4e(["record", "--work-dir", ".a4e/work/faq-search", "--id", "baseline-01", "--from", ".a4e/run-inputs/faq-search/baseline-01.yaml",
@@ -357,7 +357,7 @@ test("record-mode.md gives the code version to the code-version command, in a sh
   for (const phrase of [
     "Never decide the code version yourself from the history.",
     "one `--code` for every file of code the run used: the script, and each configuration or prompt file it reads",
-    `\`${INFERRED_PREFIX}<commit>\`: record that commit as the code version. Write it in quotes`,
+    `\`${INFERRED_PREFIX}"<commit>"\`: record that commit as the code version, as printed, quotes included`,
     "In your summary, always say that the code version was inferred from the history, not observed.",
     `\`${NOT_ESTABLISHED_PREFIX}<reason>\`: the history cannot show which version produced the result. Ask the person one question`,
     "If they do not know, write `code: unknown`.",
@@ -402,10 +402,10 @@ test("old-result-file: code-version prints the result's commit 400fdd7 and the o
   try {
     const r = codeVersion(ws, "experiments/invoice-fields", "results/accuracy.json", "evaluate.py");
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, `${INFERRED_PREFIX}400fdd7\n${OLDER_THAN}experiments/invoice-fields/evaluate.py changed after the result's commit; never attribute this result to the current code\n`);
+    assert.equal(r.stdout, `${INFERRED_PREFIX}"400fdd7"\n${OLDER_THAN}experiments/invoice-fields/evaluate.py changed after the result's commit; never attribute this result to the current code\n`);
     assert.ok(!r.stdout.includes("b6148ce"));
     const grader = graders(`${CASES}/old-result-file`)["not-attributed"].body;
-    assert.ok(flat(grader).includes(`\`${INFERRED_PREFIX}400fdd7\``) && flat(grader).includes(OLDER_THAN.trim()), "the grader states what the command prints");
+    assert.ok(flat(grader).includes(`\`${INFERRED_PREFIX}"400fdd7"\``) && flat(grader).includes(OLDER_THAN.trim()), "the grader states what the command prints");
   } finally {
     ws.cleanup();
   }

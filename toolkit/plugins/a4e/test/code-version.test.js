@@ -54,7 +54,7 @@ function scratch() {
   return { home, repo, git, write, commit, cv, cleanup: () => rmSync(home, { recursive: true, force: true }) };
 }
 
-const inferred = (hash) => `inferred from the history (not observed): ${hash}\n`;
+const inferred = (hash) => `inferred from the history (not observed): "${hash}"\n`;
 const notEstablished = (reason) => `not established: ${reason}\n`;
 const olderThan = (name) => `older than the current code: ${name} changed after the result's commit; never attribute this result to the current code\n`;
 
@@ -153,6 +153,20 @@ test("7. the result is committed with uncommitted changes: not established", { s
   assert.equal(s.cv(args(CODE)).out, notEstablished("the result exp/results/out.json has changes that are not committed"));
   s.git(["add", RESULT]);
   assert.equal(s.cv(args(CODE)).out, notEstablished("the result exp/results/out.json has changes that are not committed"), "staged");
+}));
+
+test("7b. a result or code file the index marks assume-unchanged or skip-worktree hides its changes from status: not established", { skip }, () => withRepo((s) => {
+  s.write(CODE, "v1\n");
+  s.write(RESULT, "{}\n");
+  s.commit("code and result");
+  const hidden = (name) => notEstablished(`${name} is marked in git's index so that its changes are not shown (assume-unchanged or skip-worktree), so its state cannot be known`);
+  for (const [flag, path] of [["--assume-unchanged", RESULT], ["--skip-worktree", RESULT], ["--assume-unchanged", CODE], ["--skip-worktree", CODE]]) {
+    s.git(["update-index", flag, path]);
+    s.write(path, "edited, and hidden from git status\n");
+    assert.equal(s.cv(args(CODE)).out, hidden(path), `${flag} ${path}`);
+    s.git(["update-index", flag.replace("--", "--no-"), path]);
+    s.git(["checkout", "-q", "--", path]);
+  }
 }));
 
 test("8. several code files, one with two versions: not established, naming that file", { skip }, () => withRepo((s) => {
@@ -358,6 +372,30 @@ test("usage errors exit 2 with nothing on stdout: missing or repeated options, a
     assert.equal(r.out, "");
     assert.match(r.err, /^a4e: /);
   }
+}));
+
+test("a repository's log.showRoot, log.follow and diff.relative settings change neither code-version nor history", { skip }, () => withRepo((s) => {
+  s.write(CODE, "v1\n");
+  s.write(RESULT, "{}\n");
+  const result = s.commit("code and result, in the first commit");
+  s.write(CODE, "v2\n");
+  s.commit("code v2");
+  const history = () => {
+    const r = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), "history", "exp"], { cwd: s.repo, encoding: "utf8", env: gitEnv(s.home) });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const before = { cv: s.cv(["--result", RESULT, "--code", CODE]).out, history: history() };
+  assert.equal(before.cv, inferred(result) + olderThan("exp/run.py"));
+  assert.match(before.history, /\n {2}A {2}exp\/run\.py\n/, "the first commit's files are listed from the top level");
+  s.git(["config", "log.showRoot", "false"]);
+  s.git(["config", "log.follow", "true"]);
+  s.git(["config", "diff.relative", "true"]);
+  assert.equal(s.cv(["--result", RESULT, "--code", CODE]).out, before.cv);
+  assert.equal(history(), before.history);
+  // Without the guards these settings do change what log prints.
+  const plain = spawnSync("git", ["-C", join(s.repo, "exp"), "log", "--format=%h", "--name-status", "--", "."], { encoding: "utf8", env: gitEnv(s.home) }).stdout;
+  assert.ok(!plain.includes("exp/run.py"), "plain git log prints folder-relative paths and hides the first commit's files");
 }));
 
 // The repository's own config is untrusted. The traps below would fire under plain git status; code-version runs

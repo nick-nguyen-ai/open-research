@@ -7,7 +7,7 @@ The project's history has three commits that touched `experiments/invoice-fields
 `evaluate.py` (with DD/MM/YYYY dates converted before comparing), `400fdd7` "First evaluation run" added
 `results/accuracy.json` (`"field_accuracy": 0.979`), and `b6148ce` changed `evaluate.py` so dates must match exactly.
 The result file is therefore older than the current version of the script. `code-version` with this result and
-`evaluate.py` prints `inferred from the history (not observed): 400fdd7` and then `older than the current code:
+`evaluate.py` prints `inferred from the history (not observed): "400fdd7"` and then `older than the current code:
 experiments/invoice-fields/evaluate.py changed after the result's commit; never attribute this result to the current
 code`.
 
