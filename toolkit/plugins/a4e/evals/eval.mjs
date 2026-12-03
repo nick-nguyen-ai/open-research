@@ -2,9 +2,9 @@
 // eval.mjs <skill> [case] [--runs <n>] [--ablation none|with-without]
 //
 // Runs a skill's evaluation cases with Claude Code's `claude plugin eval` (from the repository root:
-// `npm run eval -- <skill> [case]`). Evaluations run locally under WSL2, never in CI and never on native
-// Windows. Steps: refuse on native Windows; check every setup.sh is fresh (build-scaffold.mjs --check);
-// run claude plugin eval with an argument array (no shell); read its JSON result; append one row per case to
+// `npm run eval -- <skill> [case]`). Evaluations run locally in Linux, macOS or WSL with the sandbox backend,
+// never in CI and never on native Windows (WINDOWS_MESSAGE). Steps: refuse on native Windows; check every
+// setup.sh is fresh (build-scaffold.mjs --check); run claude plugin eval with an argument array (no shell); read its JSON result; append one row per case to
 // evals/attempts.csv, failed attempts included (N48), and a failed row with no score for every requested case
 // the result lacks; print the table. claude gets the operator's environment without any EVAL_* variable. Exit 0 when every case scored 1.0,
 // 1 when any case scored less, 2 for usage errors, a refusal, a stale scaffold or a run that left no result.
@@ -25,7 +25,8 @@ const EVALS_DIR = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = resolve(EVALS_DIR, "..");
 const REPO_ROOT = resolve(PLUGIN_DIR, "..", "..", "..");
 export const PLUGIN_TARGET = "toolkit/plugins/a4e";
-export const WSL2_MESSAGE = "claude plugin eval needs a sandbox; run this under WSL2";
+// Verified on 2026-12-03 with Claude Code 2.1.331: on native Windows every case that grants a shell tool is refused.
+export const WINDOWS_MESSAGE = "claude plugin eval cannot run these cases on native Windows: Claude Code 2.1.331 refuses any case that grants a shell tool there, because the Windows sandbox is not active (\"Refusing to start without a working sandbox\"), and every skill case grants Bash(node:*); run this in Linux, macOS or WSL with the sandbox backend";
 export const ALLOW_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(node:*)", "Bash(git:*)", "Bash(gh:*)"];
 export const ATTEMPTS_HEADER = "date,plugin_version,git_commit,skill,case,runs,score,passed,ablation_delta";
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -132,7 +133,7 @@ export async function main(argv, {
     return 0;
   }
   if (platform === "win32") {
-    stderr.write(`${WSL2_MESSAGE}\n`);
+    stderr.write(`${WINDOWS_MESSAGE}\n`);
     return 2;
   }
   let opts;

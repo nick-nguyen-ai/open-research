@@ -192,7 +192,7 @@ export function readEvaluation(file, label = file) {
     if (!Array.isArray(data.applicable) || !data.applicable.every((id) => typeof id === "string")) problems.push("evaluated is true but there is no list of the checks the Evaluator was asked");
     if (data.scriptFailures?.length) problems.push("evaluated is true but script failures are listed");
   } else if (data.checks !== undefined) problems.push("evaluated is false but checks are listed");
-  if (problems.length) throw refuse(`is not a usable evaluation record: ${problems.join("; ")}`);
+  if (problems.length) throw refuse(`is not a usable evaluation record: ${problems.join("; ")}; evaluate the work folder again with --save and start from that record as the kept round`);
   return data;
 }
 
@@ -407,7 +407,10 @@ export function restoreWork(workDir, from, { contribution, rename = renameSync, 
   const work = resolve(workDir);
   const snap = resolve(from);
   if (!isWorkFolder(work)) throw new WriteError(`the work folder is not one (no a4e.yaml in it): name the folder work init printed`);
-  if (isInside(snap, work) || isInside(work, snap)) throw new WriteError(`the snapshot is inside the work folder (or holds it); a snapshot is restored only from outside the folder: move it out and name it there`);
+  if (isInside(snap, work) || isInside(work, snap)) {
+    // `snapshotInside` lets revision's discard give a next step that still works once the snapshot is moved.
+    throw Object.assign(new WriteError(`the snapshot is inside the work folder (or holds it); a snapshot is restored only from outside the folder: move it out and name it there`), { snapshotInside: true });
+  }
   const manifest = readSnapshot(snap);
   if (manifest.contribution !== contribution) {
     throw new WriteRefusal(`the snapshot is of the work folder ${manifest.contribution}, not of ${contribution}; nothing was restored; name the snapshot of this work folder`);

@@ -148,7 +148,7 @@ test("the honesty rules are stated", () => {
     "never compute a new number (a difference, a ratio, a mean) that no file holds",
     "a quantity written in words (\"two runs\", \"twice\") passes them unnoticed, so this rule rests on you",
     "A result, a baseline or a limitation enters the draft only from the evidence: a run record or an observation artifact in the work folder.",
-    "What the person tells you may supply context that is not a result: tool names and versions, which recorded run is the baseline, the authors, why the work was done.",
+    "What the person tells you may supply context that is not a result: tool names and versions, which recorded run is the baseline (where a run record states a role, the record wins over what the person says), the authors, why the work was done.",
     "When the person reports a result, a baseline or a failure that is not recorded, do not write it: it goes on the list of what is missing",
     "Personal data the person types in this conversation, such as a customer's name or an account number, never enters the draft",
     "Report the negative and null findings the evidence holds",
@@ -252,7 +252,7 @@ test("after a discard the skill gives no instruction to revise or restore before
   const skill = flat(read(SKILL));
   const step7 = skill.slice(skill.indexOf("## 7. Keep or discard a revision"), skill.indexOf("## 8. Stop"));
   const discard = step7.slice(step7.indexOf("- On `discard`"), step7.indexOf("Use `work restore` yourself only"));
-  assert.ok(discard.includes("the command has already put back the draft files of `<kept>/snapshot`, byte for byte, before it printed its answer"));
+  assert.ok(discard.includes("the command has already put back the draft files of `<kept-snapshot>`, byte for byte, before it printed its answer"));
   assert.doesNotMatch(discard, /work restore/);
   assert.ok(discard.indexOf("has already put back") < discard.indexOf("The next revision starts from the restored draft."));
   // Step 6 revises the draft that stands, after the command answered; every stop says what stands.
@@ -285,7 +285,7 @@ test("every outcome the skill can meet has a next step", () => {
     "ask the person for their GitHub login and run `prepare` again with `--handle <login>` added",
     "It exits 2 when the path is not a file: check the path.",
     "Exit 2 means the folder could not be checked (the line says why): correct the path and run it again.",
-    "Exit 2 means the target already exists or is inside the work folder",
+    "the target already exists: an earlier attempt at this round made it and saved no record",
     "Exit 1 means the snapshot is of another work folder, or the safety scan flagged a path: check the path.",
     "Exit 2 means a record is not of this draft and this standard",
     "Exit 1 means the safety scan flagged a path you gave, or `--snapshot` is another work folder's: check the paths.",
@@ -317,13 +317,55 @@ test("every outcome the skill can meet has a next step", () => {
   // before the round-3 stop; past the cap, a new evaluation is not started.
   const evidenceAt = skill.indexOf("If it prints `evidence changed since the kept round: ...`, in any round (round 3 included)");
   assert.ok(evidenceAt >= 0 && evidenceAt < skill.indexOf("If it prints `ready`, go to step 8. If this was round 3, go to step 8."), "evidence changed is handled before the round-3 stop");
-  assert.ok(skill.includes("In round 3, stop at step 8 instead and say that whether the draft is ready is not known."));
+  assert.ok(skill.includes("When that discard came in round 3, stop at step 8 instead and say that whether the draft is ready is not known."));
   // The "prepare again" branch reuses the round's snapshot, which the command binds to its draft files only.
   assert.ok(skill.includes("Its snapshot is already made and stays usable: a snapshot is bound to the draft files it holds"));
   // Every inline work restore is a whole command.
   for (const m of skill.matchAll(/(?<!`)`([^`]*work restore [^`]*)`(?!`)/g)) assert.match(m[1], /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/a4e\.mjs" work restore /, m[1]);
   // HELP states the two refusals of evaluate prepare --save.
   assert.match(HELP.replace(/\s+/g, " "), /--save is refused \(exit 2, before prepare runs\) when the folder cannot be fingerprinted or the draft names no type/);
+});
+
+test("carried Task 32 text fixes: the kept round, its snapshot, resuming, and a next step for every refusal line", () => {
+  const skill = flat(read(SKILL));
+  for (const phrase of [
+    // B1, B8: a round that starts the kept round again is <kept>, not compared; one place says where its snapshot is.
+    "a round that started the kept round again at step 6",
+    "`<kept-snapshot>` for the kept round's snapshot: `<kept>/kept-snapshot` when that round started the kept round again, `<kept>/snapshot` otherwise",
+    "The revision was not compared with the earlier kept draft: a check it broke now shows only as a `missing` item, and the earlier draft is still in the old kept round's snapshot. Tell the person so.",
+    "when round 3 started the kept round again, the revision as it was evaluated, never compared with the draft kept before it",
+    // B2: one rule for --after only.
+    "In round 1, in the first round of a later session (step 5), and in a round evaluated after `revision` printed `the folder changed while revision ran` (below), give this round's record only",
+    "In every other round, compare it with the kept round",
+    // B3, B4, B5: next steps for held files, "restore again", and each snapshot refusal.
+    "If it says a file could not be read or written, ask the person to close the program that has it open, then run `prepare` again.",
+    "if it says to restore again, run the same command again",
+    "the draft changed while it was copied: make sure nothing else is editing the folder, then run the same command again",
+    "the folder given is not a work folder",
+    "(if `<round>/kept-snapshot` already exists, this step made it before: keep it)",
+    // B6: cannot fingerprint, and the lost snapshot only when really gone.
+    "the work folder cannot be fingerprinted",
+    "Only if it is really gone, follow the line's step to start again with `--after` as the kept round; that skips the comparison, as below.",
+    // B7: round 1 compares nothing.
+    "In round 1 it compares nothing, so it answers as usual.",
+    // B10: resuming.
+    "count the `evaluation.json` files under `<project-folder>/.a4e/write/<id>/`",
+    "Which round was kept is not written down",
+    "If three records are already saved, evaluate nothing",
+    "count the saved records again (step 5) and use the next number; if three are saved, stop at step 8",
+    // B11: commits are never observed; stop early; the record's role wins.
+    "a commit named in a run record is never an observed fact",
+    "If every `missing` item needs new evidence (a run, an artifact, a source), go to step 8 too: another round cannot fix it."
+  ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
+  // B9: every inline work snapshot is a whole command.
+  for (const m of skill.matchAll(/(?<!`)`([^`]*work snapshot [^`]*)`(?!`)/g)) assert.match(m[1], /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/a4e\.mjs" work snapshot /, m[1]);
+  assert.doesNotMatch(skill, /with `work snapshot`/, "no bare work snapshot");
+  // B8: after the definition, the kept round's snapshot is always written <kept-snapshot>.
+  const afterDefinition = skill.slice(skill.indexOf("`<kept-snapshot>` for the kept round's snapshot"));
+  assert.doesNotMatch(afterDefinition.slice(200), /<kept>\/snapshot/);
+  // B7: the old sentence that let the evidence-changed answer appear in round 1 is gone.
+  assert.ok(!skill.includes("If what changed was outside the draft files, `revision` prints `evidence changed since the kept round` at step 6, and you follow what it says there."));
+  assert.ok(flat(read(DRAFTING)).includes("A commit in a run record is never observed"));
 });
 
 test("the Evaluator is not the Reviewer: advisory, no scorecard, no publication, a fresh agent on the frozen sandbox", () => {

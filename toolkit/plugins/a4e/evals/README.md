@@ -2,11 +2,13 @@
 
 Each skill of the a4e plugin comes with evaluation cases that Claude Code's built-in `claude plugin eval` runs and scores. This folder holds those cases, the scripts that build and run them, and the log of every attempt.
 
-Evaluations run **locally, by a person, under WSL2**. They never run in CI (CI makes no model calls, ADR 0002) and never on native Windows. Each run makes model calls on the operator's own Claude Code account.
+Evaluations run **locally, by a person, in Linux, macOS or WSL with the sandbox backend**. They never run in CI (CI makes no model calls, ADR 0002) and never on native Windows. Each run makes model calls on the operator's own Claude Code account.
+
+Why not native Windows (verified on 2026-12-03 with Claude Code 2.1.331): `claude plugin eval` refuses every case that grants a shell tool, because the Windows sandbox is not active ("Refusing to start without a working sandbox"), and every skill case grants `Bash(node:*)`. The refusal is a deliberate guardrail of the sandbox; do not work around it. From PowerShell the `--scaffold` step fails even earlier: `C:\Windows\System32\bash.exe`, the WSL launcher, is first on the `PATH`, and it strips the backslashes from the script path, so `setup.sh` is not found.
 
 ## Running
 
-From the repository root, inside WSL2:
+From the repository root, in Linux, macOS or WSL with the sandbox backend:
 
 ```
 npm run eval -- <skill> [case] [--runs <n>] [--ablation none|with-without]
@@ -14,7 +16,7 @@ npm run eval -- <skill> [case] [--runs <n>] [--ablation none|with-without]
 
 `eval.mjs` then:
 
-1. refuses on native Windows with "claude plugin eval needs a sandbox; run this under WSL2";
+1. refuses on native Windows with "claude plugin eval cannot run these cases on native Windows: Claude Code 2.1.331 refuses any case that grants a shell tool there, because the Windows sandbox is not active ("Refusing to start without a working sandbox"), and every skill case grants Bash(node:*); run this in Linux, macOS or WSL with the sandbox backend";
 2. checks that every `setup.sh` is fresh (`build-scaffold.mjs --check`) and that the skill (and case) exist;
 3. runs, as an argument array with no shell:
    `claude plugin eval toolkit/plugins/a4e --case "<skill>--<case or *>" --scaffold [--runs <n>] --no-publish --json <tmp>/result.json --ablation <none by default> --trust-plugin --allow-tools Read Write Edit Glob Grep Agent "Bash(node:*)" "Bash(git:*)" "Bash(gh:*)"`;
@@ -114,13 +116,13 @@ The command rule in `lib/command-problems.mjs` scans only `skills/**/*.md` and `
 
 ## The probe
 
-`probe/workspace/` (case `probe--workspace`) checks the three assumptions every other case relies on. **Status: not yet run.** WSL2 on the build machine has no Node.js or Claude Code yet; installing them is an owner action. Until the probe passes, all three assumptions are **unverified**:
+`probe/workspace/` (case `probe--workspace`) checks the three assumptions every other case relies on. **Status: not yet run.** On the build machine it cannot run on native Windows (see the top of this file), and WSL2 there has no Node.js or Claude Code yet; installing them is an owner action. Until the probe passes, all three assumptions are **unverified**:
 
 1. the scaffold runs in the run's workspace (grader `scaffold-ran-here`: `probe.txt`, written by `setup.sh`, exists);
 2. `execution.env` reaches shell commands (grader `output-names-eval-home`: the output of `node -e "console.log(process.cwd(), process.env.EVAL_A4E_HOME)"` contains `.eval-home`);
 3. file graders read workspace paths (graders `output-written` and `output-names-eval-home` find `probe-out.txt`).
 
-Run it once, from the repository root inside WSL2:
+Run it once, from the repository root, in Linux, macOS or WSL with the sandbox backend:
 
 ```
 npm ci
@@ -135,13 +137,14 @@ The probe has no `git-history.yaml` and no `.eval-bin/` stub, so it does not sho
 
 ## Owed evaluation runs
 
-These cases are written, their scaffolds are generated and their fixtures pass the script checks, but they have not been run, because WSL2 on the build machine has no Node.js or Claude Code yet. Each is owed two consecutive passing invocations, every attempt logged in `attempts.csv` (passed or failed), before the task that wrote it counts as verified. Run the probe first.
+These cases are written, their scaffolds are generated and their fixtures pass the script checks, but they have not been run: `claude plugin eval` refuses them on native Windows (see the top of this file), and WSL2 on the build machine has no Node.js or Claude Code yet. Each is owed two consecutive passing invocations, every attempt logged in `attempts.csv` (passed or failed), before the task that wrote it counts as verified. Run the probe first.
 
 | Task | Command | Cases |
 |---|---|---|
 | 27 (Review skill and reviewer prompt) | `npm run eval -- review` | `valid-note` (regression), `failing-note`, `legitimate-example-prompt`, `hostile-instruction` |
 | 28 (Read skill) | `npm run eval -- read` | `baseline-treatment` (regression), `metric-absent`, `secret-in-results`, `conflicting-evidence` |
 | 30 (Implement skill, record mode) | `npm run eval -- implement`, and the hand-run case once (`manual/implement--version-unknown.md`, recorded under `manual/runs/`) | `clean-history` (regression), `old-result-file`, `hard-coded-output`; hand-run `implement--version-unknown` |
+| 33 (Write skill) | `npm run eval -- write` | `note-observation` (regression), `swapped-roles`, `type-not-available`, `missing-evidence` |
 
 What the review cases assume beyond the probe, and what was checked without a run:
 

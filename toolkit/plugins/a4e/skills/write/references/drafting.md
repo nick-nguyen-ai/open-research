@@ -36,7 +36,7 @@ The run's role (baseline, treatment or other) comes from its run record, never f
 
 ## What the evidence holds, and only that
 
-- A draft never names a baseline, a result, a tool, a dataset or a limitation that is not in the evidence. What the person tells you may supply context that is not a result: tool names and versions, which recorded run is the baseline, the authors, why the work was done. A result, a baseline or a failure the person reports enters the draft only after it is recorded through `a4e:implement`, as a run record or an observation artifact. Until then it goes on the list of what is missing, and you tell the person so.
+- A draft never names a baseline, a result, a tool, a dataset or a limitation that is not in the evidence. What the person tells you may supply context that is not a result: tool names and versions, which recorded run is the baseline (where a run record states a role, the record wins), the authors, why the work was done. A result, a baseline or a failure the person reports enters the draft only after it is recorded through `a4e:implement`, as a run record or an observation artifact. Until then it goes on the list of what is missing, and you tell the person so.
 - If the evidence has no baseline run, the draft has no baseline: say what was measured, not what it was "better than".
 - Report the negative and null findings the evidence holds: a run that did worse, an item that failed, a cost that rose. Give them the same weight and the same care as the gains. Leaving one out fails check N8.
 - The direction and size of a comparison are exactly what the values show. "Raised", "halved", "the best" each need values that show it. A single run of each setup supports a direction on that data, not a general rule: say so.
@@ -48,7 +48,7 @@ The run's role (baseline, treatment or other) comes from its run record, never f
 
 A run record's `code` says which version of the code produced its outputs, as Implement recorded it.
 
-- When it names a commit Implement reported as inferred from the history, write "inferred from the history" wherever the draft names that commit.
+- A commit in a run record is never observed: Implement inferred it from the history or took it from the person. Wherever the draft names it, say which: "inferred from the history" when Implement reported it so, otherwise "as the author recorded it".
 - When it is `unknown`, or `command` is `unknown`, or `dirty` is `true`, never name a commit or "the current version" for the result. Say in the Limitations that the code version that produced the result is not recorded (or included changes that were not committed).
 - When Implement reported the result's code as older than the current code, never attribute the result to the current code.
 

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { a4eHome, defaultExec, ghCommand, readConfig, resolveHandle } from "../lib/config.mjs";
 import { ScaffoldError, buildSetup, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
-import { ATTEMPTS_HEADER, WSL2_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
+import { ATTEMPTS_HEADER, WINDOWS_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const EVALS = join(PLUGIN, "evals");
@@ -498,14 +498,19 @@ test("eval.mjs appends one row per case to attempts.csv, prints the table and ex
   }
 });
 
-test("on native Windows eval.mjs refuses with the WSL2 message and runs nothing", async () => {
+test("on native Windows eval.mjs refuses with the verified reason and runs nothing", async () => {
   const { evals, attempts } = evalSuite();
   try {
     const exec = stubClaude([["skill-a--case-a", 1]]);
     const opts = { ...evalOptions(evals, attempts, exec), platform: "win32" };
     assert.equal(await evalMain(["skill-a"], opts), 2);
-    assert.equal(WSL2_MESSAGE, "claude plugin eval needs a sandbox; run this under WSL2");
-    assert.match(opts.stderr.text, /claude plugin eval needs a sandbox; run this under WSL2/);
+    // The reason observed on 2026-12-03: a case that grants a shell tool is refused because the Windows sandbox is
+    // not active, and every skill case grants Bash(node:*).
+    for (const part of ["Claude Code 2.1.331", "grants a shell tool", "the Windows sandbox is not active",
+      "\"Refusing to start without a working sandbox\"", "Bash(node:*)", "Linux, macOS or WSL with the sandbox backend"]) {
+      assert.ok(WINDOWS_MESSAGE.includes(part), part);
+    }
+    assert.equal(opts.stderr.text, `${WINDOWS_MESSAGE}\n`);
     assert.equal(exec.calls.length, 0);
   } finally {
     rmSync(evals, { recursive: true, force: true });
@@ -743,6 +748,15 @@ test("every tool_used input_match under evals/ that names a4e.mjs matches the ac
     }
   }
   assert.ok(checked >= 1, "at least the secret-in-results grader is checked");
+});
+
+test("the README states the verified Windows refusal, the PowerShell bash.exe failure and the owed write runs", () => {
+  const readme = readFileSync(join(EVALS, "README.md"), "utf8").replace(/\s+/g, " ");
+  assert.ok(readme.includes(WINDOWS_MESSAGE), "the refusal as eval.mjs prints it");
+  assert.ok(readme.includes("C:\\Windows\\System32\\bash.exe"), "the WSL launcher first on the PATH");
+  assert.ok(readme.includes("strips the backslashes from the script path"));
+  assert.ok(readme.includes("all three assumptions are **unverified**"), "the probe assumptions stay unverified");
+  assert.match(readme, /\| 33 \(Write skill\) \| `npm run eval -- write` \|/);
 });
 
 test("attempts.csv starts with the attempts header", () => {

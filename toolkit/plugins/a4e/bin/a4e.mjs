@@ -5,7 +5,7 @@
 // in the plugin. Only refs uses the network.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is the exception:
 // it exits 0 whatever statuses it records, and 1 only for a safety scan hit.
-import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -112,7 +112,10 @@ usage:
                                   outside the folder when the status is script-findings; --save
                                   is refused (exit 2, before prepare runs) when the folder cannot
                                   be fingerprinted or the draft names no type (in its frontmatter
-                                  or a4e.yaml)
+                                  or a4e.yaml), and (exit 2, after prepare ran, nothing saved)
+                                  when the folder changed while prepare ran; a file that cannot
+                                  be read or written (held open by another program) exits 2 with
+                                  its error code
   a4e review finish --session <id> --output <file> [--output <file>...]
                                   check the reviewers' outputs (one --output file per reviewer,
                                   in reviewer order) and write reviews/round-NN.json; prints one
@@ -201,11 +204,35 @@ function folderArg(command, positionals) {
   return path;
 }
 
+// A file the system will not let the command open (another program holding it open: EBUSY, or EPERM and EACCES on
+// Windows) is told by its code and the next step, exit 2. The checks would otherwise report it as a finding in that
+// file ("frontmatter parse failed"), and the fingerprint as a raw message, both quoting the full path. Every file of
+// the folder is opened for reading once before the command reads it; links are not followed.
+const HELD_CODES = ["EBUSY", "EPERM", "EACCES"];
+const heldFile = (command, err) => new UsageError(`${command}: a file in the folder could not be read (${err.code}); ${HELD_OPEN}`);
+function refuseHeldFiles(command, dir) {
+  const walk = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) {
+        try {
+          closeSync(openSync(path, "r"));
+        } catch (err) {
+          if (HELD_CODES.includes(err?.code)) throw heldFile(command, err);
+        }
+      }
+    }
+  };
+  walk(dir);
+}
+
 // The plugin's own standard decides everything, including a type it does not have: the bundle's schema rule
 // reports that exactly as CI does.
 async function check(args, { stdout, stderr }, checks) {
   const { positionals, flags } = parseArgs(args, ["--json"]);
   const dir = folderArg("check", positionals);
+  refuseHeldFiles("check", dir);
   const argv = ["--contribution", dir, "--standard", join(PLUGIN_DIR, "standard"), ...(flags.has("--json") ? ["--json"] : [])];
   return checks.main(argv, { stdout, stderr });
 }
@@ -411,9 +438,11 @@ async function history(args, { stdout }, checks, exec) {
 
 async function fingerprint(args, { stdout, stderr }, checks) {
   const dir = folderArg("fingerprint", parseArgs(args).positionals);
+  refuseHeldFiles("fingerprint", dir);
   try {
     stdout.write(`${checks.fingerprint(dir)}\n`);
   } catch (err) {
+    if (HELD_CODES.includes(err?.code)) throw heldFile("fingerprint", err);
     if (!(err instanceof checks.FingerprintError)) throw err;
     stderr.write(`${err.message}\n`);
     return 1;
@@ -660,7 +689,13 @@ async function revision(args, { stdout, stderr }) {
           lines.push(...restoreLines(checks, dir, snapDir, contribution));
         } catch (err) {
           if (!(err instanceof WriteError) || err.refusal) throw err;
-          throw new WriteError(`discard: ${decision.reason}; the restore did not run, so the discarded revision is still in the work folder: ${err.message}; fix that and run the same revision command again`);
+          const stillIn = `discard: ${decision.reason}; the restore did not run, so the discarded revision is still in the work folder`;
+          // Moving a snapshot out of the work folder changes the folder, so --after no longer matches it and the same
+          // command would be refused: the kept draft is put back by hand and the folder evaluated again.
+          if (err.snapshotInside) {
+            throw new WriteError(`${stillIn}: the snapshot is inside the work folder (or holds it); move the snapshot out of the work folder, put the kept draft back with work restore --from its new place, then evaluate the work folder again with --save and start from that record as the kept round (the same revision command would now be refused, because moving the snapshot changes the folder)`);
+          }
+          throw new WriteError(`${stillIn}: ${err.message}; fix that and run the same revision command again`);
         }
         lines.push("the draft that stands is the one before the revision (--before), now back in the work folder");
         // The restored draft is what --before evaluated and the evidence was the same, so the folder is the one

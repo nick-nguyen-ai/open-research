@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { run } from "../bin/a4e.mjs";
+import { HELP, run } from "../bin/a4e.mjs";
 import { sandboxPath } from "../lib/session.mjs";
 import { TIMEOUT_MS } from "../lib/refs.mjs";
 import {
@@ -299,6 +299,29 @@ const fakeExecForSave = async (cmd) => {
   throw Object.assign(new Error(`${cmd} is not available in tests`), { code: "ENOENT" });
 };
 
+test("evaluate prepare --save saves nothing when the folder changes while prepare runs, and HELP states it with the unreadable-file exit", async () => {
+  const { project, dir } = await noteWork();
+  edit(dir, "## Limitations", "## Limits"); // a failing script check, so prepare would save its findings
+  const save = join(project, "r1.json");
+  // The handle lookup runs after --save has taken the folder's fingerprint and before prepare reads the folder: the
+  // change made here is what another program editing the folder at that moment would leave.
+  const exec = async (cmd) => {
+    if (cmd !== "git") throw Object.assign(new Error(`${cmd} is not available in tests`), { code: "ENOENT" });
+    edit(dir, "## Summary", "## Summary\n");
+    return { stdout: "nick-l\n" };
+  };
+  const r = await a4e(["evaluate", "prepare", dir, "--save", save], { home: join(project, "home"), exec });
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.equal(r.stdout, "", "no status object: nothing was saved");
+  assert.equal(r.stderr, "a4e: --save: the folder changed while prepare ran, so nothing was saved; make sure nothing else is editing it and prepare again\n");
+  assert.ok(!existsSync(save));
+  const help = HELP.replace(/\s+/g, " ");
+  const block = help.slice(help.indexOf("a4e evaluate prepare"), help.indexOf("a4e review finish"));
+  assert.match(block, /--save is refused \(exit 2, before prepare runs\) when the folder cannot be fingerprinted or the draft names no type/);
+  assert.match(block, /exit 2, after prepare ran, nothing saved\) when the folder changed while prepare ran/);
+  assert.match(block, /a file that cannot be read or written \(held open by another program\) exits 2 with its error code/);
+});
+
 test("work snapshot and work restore bring the draft files back byte for byte and leave evidence added since", async () => {
   const { project, dir } = await noteWork();
   const snap = join(project, ".a4e", "write", ID, "round-1", "snapshot");
@@ -560,8 +583,18 @@ test("a discard whose restore cannot run says the decision, that the revision is
   const r = await a4e(["revision", "--work-dir", dir, "--before", kept, "--snapshot", join(dir, "figures", "s1"), "--after", revised]);
   assert.equal(r.code, 2);
   assert.equal(r.stdout, "");
-  assert.match(r.stderr, /^a4e: discard: C-S3 passed before and fails now; the restore did not run, so the discarded revision is still in the work folder: the snapshot is inside the work folder .*; fix that and run the same revision command again\n$/);
+  assert.match(r.stderr, /^a4e: discard: C-S3 passed before and fails now; the restore did not run, so the discarded revision is still in the work folder: the snapshot is inside the work folder \(or holds it\); move the snapshot out of the work folder, put the kept draft back with work restore --from its new place, then evaluate the work folder again with --save and start from that record as the kept round \(the same revision command would now be refused, because moving the snapshot changes the folder\)\n$/);
+  assert.doesNotMatch(r.stderr, /run the same revision command again/);
   assert.ok(readFileSync(join(dir, "index.md")).equals(before));
+  // The next step works: moving the snapshot out changes the folder, so revision now refuses --after, and the
+  // restore from the new place puts the kept draft back.
+  renameSync(join(dir, "figures", "s1"), join(project, "s1-moved"));
+  const again = await a4e(["revision", "--work-dir", dir, "--before", kept, "--snapshot", join(project, "s1-moved"), "--after", revised]);
+  assert.equal(again.code, 2);
+  assert.match(again.stderr, /--after is not an evaluation of the work folder as it is now/);
+  const restored = await a4e(["work", "restore", dir, "--from", join(project, "s1-moved")]);
+  assert.equal(restored.code, 0, restored.stderr);
+  assert.ok(readFileSync(join(dir, "index.md")).equals(readFileSync(join(project, "s1", "index.md"))), "the kept draft is back");
 });
 
 // ---- fix round 2: a snapshot is bound to the draft it holds, a record says what was evidence -----------------------
@@ -609,6 +642,23 @@ test("a record saved before draft and evidence hashes were recorded is refused p
   const r = await a4e(["revision", "--work-dir", dir, "--after", file]);
   assert.equal(r.code, 2);
   assert.match(r.stderr, /^a4e: --after was saved by an earlier version of a4e \(it has no hashes of the draft files and the evidence\); evaluate the work folder again with --save and start from that record as the kept round\n$/);
+});
+
+test("a record with draft hashes but no evidence hash, or malformed draft hashes, is refused with the next step", async () => {
+  const { project, dir } = await noteWork();
+  for (const [name, change] of [
+    ["no rest", (saved) => { delete saved.rest; }],
+    ["a malformed draft", (saved) => { saved.draft = { "index.md": "not a hash" }; }],
+    ["a draft that is not a mapping", (saved) => { saved.draft = "index.md"; }]
+  ]) {
+    const file = record(dir, join(project, `odd-${name.replace(/ /g, "-")}.json`), evaluated());
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    change(saved);
+    writeFileSync(file, JSON.stringify(saved));
+    const r = await a4e(["revision", "--work-dir", dir, "--after", file]);
+    assert.equal(r.code, 2, name);
+    assert.match(r.stderr, /^a4e: --after is not a usable evaluation record: [^\n]*; evaluate the work folder again with --save and start from that record as the kept round\n$/, `${name}: ${r.stderr}`);
+  }
 });
 
 test("evaluate prepare --save and finish --save record the draft files' hashes and one hash of the evidence", async () => {
@@ -676,6 +726,47 @@ test("a work-folder file held open by another program gives a plain line with th
     await release();
   }
   assert.ok(!existsSync(join(project, "snap-2")));
+});
+
+test("check and fingerprint with index.md held open by another program give a plain line with the next step, never raw file system text", { skip: process.platform !== "win32" && "Windows only: a file lock with no sharing" }, async () => {
+  const { dir } = await noteWork();
+  const release = await holdOpen(join(dir, "index.md"));
+  try {
+    for (const args of [["check", dir], ["check", dir, "--json"], ["fingerprint", dir]]) {
+      const r = await a4e(args);
+      const name = args.join(" ").replace(dir, "<dir>");
+      assert.equal(r.code, 2, `${name}: ${r.stdout}${r.stderr}`);
+      assert.equal(r.stdout, "", `${name}: nothing on stdout`);
+      assert.match(r.stderr, /^a4e: (check|fingerprint): a file in the folder could not be read \(EBUSY\); if another program has it open, close it and run the command again\n$/, `${name}: ${r.stderr}`);
+    }
+  } finally {
+    await release();
+  }
+});
+
+test("the failed-unexpectedly fallback withholds a line that only the standard's safety lists flag", async () => {
+  // A copy of the plugin whose standard restricts one marker (what a deployment adds as a release): the fallback
+  // reads the safety lists of the plugin it runs from, so the copy's bin is the one run.
+  const copy = join(temp("a4e-plugin-copy-"), "a4e");
+  const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+  for (const part of ["bin", "lib", "checks", "standard", "agents", "deployment.json", "package.json", ".claude-plugin"]) cpSync(join(PLUGIN, part), join(copy, part), { recursive: true });
+  const safetyFile = join(copy, "standard", "safety.yaml");
+  writeFileSync(safetyFile, readFileSync(safetyFile, "utf8").replace("restricted_markers: []", "restricted_markers: [PROJECT-NIGHTJAR]"));
+  const copied = await import(pathToFileURL(join(copy, "bin", "a4e.mjs")).href);
+  // An A4E home that is a file makes prepare fail with a raw file system message quoting the home's path; the
+  // path holds the marker, which no built-in pattern flags.
+  const work = temp();
+  const dir = join(work, ID);
+  cpSync(VALID_NOTE, dir, { recursive: true });
+  const home = join(work, "PROJECT-NIGHTJAR-home");
+  writeFileSync(home, "x");
+  assert.deepEqual(checks.scanText(home), [], "no built-in pattern flags the path");
+  const out = { text: "", write(s) { this.text += s; return true; } };
+  const err = { text: "", write(s) { this.text += s; return true; } };
+  const code = await copied.run(["review", "prepare", dir, "--handle", "nick-l"], { stdout: out, stderr: err, home, exec: fakeExec });
+  assert.equal(code, 2);
+  assert.equal(out.text, "");
+  assert.equal(err.text, "a4e: review failed unexpectedly: <line withheld: safety scan found restricted-marker>\n");
 });
 
 test("a discard after which the folder is not the one --before evaluated says so and names the next step, with no ready line", async () => {
