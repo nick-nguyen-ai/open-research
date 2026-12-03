@@ -75,23 +75,40 @@ const mainTitle = (text) => {
 };
 const words = (normalised) => (normalised === "" ? [] : normalised.split(" "));
 
-// Compares an entry's { title, year } with what a registry reports, { titles, years }: titles are the registry's
-// titles (a title with its subtitle counts as one more), years one per date it reports (online and print, or each
+// Compares an entry's { title, year } with what a registry reports, { titles, unsureTitles, years }: titles are the
+// registry's titles (a title with its subtitle counts as one more), unsureTitles titles whose markup could not be read
+// for certain (they can match, but never make a mismatch), years one per date it reports (online and print, or each
 // arXiv version). Returns "equivalent", "mismatch" or "uncertain", exactly as spec section 7.3 defines them:
 // - equivalent: some registry title equals the entry's title once normalised, or one is the other's main title
 //   (before a colon) and that main title has at least four words; and the entry's year equals a registry year, or
 //   lies within the span of the registry's years when it reports two or more (online and print, or arXiv versions);
 // - mismatch: the titles share less than half their words and neither is the other's main title, for every registry
-//   title, or the year is more than one year from the nearest registry year (and outside the span);
-// - uncertain: anything else, including a year within one year of the nearest registry year, and a missing title
-//   or year on either side.
+//   title (and no registry title is unsure), or the year is more than one year from the nearest registry year (and
+//   outside the span);
+// - uncertain: anything else, including a year within one year of the nearest registry year, a missing title or year
+//   on either side, and a title that differs from an unsure registry title.
 // The year rule is the coordinator's ruling on the spec's "differ by one where the registry reports both an online
 // and a print date": a year inside the reported span is equivalent, one year outside it is uncertain.
 // "Share less than half their words" is read as less than half of the shorter title's distinct words, so a short
 // title that a longer one contains (`Attention`) is never a mismatch through the title alone.
-export function compareMetadata({ title, year }, { titles = [], years = [] }) {
+// A hyphen joins or separates words depending on the writer ("Self-Supervised" and "Selfsupervised", "Co-training"
+// and "Cotraining", but "Language-Models" and "Language Models"), so each title is compared both with its hyphens and
+// dashes read as spaces and with them removed, and the better outcome is kept.
+export function compareMetadata({ title, year }, { titles = [], unsureTitles = [], years = [] }) {
+  const forms = (list) => [...new Set(list.flatMap((t) => (typeof t === "string" ? [t, joinHyphens(t)] : [])))];
+  const theirs = { titles: forms(titles), unsureTitles: forms(unsureTitles), years };
+  const ours = typeof title === "string" ? [...new Set([title, joinHyphens(title)])] : [title];
+  const outcomes = ours.map((t) => compareOnce({ title: t, year }, theirs));
+  return outcomes.includes("equivalent") ? "equivalent" : outcomes.includes("uncertain") ? "uncertain" : "mismatch";
+}
+
+const joinHyphens = (text) => text.replace(/\p{Pd}/gu, "");
+
+function compareOnce({ title, year }, { titles, unsureTitles, years }) {
   const ours = typeof title === "string" ? normalise(title) : "";
-  const theirs = titles.filter((t) => typeof t === "string" && normalise(t) !== "");
+  const usable = (list) => list.filter((t) => normalise(t) !== "");
+  const sure = usable(titles);
+  const unsure = usable(unsureTitles);
   const dates = years.filter((y) => Number.isInteger(y));
   const hasYear = Number.isInteger(year);
 
@@ -102,13 +119,13 @@ export function compareMetadata({ title, year }, { titles = [], years = [] }) {
     const shared = [...a].filter((w) => b.has(w)).length;
     return shared < Math.min(a.size, b.size) / 2;
   };
-  const titlesMismatch = ours !== "" && theirs.length > 0 && theirs.every((t) => lowShare(t) && !isMain(t));
+  const titlesMismatch = ours !== "" && sure.length > 0 && unsure.length === 0 && sure.every((t) => lowShare(t) && !isMain(t));
   const inSpan = hasYear && (dates.includes(year) || (dates.length >= 2 && year >= Math.min(...dates) && year <= Math.max(...dates)));
   const yearsMismatch = hasYear && dates.length > 0 && !inSpan && dates.every((y) => Math.abs(y - year) > 1);
   if (titlesMismatch || yearsMismatch) return "mismatch";
 
   const longMain = (main, other) => main !== null && main === other && words(main).length >= 4;
-  const titlesEqual = ours !== "" && theirs.some((t) => normalise(t) === ours || longMain(mainTitle(t), ours) || longMain(mainTitle(title), normalise(t)));
+  const titlesEqual = ours !== "" && [...sure, ...unsure].some((t) => normalise(t) === ours || longMain(mainTitle(t), ours) || longMain(mainTitle(title), normalise(t)));
   return titlesEqual && inSpan ? "equivalent" : "uncertain";
 }
 
@@ -141,20 +158,83 @@ function fromResponse(raw, limit, safety, also = []) {
   return { text: spaced.length > limit ? `${spaced.slice(0, limit)}...` : spaced };
 }
 
-// Markup a registry puts in a title: HTML inline tags, any namespaced tag (JATS `jats:italic`, MathML `mml:mi`) and
-// bare MathML. Only these are removed, and only as whole tags closed by ">" before any further "<", so a real "<"
-// in a title (`a<b`) and a dangling `<i` stay as text.
-const TITLE_TAGS = new Set(["i", "b", "u", "em", "strong", "sub", "sup", "sc", "scp", "small", "span", "tt", "br", "p", "italic", "bold",
-  "underline", "monospace", "sans-serif", "roman", "math", "mi", "mn", "mo", "ms", "mtext", "mrow", "msub", "msup", "msubsup", "mfrac",
-  "msqrt", "mroot", "mover", "munder", "munderover", "mspace", "mstyle", "mfenced", "semantics", "annotation"]);
-const isNameChar = (c) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === ":" || c === "-";
-const TAG_NAME = /^(?:[a-z][a-z0-9]*:)?[a-z][a-z0-9-]*$/;
+// Markup a registry puts in a title: HTML, JATS (`jats:italic`), MathML (`mml:mi`, bare `mi`) and tags a registry
+// invents (`<ovl>`). Any well-formed tag-shaped token is markup: `<name>`, `</name>`, `<name attr="v" ...>`,
+// `<ns:name>`, each optionally self-closing, closed by ">" before any further "<". A block-like tag (`br`, `p`, a
+// table cell, a MathML row) becomes a space, so `Title<br/>Subtitle` stays two words; any other tag is removed, so
+// `<ovl>Spin</ovl>` is `Spin`. A MathML `annotation` (or `annotation-xml`) is dropped with its content, which is the
+// formula's source (TeX) and not the title. A "<" that does not start a tag (`a < b`, `p<0.05`, `x <- y`) is text.
+//
+// A title is "unsure" when its markup cannot be read for certain: a "<" followed by a letter, "/", "!" or "?" that
+// does not form a tag (`a<b holds`, `<i`, a comment), a tag with a bare attribute (`<td nowrap>`, which might be
+// `a<td nowrap>b` written as text), or an `annotation` that is never closed. compareMetadata lets an unsure title
+// match but never makes it a mismatch, so a title whose meaning is uncertain gives `uncertain`.
+const BLOCK_TAGS = new Set(["br", "p", "div", "li", "ul", "ol", "dl", "dt", "dd", "tr", "td", "th", "table", "thead", "tbody", "tfoot", "hr",
+  "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "section", "sec", "title", "break", "label", "mtable", "mtr", "mtd", "mlabeledtr", "mspace"]);
+const DROPPED_WITH_CONTENT = new Set(["annotation", "annotation-xml"]);
+const isNameStart = (c) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_";
+const isNameChar = (c) => isNameStart(c) || (c >= "0" && c <= "9") || c === "." || c === "-";
+const isSpace = (c) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
 
-// A registry title as text: markup tags removed, then HTML and XML entities decoded. One pass over the text: each
-// character is looked at by at most one tag attempt (an attempt stops at the next "<"), so the time is linear.
-export function cleanRegistryTitle(title) {
+// Reads a tag starting at the "<" at `i`. Returns { end (index of ">"), name (lower case, with any prefix), local,
+// closing, selfClosing, bare } or null when the text there is not a well-formed tag. Never reads past the next "<".
+function readTag(text, i) {
+  let j = i + 1;
+  const closing = text[j] === "/";
+  if (closing) j++;
+  const nameAt = j;
+  const readName = () => {
+    if (!isNameStart(text[j] ?? "")) return false;
+    while (j < text.length && isNameChar(text[j])) j++;
+    return true;
+  };
+  if (!readName()) return null;
+  if (text[j] === ":") {
+    j++;
+    if (!readName()) return null;
+  }
+  const name = text.slice(nameAt, j).toLowerCase();
+  const local = name.includes(":") ? name.slice(name.indexOf(":") + 1) : name;
+  let bare = false;
+  for (;;) {
+    const before = j;
+    while (j < text.length && isSpace(text[j])) j++;
+    const c = text[j];
+    if (c === ">") return { end: j, name, local, closing, selfClosing: false, bare };
+    if (c === "/" && !closing) return text[j + 1] === ">" ? { end: j + 1, name, local, closing, selfClosing: true, bare } : null;
+    if (closing || j === before || c === undefined || c === "<" || c === "=" || c === '"' || c === "'") return null;
+    // An attribute: a name, then optionally = and a quoted or unquoted value.
+    while (j < text.length && !isSpace(text[j]) && !'"\'<>/='.includes(text[j])) j++;
+    let k = j;
+    while (k < text.length && isSpace(text[k])) k++;
+    if (text[k] !== "=") {
+      bare = true;
+      continue;
+    }
+    j = k + 1;
+    while (j < text.length && isSpace(text[j])) j++;
+    const quote = text[j];
+    if (quote === '"' || quote === "'") {
+      j++;
+      while (j < text.length && text[j] !== quote && text[j] !== "<") j++;
+      if (text[j] !== quote) return null;
+      j++;
+    } else {
+      const valueAt = j;
+      while (j < text.length && !isSpace(text[j]) && !'"\'<>=`'.includes(text[j])) j++;
+      if (j === valueAt) return null;
+    }
+  }
+}
+
+// A registry title as text, and whether its markup could be read for certain: { text, unsure }. Tags removed (see
+// above), entities decoded, spaces collapsed. One pass over the text: a tag attempt stops at the next "<", and the
+// search for an annotation's end only moves forward (closers), so the time is linear.
+export function readRegistryTitle(title) {
   const text = String(title);
+  const closer = closers(text);
   let out = "";
+  let unsure = false;
   let i = 0;
   while (i < text.length) {
     if (text[i] !== "<") {
@@ -164,25 +244,59 @@ export function cleanRegistryTitle(title) {
       i = end;
       continue;
     }
-    let j = i + 1;
-    if (text[j] === "/") j++;
-    const start = j;
-    while (j < text.length && isNameChar(text[j])) j++;
-    const name = text.slice(start, j).toLowerCase();
-    let end = -1;
-    if (TAG_NAME.test(name) && (name.includes(":") || TITLE_TAGS.has(name)) && j < text.length && (text[j] === ">" || text[j] === "/" || /\s/.test(text[j]))) {
-      let k = j;
-      while (k < text.length && text[k] !== ">" && text[k] !== "<") k++;
-      if (text[k] === ">") end = k;
-    }
-    if (end < 0) {
+    const tag = readTag(text, i);
+    if (tag === null) {
+      if (/[A-Za-z_/!?]/.test(text[i + 1] ?? "")) unsure = true;
       out += "<";
       i += 1;
-    } else {
-      i = end + 1;
+      continue;
     }
+    if (tag.bare) unsure = true;
+    if (DROPPED_WITH_CONTENT.has(tag.local) && !tag.closing && !tag.selfClosing) {
+      const close = closer(tag.local, tag.end + 1);
+      if (close >= 0) {
+        out += " ";
+        i = close + 1;
+        continue;
+      }
+      unsure = true;
+    }
+    out += BLOCK_TAGS.has(tag.local) ? " " : "";
+    i = tag.end + 1;
   }
-  return decodeEntities(out);
+  return { text: decodeEntities(out).replace(/\s+/g, " ").trim(), unsure };
+}
+
+// A registry title as text (readRegistryTitle without the unsure flag).
+export const cleanRegistryTitle = (title) => readRegistryTitle(title).text;
+
+// Finds closing tags by local name, whatever their prefix (`</mml:annotation>` closes `<annotation>`): returns
+// find(local, from), the index of the ">" of the first closing tag with that local name at or after `from`, or -1.
+// Each name has one forward scan position, and `from` only grows as the title is read, so every "</" is read at most
+// once per name, however many openers there are.
+function closers(text) {
+  const state = new Map();
+  return (local, from) => {
+    let s = state.get(local);
+    if (s === undefined) state.set(local, (s = { scanned: 0, found: null }));
+    if (s.found !== null && s.found.start >= from) return s.found.end;
+    let k = Math.max(s.scanned, from);
+    for (;;) {
+      k = text.indexOf("</", k);
+      if (k < 0) {
+        s.scanned = text.length;
+        s.found = null;
+        return -1;
+      }
+      const tag = readTag(text, k);
+      if (tag !== null && tag.closing && tag.local === local) {
+        s.scanned = tag.end + 1;
+        s.found = { start: k, end: tag.end };
+        return tag.end;
+      }
+      k += 1;
+    }
+  };
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-", hellip: "..." };
@@ -315,11 +429,26 @@ function crossrefMetadata(body) {
   if (message === null || typeof message !== "object" || Array.isArray(message)) return null;
   const strings = (list) => (Array.isArray(list) ? list.filter((t) => typeof t === "string" && t.trim() !== "") : []);
   const rawTitles = strings(message.title);
-  const subtitle = strings(message.subtitle).map(cleanRegistryTitle)[0];
-  const titles = rawTitles.map(cleanRegistryTitle).flatMap((t) => (subtitle ? [t, `${t}: ${subtitle}`] : [t]));
   let years = [yearOf(message["published-online"]), yearOf(message["published-print"])].filter((y) => y !== undefined);
   if (years.length === 0) years = [yearOf(message.issued) ?? yearOf(message.published)].filter((y) => y !== undefined);
-  return { titles, rawTitles, years };
+  return { ...registryTitles(rawTitles, strings(message.subtitle)[0]), rawTitles, years };
+}
+
+// The registry's titles as text, each also joined to the subtitle when there is one: { titles, unsureTitles, shown }.
+// A title whose markup could not be read for certain (readRegistryTitle) goes to unsureTitles, and so does its joined
+// form; `shown` is the first title as text, for the detail line.
+function registryTitles(rawTitles, rawSubtitle) {
+  const sub = rawSubtitle === undefined ? undefined : readRegistryTitle(rawSubtitle);
+  const titles = [];
+  const unsureTitles = [];
+  let shown;
+  for (const raw of rawTitles) {
+    const main = readRegistryTitle(raw);
+    shown ??= main.text;
+    (main.unsure ? unsureTitles : titles).push(main.text);
+    if (sub) (main.unsure || sub.unsure ? unsureTitles : titles).push(`${main.text}: ${sub.text}`);
+  }
+  return { titles, unsureTitles, shown };
 }
 
 // DataCite's JSON:API record (unverified until a live run): data.attributes.titles[].title (a "Subtitle" titleType
@@ -338,7 +467,6 @@ function dataciteMetadata(body) {
   const main = entries.filter((t) => t.titleType === undefined || t.titleType === null);
   const subtitle = entries.find((t) => t.titleType === "Subtitle");
   const rawTitles = (main.length ? main : entries.filter((t) => t !== subtitle)).map((t) => t.title);
-  const titles = rawTitles.map(cleanRegistryTitle).flatMap((t) => (subtitle ? [t, `${t}: ${cleanRegistryTitle(subtitle.title)}`] : [t]));
   const asYear = (value) => {
     const y = typeof value === "number" ? value : /^\d{4}/.test(String(value ?? "")) ? Number(String(value).slice(0, 4)) : undefined;
     return Number.isInteger(y) && y >= 1000 && y <= 9999 ? y : undefined;
@@ -347,7 +475,7 @@ function dataciteMetadata(body) {
   if (years.length === 0 && Array.isArray(attributes.dates)) {
     years = attributes.dates.filter((d) => d?.dateType === "Issued").map((d) => asYear(d.date)).filter((y) => y !== undefined);
   }
-  return { titles, rawTitles, years };
+  return { ...registryTitles(rawTitles, subtitle?.title), rawTitles, years };
 }
 
 const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -374,15 +502,15 @@ function arxivMetadata(body) {
   const year = (stamp) => (/^\d{4}-/.test(stamp ?? "") ? Number(stamp.slice(0, 4)) : undefined);
   // A later version has its own date; a single version has updated equal to published.
   const years = [year(published), ...(updated && updated !== published ? [year(updated)] : [])].filter((y) => y !== undefined);
-  return { titles: title === undefined ? [] : [title], rawTitles: title === undefined ? [] : [rawElement(entry, "title")], years };
+  return { titles: title === undefined ? [] : [title], shown: title, rawTitles: title === undefined ? [] : [rawElement(entry, "title")], years };
 }
 
 // What a mismatch or an uncertain outcome tells the author about the registry's record. The title is scanned as it
 // came (before its markup was stripped) and as text, before it is shortened.
-function registryDetail({ titles, rawTitles = [], years }, safety) {
+function registryDetail({ shown: title, rawTitles = [], years }, safety) {
   const when = years.length ? [...new Set(years)].join(" and ") : "no year";
-  if (titles.length === 0) return `the registry gives no title, ${when}`;
-  const shown = fromResponse(titles[0], TITLE_SHOWN, safety, rawTitles.slice(0, 1));
+  if (title === undefined) return `the registry gives no title, ${when}`;
+  const shown = fromResponse(title, TITLE_SHOWN, safety, rawTitles.slice(0, 1));
   return shown.text === undefined ? `the registry gives a title the safety scan withheld (${shown.withheld}), ${when}` : `the registry gives "${shown.text}", ${when}`;
 }
 

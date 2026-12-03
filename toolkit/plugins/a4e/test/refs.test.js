@@ -688,3 +688,78 @@ test("a4e refs ends with a line counting each status and says exit 0 does not me
     w.cleanup();
   }
 });
+
+// --- carried review fixes from Task 31 (before Task 32) ----------------------------------------------------------
+
+test("a hyphenated and a joined spelling of the same word give the same title", () => {
+  const same = (a, b) => compareMetadata({ title: a, year: 2020 }, { titles: [b], years: [2020] });
+  assert.equal(same("Self-Supervised Pre-Training", "Selfsupervised Pretraining"), "equivalent");
+  assert.equal(same("Selfsupervised Pretraining", "Self-Supervised Pre-Training"), "equivalent");
+  assert.equal(same("Co-training", "Cotraining"), "equivalent");
+  assert.equal(same("Cotraining", "Co-training"), "equivalent");
+  assert.equal(same("Self-Supervised Pre-Training", "Self-supervised Pretraining"), "equivalent", "one word joined, the other hyphenated");
+  assert.equal(same("Scaling Language-Models for Search", "Scaling Language Models for Search"), "equivalent", "a hyphen read as a space still counts");
+  assert.equal(same("Self-Supervised Pre-Training of Speech Models", "Graph Coloring with Integer Programs"), "mismatch", "a different title is still a mismatch");
+});
+
+test("registry markup: unknown tags, block tags and MathML annotations", () => {
+  assert.equal(cleanRegistryTitle("<ovl>Spin</ovl> <ovl>glasses</ovl>"), "Spin glasses", "an unknown bare tag is markup");
+  assert.equal(cleanRegistryTitle("Title<br/>Subtitle"), "Title Subtitle", "a removed br separates its neighbours");
+  assert.equal(cleanRegistryTitle("<p>First</p><p>Second</p>").trim(), "First Second", "a removed p separates its neighbours");
+  assert.equal(cleanRegistryTitle("Learning <mml:math><mml:semantics><mml:mi>x</mml:mi><mml:annotation encoding=\"application/x-tex\">x^{2}</mml:annotation></mml:semantics></mml:math> fast"),
+    "Learning x fast", "the TeX source in an annotation is dropped");
+  assert.equal(cleanRegistryTitle("A <annotation-xml encoding=\"MathML\"><mi>q</mi></annotation-xml>B"), "A B");
+  assert.equal(cleanRegistryTitle("A <annotation>x^2</mml:annotation> B"), "A B", "a closer with another prefix closes it");
+  assert.equal(cleanRegistryTitle("İstanbul İİ <annotation>x^2</annotation> Graphs"), "İstanbul İİ Graphs", "text whose lower case is longer does not move the cut");
+  assert.equal(cleanRegistryTitle("Tag <x:y a='1' b=2 /> gone"), "Tag gone", "namespaced, attributes, self-closing");
+  for (const text of ["When a < b holds", "Effects at p<0.05 and p <= 0.01", "Bounds when a<b holds", "x <- y"]) {
+    assert.equal(cleanRegistryTitle(text), text, `real text stays: ${text}`);
+  }
+});
+
+test("a title with unknown, block or annotation markup is compared as text", async () => {
+  for (const [ours, theirs] of [
+    ["Spin glasses", "<ovl>Spin</ovl> <ovl>glasses</ovl>"],
+    ["Title Subtitle Words Here", "Title<br/>Subtitle Words Here"],
+    ["Learning x fast today", "Learning <mml:math><mml:mi>x</mml:mi><mml:annotation encoding=\"application/x-tex\">x</mml:annotation></mml:math> fast today"]
+  ]) {
+    const r = await resolveOne(entry({ title: ours, year: 2020 }), () => crossref({ title: [theirs], issued: 2020 }));
+    assert.equal(r.result.metadata, "equivalent", theirs);
+  }
+});
+
+test("a registry title whose markup cannot be read for certain is uncertain, never a mismatch", async () => {
+  for (const theirs of [
+    "Totally <b unclosed different words here",
+    "Totally different <annotation>words with no end here",
+    "Totally different <td nowrap>words here",
+    "Totally different <!-- note --> words here",
+    "Totally different <i words here"
+  ]) {
+    const r = await resolveOne(entry({ title: "Spin glasses in low dimensions", year: 2020 }), () => crossref({ title: [theirs], issued: 2020 }));
+    assert.equal(r.result.metadata, "uncertain", theirs);
+  }
+  const plain = await resolveOne(entry({ title: "Spin glasses in low dimensions", year: 2020 }), () => crossref({ title: ["Totally different words here"], issued: 2020 }));
+  assert.equal(plain.result.metadata, "mismatch", "a clean title that differs is still a mismatch");
+});
+
+test("cleaning registry markup stays linear on hostile titles", () => {
+  const prefixed = Array.from({ length: 100_000 }, (_, i) => `<p${i}:annotation>`).join("");
+  for (const hostile of [prefixed, "<annotation>".repeat(60_000), "<a b=\"".repeat(100_000), "<x y".repeat(100_000), "<br/>".repeat(100_000), "</annotation".repeat(60_000), `<a ${"b ".repeat(300_000)}`]) {
+    const started = Date.now();
+    cleanRegistryTitle(hostile);
+    assert.ok(Date.now() - started < 1000, `${hostile.slice(0, 8)}... took ${Date.now() - started} ms`);
+  }
+});
+
+test("a byte order mark is dropped when references.yaml is rewritten", async () => {
+  const w = workFolder(String.fromCharCode(0xfeff) + entry({ year: 2020 }));
+  try {
+    await resolveReferences(w.dir, { fetch: fakeFetch(() => crossref({ issued: 2020 })).fetch, hosts: HOSTS, now: NOW, sleep: fakeSleep().sleep });
+    const text = readFileSync(w.file, "utf8");
+    assert.notEqual(text.charCodeAt(0), 0xfeff);
+    assert.equal(parseYaml(text)[0].checked.status, "resolved");
+  } finally {
+    w.cleanup();
+  }
+});

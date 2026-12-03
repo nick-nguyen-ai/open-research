@@ -645,3 +645,19 @@ Three rules govern this file:
 2. Add `api.datacite.org` to your `reference_hosts` if DataCite DOIs should be checked.
 3. Make sure every entry is a bare lower-case host name.
 **Check:** `npm test` passes; the tests use a fake `fetch` only.
+
+## 2026-12-03 - Reference resolver: carried review fixes before Task 32
+**What and why:** three ways `a4e refs` could record a false `mismatch` on a correct reference, which fails check C-S5 for the contribution. No change under `toolkit/plugins/a4e/standard/`, so no release; no schema change.
+- **Hyphens.** Normalising hyphens to spaces made "Self-Supervised Pre-Training" a mismatch against "Selfsupervised Pretraining", and "Co-training" against "Cotraining". `compareMetadata` now compares each title in two forms, hyphens and dashes read as spaces and hyphens and dashes removed, on both sides, and keeps the better outcome (equivalent, then uncertain, then mismatch). "Language-Models" against "Language Models" stays `equivalent`.
+- **Registry markup.** `cleanRegistryTitle` removed only a fixed list of tag names, so an unknown tag kept its letters glued to the words (`<ovl>Spin</ovl>`), a removed `br` or `p` glued its neighbours (`Title<br/>Subtitle`), and a MathML `annotation` kept its TeX source. Now:
+  - any well-formed tag-shaped token (`<name>`, `</name>`, `<name attr="v">`, `<ns:name>`, self-closing) is markup;
+  - a block-like tag (`br`, `p`, table cells, headings, MathML rows, `mspace` and similar) becomes a space, any other tag is removed;
+  - `annotation` and `annotation-xml` are dropped with their content, up to the next closing tag with the same local name whatever its prefix;
+  - a `<` that does not start a tag (`a < b`, `p<0.05`, `x <- y`) stays as text;
+  - spaces are collapsed; the scan stays linear (a test times hostile inputs).
+- **Unsure titles.** New export `readRegistryTitle(title)` returns `{ text, unsure }`. A title is unsure when a `<` followed by a letter, `/`, `!` or `?` does not form a tag, when a tag has a bare attribute (`<td nowrap>`), or when an `annotation` is never closed. `compareMetadata`'s second argument gains `unsureTitles`: such a title can match (`equivalent`) but never makes a title `mismatch`, so the outcome is `uncertain`. A year more than one year from every registry year is still `mismatch`, since the year does not depend on the markup.
+- **Byte order mark.** A leading byte order mark in `references.yaml` is accepted when read and dropped when the file is rewritten (the file is rewritten only when some entry's `checked` changed).
+**Contracts affected:** `compareMetadata`'s second argument (`unsureTitles`, optional), the export `readRegistryTitle`, and the metadata outcome for hyphenated titles and titles with markup.
+**Files:** `toolkit/plugins/a4e/{lib/refs.mjs,test/refs.test.js}`
+**Porting steps:** copy the two files. A deployment that calls `compareMetadata` directly may pass `unsureTitles`.
+**Check:** `npm test` passes; the tests use a fake `fetch` only.
