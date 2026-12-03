@@ -351,7 +351,9 @@ Skill evaluations measure agent behaviour on fixed cases, not real authors. The 
 
 C-S4 is an aid to evidence discipline, not a proof. Reviewers still check that no claim is stronger than its evidence (C-R4).
 
-It does not count a number that is spelled out: "errors fell from nine to two" passes. Seeing numbers written as words is planned for the Stage 1 boundary.
+It reads a number written as a word in two forms only. One is a word before a unit or count noun, such as "ten runs". The other is a count such as "seven of ten". Any other number word passes: "errors fell from nine to two" and "twice as fast" pass. The word "one" before a unit or count noun is read as wording ("one point").
+
+A count in words is held to more than a count in digits: "ten runs" is flagged, and "10 runs" is not.
 
 A number written as inline code escapes the check.
 

@@ -26,6 +26,16 @@ suffixes: [bit]
 # In calendar order. A number directly before a month name is read as part of a date, and its
 # finding suggests an ISO date (`20 November 2026` becomes `2026-11-20`).
 months: [January, February, March, April, May, June, July, August, September, October, November, December]
+# Numbers written as words, each with its value. A word is read as a quantity in two places only:
+# before a unit or count noun (`ten runs`, `three seconds`, `zero errors`), and in `<n> of <n>` or
+# `<n> out of <n>` with a word on at least one side (`seven of ten`, `three out of 5`), where both
+# numbers must be registered, as in a fraction. `one` before a unit or count noun is wording, not
+# read (`one point`). `one of the reasons`, `a one-off` and `from nine to two` are not read. A tens
+# word and a units word joined by a hyphen are one number (`twenty-one`). Larger numbers in words
+# (`two hundred`) are not read.
+number_words: { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
+  nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 }
 # Every cell in a table column headed by one of these is exempt.
 exempt_columns: [Year, Date]
 # Everything in a `##` section with one of these titles is exempt. References holds sources with

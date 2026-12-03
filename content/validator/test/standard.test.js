@@ -30,7 +30,7 @@ const standard = loadStandard(STANDARD_DIR);
 const note = standard.types.note;
 
 test("the standard loads with its version, the four dimensions and the lists", () => {
-  assert.equal(standard.version.criteria_version, "2026.12.5");
+  assert.equal(standard.version.criteria_version, "2026.12.6");
   const agentModel = readFileSync(reviewerAgent, "utf8").match(/^model:\s*(\S+)\s*$/m)[1];
   assert.equal(standard.version.model_id, agentModel);
   assert.deepEqual(standard.dimensions.map((d) => d.id), ["soundness", "evidence", "clarity", "usefulness"]);
@@ -39,8 +39,8 @@ test("the standard loads with its version, the four dimensions and the lists", (
     assert.deepEqual(Object.keys(d.anchors).sort(), ["1", "2", "3", "4"]);
   }
   assert.deepEqual(Object.keys(standard.numbers).sort(), [
-    "comparison_words", "count_nouns", "currency_symbols", "exempt_columns", "exempt_sections", "labels", "months", "multiplier_words", "names", "suffixes", "unit_forms",
-    "units"
+    "comparison_words", "count_nouns", "currency_symbols", "exempt_columns", "exempt_sections", "labels", "months", "multiplier_words", "names", "number_words", "suffixes",
+    "unit_forms", "units"
   ]);
   assert.deepEqual(Object.keys(standard.safety).sort(), ["example_email_domains", "restricted_markers"]);
   assert.match(standard.promptSha256, /^[0-9a-f]{64}$/);
@@ -191,7 +191,7 @@ test("runValidation without standardDir throws ConfigError; with it, rules see c
   } finally {
     RULES.pop();
   }
-  assert.equal(seen[0].version.criteria_version, "2026.12.5");
+  assert.equal(seen[0].version.criteria_version, "2026.12.6");
   assert.equal(seen[0].sha256, standard.sha256);
 });
 

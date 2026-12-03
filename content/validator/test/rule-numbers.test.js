@@ -431,9 +431,59 @@ test("the cells of a table claim are left to C-S3, which refuses table claims in
   assertClean(body, [{ id: "cost", kind: "result", text: "x", table: { run: "r", file: "results/r/cost.csv" } }]);
 });
 
+// ---- quantities written in words (numbers.yaml number_words) ----------------------------------------------------
+
+test("words: \"<n> of <n>\" and \"<n> out of <n>\" with a word on either side are counts", () => {
+  assertFlags("Seven of ten runs failed.", "Seven of ten");
+  assertFlags("Seven of ten failed.", "Seven of ten");
+  assertFlags("Three out of 5 runs failed.", "Three out of 5");
+  assertFlags("In 7 of ten runs the answer changed.", "7 of ten");
+});
+
+test("words: a number word before a count noun or a unit is a quantity", () => {
+  assertFlags("We repeated the request on ten runs.", "ten runs");
+  assertFlags("Zero errors appeared.", "Zero errors");
+  assertFlags("Twenty-one requests timed out.", "Twenty-one requests");
+  assertFlags("The cache saved three seconds per call.", "three seconds");
+  assertFlags("Five percent of answers changed.", "Five percent");
+});
+
+test("words: wording that is not a quantity is not read", () => {
+  for (const body of ["One of the reasons is cost.", "It was a one-off.", "On the one hand, it is simple.", "One point stands out.",
+    "We used a two-step setup.", "One second thought changed the plan.", "See page two of ten.", "Two of them agreed.", "We compared both setups."]) {
+    assertClean(body);
+  }
+});
+
+test("words: a count in words is covered like a fraction: both numbers registered", () => {
+  assertClean("Seven of ten runs failed [claim:r].", [result("r", [[7], [10]])]);
+  assertClean("It failed on ten runs [claim:r].", [result("r", [[10]])]);
+  const f = assertFlags("Seven of ten runs failed [claim:r].", "Seven of ten", [result("r", [[7]])]);
+  assert.match(f.message, /it is a count written in words/);
+  assert.match(f.message, /registers 7 and 10/);
+});
+
+test("words: the finding's first fix is the quantity in digits, the form C-S3 compares", () => {
+  const f = assertFlags("Seven of ten runs failed.", "Seven of ten");
+  assert.match(f.fix, /^if it is a quantity, write it in digits \(7 of 10\), the form check C-S3 compares with the registered value; register it:/);
+  const g = assertFlags("Twenty-one requests timed out.", "Twenty-one requests");
+  assert.match(g.fix, /write it in digits \(21 requests\)/);
+  assert.match(g.message, /it is a number written as a word before the count noun "requests"/);
+});
+
+test("words: an exempt section, inline code and a citing quotation exempt words as they exempt digits", () => {
+  assertClean("## References\n\nSeven of ten runs failed.");
+  assertClean("The flag was `seven of ten` here.");
+  assertClean("The source says \"seven of ten runs failed\" [claim:src].", [citation("src", [[1]])]);
+});
+
 // ---- accepted limits, asserted so they stay documented --------------------------------------------------------
 
-test("limit: spelled-out numbers are not detected", () => assertClean("Errors fell from nine to two."));
+test("limit: a number word outside the two forms C-S4 reads is not detected", () => {
+  assertClean("Errors fell from nine to two.");
+  assertClean("The second run was twice as fast.");
+  assertClean("We ran two hundred queries.");
+});
 test("limit: a measured number in inline code escapes", () => assertClean("Accuracy was `98%` here."));
 test("limit: a small integer without a unit escapes, even before a count noun", () => {
   assertClean("Accuracy improved by 8.");

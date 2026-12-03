@@ -22,7 +22,7 @@ Never write prose first and look for evidence afterwards.
 
 ## Quantities
 
-Every quantity in the draft is a registered value, with its unit, its run and that run's role. That holds whether it is written in digits or in words: "two runs", "twice", "a dozen questions" and "both setups" state counts, and a count is a quantity. The script checks find numbers written in digits only, so a quantity written in words passes them unnoticed; the rule rests on you. Use number words only where they are not a quantity ("one possible reason", "on the one hand"). Labels and identifiers are not quantities: a table's number ("Table 1"), a year or an identifier in a reference, a version string.
+Every quantity in the draft is a registered value, with its unit, its run and that run's role. That holds whether it is written in digits or in words: "two runs", "twice", "a dozen questions" and "both setups" state counts, and a count is a quantity. The script checks read a quantity written in words only before a unit or count noun ("ten runs") or as a count ("seven of ten"), so most quantities written in words pass them unnoticed; the rule rests on you. Use number words only where they are not a quantity ("one possible reason", "on the one hand"). Labels and identifiers are not quantities: a table's number ("Table 1"), a year or an identifier in a reference, a version string.
 
 The run's role (baseline, treatment or other) comes from its run record, never from the file name or your reading of the code.
 

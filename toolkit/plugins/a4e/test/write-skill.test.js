@@ -146,7 +146,7 @@ test("the honesty rules are stated", () => {
   for (const rule of [
     "Every quantity in the draft, written in digits or in words, is a registered value",
     "never compute a new number (a difference, a ratio, a mean) that no file holds",
-    "a quantity written in words (\"two runs\", \"twice\") passes them unnoticed, so this rule rests on you",
+    "The script checks read a quantity written in words only before a unit or count noun (\"ten runs\") or as a count (\"seven of ten\"): any other (\"twice\", \"from nine to two\") passes them unnoticed, so this rule rests on you.",
     "A result, a baseline or a limitation enters the draft only from the evidence: a run record or an observation artifact in the work folder.",
     "What the person tells you may supply context that is not a result: tool names and versions, which recorded run is the baseline (where a run record states a role, the record wins over what the person says), the authors, why the work was done.",
     "When the person reports a result, a baseline or a failure that is not recorded, do not write it: it goes on the list of what is missing",
@@ -165,7 +165,7 @@ test("the honesty rules are stated", () => {
   for (const rule of [
     "Every quantity in the draft is a registered value, with its unit, its run and that run's role.",
     "That holds whether it is written in digits or in words",
-    "The script checks find numbers written in digits only, so a quantity written in words passes them unnoticed; the rule rests on you.",
+    "The script checks read a quantity written in words only before a unit or count noun (\"ten runs\") or as a count (\"seven of ten\"), so most quantities written in words pass them unnoticed; the rule rests on you.",
     "In this version a table in the text is typed by hand from registered values",
     "Values are read through JSON or YAML pointers in this version",
     "Tables (`table:` claims) and CSV pointers (`row:<n>,col:<name>`) arrive in a later release",
@@ -190,6 +190,7 @@ test("the honesty rules are stated", () => {
   // Style rule 7 and rule 11 as ruled.
   const style = flat(read(STYLE));
   assert.ok(style.includes("A quantity written in words (\"two runs\", \"twice\") is still a quantity and still needs registering"));
+  assert.ok(style.includes("the script checks see only some of these (\"ten runs\", \"seven of ten\")"));
   assert.doesNotMatch(style, /spell out zero to nine/);
   assert.ok(style.includes("Use no vertical lines and no rules between data rows."));
   assert.ok(style.includes("the script checks accept a caption above or below"));

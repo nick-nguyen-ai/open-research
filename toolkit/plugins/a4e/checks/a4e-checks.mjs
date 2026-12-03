@@ -19646,16 +19646,20 @@ function readLists(path, names) {
   return Object.fromEntries(names.map((n) => [n, data[n]]));
 }
 function readNumbers(path) {
-  const { unit_forms: forms, ...lists } = read(path) ?? {};
+  const { unit_forms: forms, number_words: words, ...lists } = read(path) ?? {};
+  ensure(isObject(words) && Object.keys(words).length > 0, path, "expected number_words: a map from a number written as a word to its value");
+  for (const [word, value] of Object.entries(words)) {
+    ensure(/^[a-z]+$/.test(word) && Number.isInteger(value) && value >= 0 && value <= 99, path, `number_words.${word} must map a lower-case word to a whole number from 0 to 99`);
+  }
   ensure(isObject(forms), path, "expected unit_forms: a map from a unit to its written forms");
   for (const [unit, list] of Object.entries(forms)) {
     ensure(isTextList(list) && list.length > 0, path, `unit_forms.${unit} must be a non-empty list of strings`);
     for (const form of list) ensure(form.split("{n}").length === 2, path, `unit_forms.${unit}: "${form}" must contain {n} exactly once`);
   }
   const names = NUMBER_LISTS;
-  ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")} and unit_forms`);
+  ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}, unit_forms and number_words`);
   for (const name2 of names) ensure(isTextList(lists[name2]), path, `${name2} must be a list of non-empty strings`);
-  return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms };
+  return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms, number_words: words };
 }
 function validated(path, schema, data) {
   const validate = getValidator(schema);
@@ -21062,6 +21066,7 @@ var nameBefore = (names) => new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${anyOf(n
 function patterns(numbers) {
   const written = Object.values(numbers.unit_forms).flat().filter((f) => f.startsWith("{n}")).map((f) => f.slice(3).trim());
   const units = anyOf([...numbers.units, ...Object.keys(numbers.unit_forms), ...written].filter(Boolean));
+  const wordUnits = anyOf([...numbers.units, ...Object.keys(numbers.unit_forms), ...written].filter((u) => new RegExp("^\\p{L}[\\p{L} ]*$", "u").test(u)));
   const word = String.raw`(?<![\p{L}\p{N}_])`;
   return {
     // The number token (spec 5.3): digits with optional thousands commas, decimal part, exponent and
@@ -21081,13 +21086,65 @@ function patterns(numbers) {
     monthAfter: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.months)})(?![\p{L}\p{N}_])(?:,?[ \u00a0]+(\d{4})(?!\d))?`, "iu"),
     months: [...numbers.months],
     columns: new Set(numbers.exempt_columns.map(lower)),
-    sections: new Set(numbers.exempt_sections.map(lower))
+    sections: new Set(numbers.exempt_sections.map(lower)),
+    ...wordPatterns(numbers, wordUnits)
   };
 }
+function wordPatterns(numbers, units) {
+  const values = new Map(Object.entries(numbers.number_words).map(([w, v]) => [w.toLowerCase(), v]));
+  const tens = [...values].filter(([, v]) => v >= 20 && v % 10 === 0).map(([w]) => w);
+  const ones = [...values].filter(([, v]) => v >= 1 && v <= 9).map(([w]) => w);
+  const word = String.raw`(?:(?:${anyOf(tens)})-(?:${anyOf(ones)})|${anyOf([...values.keys()])})`;
+  const alone = String.raw`(?<![\p{L}\p{N}_-])`;
+  const ends = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}])`;
+  const gap = String.raw`[  ]+`;
+  const side = String.raw`(${word}|\d+(?![.,]\d))`;
+  return {
+    wordValue: (w) => {
+      const [t, o] = lower(w).split("-");
+      return o === void 0 ? values.get(t) : values.get(t) + values.get(o);
+    },
+    isWord: (s) => !/^\d/.test(s),
+    wordOfWord: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}${side}${ends}`, "giu"),
+    wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
+  };
+}
+function wordTokensIn(masked, p) {
+  const tokens = [];
+  const taken = [];
+  const token = (index, raw, value, denominator, reason) => ({
+    index,
+    raw,
+    before: masked.slice(0, index),
+    after: masked.slice(index + raw.length),
+    value,
+    denominator,
+    reason,
+    word: true
+  });
+  for (const m of masked.matchAll(p.wordOfWord)) {
+    const [raw, a, b] = m;
+    if (!p.isWord(a) && !p.isWord(b)) continue;
+    const num = (s) => p.isWord(s) ? p.wordValue(s) : Number(s);
+    tokens.push({ ...token(m.index, raw, num(a), num(b), "it is a count written in words"), digits: `${num(a)} of ${num(b)}` });
+    taken.push([m.index, m.index + raw.length]);
+  }
+  for (const m of masked.matchAll(p.wordBefore)) {
+    const [raw, w, after] = m;
+    const value = p.wordValue(w);
+    if (value === 1 || taken.some(([a, b]) => m.index < b && m.index + raw.length > a)) continue;
+    const kind = p.countNoun.test(` ${after}`) ? "count noun" : "unit";
+    tokens.push({ ...token(m.index, raw, value, null, `it is a number written as a word before the ${kind} "${after}"`), digits: `${value} ${after}` });
+  }
+  return tokens.sort((x, y) => x.index - y.index);
+}
 var toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
-function tokensIn(text, p) {
+function maskedText(text, p) {
   const blank = (s) => " ".repeat(s.length);
-  const masked = text.replace(p.isoDate, blank).replace(BARE_URL_RE, blank).replace(CITATION_NUMBERS_RE, blank);
+  return text.replace(p.isoDate, blank).replace(BARE_URL_RE, blank).replace(CITATION_NUMBERS_RE, blank);
+}
+function tokensIn(text, p) {
+  const masked = maskedText(text, p);
   const tokens = [];
   for (const m of masked.matchAll(p.token)) {
     const [, whole, fraction, bare, exponent, denominator, mark, timesWord, unit] = m;
@@ -21196,9 +21253,11 @@ function checkContribution2(c, standardPatterns, findings) {
       const where = unit.kind === "table" ? "the table's caption (the line above or below it)" : `this ${what}`;
       const hints = [];
       let codeExample = "seed=42";
-      const date = p.monthAfter.exec(t.after);
-      const tool = isPlain(t) ? new RegExp("(\\p{Lu}[\\p{L}.-]*)[ \\u00a0]$", "u").exec(t.before) : null;
-      if (date) {
+      const date = t.word ? null : p.monthAfter.exec(t.after);
+      const tool = isPlain(t) && !t.word ? new RegExp("(\\p{Lu}[\\p{L}.-]*)[ \\u00a0]$", "u").exec(t.before) : null;
+      if (t.word) {
+        hints.push(`if it is a quantity, write it in digits (${t.digits}), the form check C-S3 compares with the registered value`);
+      } else if (date) {
         const month = String(p.months.findIndex((m) => m.toLowerCase() === date[1].toLowerCase()) + 1).padStart(2, "0");
         const iso = `${date[2] ?? "YYYY"}-${month}-${String(t.integer ?? t.value).padStart(2, "0")}`;
         codeExample = iso;
@@ -21215,9 +21274,18 @@ function checkContribution2(c, standardPatterns, findings) {
       findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...hints, ...ways].join("; ") });
     };
     const checkText2 = (text, line, exemptSpans = []) => {
-      for (const t of tokensIn(text.replace(MARKER_RE2, (m) => " ".repeat(m.length)), p)) {
+      const unmarked = text.replace(MARKER_RE2, (m) => " ".repeat(m.length));
+      const found = [];
+      for (const t of tokensIn(unmarked, p)) {
         const reason = measuredReason(t);
         if (!reason || exemptionOf(t, p) || covered(t)) continue;
+        found.push([t, reason]);
+      }
+      for (const t of wordTokensIn(maskedText(unmarked, p), p)) {
+        if (p.labelBefore.test(t.before) || covered(t)) continue;
+        found.push([t, t.reason]);
+      }
+      for (const [t, reason] of found.sort(([a], [b]) => a.index - b.index)) {
         if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;
         report(t, reason, line);
       }

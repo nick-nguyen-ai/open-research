@@ -93,18 +93,23 @@ function readLists(path, names) {
 }
 
 // numbers.yaml: the lists C-S4 reads (NUMBER_LISTS), plus `unit_forms`, a map from a unit to the written forms it is
-// accepted in, each with {n} standing for the number (spec 5.3 rule 6).
+// accepted in, each with {n} standing for the number (spec 5.3 rule 6), and `number_words`, a map from a number
+// written as a lower-case word to its value, a whole number from 0 to 99.
 function readNumbers(path) {
-  const { unit_forms: forms, ...lists } = read(path) ?? {};
+  const { unit_forms: forms, number_words: words, ...lists } = read(path) ?? {};
+  ensure(isObject(words) && Object.keys(words).length > 0, path, "expected number_words: a map from a number written as a word to its value");
+  for (const [word, value] of Object.entries(words)) {
+    ensure(/^[a-z]+$/.test(word) && Number.isInteger(value) && value >= 0 && value <= 99, path, `number_words.${word} must map a lower-case word to a whole number from 0 to 99`);
+  }
   ensure(isObject(forms), path, "expected unit_forms: a map from a unit to its written forms");
   for (const [unit, list] of Object.entries(forms)) {
     ensure(isTextList(list) && list.length > 0, path, `unit_forms.${unit} must be a non-empty list of strings`);
     for (const form of list) ensure(form.split("{n}").length === 2, path, `unit_forms.${unit}: "${form}" must contain {n} exactly once`);
   }
   const names = NUMBER_LISTS;
-  ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")} and unit_forms`);
+  ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}, unit_forms and number_words`);
   for (const name of names) ensure(isTextList(lists[name]), path, `${name} must be a list of non-empty strings`);
-  return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms };
+  return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms, number_words: words };
 }
 
 function validated(path, schema, data) {
@@ -224,7 +229,7 @@ const name = (type, plural) => (Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[typ
 
 // The one message every skill and the script checks give for a type the standard does not have
 // (spec 6.1, "Available types"), for example "Technical reports are not available in version
-// 2026.12.5 of the A4E standard. Available type: Note." A known type is named in the plural; any
+// 2026.12.6 of the A4E standard. Available type: Note." A known type is named in the plural; any
 // other name is quoted as given ("The type "nosuch" is not available ..."). The list says
 // "Available type" for one and "Available types" for several.
 export function unavailableTypeMessage(standard, type) {

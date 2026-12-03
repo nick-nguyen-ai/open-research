@@ -8,7 +8,9 @@
 // change.
 //
 // Known limits of C-S4 (the governance document lists the same):
-// - Spelled-out numbers are not detected: "errors fell from nine to two" passes.
+// - A number written as a word is read in two forms only: before a unit or count noun ("ten runs") and in
+//   "<n> of <n>" ("seven of ten"). Any other passes: "errors fell from nine to two", "twice as fast", "two hundred
+//   queries". The word "one" before a unit or count noun is read as wording ("one point").
 // - A number written as inline code escapes the check: `98%` passes.
 // - An integer of ten or fewer with no unit escapes, even before a count noun: "improved by 8" and
 //   "8 files" pass. Points are a unit, so "8 points" is measured. Count nouns only tell a count
@@ -70,6 +72,8 @@ const nameBefore = (names) => new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${anyOf
 function patterns(numbers) {
   const written = Object.values(numbers.unit_forms).flat().filter((f) => f.startsWith("{n}")).map((f) => f.slice(3).trim());
   const units = anyOf([...numbers.units, ...Object.keys(numbers.unit_forms), ...written].filter(Boolean));
+  // A unit after a number word is a word too ("five percent", "three seconds"); a symbol such as "%" is not written so.
+  const wordUnits = anyOf([...numbers.units, ...Object.keys(numbers.unit_forms), ...written].filter((u) => /^\p{L}[\p{L} ]*$/u.test(u)));
   const word = String.raw`(?<![\p{L}\p{N}_])`;
   return {
     // The number token (spec 5.3): digits with optional thousands commas, decimal part, exponent and
@@ -94,18 +98,74 @@ function patterns(numbers) {
     monthAfter: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.months)})(?![\p{L}\p{N}_])(?:,?[ \u00a0]+(\d{4})(?!\d))?`, "iu"),
     months: [...numbers.months],
     columns: new Set(numbers.exempt_columns.map(lower)),
-    sections: new Set(numbers.exempt_sections.map(lower))
+    sections: new Set(numbers.exempt_sections.map(lower)),
+    ...wordPatterns(numbers, wordUnits)
   };
+}
+
+// Numbers written as words (numbers.yaml `number_words`, each word with its value), and the two places a word is read
+// as a quantity: before a unit or count noun ("ten runs", "three seconds"), and in "<n> of <n>" or "<n> out of <n>"
+// with a word on at least one side ("seven of ten", "three out of 5"). A word joined by a hyphen to another word that
+// is not a number ("a one-off", "two-step") is not a number. A tens word and a units word joined by a hyphen
+// ("twenty-one") are one number.
+function wordPatterns(numbers, units) {
+  const values = new Map(Object.entries(numbers.number_words).map(([w, v]) => [w.toLowerCase(), v]));
+  const tens = [...values].filter(([, v]) => v >= 20 && v % 10 === 0).map(([w]) => w);
+  const ones = [...values].filter(([, v]) => v >= 1 && v <= 9).map(([w]) => w);
+  const word = String.raw`(?:(?:${anyOf(tens)})-(?:${anyOf(ones)})|${anyOf([...values.keys()])})`;
+  const alone = String.raw`(?<![\p{L}\p{N}_-])`;
+  const ends = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}])`;
+  const gap = String.raw`[  ]+`;
+  const side = String.raw`(${word}|\d+(?![.,]\d))`;
+  return {
+    wordValue: (w) => {
+      const [t, o] = lower(w).split("-");
+      return o === undefined ? values.get(t) : values.get(t) + values.get(o);
+    },
+    isWord: (s) => !/^\d/.test(s),
+    wordOfWord: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}${side}${ends}`, "giu"),
+    wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
+  };
+}
+
+// Every quantity written in words in `masked` (see wordPatterns), as a token like tokensIn's. A phrase "<n> of <n>"
+// is one token, read like a fraction: both numbers must be registered. The word "one" before a unit or count noun is
+// mostly wording ("one point", "one second thought") and is not read there.
+function wordTokensIn(masked, p) {
+  const tokens = [];
+  const taken = [];
+  const token = (index, raw, value, denominator, reason) => ({
+    index, raw, before: masked.slice(0, index), after: masked.slice(index + raw.length), value, denominator, reason, word: true
+  });
+  for (const m of masked.matchAll(p.wordOfWord)) {
+    const [raw, a, b] = m;
+    if (!p.isWord(a) && !p.isWord(b)) continue;
+    const num = (s) => (p.isWord(s) ? p.wordValue(s) : Number(s));
+    tokens.push({ ...token(m.index, raw, num(a), num(b), "it is a count written in words"), digits: `${num(a)} of ${num(b)}` });
+    taken.push([m.index, m.index + raw.length]);
+  }
+  for (const m of masked.matchAll(p.wordBefore)) {
+    const [raw, w, after] = m;
+    const value = p.wordValue(w);
+    if (value === 1 || taken.some(([a, b]) => m.index < b && m.index + raw.length > a)) continue;
+    const kind = p.countNoun.test(` ${after}`) ? "count noun" : "unit";
+    tokens.push({ ...token(m.index, raw, value, null, `it is a number written as a word before the ${kind} "${after}"`), digits: `${value} ${after}` });
+  }
+  return tokens.sort((x, y) => x.index - y.index);
 }
 
 const toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
 
 // Every number token in `text`, with what makes it measured and what an exemption needs to know.
-function tokensIn(text, p) {
-  // A bare URL is a link target (prose.js removes only the targets of [text](url) and <url>), and a
-  // numeric citation in brackets ([12], [3, 12], [11-14]) is a reference, not a number.
+// `text` with what is never a number blanked out, lengths kept: a bare URL is a link target (prose.js removes only the
+// targets of [text](url) and <url>), and a numeric citation in brackets ([12], [3, 12], [11-14]) is a reference.
+function maskedText(text, p) {
   const blank = (s) => " ".repeat(s.length);
-  const masked = text.replace(p.isoDate, blank).replace(BARE_URL_RE, blank).replace(CITATION_NUMBERS_RE, blank);
+  return text.replace(p.isoDate, blank).replace(BARE_URL_RE, blank).replace(CITATION_NUMBERS_RE, blank);
+}
+
+function tokensIn(text, p) {
+  const masked = maskedText(text, p);
   const tokens = [];
   for (const m of masked.matchAll(p.token)) {
     const [, whole, fraction, bare, exponent, denominator, mark, timesWord, unit] = m;
@@ -236,9 +296,11 @@ function checkContribution(c, standardPatterns, findings) {
       // The hint that fits the case comes first, with an example made from the text itself.
       const hints = [];
       let codeExample = "seed=42";
-      const date = p.monthAfter.exec(t.after);
-      const tool = isPlain(t) ? /(\p{Lu}[\p{L}.-]*)[ \u00a0]$/u.exec(t.before) : null;
-      if (date) {
+      const date = t.word ? null : p.monthAfter.exec(t.after);
+      const tool = isPlain(t) && !t.word ? /(\p{Lu}[\p{L}.-]*)[ \u00a0]$/u.exec(t.before) : null;
+      if (t.word) {
+        hints.push(`if it is a quantity, write it in digits (${t.digits}), the form check C-S3 compares with the registered value`);
+      } else if (date) {
         const month = String(p.months.findIndex((m) => m.toLowerCase() === date[1].toLowerCase()) + 1).padStart(2, "0");
         const iso = `${date[2] ?? "YYYY"}-${month}-${String(t.integer ?? t.value).padStart(2, "0")}`;
         codeExample = iso;
@@ -259,9 +321,19 @@ function checkContribution(c, standardPatterns, findings) {
 
     const checkText = (text, line, exemptSpans = []) => {
       // A marker's id may hold digits ([claim:run-2024]); it is not prose.
-      for (const t of tokensIn(text.replace(MARKER_RE, (m) => " ".repeat(m.length)), p)) {
+      const unmarked = text.replace(MARKER_RE, (m) => " ".repeat(m.length));
+      const found = [];
+      for (const t of tokensIn(unmarked, p)) {
         const reason = measuredReason(t);
         if (!reason || exemptionOf(t, p) || covered(t)) continue;
+        found.push([t, reason]);
+      }
+      // A quantity written in words; after a label ("page two of ten") it is a position, not a quantity.
+      for (const t of wordTokensIn(maskedText(unmarked, p), p)) {
+        if (p.labelBefore.test(t.before) || covered(t)) continue;
+        found.push([t, t.reason]);
+      }
+      for (const [t, reason] of found.sort(([a], [b]) => a.index - b.index)) {
         if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;
         report(t, reason, line);
       }
