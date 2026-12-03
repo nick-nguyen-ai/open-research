@@ -84,7 +84,7 @@ Then compare `scorecard.reviewer_version.claude_code_version` with `claude_code`
 ## 6. Recommend the next step
 
 - Decision pass: the scorecard belongs to the contribution. Recommend `a4e:contribute` to submit it with the round files.
-- Decision `needs-editor`: the reviewers split on a check, and only an editor can settle it. A Note has one reviewer, so this cannot happen in Stage 1; if it ever appears, the person should keep the scorecard as it is and ask an editor through the route in `docs/pilot-note.md`.
+- Decision `needs-editor`: the reviewers split on a check, and only an editor can settle it. A Note has one reviewer, so this cannot happen in Stage 1; if it ever appears, the person should keep the scorecard as it is and ask an editor through the route in `docs/pilot-note.md` in the platform repository.
 - Decision fail: recommend `a4e:write` to fix each failed item, then running this review again, which records a new round. Every round, passed or failed, stays in the contribution's published record, so a round file is never edited, renamed or deleted.
 - After five failed rounds (count the `reviews/round-NN.json` files whose decision is fail, this round included): recommend an appeal, asking an editor to re-examine the checks the person believes were failed wrongly. In Stages 1 and 2, appeals follow the route in `docs/pilot-note.md` in the platform repository.
 

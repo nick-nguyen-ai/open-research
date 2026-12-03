@@ -754,3 +754,17 @@ Three rules govern this file:
 1. Copy the files.
 2. A caller matching the old stands line in that answer matches `RESTORED_CHANGED_STANDS`.
 **Check:** `npm test` passes.
+
+## 2026-12-03 - Governance framework and pilot note
+**What and why:** Task 34 writes the full governance framework (O11) and a one-page pilot note for authors (N75). No change under `standard/`, so no release.
+- **`docs/governance.md`**: spec section 9 in plain language, in its order, with one `##` heading per spec 9.x section. Every rule is a bullet that ends with one label: `[here: <check or skill>, Stage <n>]`, `[process]` or `[deployment]` (ruling R9: a label starts with `[here:`, `[process` or `[deployment` and ends the bullet). A rule enforced from a later stage is followed by an "Until Stage <n>, ..." sentence in the rule or its section. Spec compound labels are split into one rule per label. It also holds the type, star and combining tables, the checks of the available types, and the honest limits, including the exemptions and known limits of C-S4 and what has not been run.
+- **`docs/pilot-note.md`**: what an author meets in the pilot (at most 400 words): failed checks, the appeal route before Stage 3, the 5-working-day ruling time and escalation to the owner, the editors, and where the full rules are.
+- **`EXEMPTIONS` wording** (`content/validator/src/rules/numbers.js`): the `year`, `name` and `version` texts are split into sentences of 26 words or fewer, because the governance document quotes them. No exemption changed; the bundle is rebuilt.
+- **Test** `content/validator/test/governance-doc.test.js`: the check tables list exactly the standard's checks with their kinds; the type and star tables equal the standard for available types and spec 5.1 and 9.11 for the others; every bullet ends with one label; later-stage rules say how they are followed until then; `[call]` marks match spec 9 and 6.2; `EXEMPTIONS` appear by name and in their words; the two open star decisions are recommendations awaiting the owner, marked provisional; every sentence has 26 words or fewer; no em dash; the pilot note is at most 400 words.
+- **Pointers**: the Review and Contribute skills name `docs/pilot-note.md` "in the platform repository" (the plugin cannot read a repository file once installed, D1); `content/README.md` points to `docs/governance.md` and no longer uses the em dash.
+**Contracts affected:** the text of three `EXEMPTIONS` entries.
+**Files:** `docs/governance.md`, `docs/pilot-note.md`, `content/README.md`, `content/validator/src/rules/numbers.js`, `content/validator/test/governance-doc.test.js`, `toolkit/plugins/a4e/{checks/a4e-checks.mjs,skills/review/SKILL.md,skills/contribute/SKILL.md,test/plugin-files.test.js}`
+**Porting steps:**
+1. Copy the files and rebuild the bundle with `npm run bundle:checks`.
+2. In your copy, name your own editors in `docs/governance.md` and `docs/pilot-note.md`, and enforce every `[deployment]` rule as `docs/internal-integration.md` describes.
+**Check:** `npm test` passes, including `governance-doc.test.js`.

@@ -36,15 +36,16 @@ import { lineOffset, sameNumber } from "./claims.js";
 
 export const CHECKS = ["C-S4"];
 
-// The exemptions, in the words the governance document lists them. The lists in backticks are
-// numbers.yaml's.
+// The exemptions, in the words the governance document lists them (docs/governance.md, "Honest limits";
+// test/governance-doc.test.js compares the two, and holds each sentence to 26 words). The lists in backticks
+// are numbers.yaml's.
 export const EXEMPTIONS = [
   { id: "iso-date", text: "An ISO date: 2026-11-20." },
-  { id: "year", text: "An integer from 1900 to 2100 with no unit or count noun after it, read as a year: in 2025, (Lewis et al., 2020), from 2019 to 2024, 2019-2024. A decade such as 1990s is not a number. `2024 samples` is still measured." },
+  { id: "year", text: "An integer from 1900 to 2100 with no unit or count noun after it is read as a year. Examples: in 2025, (Lewis et al., 2020), from 2019 to 2024, 2019-2024. A decade such as 1990s is not a number. `2024 samples` is still measured." },
   { id: "label", text: "A plain numeral directly after a label in `labels`: section 3, figure 2, port 8080, status 404." },
-  { id: "name", text: "A plain numeral directly after a name in `names` or in the contribution's own frontmatter `tools`, joined by a space, hyphen or slash: Python 3.12, GPT-4, CIFAR-100, ISO 27001, TLS 1.3, HTTP/2, and Node 20 when `tools` lists Node." },
+  { id: "name", text: "A plain numeral directly after a name in `names` or in the contribution's own frontmatter `tools`, joined by a space, hyphen or slash. Examples: Python 3.12, GPT-4, CIFAR-100, ISO 27001, TLS 1.3, HTTP/2, and Node 20 when `tools` lists Node." },
   { id: "suffix", text: "A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit." },
-  { id: "version", text: "A version with a v prefix or two or more dots (v2.1.0, 3.12.1), and any digits joined to letters (a commit such as 0e9b8fb9, a line reference such as L217): none of these is a number token." },
+  { id: "version", text: "A version with a v prefix or two or more dots is not a number token: v2.1.0, 3.12.1. Nor are digits joined to letters, such as the commit 0e9b8fb9 or the line reference L217." },
   { id: "list-numbering", text: "The number that starts a numbered list item." },
   { id: "citation-number", text: "A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },

@@ -143,3 +143,15 @@ test("THIRD_PARTY.md: the claim-check rows are idea only (task 15 wrote the rule
     assert.doesNotMatch(row, /TBD in task 15|not yet used/);
   }
 });
+
+test("the review and contribute skills point to the pilot note by its path in the platform repository (Task 34; Task 36 keeps it)", () => {
+  // The plugin is self-contained (D1): a skill cannot read a repository file from an installed plugin, so it names
+  // the path in words and never reads it.
+  assert.ok(existsSync(repoFile("docs/pilot-note.md")), "the pilot note exists");
+  for (const name of ["review", "contribute"]) {
+    const text = read(`skills/${name}/SKILL.md`);
+    const mentions = text.match(/`docs\/pilot-note\.md`[^\n]*/g) ?? [];
+    assert.ok(mentions.length > 0, `${name} names docs/pilot-note.md`);
+    for (const m of mentions) assert.match(m, /^`docs\/pilot-note\.md` in the platform repository/, `${name}: ${m}`);
+  }
+});
