@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const EM_DASH = "—";
+const EM_DASH = "\u2014";
 const BINARY = /\.(png|jpe?g|gif|webp|woff2?|ico)$/i;
 
 test("no file tracked under site/ holds an em dash", () => {
