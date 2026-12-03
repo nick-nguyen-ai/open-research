@@ -796,3 +796,19 @@ Three rules govern this file:
 2. A page you added that renders contribution text keeps it in Astro expressions (escaped) and never uses `set:html`; a link built from content goes through `safeHref`.
 3. To build the site on your own content, set `A4E_CONTENT_ROOT`, for example `A4E_CONTENT_ROOT=site/test/fixtures/note-v1 npm run build -w site`.
 **Check:** `npm test -w site` passes, including the fixture build in `note-v1-build.test.js`.
+
+## 2026-12-03 - The site renders a real-format Note safely: review fixes
+**What and why:** Task 35 fix round 1. Images, links and search excerpts are made safe where the first version trusted too much, and the home page stops calling unverified work verified. No change under `standard/`, so no release.
+- **`safeImageSrc(src, dir)`** (`site/src/lib/render.mjs`): a local image must be a PNG, JPEG, GIF or WebP file by extension and by its first bytes, and must resolve, with links on disk followed, to a file inside the folder of the contribution's `index.md`. An encoded slash, backslash or dot, a backslash, a query, a fragment, a colon, a leading slash or a `..` segment is refused. An SVG is refused. A refused image is shown as its alt text. Without a file to check against, no local image is accepted. New export `insideFolder(dir, path)`.
+- **`safeHref`**: a scheme must be `http://` or `https://` (`https:host` is refused); a link into the build assets (`/_astro/`, however written) is refused.
+- **Search**: `SearchOverlay.jsx` renders a Pagefind excerpt as text and `<mark>` elements from `excerptParts` (`site/src/lib/excerpt.mjs`); no excerpt is parsed as HTML. `pagefind` is pinned to 1.5.2.
+- **Home page**: only a contribution with verifications is featured as verified; otherwise the latest contribution is shown plainly. The hero no longer claims that findings are already verified.
+- **Contribution page byline**: each author's team is in brackets after the author; a Note shows its date once, in the line above the title.
+- **Test dependencies**: `@astrojs/markdown-remark` (6.3.11, the version astro pins, checked by a test) and `hast-util-from-html` are site devDependencies.
+- **Em dash**: removed from every file under `site/`, with a test over the tracked files.
+**Contracts affected:** `safeImageSrc` takes the contribution folder and refuses more; `safeHref` refuses more; the search overlay's excerpt rendering.
+**Files:** `site/{package.json,src/lib/render.mjs,src/lib/excerpt.mjs,src/components/islands/SearchOverlay.jsx,src/pages/index.astro,src/pages/contributions/[slug].astro}`, em dash edits across `site/`, `site/test/{render.test.js,excerpt.test.js,no-em-dash.test.js,note-v1-build.test.js,fixtures/note-hostile/}`, `package-lock.json`, `docs/governance.md`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Copy the files and run `npm install`.
+2. A page you added that shows search excerpts uses `excerptParts`, never `innerHTML`.
+**Check:** `npm test -w site` passes, including the fixture build.
