@@ -18,7 +18,7 @@ Every review round, passed or failed, stays in your contribution's record. Never
 
 ## When you think a check is wrong
 
-The formal appeal process arrives in Stage 3. Until then:
+The formal appeal process is not built yet. Until it is:
 
 1. Comment on your pull request. Name the failed check and say why you believe it is wrong.
 2. Tag the owner, @nick-nguyen-ai, in that comment.
@@ -38,8 +38,8 @@ Until a second editor joins, tag the owner for every question.
 
 ## What the pilot does not do yet
 
-- No stars, statuses or verifications are shown before Stage 5. Stars are derived later from the merged history, so nothing you earn now is lost.
-- Reviewer verdicts are checked against a small set of cases. Some will be wrong, which is why you can appeal.
+- No stars, statuses or verifications are shown yet. Stars are derived later from the merged history, so nothing you earn now is lost.
+- Reviewer answers are checked against a small set of cases. Some will be wrong, which is why you can appeal.
 
 ## Where the full rules are
 

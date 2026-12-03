@@ -144,6 +144,8 @@ test("every check id of the common checks and of every available type is listed 
   }
   assert.deepEqual([...listed.keys()].sort(), [...ids.keys()].sort(), "the check tables list exactly the standard's checks");
   for (const [id, kind] of ids) assert.equal(listed.get(id), kind, `${id} is a ${kind} check`);
+  // The document says every listed check is must-pass.
+  for (const c of [...standard.common, ...Object.values(standard.types).flatMap((t) => t.checks)]) assert.equal(c.must_pass, true, `${c.id} is must-pass`);
   // Each id also appears as a whole token, so C-S1 is never satisfied by C-S10.
   for (const id of ids.keys()) {
     const re = new RegExp(`(?<![A-Za-z0-9.-])${id.replace(/[.]/g, "\\.")}(?![A-Za-z0-9-]|\\.[A-Za-z0-9])`);
@@ -236,6 +238,14 @@ test("every prose sentence of both documents has 26 words or fewer", () => {
     assert.ok(all.length > 0, `${name} has no sentences`);
     const long = all.filter((s) => wordCount(s.text) > WORD_LIMIT).map((s) => `line ${s.line}: ${wordCount(s.text)} words: "${s.text}"`);
     assert.deepEqual(long, [], `${name} has sentences over ${WORD_LIMIT} words`);
+  }
+});
+
+test("neither document uses a retired word (constraints: judge, tier, replication, endorsement, adoption, override; the glossary avoids verdict)", () => {
+  for (const [name, text] of [[GOVERNANCE, governance()], [PILOT, pilot()]]) {
+    for (const word of [String.raw`judg\w*`, "tiers?", "replications?", "endorsements?", "adoptions?", String.raw`overrid\w*`, "verdicts?"]) {
+      assert.doesNotMatch(text, new RegExp(String.raw`\b${word}\b`, "i"), `${name}: ${word}`);
+    }
   }
 });
 

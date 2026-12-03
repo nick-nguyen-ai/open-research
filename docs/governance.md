@@ -48,7 +48,7 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 |---|---|---|---|---|
 | Paper | Introduces something new, such as a method, framework or finding, or is a systematic survey whose synthesis is the contribution. | 3 | 6 | no |
 | Technical report | A non-trivial workflow or system built from existing tools, with measured results but no new method. | 2 | 4 | no |
-| Tutorial | How to use an existing tool, skill or plugin, tested on real work, with reproducible steps. | 1 | 2 | no |
+| Tutorial | How to use an existing tool, skill or plugin, tested on internal work, with reproducible steps. | 1 | 2 | no |
 | Note | A specific claim from experience: one observation, or a small comparison of a few items. | 1 | 1 | yes |
 
 - Each type's reviewer count and author stars are those in the table above [here: the type files of the standard and the governance test, Stage 1].
@@ -66,9 +66,10 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 - Every claim that reports a number is backed by a file inside the contribution, never outside it [here: C-S3 and C-S4, Stage 1].
 - A result value names a successful run whose outputs list the file, with a matching hash [here: C-S3, Stage 1].
 - A Note meets the minimum evidence of its type: an artifact, and the versions of the tools it used [here: N3.s, Stage 1].
-- What the artifact shows is judged by the reviewer [here: N3.r and the Review skill, Stage 1].
+- The reviewer decides whether the artifact is enough to reproduce the observation [here: N3.r and the Review skill, Stage 1].
 - Each other type meets the minimum evidence of its own template, checked from the stage that makes it available [here: the type's script checks, Stage 2].
-- Restricted data is referenced by name, version, access route and classification, and never copied [here: C-S7, Stage 1].
+- A reference to restricted data gives its name, version, access route and classification [here: C-S7, Stage 1].
+- Restricted data is never copied into a contribution, and C-S7 catches a copy only in part [process].
 - A run record separates what was observed from what the author supplied [here: the run record schema, Stage 1].
 - Past work is labelled as recorded after the fact, and unknown facts are written as unknown, never invented [here: the Implement skill, Stage 1].
 - Only allowed file types are published, and every submitted file is scanned [here: C-S8 and C-S7, Stage 1].
@@ -78,7 +79,7 @@ Until Stage 2, only the Note is available, so no other type's evidence needs che
 ## The review system and what decides publication
 
 - Reviewers are fresh, read-only LLM subagents on one pinned model, working on a sandbox copy [here: the Review skill and the reviewer agent, Stage 1].
-- Reviewers run on the author's machine, and CI makes no model calls (ADR 0002) [here: CI, Stage 1].
+- Reviewers run locally, and CI makes no model calls (ADR 0002) [here: CI, Stage 1].
 - A script combines the reviewers' answers by the rules in the combining table below [here: the combine function, Stage 1].
 - A pull request that passes every check and touches only automatically mergeable paths merges automatically [here: CI, Stage 1].
 - Any other pull request waits for an editor or the owner to merge it [here: CI, Stage 1].
@@ -102,7 +103,7 @@ Until Stage 3, the available types have one reviewer and no dimension minimums, 
 |---|---|---|
 | 3 (Paper) | 2 of 3 decide | The middle score |
 | 2 (Technical report) | Both pass: pass. Both fail: fail. A split needs an editor. | The lower score |
-| 1 (Tutorial, Note) | The verdict stands | Advisory |
+| 1 (Tutorial, Note) | Its answer stands | Advisory |
 
 Agreement between reviewers on the same model and prompt is not proof of correctness, because their errors may be correlated.
 
@@ -178,12 +179,13 @@ Until Stage 3, rulings are comments on the pull request, and the route in `docs/
 
 - Anyone may re-run the review of a published contribution [here: the Review skill's re-run, Stage 3].
 - A disagreement on a must-pass check is filed as a numbered discrepancy record with every re-run reviewer's answer, and never edited [here: records checks, Stage 3].
-- A re-run under a different standard version is a new-standard reassessment, not a discrepancy, and earns no discrepancy star [here: records checks, Stage 3].
+- A re-run under a different standard version is a new-standard reassessment, not a discrepancy [here: records checks, Stage 3].
+- A new-standard reassessment earns no discrepancy star [here: star derivation, Stage 5].
 - An editor rules on each discrepancy within 5 working days, saying whether it is confirmed [process].
 - A confirmed discrepancy that fails a must-pass check removes the contribution's badge [here: status derivation, Stage 5].
 - The reporter of a discrepancy must not be an author of the contribution [here: records checks, Stage 3].
 
-Until Stage 3, there are no discrepancy records: a reader who disagrees with a published review comments on its pull request and tags the owner. Until Stage 5, no badges are shown.
+Until Stage 3, there are no discrepancy records: a reader who disagrees with a published review comments on its pull request and tags the owner. Until Stage 5, no badges or stars are shown.
 
 ## Verification and the Verified status
 
@@ -207,9 +209,10 @@ Until Stage 3, verifications are not recorded. Until Stage 5, the site shows no 
 - A new version replaces the old one on the site, and git keeps the history [here: the site build, Stage 5].
 - Changing the type or the author list needs a passing update ruling from an editor [here: the updates check, Stage 3].
 - A revision of a published contribution keeps every earlier round and opens a new pull request [here: the Contribute skill's revise operation, Stage 3].
-- A contribution replaced by a different one is marked superseded, stays visible, and earns nothing new [here: the updates check, Stage 3].
+- A contribution replaced by a different one is marked superseded, and stays visible [here: the updates check, Stage 3].
+- A superseded contribution earns nothing new [here: star derivation, Stage 5].
 
-Until Stage 3, the owner approves a change of type or authors in the pull request. A revision is a new pull request made by hand. Until Stage 4, Papers are not available. Until Stage 5, the site shows the current version only.
+Until Stage 3, the owner approves a change of type or authors in the pull request. A revision is a new pull request made by hand. Until Stage 4, Papers are not available. Until Stage 5, the site shows the current version only, and no stars are shown.
 
 ## Stars
 
@@ -290,7 +293,7 @@ Until Stage 3, releases ship without a calibration report, and the pilot label s
 ## Published work when the standard changes or a failure is confirmed
 
 - A published contribution keeps the scorecard it was published with, and a later standard does not un-publish it [here: CI, Stage 1].
-- CI judges only changed contributions by the current standard [here: CI, Stage 1].
+- CI applies the current standard only to changed contributions [here: CI, Stage 1].
 - The safety, file, record schema and scorecard immutability checks apply to every contribution on every pull request [here: CI, Stage 1].
 - A later confirmed must-pass failure leaves the contribution visible, removes its badge and shows the ruling [here: status derivation, Stage 5].
 - This lasts until an update passes review, or the contribution is superseded [here: status derivation, Stage 5].
@@ -310,7 +313,7 @@ Reviewers cannot re-run code on restricted data. Evidence that is consistent but
 
 CI cannot prove which model ran a review, or that no rounds were discarded before submission (ADR 0002).
 
-Reviewer checks are calibrated on a small, growing set, so early verdicts will sometimes be wrong. That is why appeals exist, and why the first release is a pilot.
+Reviewer checks are calibrated on a small, growing set, so early answers will sometimes be wrong. That is why appeals exist, and why the first release is a pilot.
 
 The safety scan and the file allow-list catch common mistakes. They are not data-loss prevention, and they do not inspect what an image shows.
 
