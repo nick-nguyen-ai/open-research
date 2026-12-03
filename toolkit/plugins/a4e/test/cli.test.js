@@ -769,9 +769,12 @@ test("a4e history does not run the person's own Git LFS filter, which would run 
     writeFileSync(join(repo, "model.bin"), "aaaa\n");
     gitIn(repo, home, ["add", "."]);
     gitIn(repo, home, ["commit", "-q", "-m", "Add the model"]);
-    // Git LFS splits this command itself and mishandles nested quotes, so the marker path is relative to the
-    // repository's top level, where the filter runs.
-    gitIn(repo, home, ["config", "lfs.extension.ev.clean", "sh -c 'touch ../markers/extension; cat'"]);
+    // Git LFS splits an extension command on whitespace itself, with no quote handling (on Linux a quoted
+    // `sh -c '...'` reaches sh as the word `'touch` and fails), so the command is a script with no space or quote in
+    // any argument. The script (absolute markers path baked in) is named relative to the repository's top level,
+    // where the filter runs.
+    writeFileSync(join(home, "ext.sh"), `touch "${join(markers, "extension").replaceAll("\\", "/")}"\nexec cat\n`);
+    gitIn(repo, home, ["config", "lfs.extension.ev.clean", "sh ../ext.sh"]);
     gitIn(repo, home, ["config", "lfs.extension.ev.smudge", "cat"]);
     gitIn(repo, home, ["config", "lfs.extension.ev.priority", "0"]);
     writeFileSync(join(repo, "model.bin"), "bbbb\n"); // the same size, so git has to hash it through the filter

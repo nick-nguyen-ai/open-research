@@ -30,6 +30,10 @@ const FIXTURE = join(PLUGIN, "evals", "contribute", "clean-note-submits", "input
 const hasGit = spawnSync("git", ["--version"]).status === 0;
 const skip = !hasGit && "git is not installed";
 
+// The origin check reads GH_HOST from this process (lib/submit.mjs); the caller's own value must not decide these
+// tests. The test that needs one sets it and puts it back.
+delete process.env.GH_HOST;
+
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$|GIT_)/i.test(k)));
 
 function sink() {
@@ -627,6 +631,32 @@ test("O1: the https, ssh and scp forms of the platform repository's address are 
   for (const url of ["https://github.com.evil.example/eval-org/eval-platform.git", "https://example.invalid/eval-org/eval-platform.git", "https://github.com/eval-org/eval-platform/extra",
     "https://github.com/eval-org", "file:///tmp/eval-platform.git", "C:/platform/origin.git", "ext::sh -c x", ""]) {
     assert.equal(repositoryOf(url), null, url);
+  }
+});
+
+test("with GH_HOST set, a github.com origin is refused and an origin on that host is accepted", { skip }, async () => {
+  const p = platform();
+  try {
+    process.env.GH_HOST = "ghe.example.com";
+    p.git(["remote", "set-url", "origin", PLATFORM_URL]);
+    const refused = stubExec(p);
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: refused.exec, deployment: PLATFORM }), (err) => {
+      assert.ok(err instanceof SubmitRefusal, String(err));
+      assert.equal(err.message, originElsewhere("eval-org/eval-platform"));
+      return true;
+    });
+    assert.equal(refused.ghCalls().length, 0);
+    // An origin on GH_HOST passes the check and reaches the push-access question (answered "false" here, so nothing
+    // goes to the network).
+    p.git(["remote", "set-url", "origin", "https://ghe.example.com/eval-org/eval-platform.git"]);
+    const accepted = stubExec(p, { gh: { "api repos": "false\n" } });
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: accepted.exec, deployment: PLATFORM }), {
+      message: noPushAccess("eval-org/eval-platform")
+    });
+    assert.equal(repositoryOf(PLATFORM_URL, process.env.GH_HOST), null);
+  } finally {
+    delete process.env.GH_HOST;
+    p.cleanup();
   }
 });
 

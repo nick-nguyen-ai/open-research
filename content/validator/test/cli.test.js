@@ -47,7 +47,7 @@ test("--contribution checks a folder outside the repository", async () => {
     cpSync(join(validRoot, "contributions", "prompt-cache-evals"), folder, { recursive: true });
     assert.equal((await run(["--contribution", folder])).code, 0);
 
-    writeFileSync(join(folder, "notes.md"), "key = AKIAABCDEFGHIJKLMNOP\n");
+    writeFileSync(join(folder, "notes.md"), "key = AK" + "IAABCDEFGHIJKLMNOP\n");
     const r = await run(["--contribution", folder, "--json"]);
     assert.equal(r.code, 1);
     const { findings } = JSON.parse(r.out);
