@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The a4e command: check, fingerprint, scan and safely show files, list a folder's history, decide what the history
-// establishes about a result's code version, create work folders, record past runs, check a draft's references, and
-// prepare and finish reviews, using only what ships in the plugin. Only refs uses the network.
+// establishes about a result's code version, create, snapshot and restore work folders, record past runs, check a
+// draft's references, prepare and finish reviews, and decide whether a Write revision is kept, using only what ships
+// in the plugin. Only refs uses the network.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is the exception:
 // it exits 0 whatever statuses it records, and 1 only for a safety scan hit.
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
@@ -16,6 +17,10 @@ import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from
 import { REFERENCES, RefsError, checkReferenceHosts, resolveReferences } from "../lib/refs.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { WorkError, initWork, shown } from "../lib/work.mjs";
+import {
+  WriteError, checkSavePath, evaluationFromEvaluator, evaluationFromFindings, keepRevision, mustPassIds, readEvaluation, ready, restoreWork,
+  saveEvaluation, snapshotWork
+} from "../lib/write.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -57,6 +62,13 @@ usage:
                                   evidence/ and figures/, and add .a4e/ to the project's .gitignore
                                   in a git repository; prints the folder; an id whose folder
                                   exists, or a type the standard does not have, exits 1
+  a4e work snapshot <work-dir> --to <folder>
+                                  copy the whole work folder, byte for byte, to a new folder
+                                  outside it, with a manifest of every file's hash
+  a4e work restore <work-dir> --from <folder>
+                                  make the work folder hold exactly what a snapshot holds (files
+                                  the snapshot lacks are removed); checks the snapshot first and
+                                  the work folder after
   a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
              [--derived-from <summary>=<original> --method <text>]
                                   record a run done before the plugin was used: copies each output
@@ -68,9 +80,11 @@ usage:
                                   200 KB not declared synthetic exits 1 and nothing is copied
                                   (record a summary instead with --derived-from and --method);
                                   a bad option, input file or output name exits 2
-  a4e refs <dir>                  check each reference in <dir>/evidence/references.yaml and record
-                                  the result under checked: a DOI at api.crossref.org (then
-                                  api.datacite.org when Crossref has no record), an arXiv id at
+  a4e refs <dir> [--key <key>]    check each reference in <dir>/evidence/references.yaml (with
+                                  --key, only the one with that key; the others are left as they
+                                  are) and record the result under checked: a DOI at
+                                  api.crossref.org (then api.datacite.org when Crossref has no
+                                  record), an arXiv id at
                                   export.arxiv.org, a URL by GET; only https hosts listed in
                                   deployment.json reference_hosts are contacted, redirects too;
                                   sends only the identifier or the address, no cookie, credential
@@ -86,15 +100,25 @@ usage:
                                   freeze a review: session file and sandbox, or the cached round;
                                   prints one JSON object (status ready, cached, script-findings
                                   or unavailable-type)
-  a4e evaluate prepare <dir> [--handle <login>]
-                                  the same for the Write skill's Evaluator (no round, no cache)
+  a4e evaluate prepare <dir> [--handle <login>] [--save <file>]
+                                  the same for the Write skill's Evaluator (no round, no cache);
+                                  --save writes the round's evaluation record to a new file
+                                  outside the folder when the status is script-findings
   a4e review finish --session <id> --output <file> [--output <file>...]
                                   check the reviewers' outputs (one --output file per reviewer,
                                   in reviewer order) and write reviews/round-NN.json; prints one
                                   JSON object { mode, scorecard, file }
-  a4e evaluate finish --session <id> --output <file>
+  a4e evaluate finish --session <id> --output <file> [--save <file>]
                                   the same for the Evaluator: prints { mode, findings } with
-                                  findings.ready; writes nothing in the contribution
+                                  findings.ready; writes nothing in the contribution; --save
+                                  writes the round's evaluation record to a new file outside the
+                                  contribution and the sandbox
+  a4e revision --after <file> [--before <file>]
+                                  read evaluation records saved with --save: with --before, say
+                                  whether the revision is kept ("keep: ..." or "discard: ...");
+                                  then whether the draft is ready ("ready" or "not ready" and one
+                                  "missing: ..." line per item); exit 0 for any answer, 2 for a
+                                  usage error or a file that is not an evaluation record
   a4e review sessions --clean     remove sessions older than 24 hours with their sandboxes;
                                   prints how many were removed
   a4e --help                      print this help
@@ -421,8 +445,9 @@ async function config(args, { stdout }, { home, exec }) {
 // work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]: prints the new work folder. A refusal of
 // a well-formed request (the id exists, the type is not available) exits 1.
 async function work(args, { stdout, stderr }) {
-  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]";
+  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder>";
   const [verb, ...rest] = args;
+  if (verb === "snapshot" || verb === "restore") return workCopy(verb, rest, { stdout }, usage);
   if (verb !== "init") throw new UsageError(usage);
   const { positionals, values } = parseArgs(rest, [], ["--id", "--type", "--paper-kind"]);
   if (positionals.length !== 1 || !values["--id"] || !values["--type"]) throw new UsageError(usage);
@@ -438,6 +463,59 @@ async function work(args, { stdout, stderr }) {
     stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
     return 1;
   }
+}
+
+// work snapshot <work-dir> --to <folder> | work restore <work-dir> --from <folder>: the Write skill's copy of a draft
+// before a revision, and the way back when the revision is discarded (lib/write.mjs). Exit 0 done, 2 otherwise.
+async function workCopy(verb, args, { stdout }, usage) {
+  const option = verb === "snapshot" ? "--to" : "--from";
+  const { positionals, values } = parseArgs(args, [], [option]);
+  if (positionals.length !== 1 || !values[option]) throw new UsageError(usage);
+  const checks = await loadChecks(PLUGIN_DIR);
+  if (verb === "snapshot") {
+    const { to, files } = snapshotWork(positionals[0], values[option]);
+    stdout.write(`${withheldLines(`snapshot of ${files} file(s) in ${to}`, checks)}\n`);
+  } else {
+    const { files, removed } = restoreWork(positionals[0], values[option]);
+    stdout.write(`${withheldLines(`restored ${resolve(positionals[0])} from ${resolve(values[option])}: ${files} file(s), ${removed} removed that the snapshot did not hold`, checks)}\n`);
+  }
+  return 0;
+}
+
+// revision --after <file> [--before <file>]: the Write skill's keep rule (M26) and ready rule (M27) on evaluation
+// records saved with --save. The must-pass ids and the type's configuration come from the plugin's standard and the
+// record's type, never from the caller. Prints "keep: <reason>" or "discard: <reason>" (with --before), which draft
+// stands, then "ready" or "not ready: <n> item(s) missing" and one "missing: <id> (<kind>): <fix>" line per item.
+// Exit 0 for any answer; 2 for usage errors and files that are not evaluation records.
+async function revision(args, { stdout }) {
+  const usage = "usage: a4e revision --after <file> [--before <file>]";
+  const { positionals, values } = parseArgs(args, [], ["--after", "--before"]);
+  if (positionals.length || !values["--after"]) throw new UsageError(usage);
+  const after = readEvaluation(resolve(values["--after"]));
+  const before = values["--before"] === undefined ? null : readEvaluation(resolve(values["--before"]));
+  if (before && before.contribution !== after.contribution) {
+    throw new WriteError(`--before is an evaluation of ${before.contribution} and --after of ${after.contribution}; compare two rounds of the same draft`);
+  }
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
+  const type = typeof after.type === "string" ? after.type : before?.type;
+  if (typeof type !== "string") throw new WriteError("the evaluation records name no type: write the type in the draft's frontmatter and evaluate again");
+  const typeCfg = checks.typeConfig(standard, type);
+  if (!typeCfg) throw new WriteError(checks.unavailableTypeMessage(standard, type));
+  const lines = [];
+  let standing = after;
+  if (before) {
+    const decision = keepRevision(before, after, mustPassIds(standard, typeCfg));
+    lines.push(`${decision.keep ? "keep" : "discard"}: ${decision.reason}`);
+    if (!decision.keep) standing = before;
+    lines.push(decision.keep ? "the draft that stands is the revision (--after)" : "the draft that stands is the one before the revision (--before): restore it from its snapshot");
+  }
+  const readiness = ready(standing, typeCfg);
+  lines.push(readiness.ready ? "ready" : `not ready: ${readiness.missing.length} item(s) missing`);
+  const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+  for (const m of readiness.missing) lines.push(`missing: ${m.id} (${m.kind}): ${oneLine(m.fix)}`);
+  stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
+  return 0;
 }
 
 // A value naming two files joined by "=", either of which may hold "=" itself: the one split where both sides
@@ -551,8 +629,9 @@ async function codeVersion(args, { stdout }, checks, exec) {
 // each, and written to references.yaml; check C-S5 is the gate); 1 only when the safety scan refuses the file
 // (nothing sent); 2 for usage, file and configuration problems.
 async function refs(args, { stdout, stderr }, { fetch, sleep, now }) {
-  const { positionals } = parseArgs(args);
+  const { positionals, values } = parseArgs(args, [], ["--key"]);
   const dir = folderArg("refs", positionals);
+  if (values["--key"] !== undefined && values["--key"] === "") throw new UsageError("usage: a4e refs <dir> [--key <key>]");
   const standard = await loadPluginStandard(PLUGIN_DIR);
   const checks = await loadChecks(PLUGIN_DIR);
   let deployment;
@@ -564,7 +643,7 @@ async function refs(args, { stdout, stderr }, { fetch, sleep, now }) {
   const hosts = checkReferenceHosts(deployment?.reference_hosts);
   let results;
   try {
-    results = await resolveReferences(dir, { fetch, hosts, sleep, now, safety: standard.safety });
+    results = await resolveReferences(dir, { fetch, hosts, sleep, now, safety: standard.safety, key: values["--key"] });
   } catch (err) {
     if (!err?.refusal) throw err;
     stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
@@ -594,8 +673,8 @@ function readHead(file, bytes) {
 
 // review finish | evaluate finish: one reviewer output file per --output, in reviewer order.
 async function finishSession(command, args, { stdout }, { home, exec }) {
-  const usage = `usage: a4e ${command} finish --session <id> --output <file>${command === "review" ? " [--output <file>...]" : ""}`;
-  const { positionals, values } = parseArgs(args, [], ["--session"], ["--output"]);
+  const usage = `usage: a4e ${command} finish --session <id> --output <file>${command === "review" ? " [--output <file>...]" : " [--save <file>]"}`;
+  const { positionals, values } = parseArgs(args, [], command === "review" ? ["--session"] : ["--session", "--save"], ["--output"]);
   if (positionals.length || !values["--session"] || !values["--output"]) throw new UsageError(usage);
   const outputs = values["--output"].map((name) => {
     const file = resolve(name);
@@ -604,7 +683,17 @@ async function finishSession(command, args, { stdout }, { home, exec }) {
     return info.size > MAX_OUTPUT_BYTES ? readHead(file, MAX_OUTPUT_BYTES + 1) : readFileSync(file, "utf8");
   });
   const mode = command === "review" ? "review" : "evaluator";
-  const result = await finish({ sessionId: values["--session"], outputs, mode, home, exec, pluginDir: PLUGIN_DIR });
+  // --save is checked against the verified session before any output is read, so a bad path leaves the session open.
+  let save = null;
+  const beforeOutputs = values["--save"] === undefined ? undefined : (session) => {
+    save = { file: checkSavePath(values["--save"], [session.contribution_dir, session.sandbox_dir]), session };
+  };
+  const result = await finish({ sessionId: values["--session"], outputs, mode, home, exec, pluginDir: PLUGIN_DIR, beforeOutputs });
+  if (save && result.mode === "evaluator") {
+    const { session } = save;
+    saveEvaluation(save.file, evaluationFromEvaluator({ contribution: session.contribution_id, type: session.type, fingerprint: session.fingerprint, findings: result.findings }));
+    result.saved = save.file;
+  }
   stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   if (result.mode === "review") return result.scorecard.decision === "pass" ? 0 : 1;
   return result.findings.ready ? 0 : 1;
@@ -621,10 +710,32 @@ async function session(command, args, { stdout }, { home, exec }) {
   }
   if (verb === "finish") return finishSession(command, rest, { stdout }, { home, exec });
   if (verb !== "prepare") throw new UsageError(`usage: a4e ${command} prepare <dir> [--handle <login>] | a4e ${command} finish --session <id> --output <file>${command === "review" ? " | a4e review sessions --clean" : ""}`);
-  const { positionals, values } = parseArgs(rest, [], ["--handle"]);
+  const { positionals, values } = parseArgs(rest, [], command === "review" ? ["--handle"] : ["--handle", "--save"]);
   const dir = folderArg(`${command} prepare`, positionals);
+  const saveFile = values["--save"] === undefined ? null : checkSavePath(values["--save"], [dir]);
   const handle = await resolveHandle({ flag: values["--handle"], exec });
   const result = await prepare({ dir, mode: command === "review" ? "review" : "evaluator", handle, home, pluginDir: PLUGIN_DIR });
+  if (saveFile && result.status === "script-findings") {
+    const checks = await loadChecks(PLUGIN_DIR);
+    const folder = resolve(dir);
+    const type = (() => {
+      try {
+        const t = checks.loadContribution(folder).contributions[0]?.frontmatter?.type;
+        return typeof t === "string" ? t : null;
+      } catch {
+        return null;
+      }
+    })();
+    const fingerprint = (() => {
+      try {
+        return checks.fingerprint(folder);
+      } catch {
+        return null;
+      }
+    })();
+    saveEvaluation(saveFile, evaluationFromFindings({ contribution: basename(folder), type, fingerprint, findings: result.findings }));
+    result.saved = saveFile;
+  }
   stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   return result.status === "ready" || result.status === "cached" ? 0 : 1;
 }
@@ -649,7 +760,7 @@ export function withheldLines(message, checks, safety) {
 // checked as well.
 async function isUserError(err) {
   if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError
-    || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError || err instanceof RefsError) return true;
+    || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError || err instanceof RefsError || err instanceof WriteError) return true;
   const checks = await loadChecks(PLUGIN_DIR);
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
@@ -671,9 +782,10 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (command === "config") return await config(args, io, { home, exec });
     // These write into a contribution or a session; exit 1 means findings or refusals, so a failure that is not the
     // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
-    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "refs") {
+    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "refs" || command === "revision") {
       try {
         if (command === "work") return await work(args, io);
+        if (command === "revision") return await revision(args, io);
         if (command === "refs") return await refs(args, io, { fetch, sleep, now });
         if (command === "record") return await record(args, io, await loadChecks(PLUGIN_DIR));
         return await session(command, args, io, { home, exec });

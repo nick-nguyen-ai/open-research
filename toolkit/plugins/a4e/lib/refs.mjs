@@ -608,10 +608,12 @@ const canonical = (value) => JSON.stringify(value, Object.keys(value ?? {}).sort
 // Resolves every reference in `<dir>/evidence/references.yaml`, writes each entry's `checked` back and returns
 // [{ key, status, method, metadata?, detail? }] in the file's order. `fetch`, `sleep` and `now` are injected (tests
 // pass fakes; the a4e command passes the real fetch); `hosts` is deployment.json's `reference_hosts`; `safety` adds
-// the standard's restricted-data markers to the scan. The file is rewritten, through a temporary file renamed into
-// place, only when some entry's `checked` changed (its date included); every other field, comment and the order of
-// the entries are kept.
-export async function resolveReferences(dir, { fetch, hosts, now = () => new Date(), sleep = defaultSleep, safety } = {}) {
+// the standard's restricted-data markers to the scan. `key`, when given, resolves only the entry with that key (the
+// Write skill checks each reference as it is added): the whole file is still read, validated and scanned first, the
+// other entries are left exactly as they are, and a key no entry has is a RefsError. The file is rewritten, through a
+// temporary file renamed into place, only when some entry's `checked` changed (its date included); every other
+// field, comment and the order of the entries are kept.
+export async function resolveReferences(dir, { fetch, hosts, now = () => new Date(), sleep = defaultSleep, safety, key } = {}) {
   if (typeof fetch !== "function") throw new TypeError("resolveReferences needs a fetch function");
   checkReferenceHosts(hosts);
   const file = join(dir, REFERENCES);
@@ -645,12 +647,17 @@ export async function resolveReferences(dir, { fetch, hosts, now = () => new Dat
     for (const [where, value] of fieldsOf(entry, i + 1)) valueHits.push(...scanText(String(value), safety).map((h) => ({ where, kind: h.kind })));
   }
   if (valueHits.length) throw new SafetyError(valueHits);
+  if (key !== undefined && !entries.some((entry) => entry.key === key)) {
+    const named = scanText(String(key), safety).length ? "the key given (withheld by the safety scan)" : `"${key}"`;
+    throw new RefsError(`no reference in ${REFERENCES} has the key ${named}; add its entry first, with checked: { status: unchecked }`);
+  }
 
   const date = now().toISOString().slice(0, 10);
   const options = { fetch, hosts, sleep, safety };
   const results = [];
   let changed = false;
   for (const [i, entry] of entries.entries()) {
+    if (key !== undefined && entry.key !== key) continue;
     const outcome = await resolveEntry(entry, options);
     const result = { key: entry.key, status: outcome.status, method: outcome.method,
       ...(outcome.metadata ? { metadata: outcome.metadata } : {}), ...(outcome.detail ? { detail: outcome.detail } : {}) };

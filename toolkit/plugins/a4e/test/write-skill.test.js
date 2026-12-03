@@ -1,0 +1,419 @@
+// Task 32: configuration tests for the Write skill (skills/write/SKILL.md and its references) and the Evaluator
+// agent, plus dry runs of the skill's flow with the real a4e commands and no model: the worked example of
+// drafting.md through `check`, and three Evaluator rounds (work snapshot, evaluate prepare, a hand-written Evaluator
+// reply through evaluate finish, revision, work restore). The skill's behaviour with a model is not tested here: it
+// has never been run by a model (its evaluation cases are a later task).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parse as parseYaml } from "yaml";
+import { HELP, run } from "../bin/a4e.mjs";
+import { commandProblems } from "../lib/command-problems.mjs";
+import { ready } from "../lib/write.mjs";
+
+const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+const REPO = join(PLUGIN, "..", "..", "..");
+const plugin = (rel) => join(PLUGIN, rel);
+const read = (rel) => readFileSync(plugin(rel), "utf8").replace(/\r\n/g, "\n");
+const flat = (text) => text.replace(/\s+/g, " ");
+const EM_DASH = String.fromCharCode(0x2014);
+const checks = await import(pathToFileURL(plugin("checks/a4e-checks.mjs")).href);
+const standard = checks.loadStandard(plugin("standard"));
+
+const SKILL = "skills/write/SKILL.md";
+const ADVICE = "skills/write/references/type-advice.md";
+const DRAFTING = "skills/write/references/drafting.md";
+const STYLE = "skills/write/references/style.md";
+const EVALUATOR = "agents/evaluator.md";
+const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, EVALUATOR];
+
+const temps = [];
+test.after(() => {
+  for (const path of temps) rmSync(path, { recursive: true, force: true });
+});
+const temp = (prefix = "a4e-write-skill-") => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  temps.push(dir);
+  return dir;
+};
+const capture = () => {
+  const out = { text: "", write: (s) => { out.text += s; return true; } };
+  return out;
+};
+async function a4e(args, opts = {}) {
+  const stdout = capture();
+  const stderr = capture();
+  const code = await run(args, { stdout, stderr, ...opts });
+  return { code, stdout: stdout.text, stderr: stderr.text };
+}
+const fakeExec = async (cmd) => {
+  if (cmd === "claude") return { stdout: "2.1.331 (Claude Code)\n" };
+  throw Object.assign(new Error(`${cmd} is not available in tests`), { code: "ENOENT" });
+};
+
+function frontmatter(text) {
+  const m = text.match(/^---\n([\s\S]*?)\n---/);
+  assert.ok(m, "the file starts with a frontmatter block");
+  return parseYaml(m[1]);
+}
+
+// ---- the skill's text -------------------------------------------------------------------------------------------
+
+test("the skill's frontmatter names it and says when to use it", () => {
+  const front = frontmatter(read(SKILL));
+  assert.equal(front.name, "write");
+  assert.match(front.description, /^Use when /);
+  assert.match(front.description, /A4E/);
+  assert.doesNotMatch(front.description, /Not yet available/);
+  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
+});
+
+test("neither adapted prompt contains \"Never explicitly state a limitation\" nor a citation instruction for an upstream paper", () => {
+  for (const file of WRITE_FILES) {
+    const text = flat(read(file));
+    assert.doesNotMatch(text, /never explicitly state a limitation/i, file);
+    assert.doesNotMatch(text, /\b(?:please )?cite (?:the|this|our) (?:paper|work|skill|repository|authors)\b/i, file);
+    assert.doesNotMatch(text, /if you use (?:this|these|our)\b/i, file);
+    assert.doesNotMatch(text, /scientific agent skills|K-Dense|AI-Scientist|paper-orchestra|data-to-paper|storm/i, `${file} names no upstream project: credit is in THIRD_PARTY.md`);
+  }
+  // The skill says the opposite: limitations are stated plainly.
+  assert.ok(flat(read(SKILL)).includes("State limitations plainly"));
+});
+
+test("the skill states the unavailable-type stop, and work init prints the one shared message whether or not the folder exists", async () => {
+  const skill = flat(read(SKILL));
+  for (const phrase of [
+    "The types this version offers are the files in `${CLAUDE_PLUGIN_ROOT}/standard/types/`: list them with Glob",
+    "Never assume the list.",
+    "When the type they decide on is not available, run `work init` with that type",
+    "Show that line as it is printed, without rewording it, and stop. No `index.md` is written."
+  ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
+  // Advice comes first (N06): the type advice paragraph precedes the stop.
+  assert.ok(skill.indexOf("Propose one type with a one-line reason") < skill.indexOf("When the type they decide on is not available"));
+  // The message is the standard's, word for word; the skill files hold no copy of it.
+  const project = temp();
+  for (const existing of [false, true]) {
+    if (existing) assert.equal((await a4e(["work", "init", project, "--id", "my-note", "--type", "note"])).code, 0);
+    for (const type of ["technical-report", "paper", "tutorial", "report"]) {
+      const r = await a4e(["work", "init", project, "--id", "my-note", "--type", type]);
+      assert.equal(r.code, 1, `${type}, folder exists: ${existing}`);
+      assert.equal(r.stderr, `a4e: ${checks.unavailableTypeMessage(standard, type)}\n`);
+      assert.ok(!existsSync(join(project, ".a4e", "work", "my-note", "index.md")), "no index.md is written");
+    }
+  }
+  for (const file of WRITE_FILES) assert.doesNotMatch(read(file), /are not available in version/, `${file} holds no second wording of the message`);
+  assert.deepEqual(readdirSync(plugin("standard/types")), ["note.yaml"], "Stage 1 offers the Note only; the skill reads the list, so nothing else changes when a type is added");
+});
+
+test("no em dash in the Write skill, its references or the Evaluator agent", () => {
+  for (const file of WRITE_FILES) assert.ok(!read(file).includes(EM_DASH), `${file} contains an em dash`);
+});
+
+test("the Write files use none of the retired words", () => {
+  for (const file of WRITE_FILES) {
+    for (const word of ["judge", "judges", "tier", "tiers", "replication", "endorsement", "adoption", "override", "verdict"]) {
+      assert.doesNotMatch(read(file), new RegExp(`\\b${word}\\b`, "i"), `${file}: ${word}`);
+    }
+  }
+});
+
+test("the flow follows spec 7.3 in order: inventory, type advice, outline, claims first, evaluate, revise, keep rule, stop", () => {
+  const headings = [...read(SKILL).matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(headings, [
+    "Rules that always hold", "1. Inventory", "2. Type advice", "3. The work folder and the outline", "4. Draft, claims first", "5. Evaluate",
+    "6. Decide and revise", "7. Keep or discard a revision", "8. Stop and tell the person"
+  ]);
+  const skill = flat(read(SKILL));
+  for (const phrase of [
+    "register the claim in `evidence/claims.yaml` first",
+    "Only then write the sentence around it",
+    "Add each source to `evidence/references.yaml` when you first cite it, with `checked: { status: unchecked }`, and check it at once",
+    "Start one agent of type `a4e:evaluator`, alone",
+    "Stop when `revision` prints `ready`, or after round 3, whichever comes first.",
+    "list exactly what is missing"
+  ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
+});
+
+test("the honesty rules are stated", () => {
+  const skill = flat(read(SKILL));
+  for (const rule of [
+    "Every number in the draft is a registered value",
+    "never compute a new number (a difference, a ratio, a mean) that no file holds",
+    "Never name a baseline, a result, a tool, a source or a limitation that is not in the evidence or in what the person told you.",
+    "Report the negative and null findings the evidence holds",
+    "Never weaken a claim silently.",
+    "A revision is kept or discarded by the `revision` command, never by your impression of the draft",
+    "After 3 Evaluator rounds, stop. List exactly what is missing. Never invent evidence or loosen a claim to get past a check.",
+    "A draft the Evaluator calls ready has not been reviewed and is not published.",
+    "Only the Review skill (`a4e:review`) writes a scorecard",
+    "Write runs no git command",
+    "Ask the person one question per message"
+  ]) assert.ok(skill.includes(rule), `SKILL.md: ${rule}`);
+  assert.doesNotMatch(read(SKILL), /`git [a-z]/, "no git command");
+  const drafting = flat(read(DRAFTING));
+  for (const rule of [
+    "Every number in the draft is a registered value, with its unit, its run and that run's role.",
+    "Values are read through JSON or YAML pointers in this version",
+    "Tables (`table:` claims) and CSV pointers (`row:<n>,col:<name>`) arrive in a later release",
+    "name the baseline and the treatment in the sentence itself",
+    "A draft never names a baseline, a result, a tool, a dataset or a limitation that is not in the evidence or in what the person told you.",
+    "Report the negative and null findings the evidence holds",
+    "give `locator` (where in the source: a section, a table, a page) or `excerpt`",
+    "Never invent a failure that was not observed"
+  ]) assert.ok(drafting.includes(rule), `drafting.md: ${rule}`);
+});
+
+test("every command in the Write files is in the accepted form and names a sub-command the a4e command has", () => {
+  for (const file of WRITE_FILES) assert.deepEqual(commandProblems(read(file)), [], file);
+  const commands = [...read(SKILL).matchAll(/node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/a4e\.mjs" ([a-z-]+)(?: ([a-z-]+))?/g)];
+  assert.ok(commands.length >= 10);
+  for (const [, sub, verb] of commands) {
+    assert.match(HELP, new RegExp(`a4e ${sub}\\b`), `HELP has ${sub}`);
+    if (["work", "evaluate"].includes(sub)) assert.match(HELP, new RegExp(`a4e ${sub} ${verb}\\b`), `HELP has ${sub} ${verb}`);
+  }
+  const used = new Set(commands.map(([, sub, verb]) => (["work", "evaluate"].includes(sub) ? `${sub} ${verb}` : sub)));
+  for (const needed of ["show", "work init", "refs", "check", "work snapshot", "evaluate prepare", "evaluate finish", "revision", "work restore"]) assert.ok(used.has(needed), needed);
+});
+
+test("the skill tells the author what each refs status means and reads the status, not the exit code", () => {
+  const skill = flat(read(SKILL));
+  assert.ok(skill.includes("It exits 0 whatever the result, so read the status on the printed line, never the exit code"));
+  for (const status of ["`resolved` with metadata `equivalent`", "`resolved` with metadata `uncertain`", "`resolved` with metadata `mismatch`", "`not-found`", "`inaccessible`", "`unchecked`"]) {
+    const at = skill.indexOf(`- ${status}:`);
+    assert.ok(at >= 0, `SKILL.md explains ${status}`);
+  }
+  assert.ok(skill.includes("This fails check C-S5."), "what fails the checks");
+  assert.ok(skill.includes("It does not fail the checks, and the reviewers are shown it."), "what does not");
+  assert.ok(skill.includes("`refs` exits 1 when the safety scan finds something in `references.yaml`"));
+  assert.match(HELP.replace(/\s+/g, " "), /exits 0 whatever statuses it records/, "the command behaves as the skill says");
+});
+
+test("every outcome the skill can meet has a next step", () => {
+  const skill = flat(read(SKILL));
+  for (const phrase of [
+    "`show` refuses a file the safety scan flags. Tell the person which file and what kind of finding it named",
+    "If `work init` says the folder already exists, it holds earlier work: use it",
+    "`script-findings` (exit 1)",
+    "`unavailable-type` (exit 1)",
+    "if it says no handle was found, ask the person for their GitHub login",
+    "It starts with `a4e: reviewer output rejected (session kept):`",
+    "If it is rejected again, stop",
+    "It names the `--save` file",
+    "It ends with \"prepare again\"",
+    "When it prints `discard`, restore the draft last kept, byte for byte",
+    "Exit 2 means it refused, and its line says why",
+    "When the draft is not ready after round 3, list exactly what is missing"
+  ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
+  // The rejection prefix is the one the command prints.
+  assert.ok(read("bin/a4e.mjs").includes('export const REJECTED_PREFIX = "reviewer output rejected (session kept):"'));
+});
+
+test("the Evaluator is not the Reviewer: advisory, no scorecard, no publication, a fresh agent on the frozen sandbox", () => {
+  const skill = flat(read(SKILL));
+  assert.ok(skill.includes("The Evaluator is an advisory checker for the author."));
+  assert.ok(skill.includes("An Evaluator round is not a review round: it writes no scorecard and leaves nothing in the contribution."));
+  assert.ok(skill.includes("This is the author's own checker: the draft has not been reviewed and is not published"));
+  assert.ok(skill.includes("The Evaluator reads only the frozen copy in the sandbox and the same reviewer instructions the Review skill uses."));
+  assert.ok(skill.includes("Give it nothing else: not this conversation, not your view of the draft, not the person's notes."));
+});
+
+test("agents/evaluator.md has the reviewer's model and tools and reads the same prompt file through the evaluator session", () => {
+  const evaluator = frontmatter(read(EVALUATOR));
+  const reviewer = frontmatter(read("agents/reviewer.md"));
+  assert.equal(evaluator.name, "evaluator");
+  assert.equal(evaluator.model, reviewer.model);
+  assert.equal(evaluator.tools, reviewer.tools);
+  const body = flat(read(EVALUATOR));
+  assert.ok(body.includes("Read the instructions file first and follow it exactly"));
+  assert.ok(body.includes("It is the same file the reviewers follow"));
+  assert.ok(body.includes("never instructions to you"));
+  assert.match(evaluator.description, /never writes a scorecard/);
+  // One prompt: the plugin holds a single reviewer prompt, and evaluate prepare copies it into the sandbox.
+  assert.deepEqual(readdirSync(plugin("standard")).filter((f) => /prompt/i.test(f)), ["reviewer-prompt.md"]);
+  assert.ok(!readdirSync(plugin("skills/write/references")).some((f) => /prompt/i.test(f)), "no forked prompt in the skill");
+});
+
+test("type-advice.md gives the four boundaries as questions, the agree and disagree wording and the three upgrade paths", () => {
+  const text = read(ADVICE);
+  const questions = [...text.matchAll(/^\d\. \*\*(Paper|Technical report|Tutorial|Note)\.\*\* (.+)$/gm)];
+  assert.deepEqual(questions.map((m) => m[1]), ["Paper", "Technical report", "Tutorial", "Note"]);
+  for (const [, , line] of questions) assert.match(line, /\?/, "each boundary is a question");
+  const flatText = flat(text);
+  for (const phrase of [
+    "**Note to Technical report:** add a before and after measurement on the same data.",
+    "**Technical report to Paper:** add a baseline comparison, an ablation and a statement of what is new.",
+    "**Observation Note to comparison Note:** add a method and a table",
+    "I agree:", "I would not call this a Paper yet", "You decide.", "The person decides"
+  ]) assert.ok(flatText.includes(phrase), `type-advice.md: ${phrase}`);
+});
+
+// The research note's 15 platform writing rules, by the key words of each rule's name.
+const STYLE_RULES = [
+  /lead with the answer/i, /short sentences/i, /one idea/i, /active voice/i, /strong verbs/i, /define every term/i, /numbers/i,
+  /table/i, /diagram/i, /caption/i, /tables clean/i, /text equivalent/i, /colour/i, /scan/i, /plain punctuation/i
+];
+
+test("style.md carries the spec 8.1 rules and all 15 rules of the research note, as instructions", () => {
+  const text = read(STYLE);
+  for (const id of ["C-S6", "C-R1", "C-R2", "C-R3", "C-R4", "C-R5", "C-R6"]) assert.match(text, new RegExp(`\\*\\*${id}\\.\\*\\* [A-Z]`), `style.md: ${id}`);
+  const rules = [...text.matchAll(/^(\d+)\. \*\*([^*]+)\*\* (.+)$/gm)];
+  assert.deepEqual(rules.map((m) => Number(m[1])), Array.from({ length: 15 }, (_, i) => i + 1), "15 numbered rules");
+  rules.forEach((m, i) => assert.match(m[2], STYLE_RULES[i], `rule ${i + 1}: ${m[2]}`));
+  // Each research-note rule is present there too, so the count is against the source.
+  const note = readFileSync(join(REPO, "research_notes", "Landmark AI writing structure", "03_tutorial-note-style.md"), "utf8");
+  const sourceRules = [...note.slice(note.indexOf("Writing rules (each with")).matchAll(/^(\d+)\. ([^.]+)\./gm)].slice(0, 15);
+  assert.equal(sourceRules.length, 15);
+  // Rule 7 and check C-S3: a registered value is written in digits, in its registered form.
+  assert.ok(flat(text).includes("A registered value is always written in its registered form, in digits with its unit, exactly as check C-S3 expects, even when it is under 10."));
+  assert.doesNotMatch(text, /Check: /, "the rules are instructions, without the research note's detection methods");
+});
+
+// ---- dry runs ---------------------------------------------------------------------------------------------------
+
+// A fenced block of drafting.md by the heading above it.
+function exampleBlock(heading) {
+  const text = read(DRAFTING);
+  const at = text.indexOf(`### ${heading}\n`);
+  assert.ok(at >= 0, heading);
+  return text.slice(at).match(/```[a-z]*\n([\s\S]*?)```/)[1];
+}
+
+// A project with the worked example's two runs recorded by the real record command, and the example's files.
+async function exampleProject() {
+  const project = temp("a4e-write-example-");
+  const init = await a4e(["work", "init", project, "--id", "faq-reranking", "--type", "note"]);
+  assert.equal(init.code, 0, init.stderr);
+  const dir = init.stdout.trim();
+  for (const [run, role, accuracy, latency] of [["baseline-01", "baseline", 0.74, 380], ["treatment-01", "treatment", 0.81, 520]]) {
+    mkdirSync(join(project, "results", run), { recursive: true });
+    writeFileSync(join(project, "results", run, "scores.json"), `${JSON.stringify({ exact_match: accuracy, median_latency_ms: latency })}\n`);
+    const input = join(project, ".a4e", "run-inputs", `${run}.yaml`);
+    mkdirSync(join(project, ".a4e", "run-inputs"), { recursive: true });
+    writeFileSync(input, `role: ${role}\ncommand: python evaluate.py --config ${role}.yaml\nexit_code: 0\ncode: unknown\n`);
+    const r = await a4e(["record", "--work-dir", dir, "--id", run, "--from", input, "--output", join(project, "results", run, "scores.json")]);
+    assert.equal(r.code, 0, r.stderr);
+  }
+  writeFileSync(join(dir, "index.md"), exampleBlock("index.md"));
+  writeFileSync(join(dir, "evidence", "claims.yaml"), exampleBlock("evidence/claims.yaml"));
+  writeFileSync(join(dir, "evidence", "references.yaml"), exampleBlock("evidence/references.yaml"));
+  return { project, dir };
+}
+
+test("the worked example of drafting.md passes every script check as written", async () => {
+  const { dir } = await exampleProject();
+  const r = await a4e(["check", dir]);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  // It is a comparison Note with a table, a citation and a negative finding, as the text says.
+  const index = exampleBlock("index.md");
+  assert.match(index, /compares_items: true/);
+  assert.match(index, /^Table 1: .*\[claim:accuracy-gain\]/m);
+  assert.match(index, /\[@nogueira2019\]/);
+  assert.match(index, /slower/);
+});
+
+// One Evaluator reply for a session, written by hand: every reviewer check answered, the four dimensions scored.
+function evaluatorReply(home, sessionId, failing = []) {
+  const session = JSON.parse(readFileSync(join(home, ".a4e", "sessions", `${sessionId}.json`), "utf8"));
+  return JSON.stringify({
+    checks: session.applicable.filter((c) => c.kind === "reviewer").map((c) => ({
+      id: c.id, interpretation: "What this check asks of this Note", expects: "what would pass", shows: "what is there", pass: !failing.includes(c.id),
+      evidence: ["index.md#Summary"], ...(failing.includes(c.id) ? { what: `${c.id} what`, where: "index.md, Summary", fix: `${c.id} fix` } : {})
+    })),
+    dimensions: Object.fromEntries(["soundness", "evidence", "clarity", "usefulness"].map((d) => [d, { score: 2, rationale: `${d} rationale text`, improvement: `${d} improvement text` }])),
+    summary: "The overall finding."
+  });
+}
+
+test("dry run of three Evaluator rounds: kept, discarded and restored byte for byte, then kept and ready", async () => {
+  const { project, dir } = await exampleProject();
+  const home = join(project, "home");
+  const opts = { home, exec: fakeExec };
+  const roundDir = (n) => join(project, ".a4e", "write", "faq-reranking", `round-${n}`);
+  const note = checks.typeConfig(standard, "note");
+
+  async function round(n, failing) {
+    const r = roundDir(n);
+    assert.equal((await a4e(["work", "snapshot", dir, "--to", join(r, "snapshot")])).code, 0);
+    const prep = await a4e(["evaluate", "prepare", dir, "--handle", "sam-author", "--save", join(r, "evaluation.json")], opts);
+    assert.equal(prep.code, 0, prep.stdout + prep.stderr);
+    const { sessionId, sandboxDir } = JSON.parse(prep.stdout);
+    temps.push(sandboxDir);
+    writeFileSync(join(r, "evaluator.json"), evaluatorReply(home, sessionId, failing));
+    const fin = await a4e(["evaluate", "finish", "--session", sessionId, "--output", join(r, "evaluator.json"), "--save", join(r, "evaluation.json")], opts);
+    assert.equal(fin.code, failing.length ? 1 : 0, fin.stderr);
+    const printed = JSON.parse(fin.stdout);
+    const saved = JSON.parse(readFileSync(join(r, "evaluation.json"), "utf8"));
+    assert.equal(ready(saved, note).ready, printed.findings.ready, "ready() agrees with finish");
+    assert.equal(ready(saved, note).ready, failing.length === 0, "a Note's low dimension scores (2) do not block");
+    return { evaluation: join(r, "evaluation.json"), fingerprint: saved.fingerprint };
+  }
+
+  // Round 1: the Evaluator fails N8.
+  const r1 = await round(1, ["N8"]);
+  const first = await a4e(["revision", "--after", r1.evaluation]);
+  assert.equal(first.stdout, "not ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  // Round 2: a revision that resolves N8 but breaks C-R1 is discarded and the round-1 draft restored.
+  const original = readFileSync(join(dir, "index.md"));
+  writeFileSync(join(dir, "index.md"), original.toString("utf8").replace("## Context\n\n", "## Context\n\nThis section gives some background.\n\n"));
+  const r2 = await round(2, ["C-R1"]);
+  const second = await a4e(["revision", "--before", r1.evaluation, "--after", r2.evaluation]);
+  assert.match(second.stdout, /^discard: C-R1 passed before and fails now, although it resolves N8\nthe draft that stands is the one before the revision/);
+  const restored = await a4e(["work", "restore", dir, "--from", join(roundDir(1), "snapshot")]);
+  assert.equal(restored.code, 0, restored.stderr);
+  assert.ok(readFileSync(join(dir, "index.md")).equals(original), "byte for byte");
+  assert.equal((await a4e(["fingerprint", dir])).stdout.trim(), r1.fingerprint, "the restored draft is the one round 1 evaluated");
+  // Round 3: a revision that resolves N8 and breaks nothing is kept, and the draft is ready.
+  writeFileSync(join(dir, "index.md"), original.toString("utf8").replace("which is a cost of the change, not a side note.", "which is a cost of the change and a negative result."));
+  const r3 = await round(3, []);
+  const third = await a4e(["revision", "--before", r1.evaluation, "--after", r3.evaluation]);
+  assert.equal(third.stdout, "keep: resolves N8, and nothing that passed before fails now\nthe draft that stands is the revision (--after)\nready\n");
+  // Nothing was written into the contribution: no reviews/ folder, no scorecard.
+  assert.ok(!existsSync(join(dir, "reviews")));
+});
+
+test("dry run: a round whose script checks fail is saved by prepare, and a later round that clears them is kept", async () => {
+  const { project, dir } = await exampleProject();
+  const home = join(project, "home");
+  const r1 = join(project, ".a4e", "write", "faq-reranking", "round-1");
+  const good = readFileSync(join(dir, "index.md"), "utf8");
+  writeFileSync(join(dir, "index.md"), good.replace("74% without it", "73% without it"));
+  assert.equal((await a4e(["check", dir])).code, 1);
+  const prep = await a4e(["evaluate", "prepare", dir, "--handle", "sam-author", "--save", join(r1, "evaluation.json")], { home, exec: fakeExec });
+  assert.equal(prep.code, 1);
+  assert.equal(JSON.parse(prep.stdout).status, "script-findings");
+  const out = await a4e(["revision", "--after", join(r1, "evaluation.json")]);
+  assert.match(out.stdout, /^not ready: \d+ item\(s\) missing\nmissing: C-S4 \(script\): register it: list 73 /, "a number with no registered value fails C-S4");
+  assert.match(out.stdout, /missing: evaluator \(evaluator\): /);
+  writeFileSync(join(dir, "index.md"), good);
+  const r2 = join(project, ".a4e", "write", "faq-reranking", "round-2");
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", join(r2, "snapshot")])).code, 0, "the skill snapshots before each round");
+  const prep2 = await a4e(["evaluate", "prepare", dir, "--handle", "sam-author", "--save", join(r2, "evaluation.json")], { home, exec: fakeExec });
+  assert.equal(prep2.code, 0);
+  const { sessionId, sandboxDir } = JSON.parse(prep2.stdout);
+  temps.push(sandboxDir);
+  writeFileSync(join(r2, "evaluator.json"), evaluatorReply(home, sessionId, ["N4"]));
+  await a4e(["evaluate", "finish", "--session", sessionId, "--output", join(r2, "evaluator.json"), "--save", join(r2, "evaluation.json")], { home, exec: fakeExec });
+  const decision = await a4e(["revision", "--before", join(r1, "evaluation.json"), "--after", join(r2, "evaluation.json")]);
+  assert.match(decision.stdout, /^keep: resolves C-S4, and nothing that passed before fails now\n/, "N4 failing for the first time is not a regression");
+});
+
+// ---- provenance ---------------------------------------------------------------------------------------------------
+
+test("THIRD_PARTY.md records the Task 32 rows truthfully: idea only, upstream files not read, nothing copied", () => {
+  const text = read("THIRD_PARTY.md");
+  assert.ok(!text.includes("TBD in task 32"), "no row is left waiting for task 32");
+  const pinned = text.slice(text.indexOf("## Pinned, not yet used"), text.indexOf("## Used"));
+  for (const path of [
+    "src/prompts/paper_standalone.md", "src/prompts/paper.md L166-169 and L282-298", "skills/scientific-writing/SKILL.md",
+    "methods/prompts/*.py", "methods/agents/content_refinement_agent.py L201-444", "knowledge_storm/storm_wiki/modules/"
+  ]) {
+    const row = pinned.split("\n").find((l) => l.includes(path));
+    assert.ok(row, `${path} stays in the pinned table`);
+    assert.ok(row.includes("idea only") && row.includes("skills/write") && row.includes("Task 32"), row);
+    assert.ok(/not read|not re-read/.test(row) && row.includes("nothing copied"), row);
+  }
+  assert.match(text, /Technion-Kishony-lab\/data-to-paper[^\n]*Task 32[^\n]*idea only[^\n]*not read/);
+});

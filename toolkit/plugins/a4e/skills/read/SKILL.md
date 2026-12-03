@@ -75,7 +75,7 @@ Exit code 2 means `show` could not run, usually because the path is wrong. Tell 
 Work through the files you read and fill the inventory as `references/brief-format.md` describes: one row per number, the value exactly as the file holds it, a locator, the code version, a status and the gap.
 
 - Give each number to the run the file's content and the README say produced it, not the one its file name suggests.
-- A number you would have to work out, such as the difference between two runs, does not go in the inventory. The Write skill may compute it later from the rows.
+- A number you would have to work out, such as the difference between two runs, does not go in the inventory. The Write skill does not compute it either: a number goes in a draft only when a file a run wrote holds it.
 - For each thing the person asked for that no file holds, write "Not found in the files read:" under "What is missing", saying where you looked, and give no value for it: no estimate, no typical figure and no range.
 - When two files report the same measurement, look for evidence that links them before you set a status. A later date or commit alone is not evidence. A report that only restates a results file's value, and agrees with it, is not a second measurement. If the values differ and nothing settles which is authoritative, list both under "Conflicts".
 

@@ -661,3 +661,20 @@ Three rules govern this file:
 **Files:** `toolkit/plugins/a4e/{lib/refs.mjs,test/refs.test.js}`
 **Porting steps:** copy the two files. A deployment that calls `compareMetadata` directly may pass `unsureTitles`.
 **Check:** `npm test` passes; the tests use a fake `fetch` only.
+
+## 2026-12-03 - Write skill and Evaluator for the Note
+**What and why:** spec 7.3. The Write skill (`skills/write/SKILL.md` and its three references) drafts a Note claims first, checks each reference as it is added, then runs at most 3 Evaluator rounds and keeps a revision only when it resolves a failed item and breaks nothing that passed. The skill can run only commands, so the keep rule and the readiness rule are a library (`lib/write.mjs`) behind a new `revision` command, and each round's result is saved to a file the skill names. No change under `toolkit/plugins/a4e/standard/`, so no release; no schema change.
+- **`lib/write.mjs`** (new). `keepRevision(before, after, mustPass)` returns `{ keep, reason }`: a revision is discarded when any blocking item (a must-pass check of the type, or any failing script check) passed before and fails now, or when it resolves nothing. A reviewer check counts only in a round where the Evaluator answered it. `ready(evaluation, typeConfig)` returns `{ ready, missing }`, reading the evaluation (never `combine`): not ready while a script check fails, the Evaluator has not answered, an item failed (a failed `dimension` item included), a must-pass check failed, or a dimension is below `typeConfig.dimension_minimums` (null for a Note). Also: the evaluation record (`schema: "a4e/evaluation@1"`, `contribution`, `type`, `fingerprint`, `evaluated`, `scriptFailures`, `scriptFindings`, and the Evaluator's `checks`, `dimensions`, `failed`, `ready_by_checks`, `ready`, `reviewer`), `saveEvaluation` (a new file only), `snapshotWork` and `restoreWork` (byte-exact, with a manifest `.a4e-snapshot.json` of sha256 hashes, verified on restore).
+- **`a4e revision --after <file> [--before <file>]`** (new). Prints `keep:` or `discard:` with the reason and which draft stands (with `--before`), then `ready` or `not ready: N item(s) missing` and one `missing: <id> (<kind>): <fix>` line per item. Exits 0 for any answer, 2 when it refuses.
+- **`a4e work snapshot <work-dir> --to <dir>`** and **`a4e work restore <work-dir> --from <dir>`** (new). Snapshot refuses a target inside the work folder or one that exists; restore verifies the snapshot, replaces the work folder's files with it and removes files it did not hold.
+- **`--save <file>`** on `evaluate prepare` (saves the record when the script checks fail) and on `evaluate finish` (Evaluator sessions only). The path must be a new file outside the contribution and the sandbox; a refused path on `finish` keeps the session. The printed JSON gains `saved`.
+- **`a4e refs <work-dir> --key <key>`**: resolves only that entry; the whole file is still read, scanned and validated. An unknown key is refused.
+- **`lib/session.mjs`**: `finish` takes an optional `beforeOutputs(session)` callback, run after the session is verified and before the outputs are read; a throw keeps the session.
+- **`skills/read/SKILL.md`**: no longer says the Write skill may compute a number from the rows; a draft holds only numbers a run wrote.
+- **`agents/evaluator.md`**: the reviewer's model and tools; it follows the same reviewer prompt file that `evaluate prepare` copies into the sandbox.
+**Contracts affected:** the new commands and options above, the evaluation record, the snapshot manifest, `finish`'s `beforeOutputs`, `resolveReferences`'s `key` option, and the `saved` field.
+**Files:** `toolkit/plugins/a4e/{lib/write.mjs,lib/session.mjs,lib/refs.mjs,bin/a4e.mjs,agents/evaluator.md,skills/write/SKILL.md,skills/write/references/{type-advice,drafting,style}.md,skills/read/SKILL.md,THIRD_PARTY.md,test/write-lib.test.js,test/write-skill.test.js,test/evals.test.js}`
+**Porting steps:**
+1. Copy the files.
+2. A deployment with its own reviewer model sets it in `agents/reviewer.md` and `agents/evaluator.md` alike.
+**Check:** `npm test` passes; no test starts a model or makes a network request.

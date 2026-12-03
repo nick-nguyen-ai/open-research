@@ -487,14 +487,14 @@ function readOutputs(checks, session, outputs) {
   });
 }
 
-// finish({ sessionId, outputs, mode?, home?, pluginDir?, now?, exec? }) -> (exec answers `claude --version`;
-// mode, when given, must be the session's)
+// finish({ sessionId, outputs, mode?, home?, pluginDir?, now?, exec?, beforeOutputs? }) -> (exec answers
+// `claude --version`; mode, when given, must be the session's; beforeOutputs(session) runs once the session is verified)
 //   { mode: "review", scorecard, file }
 //   | { mode: "evaluator", findings: { checks, dimensions, failed, ready_by_checks, ready, reviewer } }
 // Uses only the session's frozen values (N01). Throws SessionError when the session cannot be used (it is then
 // removed with its sandbox, except for a mode mismatch or a reviews/ that is not a folder) and ReviewOutputError
 // when an output is not usable (nothing is written and the session stays for a retry).
-export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGIN_DIR, now = new Date(), exec = defaultExec } = {}) {
+export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGIN_DIR, now = new Date(), exec = defaultExec, beforeOutputs } = {}) {
   const checks = await loadChecks(pluginDir);
   const found = readSessionFile(checks, home, sessionId);
   const { session, sandbox } = found;
@@ -524,6 +524,9 @@ export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGI
     throw stale("the sandbox changed during the review, so the reviewers may not have read what was frozen");
   }
 
+  // The caller may check its own arguments against the verified session (the a4e command checks a --save path is
+  // outside the contribution and the sandbox); a throw here leaves the session open.
+  if (beforeOutputs) beforeOutputs(session);
   const reviewers = readOutputs(checks, session, outputs);
   // The type's configuration as frozen: combine and evaluate read only these two fields.
   const typeCfg = { reviewers: session.reviewers, dimension_minimums: session.dimension_minimums };
