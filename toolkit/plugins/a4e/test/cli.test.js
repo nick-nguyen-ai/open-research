@@ -750,7 +750,7 @@ test("isOwnershipRefusal recognises git's dubious-ownership refusal and nothing 
 
 const hasGitLfs = hasGit && spawnSync("git", ["lfs", "version"]).status === 0;
 
-test("a4e history does not run the person's own Git LFS filter, which would run the repository's LFS extension", { skip: !hasGitLfs && "git-lfs is not installed" }, () => {
+test("a4e history does not run the person's own Git LFS filter, which would run the repository's LFS extension", { skip: !hasGitLfs && "git-lfs is not installed" }, (t) => {
   const home = temp();
   const repo = join(home, "proj");
   const markers = join(home, "markers");
@@ -776,8 +776,19 @@ test("a4e history does not run the person's own Git LFS filter, which would run 
     assert.match(r.out, /\nnot committed: none\nstate not known \(stored through a filter such as Git LFS, which this command does not run\):\n {2}model\.bin\n/,
       "without the filter history cannot tell whether the file changed");
 
-    plainGit(repo, home, ["status", "--porcelain"]);
-    assert.deepEqual(markersIn(markers), ["extension"], "plain git status runs the extension through the LFS filter");
+    // The precondition: plain git, which does run the person's filter, would run the extension. Whether `git status`
+    // re-hashes the file depends on the index's stat data and git's racy-clean rules, which differ between machines
+    // (on GitHub's Linux runner it did not), so the file is hashed through its filter directly: `hash-object --path`
+    // always applies the clean filter the attributes name.
+    const plain = plainGit(repo, home, ["hash-object", "--path", "model.bin", "model.bin"]);
+    assert.equal(plain.status, 0, plain.stderr);
+    if (markersIn(markers).length === 0) {
+      // The assertions on a4e history above have run; only the demonstration that plain git runs the extension is
+      // missing, which depends on the installed git-lfs, not on a4e.
+      t.skip("precondition not produced: this git-lfs ran no extension even for git hash-object --path, so it cannot show that plain git would");
+      return;
+    }
+    assert.deepEqual(markersIn(markers), ["extension"], "plain git runs the extension through the LFS filter");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
