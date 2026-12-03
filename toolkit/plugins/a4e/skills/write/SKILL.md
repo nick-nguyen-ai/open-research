@@ -129,7 +129,7 @@ First, keep a copy of the draft files as they are:
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work snapshot <work-folder> --to <round>/snapshot
 ```
 
-It copies `index.md`, `evidence/claims.yaml` and `evidence/references.yaml` only, and exits 0. Exit 1 means the safety scan flagged a path you gave: choose a plain folder name. Exit 2 means the target already exists or is inside the work folder: use `<round>/snapshot` of a new round folder.
+It copies `index.md`, `evidence/claims.yaml` and `evidence/references.yaml` only, and exits 0. Exit 1 means the safety scan flagged a path you gave: choose a plain folder name. Exit 2 means the target already exists or is inside the work folder: use `<round>/snapshot` of a new round folder. If instead it says a file could not be read, another program may have it open: ask the person to close it, then run the same command again.
 
 Then prepare the Evaluator's session:
 
@@ -143,7 +143,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" evaluate prepare <work-folder> --save <
 - `unavailable-type` (exit 1): show `message` as it is and stop. This happens only when `type` in `index.md` was changed to a type this version does not offer.
 - `ready` (exit 0): the session is open, and nothing is saved yet. Keep `sessionId`, `sandboxDir` and `promptPath`.
 - Exit 1 with no JSON and a line saying the safety scan found something in `--save`: choose a plain path.
-- Exit 2 with one line. If it says `set your handle with --handle or git config a4e.handle`, ask the person for their GitHub login and run `prepare` again with `--handle <login>` added. If it says the `--save` path already exists, you are repeating a round number: use the next one. If it says the draft names no type or cannot be fingerprinted, run `check`, fix what it reports, and prepare again. Otherwise show the line and stop.
+- Exit 2 with one line. If it says `set your handle with --handle or git config a4e.handle`, ask the person for their GitHub login and run `prepare` again with `--handle <login>` added. If it says the `--save` path already exists, you are repeating a round number: use the next one. If it says the draft names no type or cannot be fingerprinted, run `check`, fix what it reports, and prepare again. If it says the folder changed while prepare ran, make sure nothing else is editing it and prepare again. Otherwise show the line and stop.
 
 From `prepare` until `finish`, change nothing in the work folder: `finish` refuses a session whose content changed.
 
@@ -169,7 +169,7 @@ Exit 2 means nothing was saved. Read the line:
 
 - It starts with `a4e: reviewer output rejected (session kept):`. The Evaluator's reply was unusable: a failed execution, not a round. Start one fresh `a4e:evaluator` with the same prompt, save its reply as `evaluator-retry.json` beside the first, and run `finish` again with that file. If it is rejected again, stop (step 8).
 - It names the `--save` path (inside the work folder or the sandbox, already there, or not writable, with "the session is kept"): the session is still open. Correct the path and run `finish` again.
-- It ends with "prepare again": the session is closed, because the work folder, the sandbox or the standard changed, or the session is older than 24 hours. If the work folder's draft was edited since `prepare`, put this round's snapshot back with `work restore` (below, with `<round>` in place of `<kept>`). Make sure nothing else is editing the folder, then run `prepare` again for this round; its snapshot is already made.
+- It ends with "prepare again": the session is closed, because the work folder, the sandbox or the standard changed, or the session is older than 24 hours. If the work folder's draft was edited since `prepare`, put this round's snapshot back with `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work restore <work-folder> --from <round>/snapshot`. Make sure nothing else is editing the folder, then run `prepare` again for this round. Its snapshot is already made and stays usable: a snapshot is bound to the draft files it holds, so runs, results or figures added since do not change it. If what changed was outside the draft files, `revision` prints `evidence changed since the kept round` at step 6, and you follow what it says there.
 - Any other line: show it and stop.
 
 ## 6. Decide and revise
@@ -186,11 +186,13 @@ From round 2, compare it with the round whose draft was last kept, and give that
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" revision --work-dir <work-folder> --before <kept>/evaluation.json --snapshot <kept>/snapshot --after <round>/evaluation.json
 ```
 
-It checks that each record names this work folder, its type and the plugin's standard, and that `--after` is of the folder exactly as it is now. With `--before` it prints `keep: <reason>` or `discard: <reason>` (step 7) and which draft now stands. Then it prints `ready`, or `not ready: <n> item(s) missing` with one `missing: <id> (<kind>): <fix>` line per item. It reads the must-pass checks and the type's configuration from the standard, so a low dimension score blocks only a type with dimension minimums; a Note has none.
+It checks that each record names this work folder, its type and the plugin's standard, and that `--after` is of the folder exactly as it is now. With `--before` it prints `keep: <reason>` or `discard: <reason>` (step 7) and which draft now stands. When files outside the draft (runs, results, figures, other evidence) differ between `--before` and `--after`, it prints instead `evidence changed since the kept round: ...` and one `next: ...` line, and keeps, discards and restores nothing. Otherwise it then prints `ready`, or `not ready: <n> item(s) missing` with one `missing: <id> (<kind>): <fix>` line per item. It reads the must-pass checks and the type's configuration from the standard, so a low dimension score blocks only a type with dimension minimums; a Note has none.
 
-Exit 0 is any of these answers. Exit 1 means the safety scan flagged a path you gave, or `--snapshot` is another work folder's: check the paths. Exit 2 means a record is not of this draft and this standard (the line says which and why: the folder changed after the round, another work folder, another type, another standard, a record with checks missing), or `--snapshot` is not the snapshot of the `--before` round: if you gave the wrong round's files, correct them and run it again. If the folder changed after the round, the round's record no longer describes the draft: it still counts, and the draft is evaluated in the next round at step 5 (after round 3, stop at step 8 and say the last round's result is out of date). If the line starts with `discard:` and says the restore did not run, the decision stands but the discarded revision is still in the folder: do what the line says (for example close a program holding a file in the folder) and run the same `revision` command again.
+Exit 0 is any of these answers. Exit 1 means the safety scan flagged a path you gave, or `--snapshot` is another work folder's: check the paths. Exit 2 means a record is not of this draft and this standard (the folder changed after the round, another work folder, another type, another standard, a record with checks missing, a record saved by an earlier version), or `--snapshot` does not hold the draft `--before` evaluated. The line says which and names the next step: if you gave the wrong round's files, correct them and run it again. If the folder changed after the round, the round's record no longer describes the draft: it still counts, and the draft is evaluated in the next round at step 5 (after round 3, stop at step 8 and say the last round's result is out of date). If the line starts with `a4e: discard:` and says the restore did not run, the decision stands but the discarded revision is still in the folder: do what the line says (for example close a program holding a file in the folder) and run the same `revision` command again. If it says a file could not be read, another program may have it open: ask the person to close it, then run the same command again.
 
-If it prints `ready`, go to step 8. If this was round 3, go to step 8. If it prints `missing: evaluation (evaluator)` after a discard, something outside the draft files changed since the kept round, so there is nothing to revise: start the next round at step 5 with the restored draft as it is.
+If it prints `evidence changed since the kept round: ...`, in any round (round 3 included), the revision was neither kept nor discarded, and the work folder is as it was. Do the one step its `next:` line names, which runs no Evaluator and saves no record: snapshot the work folder to `<round>/kept-snapshot` with `work snapshot`, then run `revision` with `--work-dir` and `--after <round>/evaluation.json` only. This round is now `<kept>`, with `<round>/kept-snapshot` as its snapshot, and you go on from what that command prints, as below. If after a discard it prints `the folder changed while revision ran`, do the step its `next:` line names: evaluate the folder at step 5 as a new round, then run `revision` with `--after` only; that round is now `<kept>`. In round 3, stop at step 8 instead and say that whether the draft is ready is not known. Every round evaluated counts toward the 3, including one that starts the kept round again because the evidence changed.
+
+If it prints `ready`, go to step 8. If this was round 3, go to step 8.
 
 Otherwise revise the draft that now stands against the `missing` items only, most serious first, and the Evaluator's `what`, `where` and `fix` for each (in the round's `evaluation.json`, under `failed`). For each item, do one of these:
 
@@ -214,7 +216,7 @@ Use `work restore` yourself only where step 5 or step 8 says so:
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work restore <work-folder> --from <kept>/snapshot
 ```
 
-It puts back the snapshot's draft files and touches nothing else, and exits 0. Exit 1 means the snapshot is of another work folder, or the safety scan flagged a path: check the path. Exit 2 means it refused (the snapshot changed, is inside the work folder, or a file is held open by another program); the work folder is then exactly as it was: tell the person the line and stop.
+It puts back the snapshot's draft files and touches nothing else, and exits 0. Exit 1 means the snapshot is of another work folder, or the safety scan flagged a path: check the path. Exit 2 means it refused (the snapshot changed, is inside the work folder, or a file is held open by another program); the work folder is then exactly as it was. If the line says to close a program, ask the person to close it and run the same command again; otherwise tell the person the line and stop.
 
 ## 8. Stop and tell the person
 
@@ -222,7 +224,7 @@ Stop when `revision` prints `ready`, or after round 3, whichever comes first. St
 
 - **Ready.** The work folder holds the draft `revision` reported as standing.
 - **Round 3, not ready.** The work folder holds the draft `revision` reported as standing: the round-3 revision when it was kept, or the draft last kept when it was discarded.
-- **Rejected twice.** The work folder holds a revision no Evaluator assessed. In round 1 there is no assessed draft, so it stays: tell the person it has not been evaluated. From round 2, put the draft last kept back with `work restore <work-folder> --from <kept>/snapshot` (step 7), and tell the person the revision was set aside because it could not be evaluated.
+- **Rejected twice.** The work folder holds a revision no Evaluator assessed. In round 1 there is no assessed draft, so it stays: tell the person it has not been evaluated. From round 2, put the draft last kept back with `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work restore <work-folder> --from <kept>/snapshot` (step 7), and tell the person the revision was set aside because it could not be evaluated.
 
 When the draft is ready, say in plain words:
 

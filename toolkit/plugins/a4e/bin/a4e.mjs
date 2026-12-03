@@ -19,7 +19,7 @@ import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "
 import { WorkError, initWork, readWork, shown } from "../lib/work.mjs";
 import {
   WriteError, WriteRefusal, bindRecord, checkSavePath, evaluationFromEvaluator, evaluationFromFindings, keepRevision, mustPassIds, readEvaluation,
-  readSnapshot, ready, restoreWork, saveEvaluation, snapshotWork
+  readSnapshot, ready, restoreWork, saveEvaluation, snapshotWork, contentOf, sameDraft, unreadable, HELD_OPEN
 } from "../lib/write.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -66,7 +66,8 @@ usage:
                                   copy the draft files (index.md, evidence/claims.yaml,
                                   evidence/references.yaml), byte for byte, to a new folder
                                   outside the work folder, with a manifest naming the work
-                                  folder, its fingerprint and every file's hash
+                                  folder and every file's hash; the snapshot is bound to those
+                                  files, so runs, results or figures added later do not change it
   a4e work restore <work-dir> --from <folder>
                                   put a snapshot's draft files back byte for byte (a draft file
                                   the snapshot lacks is removed); nothing else in the folder is
@@ -108,7 +109,10 @@ usage:
   a4e evaluate prepare <dir> [--handle <login>] [--save <file>]
                                   the same for the Write skill's Evaluator (no round, no cache);
                                   --save writes the round's evaluation record to a new file
-                                  outside the folder when the status is script-findings
+                                  outside the folder when the status is script-findings; --save
+                                  is refused (exit 2, before prepare runs) when the folder cannot
+                                  be fingerprinted or the draft names no type (in its frontmatter
+                                  or a4e.yaml)
   a4e review finish --session <id> --output <file> [--output <file>...]
                                   check the reviewers' outputs (one --output file per reviewer,
                                   in reviewer order) and write reviews/round-NN.json; prints one
@@ -122,9 +126,12 @@ usage:
                                   read evaluation records saved with --save: with --before, say
                                   whether the revision is kept ("keep: ..." or "discard: ...");
                                   on discard, restore the draft files from --snapshot (the
-                                  snapshot of the draft --before evaluated) and say which draft
-                                  stands; then whether the draft is ready ("ready" or "not
-                                  ready" and one "missing: ..." line per item). Each record must
+                                  snapshot that holds the draft --before evaluated) and say which
+                                  draft stands; then whether the draft is ready ("ready" or "not
+                                  ready" and one "missing: ..." line per item). When files outside
+                                  the draft differ between --before and --after, it prints
+                                  "evidence changed since the kept round: ..." and one "next: ..."
+                                  line instead, and touches nothing. Each record must
                                   name this work folder, its type and the plugin's standard
                                   (version and hash), --after must be of the folder as it is
                                   now (its fingerprint), and an Evaluator record must answer
@@ -510,14 +517,35 @@ function workFolderOf(path) {
   return { dir, contribution: readWork(dir).contribution, manifest: readWork(dir) };
 }
 
+// The folder's fingerprint, or null when the checks cannot fingerprint it (they say why). A file the system will not
+// let it read (another program holding it open, say) is a WriteError with the code and the next step.
 const fingerprintOrNull = (checks, dir) => {
   try {
     return checks.fingerprint(dir);
   } catch (err) {
     if (err instanceof checks.FingerprintError) return null;
-    throw err;
+    throw unreadable("a file in the work folder", err);
   }
 };
+
+// The folder's content manifest (what the fingerprint is made of), with the same error handling.
+const manifestOf = (checks, dir) => {
+  try {
+    return checks.manifest(dir);
+  } catch (err) {
+    if (err instanceof checks.FingerprintError) throw new WriteError(`the work folder cannot be fingerprinted: ${err.message}; run check, fix what it reports and run the command again`);
+    throw unreadable("a file in the work folder", err);
+  }
+};
+
+// The { path: hash } of a verified snapshot's draft files, hashed as the fingerprint hashes them.
+const snapshotDraft = (checks, snapDir, snap) => Object.fromEntries(snap.files.map((f) => {
+  try {
+    return [f.path, checks.hashFile(join(snapDir, f.path))];
+  } catch (err) {
+    throw unreadable(`the snapshot's ${f.path}`, err);
+  }
+}));
 
 // Restores the draft files of `workDir` from `snapDir` and returns the lines that say what changed, naming each
 // reference the restore removed so no added source is lost without the person being told.
@@ -546,7 +574,7 @@ async function workCopy(verb, args, { stdout, stderr }, usage) {
     refuseFlaggedValues([["the work folder", positionals[0]], [option, values[option]]], checks, standard.safety);
     const { dir, contribution } = workFolderOf(positionals[0]);
     if (verb === "snapshot") {
-      const { to, files } = snapshotWork(dir, values[option], { contribution, fingerprint: fingerprintOrNull(checks, dir) });
+      const { to, files } = snapshotWork(dir, values[option], { contribution });
       stdout.write(`${withheldLines(`snapshot of ${files} draft file(s) in ${to}`, checks, standard.safety)}\n`);
     } else {
       stdout.write(`${withheldLines(restoreLines(checks, dir, resolve(values[option]), contribution).join("\n"), checks, standard.safety)}\n`);
@@ -562,9 +590,17 @@ async function workCopy(verb, args, { stdout, stderr }, usage) {
 // revision --work-dir <dir> --after <file> [--before <file> --snapshot <folder>]: the Write skill's keep rule (M26)
 // and ready rule (M27) on evaluation records saved with --save, bound to the work folder and the plugin's standard
 // (bindRecord). The must-pass ids and the type's configuration come from the standard, never from the caller. With
-// --before, prints "keep: <reason>" or "discard: <reason>"; a discard restores --snapshot's draft files itself. Then
-// "ready" or "not ready: <n> item(s) missing" and one "missing: <id> (<kind>): <fix>" line per item. Exit 0 for any
-// answer, 1 for a refusal, 2 for usage errors and records that are not of this draft and standard.
+// --before, the snapshot must hold the draft --before evaluated (the hashes of its draft files), and:
+// - when the evidence (everything but the draft files) differs between --before and the folder now, the two rounds
+//   cannot be compared: it prints "evidence changed since the kept round: ..." and one "next: ..." line, and keeps,
+//   discards and restores nothing;
+// - otherwise "keep: <reason>" or "discard: <reason>"; a discard restores --snapshot's draft files itself.
+// Then "ready" or "not ready: <n> item(s) missing" and one "missing: <id> (<kind>): <fix>" line per item. Exit 0 for
+// any answer, 1 for a refusal, 2 for usage errors and records that are not of this draft and standard; every exit 1
+// or 2 names the next step.
+export const EVIDENCE_CHANGED = "evidence changed since the kept round: files outside the draft (runs, results, figures, other evidence) differ between --before and --after, so the revision is not compared with the kept round; nothing was kept, discarded or restored";
+export const EVIDENCE_NEXT = "next: start again with --after as the kept round, since it is an evaluation of the folder as it is now: snapshot the work folder to a new folder with work snapshot --to, then run revision with --work-dir and --after only";
+const START_AGAIN = "evaluate the work folder as it is now with --save, snapshot it to a new folder with work snapshot --to, then run revision with --work-dir and --after <that record> only";
 async function revision(args, { stdout, stderr }) {
   const usage = "usage: a4e revision --work-dir <dir> --after <file> [--before <file> --snapshot <folder>]";
   const { positionals, values } = parseArgs(args, [], ["--work-dir", "--after", "--before", "--snapshot"]);
@@ -578,7 +614,8 @@ async function revision(args, { stdout, stderr }) {
     refuseFlaggedValues(["--work-dir", "--after", "--before", "--snapshot"].map((o) => [o, values[o]]), checks, standard.safety);
     const { dir, contribution, manifest } = workFolderOf(values["--work-dir"]);
     const fingerprintNow = fingerprintOrNull(checks, dir);
-    if (fingerprintNow === null) throw new WriteError("the work folder cannot be fingerprinted (run check to see why), so no record can be tied to it");
+    if (fingerprintNow === null) throw new WriteError("the work folder cannot be fingerprinted, so no record can be tied to it: run check, fix what it reports, then evaluate the folder again");
+    const contentNow = contentOf(manifestOf(checks, dir));
     const frontmatter = checks.loadContribution(dir).contributions[0]?.frontmatter ?? {};
     const typeNow = typeof frontmatter.type === "string" ? frontmatter.type : manifest.type;
     const after = readEvaluation(resolve(values["--after"]), "--after");
@@ -592,21 +629,27 @@ async function revision(args, { stdout, stderr }) {
       typeReviewerIds: new Set(reviewerChecks.map((c) => c.id)), alwaysReviewerIds: new Set(reviewerChecks.filter((c) => !c.applies_when).map((c) => c.id))
     };
     bindRecord(after, "--after", { ...now, fingerprint: fingerprintNow, applicable: applicableNow });
-    let before = null;
-    let snapDir = null;
-    if (values["--before"] !== undefined) {
-      before = readEvaluation(resolve(values["--before"]), "--before");
-      bindRecord(before, "--before", { ...now, type: after.type, fingerprint: null, applicable: null });
-      snapDir = resolve(values["--snapshot"]);
-      const snap = readSnapshot(snapDir);
-      if (snap.contribution !== contribution) throw new WriteRefusal(`--snapshot is of the work folder ${snap.contribution}, not of ${contribution}; nothing was restored`);
-      if (snap.fingerprint !== before.fingerprint) {
-        throw new WriteError("--snapshot is not the snapshot of the draft --before evaluated (their fingerprints differ); name the snapshot taken in the round --before was saved in");
-      }
-    }
     const lines = [];
+    const print = () => stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
     let readiness;
-    if (before) {
+    if (values["--before"] === undefined) {
+      readiness = ready(after, typeCfg);
+    } else {
+      const before = readEvaluation(resolve(values["--before"]), "--before");
+      bindRecord(before, "--before", { ...now, type: after.type, fingerprint: null, applicable: null });
+      // The snapshot is bound to its work folder and to the draft files it holds, not to the whole folder.
+      const snapDir = resolve(values["--snapshot"]);
+      const snap = readSnapshot(snapDir);
+      if (snap.contribution !== contribution) throw new WriteRefusal(`--snapshot is of the work folder ${snap.contribution}, not of ${contribution}; nothing was restored; name the snapshot of this work folder`);
+      if (!sameDraft(snapshotDraft(checks, snapDir, snap), before.draft)) {
+        throw new WriteError(`--snapshot does not hold the draft --before evaluated (the hashes of its draft files differ); name the snapshot taken in the round --before was saved in, or, if it is lost, start again with --after as the kept round: snapshot the work folder to a new folder with work snapshot --to, then run revision with --work-dir and --after only`);
+      }
+      // Everything but the draft files must be what --before evaluated, or the two rounds are not comparable.
+      if (before.rest !== contentNow.rest) {
+        lines.push(EVIDENCE_CHANGED, EVIDENCE_NEXT);
+        print();
+        return 0;
+      }
       const decision = keepRevision(before, after, mustPassIds(standard, typeCfg));
       lines.push(`${decision.keep ? "keep" : "discard"}: ${decision.reason}`);
       if (decision.keep) {
@@ -620,18 +663,20 @@ async function revision(args, { stdout, stderr }) {
           throw new WriteError(`discard: ${decision.reason}; the restore did not run, so the discarded revision is still in the work folder: ${err.message}; fix that and run the same revision command again`);
         }
         lines.push("the draft that stands is the one before the revision (--before), now back in the work folder");
-        readiness = fingerprintOrNull(checks, dir) === before.fingerprint ? ready(before, typeCfg) : {
-          ready: false,
-          missing: [{ id: "evaluation", kind: "evaluator", fix: "the work folder now differs from the draft --before evaluated (something outside the draft files changed since); evaluate it again" }]
-        };
+        // The restored draft is what --before evaluated and the evidence was the same, so the folder is the one
+        // --before evaluated, unless something changed it while the command ran.
+        if (fingerprintOrNull(checks, dir) !== before.fingerprint) {
+          lines.push("the folder changed while revision ran, so whether the restored draft is ready is not known", `next: ${START_AGAIN}`);
+          print();
+          return 0;
+        }
+        readiness = ready(before, typeCfg);
       }
-    } else {
-      readiness = ready(after, typeCfg);
     }
     lines.push(readiness.ready ? "ready" : `not ready: ${readiness.missing.length} item(s) missing`);
     const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
     for (const m of readiness.missing) lines.push(`missing: ${m.id} (${m.kind}): ${oneLine(m.fix)}`);
-    stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
+    print();
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;
@@ -860,12 +905,18 @@ async function session(command, args, { stdout }, { home, exec }) {
     const dir = folderArg(`${command} prepare`, positionals);
     saveFile = checkSavePath(values["--save"], [dir], "path");
     const fingerprint = fingerprintOrNull(checks, dir);
-    if (fingerprint === null) throw new WriteError("--save: the folder cannot be fingerprinted (run check to see why), so a record of this round could not be tied to it; fix that and prepare again");
+    if (fingerprint === null) throw new WriteError("--save: the folder cannot be fingerprinted, so a record of this round could not be tied to it: run check, fix what it reports and prepare again");
+    const contentManifest = manifestOf(checks, dir);
     const frontmatterType = checks.loadContribution(dir).contributions[0]?.frontmatter?.type;
     let type = typeof frontmatterType === "string" ? frontmatterType : null;
     if (type === null && stat(join(dir, "a4e.yaml"))?.isFile()) type = readWork(dir).type;
     if (type === null) throw new WriteError("--save: the draft names no type in its frontmatter and the folder has no a4e.yaml, so the record could not say which checks apply; add type: to the frontmatter and prepare again");
-    saveRecord = (findings) => evaluationFromFindings({ contribution: basename(dir), type, fingerprint, standard, findings });
+    saveRecord = (findings) => {
+      // The record is of the folder as --save found it; if it changed while prepare ran, the findings may be of
+      // other content, so nothing is saved.
+      if (fingerprintOrNull(checks, dir) !== fingerprint) throw new WriteError("--save: the folder changed while prepare ran, so nothing was saved; make sure nothing else is editing it and prepare again");
+      return evaluationFromFindings({ contribution: basename(dir), type, fingerprint, manifest: contentManifest, standard, findings });
+    };
   }
   const dir = folderArg(`${command} prepare`, positionals);
   const handle = await resolveHandle({ flag: values["--handle"], exec });
@@ -935,8 +986,20 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         if (await isUserError(err)) throw err;
         // A caller reads stdout as JSON and exit 1 as findings, so an unexpected failure prints nothing on
         // stdout and one line on stderr, and exits 2.
+        let safety;
+        try {
+          safety = (await loadPluginStandard(PLUGIN_DIR)).safety;
+        } catch {
+          safety = undefined;
+        }
+        // A file another program holds open (EBUSY, or EPERM and EACCES on Windows) is told by its code and the
+        // next step; the error's own message quotes the full path, so it is not printed.
+        if (["EBUSY", "EPERM", "EACCES"].includes(err?.code) && typeof err?.syscall === "string") {
+          stderr.write(`a4e: ${command}: a file could not be read or written (${err.code}); ${HELD_OPEN}\n`);
+          return 2;
+        }
         const line = String(err?.message ?? err).split(/\r?\n/)[0];
-        stderr.write(`a4e: ${command} failed unexpectedly: ${withheldLines(line, await loadChecks(PLUGIN_DIR))}\n`);
+        stderr.write(`a4e: ${command} failed unexpectedly: ${withheldLines(line, await loadChecks(PLUGIN_DIR), safety)}\n`);
         return 2;
       }
     }

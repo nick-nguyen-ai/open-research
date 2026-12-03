@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
-import { HELP, REJECTED_PREFIX, run } from "../bin/a4e.mjs";
+import { EVIDENCE_CHANGED, EVIDENCE_NEXT, HELP, REJECTED_PREFIX, run } from "../bin/a4e.mjs";
 import { commandProblems } from "../lib/command-problems.mjs";
 import { ready } from "../lib/write.mjs";
 
@@ -306,8 +306,24 @@ test("every outcome the skill can meet has a next step", () => {
     const block = HELP.slice(at, HELP.indexOf("\n  a4e ", at + 3));
     assert.match(block, codes, name);
   }
-  assert.ok(skill.includes("If the line starts with `discard:` and says the restore did not run, the decision stands but the discarded revision is still in the folder"));
-  assert.ok(skill.includes("If it prints `missing: evaluation (evaluator)` after a discard"));
+  assert.ok(skill.includes("If the line starts with `a4e: discard:` and says the restore did not run, the decision stands but the discarded revision is still in the folder"));
+  assert.ok(!skill.includes("missing: evaluation (evaluator)"), "the command no longer prints it");
+  // The evidence-changed answer: the skill keys on the command's own lines and does the one step it names.
+  assert.ok(skill.includes(`If it prints \`${EVIDENCE_CHANGED.slice(0, EVIDENCE_CHANGED.indexOf(":"))}: ...\``));
+  assert.ok(EVIDENCE_NEXT.startsWith("next: ") && skill.includes("Do the one step its `next:` line names"));
+  assert.ok(skill.includes("Every round evaluated counts toward the 3, including one that starts the kept round again because the evidence changed."));
+  assert.ok(skill.includes("If after a discard it prints `the folder changed while revision ran`") && read("bin/a4e.mjs").includes("the folder changed while revision ran"));
+  // The evidence-changed answer applies in any round, round 3 included (its step runs no Evaluator), so it comes
+  // before the round-3 stop; past the cap, a new evaluation is not started.
+  const evidenceAt = skill.indexOf("If it prints `evidence changed since the kept round: ...`, in any round (round 3 included)");
+  assert.ok(evidenceAt >= 0 && evidenceAt < skill.indexOf("If it prints `ready`, go to step 8. If this was round 3, go to step 8."), "evidence changed is handled before the round-3 stop");
+  assert.ok(skill.includes("In round 3, stop at step 8 instead and say that whether the draft is ready is not known."));
+  // The "prepare again" branch reuses the round's snapshot, which the command binds to its draft files only.
+  assert.ok(skill.includes("Its snapshot is already made and stays usable: a snapshot is bound to the draft files it holds"));
+  // Every inline work restore is a whole command.
+  for (const m of skill.matchAll(/(?<!`)`([^`]*work restore [^`]*)`(?!`)/g)) assert.match(m[1], /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/a4e\.mjs" work restore /, m[1]);
+  // HELP states the two refusals of evaluate prepare --save.
+  assert.match(HELP.replace(/\s+/g, " "), /--save is refused \(exit 2, before prepare runs\) when the folder cannot be fingerprinted or the draft names no type/);
 });
 
 test("the Evaluator is not the Reviewer: advisory, no scorecard, no publication, a fresh agent on the frozen sandbox", () => {
@@ -533,6 +549,125 @@ test("dry run: a round whose script checks fail is saved by prepare, and a later
   await a4e(["evaluate", "finish", "--session", sessionId, "--output", join(r2, "evaluator.json"), "--save", join(r2, "evaluation.json")], { home, exec: fakeExec });
   const decision = await a4e(["revision", "--work-dir", dir, "--before", join(r1, "evaluation.json"), "--snapshot", join(r1, "snapshot"), "--after", join(r2, "evaluation.json")]);
   assert.match(decision.stdout, /^keep: resolves C-S4, and nothing that passed before fails now\n/, "N4 failing for the first time is not a regression");
+});
+
+// The rounds of a dry run as step 5 runs them, every command counted: snapshot, prepare --save, one Evaluator reply,
+// finish --save. `during` runs between prepare and finish (something else editing the folder); when finish then
+// says "prepare again", the round follows step 5 and prepares again, keeping its snapshot.
+function dryRun(project, dir) {
+  const home = join(project, "home");
+  const opts = { home, exec: fakeExec };
+  const outputs = [];
+  const cmd = async (args) => {
+    const r = await a4e(args, opts);
+    outputs.push({ args, ...r });
+    return r;
+  };
+  const roundDir = (n) => join(project, ".a4e", "write", "faq-reranking", `round-${n}`);
+  async function evaluate(r, failing) {
+    const prep = await cmd(["evaluate", "prepare", dir, "--handle", "sam-author", "--save", join(r, "evaluation.json")]);
+    assert.equal(prep.code, 0, prep.stdout + prep.stderr);
+    const { sessionId, sandboxDir } = JSON.parse(prep.stdout);
+    temps.push(sandboxDir);
+    writeFileSync(join(r, "evaluator.json"), evaluatorReply(home, sessionId, failing));
+    return sessionId;
+  }
+  async function round(n, failing, during) {
+    const r = roundDir(n);
+    assert.equal((await cmd(["work", "snapshot", dir, "--to", join(r, "snapshot")])).code, 0);
+    let sessionId = await evaluate(r, failing);
+    if (during) {
+      during();
+      const closed = await cmd(["evaluate", "finish", "--session", sessionId, "--output", join(r, "evaluator.json"), "--save", join(r, "evaluation.json")]);
+      assert.equal(closed.code, 2, closed.stdout);
+      assert.match(closed.stderr, /prepare again\n$/);
+      sessionId = await evaluate(r, failing);
+    }
+    const fin = await cmd(["evaluate", "finish", "--session", sessionId, "--output", join(r, "evaluator.json"), "--save", join(r, "evaluation.json")]);
+    assert.equal(fin.code, failing.length ? 1 : 0, fin.stderr);
+    return { evaluation: join(r, "evaluation.json"), snapshot: join(r, "snapshot"), dir: r };
+  }
+  const revision = (kept, current, snapshot = kept?.snapshot) => cmd(["revision", "--work-dir", dir, ...(kept ? ["--before", kept.evaluation, "--snapshot", snapshot] : []), "--after", current.evaluation]);
+  return { cmd, round, revision, outputs };
+}
+
+const EVIDENCE_CHANGED_OUTPUT = /^evidence changed since the kept round: [^\n]+\nnext: start again with --after as the kept round[^\n]+\n$/;
+const ANSWER_LINE = /^(keep|discard|ready|not ready)\b/m;
+
+test("dry run: evidence added during a round closes the session, prepare again keeps the round's snapshot usable, and revision names one next step", async () => {
+  const { project, dir } = await exampleProject();
+  const { cmd, round, revision, outputs } = dryRun(project, dir);
+  const original = readFileSync(join(dir, "index.md"), "utf8");
+  // Round 1: the Evaluator fails N8.
+  const r1 = await round(1, ["N8"]);
+  assert.equal((await revision(null, r1)).stdout, "not ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  // Round 2: a revision that does not resolve N8, and a log added to the evidence while the Evaluator ran: finish
+  // says "prepare again", and the round prepares again with its snapshot already made.
+  writeFileSync(join(dir, "index.md"), original.replace("The slower answers are a cost of the change:", "The slower answers are a cost of the change, as measured:"));
+  const revised = readFileSync(join(dir, "index.md"));
+  const r2 = await round(2, ["N8"], () => writeFileSync(join(dir, "evidence", "extra-log.txt"), "a log added during the round\n"));
+  // The evidence differs from the kept round's: no keep, no discard, no ready, the folder untouched, one next step.
+  const changed = await revision(r1, r2);
+  assert.equal(changed.code, 0, changed.stderr);
+  assert.match(changed.stdout, EVIDENCE_CHANGED_OUTPUT);
+  assert.doesNotMatch(changed.stdout, ANSWER_LINE);
+  assert.ok(readFileSync(join(dir, "index.md")).equals(revised), "nothing was restored");
+  // The named next step: a fresh snapshot to a new folder, then revision with --after only.
+  const fresh = join(r2.dir, "kept-snapshot");
+  assert.equal((await cmd(["work", "snapshot", dir, "--to", fresh])).code, 0);
+  const restart = await revision(null, r2);
+  assert.equal(restart.code, 0, restart.stderr);
+  assert.equal(restart.stdout, "not ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  // Round 3 is discarded against the fresh snapshot, and the round-2 draft is back.
+  writeFileSync(join(dir, "index.md"), revised.toString("utf8").replace("## Context\n\n", "## Context\n\nThis section gives some background.\n\n"));
+  const r3 = await round(3, ["N8", "C-R1"]);
+  const discarded = await revision(r2, r3, fresh);
+  assert.equal(discarded.code, 0, discarded.stderr);
+  assert.match(discarded.stdout, /^discard: C-R1 passed before and fails now\nrestored 3 draft file\(s\) from the snapshot; runs, results and figures were not touched\nthe draft that stands is the one before the revision \(--before\), now back in the work folder\nnot ready: 1 item\(s\) missing\nmissing: N8 \(check\): N8 fix\n$/);
+  assert.ok(readFileSync(join(dir, "index.md")).equals(revised));
+  // Round 4 is kept against round 2's first snapshot: it was taken before the log was added, and it still holds
+  // the draft round 2 evaluated, so it stays usable.
+  writeFileSync(join(dir, "index.md"), revised.toString("utf8").replace("as measured:", "as measured, a negative result:"));
+  const r4 = await round(4, []);
+  const kept = await revision(r2, r4);
+  assert.equal(kept.code, 0, kept.stderr);
+  assert.equal(kept.stdout, "keep: resolves N8, and nothing that passed before fails now\nthe draft that stands is the revision (--after); the work folder is left as it is\nready\n");
+  assert.ok(outputs.every((o) => o.code !== 2 || /prepare again\n$/.test(o.stderr)), "no exit 2 dead end");
+});
+
+test("dry run: an evidence file changed during a revision gives one next step, and the flow converges to ready", async () => {
+  const { project, dir } = await exampleProject();
+  const { cmd, round, revision, outputs } = dryRun(project, dir);
+  const original = readFileSync(join(dir, "index.md"), "utf8");
+  const r1 = await round(1, ["N8"]);
+  await revision(null, r1);
+  // The revision breaks C-R1 and, meanwhile, a log is added to the evidence: the reviewer's sequence. Before this
+  // fix, revision discarded, restored, and asked for an evaluation that could never match the kept round.
+  writeFileSync(join(dir, "index.md"), original.replace("## Context\n\n", "## Context\n\nThis section gives some background.\n\n"));
+  writeFileSync(join(dir, "evidence", "extra-log.txt"), "a log added during the revision\n");
+  const revised = readFileSync(join(dir, "index.md"));
+  const r2 = await round(2, ["N8", "C-R1"]);
+  const changed = await revision(r1, r2);
+  assert.equal(changed.code, 0, changed.stderr);
+  assert.match(changed.stdout, EVIDENCE_CHANGED_OUTPUT);
+  assert.doesNotMatch(changed.stdout, ANSWER_LINE, "no keep, discard or ready across differing evidence");
+  assert.ok(readFileSync(join(dir, "index.md")).equals(revised), "the folder is left as it is");
+  // The named next step, then one round that is kept and one that reaches ready.
+  const fresh = join(r2.dir, "kept-snapshot");
+  assert.equal((await cmd(["work", "snapshot", dir, "--to", fresh])).code, 0);
+  const restart = await revision(null, r2);
+  assert.equal(restart.stdout, "not ready: 2 item(s) missing\nmissing: C-R1 (check): C-R1 fix\nmissing: N8 (check): N8 fix\n");
+  writeFileSync(join(dir, "index.md"), original);
+  const r3 = await round(3, ["N8"]);
+  const kept = await revision(r2, r3, fresh);
+  assert.equal(kept.stdout, "keep: resolves C-R1, and nothing that passed before fails now\nthe draft that stands is the revision (--after); the work folder is left as it is\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  writeFileSync(join(dir, "index.md"), original.replace("The slower answers are a cost of the change:", "The slower answers are a cost of the change and a negative result:"));
+  const r4 = await round(4, []);
+  const done = await revision(r3, r4);
+  assert.equal(done.stdout, "keep: resolves N8, and nothing that passed before fails now\nthe draft that stands is the revision (--after); the work folder is left as it is\nready\n");
+  // Bounded: four rounds of three commands, one fresh snapshot and five revision calls; no exit 2 on the way.
+  assert.equal(outputs.length, 4 * 3 + 1 + 5);
+  assert.ok(outputs.every((o) => o.code !== 2), outputs.map((o) => o.stderr).join(""));
 });
 
 // ---- provenance ---------------------------------------------------------------------------------------------------

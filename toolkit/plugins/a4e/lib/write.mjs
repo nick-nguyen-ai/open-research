@@ -10,10 +10,13 @@
 // reviewer check is answered, so an Evaluation without `checks` says nothing about the reviewer checks.
 //
 // A saved record also says which draft and which standard it is about: `contribution`, `type`, `fingerprint` (the
-// work folder's content fingerprint when it was evaluated), `standard` ({ criteria_version, sha256 }) and, when the
-// Evaluator ran, `applicable` (the reviewer checks it was asked). `bindRecord` checks these against the work folder
-// and the plugin's standard as they are now. That ties a record to a draft and a standard; it cannot prove that an
-// Evaluator wrote the answers in it, which is the same limit a scorecard has.
+// work folder's content fingerprint when it was evaluated), `draft` (the hash of each draft file then) and `rest` (one
+// hash of everything else the fingerprint covers: runs, results, figures, other evidence), `standard`
+// ({ criteria_version, sha256 }) and, when the Evaluator ran, `applicable` (the reviewer checks it was asked).
+// `bindRecord` checks these against the work folder and the plugin's standard as they are now. `draft` binds a
+// snapshot to the round it belongs to; `rest` tells `revision` that the evidence changed between two rounds, when
+// the rounds cannot be compared. That ties a record to a draft and a standard; it cannot prove that an Evaluator
+// wrote the answers in it, which is the same limit a scorecard has.
 import { createHash, randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -112,11 +115,29 @@ export function mustPassIds(standard, typeCfg) {
 }
 
 const standardOf = (standard) => ({ criteria_version: standard.version.criteria_version, sha256: standard.sha256 });
+const HEX64 = /^[0-9a-f]{64}$/;
+
+// The draft and the rest of a folder's content manifest (the bundle's `manifest`: [{ path, sha256 }], the hashes the
+// fingerprint is made of): { draft: { path: sha256 } for each draft file present, rest: sha256 of the other entries }.
+export function contentOf(manifest) {
+  const isDraft = (e) => DRAFT_FILES.includes(e.path);
+  return {
+    draft: Object.fromEntries(manifest.filter(isDraft).map((e) => [e.path, e.sha256])),
+    rest: createHash("sha256").update(JSON.stringify(manifest.filter((e) => !isDraft(e)))).digest("hex")
+  };
+}
+
+// True when two { path: sha256 } maps of draft files are the same files with the same hashes.
+export const sameDraft = (a, b) => {
+  const keys = Object.keys(a).sort();
+  return JSON.stringify(keys) === JSON.stringify(Object.keys(b).sort()) && keys.every((k) => a[k] === b[k]);
+};
 
 // The evaluation record of a round whose script checks failed (`evaluate prepare` returned script-findings).
-export function evaluationFromFindings({ contribution, type, fingerprint, standard, findings }) {
+// `manifest` is the folder's content manifest when `fingerprint` was taken.
+export function evaluationFromFindings({ contribution, type, fingerprint, manifest, standard, findings }) {
   return {
-    schema: EVALUATION_SCHEMA, contribution, type, fingerprint, standard: standardOf(standard), evaluated: false,
+    schema: EVALUATION_SCHEMA, contribution, type, fingerprint, ...contentOf(manifest), standard: standardOf(standard), evaluated: false,
     scriptFailures: unique(findings.map((f) => f.check ?? f.rule)),
     scriptFindings: findings.map(({ file, rule, check, line, message, fix }) => ({ file, rule, ...(check ? { check } : {}), ...(line ? { line } : {}), message, fix })),
     failed: []
@@ -128,7 +149,7 @@ export function evaluationFromEvaluator({ session, findings }) {
   const { checks, dimensions, failed, ready_by_checks: readyByChecks, ready: isReady, reviewer } = findings;
   return {
     schema: EVALUATION_SCHEMA, contribution: session.contribution_id, type: session.type, fingerprint: session.fingerprint,
-    standard: { criteria_version: session.criteria_version, sha256: session.standard_sha256 }, evaluated: true,
+    ...contentOf(session.manifest), standard: { criteria_version: session.criteria_version, sha256: session.standard_sha256 }, evaluated: true,
     applicable: session.applicable.filter((c) => c.kind === "reviewer").map((c) => c.id),
     scriptFailures: [], scriptFindings: [], checks, dimensions, failed, ready_by_checks: readyByChecks, ready: isReady, reviewer
   };
@@ -156,6 +177,12 @@ export function readEvaluation(file, label = file) {
   if (typeof data.contribution !== "string" || data.contribution === "") problems.push("no contribution");
   if (typeof data.type !== "string" || data.type === "") problems.push("no type");
   if (typeof data.fingerprint !== "string" || !FINGERPRINT.test(data.fingerprint)) problems.push("no fingerprint of the draft");
+  if (data.draft === undefined && data.rest === undefined && !problems.length) {
+    throw refuse("was saved by an earlier version of a4e (it has no hashes of the draft files and the evidence); evaluate the work folder again with --save and start from that record as the kept round");
+  }
+  const draft = data.draft;
+  if (draft === null || typeof draft !== "object" || Array.isArray(draft) || !Object.entries(draft).every(([k, v]) => DRAFT_FILES.includes(k) && HEX64.test(v))) problems.push("no hashes of the draft files");
+  if (typeof data.rest !== "string" || !HEX64.test(data.rest)) problems.push("no hash of the evidence");
   if (typeof data.standard?.criteria_version !== "string" || typeof data.standard?.sha256 !== "string") problems.push("no standard version and hash");
   if (!Array.isArray(data.scriptFailures) || !data.scriptFailures.every((id) => typeof id === "string")) problems.push("no list of script failures");
   if (!Array.isArray(data.failed) || !data.failed.every((f) => typeof f?.id === "string" && typeof f?.kind === "string")) problems.push("no list of failed items");
@@ -248,8 +275,20 @@ export function saveEvaluation(file, record, label = file) {
 
 // ---- snapshots ----------------------------------------------------------------------------------------------------
 
-const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
-const fsFailure = (what, err) => new WriteError(`${what} (${err?.code ?? "file system error"})`);
+// The next step for a file the system would not let the command read or write: most often another program has it
+// open (on Windows, an editor or a sync tool can hold a file with no sharing).
+export const HELD_OPEN = "if another program has it open, close it and run the command again";
+const fsFailure = (what, err, next = HELD_OPEN) => new WriteError(`${what} (${err?.code ?? "file system error"}); ${next}`);
+// A file system error met while reading `label`, as a WriteError with the error code and the next step, never the
+// raw message (which quotes the full path). A WriteError passes through.
+export const unreadable = (label, err) => (err instanceof WriteError ? err : new WriteError(`${label} could not be read (${err?.code ?? "file system error"}); ${HELD_OPEN}`));
+const sha256 = (file, label = basename(file)) => {
+  try {
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  } catch (err) {
+    throw unreadable(label, err);
+  }
+};
 
 // Every file under `dir` as [{ path (with /), sha256 of the raw bytes }], sorted, and every folder as a list of
 // paths; `skip` names top-level entries to leave out. A symbolic link anywhere is refused: a work folder holds plain
@@ -258,16 +297,27 @@ function treeOf(dir, skip = []) {
   const files = [];
   const folders = [];
   const walk = (sub) => {
-    for (const name of readdirSync(join(dir, sub)).sort()) {
+    let names;
+    try {
+      names = readdirSync(join(dir, sub)).sort();
+    } catch (err) {
+      throw unreadable(sub || "the folder", err);
+    }
+    for (const name of names) {
       const rel = sub ? `${sub}/${name}` : name;
       if (!sub && skip.includes(name)) continue;
-      const info = lstatSync(join(dir, rel));
-      if (info.isSymbolicLink()) throw new WriteError(`${rel} in the folder is a symbolic link; a work folder holds plain files only`);
+      let info;
+      try {
+        info = lstatSync(join(dir, rel));
+      } catch (err) {
+        throw unreadable(rel, err);
+      }
+      if (info.isSymbolicLink()) throw new WriteError(`${rel} in the folder is a symbolic link; a work folder holds plain files only: replace it with the file itself and run the command again`);
       if (info.isDirectory()) {
         folders.push(rel);
         walk(rel);
-      } else if (info.isFile()) files.push({ path: rel, sha256: sha256(join(dir, rel)) });
-      else throw new WriteError(`${rel} in the folder is not a file or folder`);
+      } else if (info.isFile()) files.push({ path: rel, sha256: sha256(join(dir, rel), rel) });
+      else throw new WriteError(`${rel} in the folder is not a file or folder: remove it and run the command again`);
     }
   };
   walk("");
@@ -293,18 +343,19 @@ function draftOf(dir) {
     } catch {
       continue;
     }
-    if (!info.isFile()) throw new WriteError(`${path} in the work folder is not a plain file`);
-    out.push({ path, sha256: sha256(join(dir, path)) });
+    if (!info.isFile()) throw new WriteError(`${path} in the work folder is not a plain file: replace it with the file itself and run the command again`);
+    out.push({ path, sha256: sha256(join(dir, path), path) });
   }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 // Copies the draft files of a work folder (DRAFT_FILES) to `to`, a new folder outside it, byte for byte, with a
-// manifest naming the contribution, the folder's fingerprint (or null) and every file's hash. Returns { to, files }.
-export function snapshotWork(workDir, to, { contribution, fingerprint = null }) {
+// manifest naming the contribution and every file's hash. A snapshot is bound to its work folder and to the draft
+// files it holds, never to the whole folder, so evidence added later does not make it unusable. Returns { to, files }.
+export function snapshotWork(workDir, to, { contribution }) {
   const from = resolve(workDir);
   const dest = resolve(to);
-  if (!isWorkFolder(from)) throw new WriteError(`the work folder is not one (no a4e.yaml in it)`);
+  if (!isWorkFolder(from)) throw new WriteError(`the work folder is not one (no a4e.yaml in it): name the folder work init printed`);
   if (isInside(dest, from) || isInside(from, dest)) throw new WriteError(`--to must be outside the work folder, for example .a4e/write/<id>/round-<n>/snapshot`);
   if (existsSync(dest)) throw new WriteError(`--to names a folder that already exists; each snapshot goes to a new folder`);
   const files = draftOf(from);
@@ -315,7 +366,7 @@ export function snapshotWork(workDir, to, { contribution, fingerprint = null }) 
       mkdirSync(dirname(join(staging, f.path)), { recursive: true });
       copyFileSync(join(from, f.path), join(staging, f.path));
     }
-    writeFileSync(join(staging, SNAPSHOT_MANIFEST), `${JSON.stringify({ schema: SNAPSHOT_SCHEMA, contribution, fingerprint, files }, null, 2)}\n`);
+    writeFileSync(join(staging, SNAPSHOT_MANIFEST), `${JSON.stringify({ schema: SNAPSHOT_SCHEMA, contribution, files }, null, 2)}\n`);
     if (JSON.stringify(treeOf(staging, [SNAPSHOT_MANIFEST]).files) !== JSON.stringify(files)) throw new WriteError(`the draft changed while it was copied; nothing was kept, snapshot again`);
     renameSync(staging, dest);
   } catch (err) {
@@ -332,15 +383,16 @@ export function readSnapshot(from) {
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(join(snap, SNAPSHOT_MANIFEST), "utf8"));
-  } catch {
-    throw new WriteError(`the snapshot folder was not made by work snapshot (no readable ${SNAPSHOT_MANIFEST})`);
+  } catch (err) {
+    if (err?.code && err.code !== "ENOENT" && err.code !== "ENOTDIR") throw unreadable(`the snapshot's ${SNAPSHOT_MANIFEST}`, err);
+    throw new WriteError(`the snapshot folder was not made by work snapshot (no readable ${SNAPSHOT_MANIFEST}); name the folder work snapshot wrote`);
   }
   if (manifest?.schema !== SNAPSHOT_SCHEMA || typeof manifest.contribution !== "string" || !Array.isArray(manifest.files)
     || !manifest.files.every((f) => DRAFT_FILES.includes(f?.path) && typeof f.sha256 === "string")) {
-    throw new WriteError(`the snapshot folder was not made by this version of work snapshot`);
+    throw new WriteError(`the snapshot folder was not made by this version of work snapshot; snapshot the work folder again to a new folder`);
   }
   if (JSON.stringify(treeOf(snap, [SNAPSHOT_MANIFEST]).files) !== JSON.stringify(manifest.files)) {
-    throw new WriteError(`the snapshot changed after it was made; it cannot be restored from`);
+    throw new WriteError(`the snapshot changed after it was made; it cannot be restored from: name an unchanged snapshot, or snapshot the work folder again to a new folder`);
   }
   return manifest;
 }
@@ -354,11 +406,11 @@ export function readSnapshot(from) {
 export function restoreWork(workDir, from, { contribution, rename = renameSync, remove = (path) => rmSync(path, { recursive: true, force: true }) }) {
   const work = resolve(workDir);
   const snap = resolve(from);
-  if (!isWorkFolder(work)) throw new WriteError(`the work folder is not one (no a4e.yaml in it)`);
-  if (isInside(snap, work) || isInside(work, snap)) throw new WriteError(`the snapshot is inside the work folder (or holds it); a snapshot is restored only from outside the folder`);
+  if (!isWorkFolder(work)) throw new WriteError(`the work folder is not one (no a4e.yaml in it): name the folder work init printed`);
+  if (isInside(snap, work) || isInside(work, snap)) throw new WriteError(`the snapshot is inside the work folder (or holds it); a snapshot is restored only from outside the folder: move it out and name it there`);
   const manifest = readSnapshot(snap);
   if (manifest.contribution !== contribution) {
-    throw new WriteRefusal(`the snapshot is of the work folder ${manifest.contribution}, not of ${contribution}; nothing was restored`);
+    throw new WriteRefusal(`the snapshot is of the work folder ${manifest.contribution}, not of ${contribution}; nothing was restored; name the snapshot of this work folder`);
   }
   const current = treeOf(work);
   const wanted = new Map(manifest.files.map((f) => [f.path, f.sha256]));
@@ -376,7 +428,7 @@ export function restoreWork(workDir, from, { contribution, rename = renameSync, 
       mkdirSync(dirname(join(staging, f.path)), { recursive: true });
       copyFileSync(join(snap, f.path), join(staging, f.path));
     }
-    if (JSON.stringify(treeOf(staging).files) !== JSON.stringify(expected)) throw new WriteError("the restored copy does not match the snapshot; nothing was restored");
+    if (JSON.stringify(treeOf(staging).files) !== JSON.stringify(expected)) throw new WriteError("the restored copy does not match the snapshot; nothing was restored, restore again");
     if (JSON.stringify(treeOf(work).files) !== JSON.stringify(current.files)) throw new WriteError("the work folder changed during the restore; nothing was restored, restore again");
   } catch (err) {
     rmSync(staging, { recursive: true, force: true });
@@ -387,7 +439,7 @@ export function restoreWork(workDir, from, { contribution, rename = renameSync, 
     rename(work, old);
   } catch (err) {
     rmSync(staging, { recursive: true, force: true });
-    throw fsFailure("the work folder could not be replaced (a file in it may be open in another program); nothing was restored", err);
+    throw fsFailure("the work folder could not be replaced; nothing was restored", err);
   }
   try {
     rename(staging, work);
@@ -395,7 +447,7 @@ export function restoreWork(workDir, from, { contribution, rename = renameSync, 
     try {
       renameSync(old, work);
     } catch (back) {
-      throw fsFailure(`the restored copy could not be put in place, and the work folder could not be moved back: it is now ${basename(old)} beside the work folder's place; rename it back by hand`, back);
+      throw fsFailure(`the restored copy could not be put in place, and the work folder could not be moved back: it is now ${basename(old)} beside the work folder's place; rename it back by hand`, back, "rename it back, then run the command again");
     }
     rmSync(staging, { recursive: true, force: true });
     throw fsFailure("the restored copy could not be put in place; the work folder is as it was, nothing was restored", err);
