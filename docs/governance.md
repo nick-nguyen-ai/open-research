@@ -266,7 +266,7 @@ Until Stage 5, stars are not shown. They are derived later from the merged histo
 - Each editor is listed in `content/governance/editors.yaml` with a start date, and an end date after leaving [here: records checks, Stage 3].
 - An entry in the editors file is never deleted, so earlier rulings stay valid [here: records checks, Stage 3].
 - A ruling is valid only when its date falls inside its editor's membership [here: records checks, Stage 3].
-- An independent run is valid only when its date falls inside its editor's membership (also review system rule 8) [here: the scorecard rule, Stage 4].
+- An independent run is valid only when its date falls inside its editor's membership (rule 8 of "What decides publication") [here: the scorecard rule, Stage 4].
 - An editor never rules on a contribution they authored [here: CI, Stage 3].
 - An editor never does the independent run for a contribution they authored [here: CI, Stage 4].
 - An editor stands aside from a contribution they verified or filed a discrepancy on [call] [process].
