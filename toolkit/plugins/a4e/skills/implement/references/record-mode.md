@@ -38,16 +38,16 @@ Never decide the code version yourself from the history. Run:
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" code-version --result <result file> --code <file> [--code <file>]...
 ```
 
-Give the result file, and one `--code` for every file of code the run used: the script, and each configuration or prompt file it reads. The command reads the whole history of those files, never their content, and prints one answer:
+Give the result file, and one `--code` for every file of code the run used: the script, and each configuration or prompt file it reads, including one deleted since. The command reads the whole history of those files, never their content, and prints one answer:
 
-- `inferred from the history (not observed): "<commit>"`: record that commit as the code version, as printed, quotes included: a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses. In your summary, always say that the code version was inferred from the history, not observed.
+- `inferred from the history (not observed): "<commit>"`: record that commit as the code version, as printed, quotes included: a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses. It is followed by a `checked:` line. In your summary, always say that the code version was inferred from the history, not observed. Also tell the person what was checked and what was not, as that line says; this needs no question.
 - `not established: <reason>`: the history cannot show which version produced the result. Ask the person one question: which version of the code produced it, and tell them the reason. If they do not know, write `code: unknown`.
 
 After either answer it may print `older than the current code: <file> changed after the result's commit; ...`. The result was not produced by the current code: never record it against the current version, and never tell the person it was. If they asked about the current version, tell them what the command found, and ask whether to record the result as a run of the earlier version.
 
 `dirty` is a different fact: whether the code had changes that were not committed when the run was made. The history cannot show that, so `dirty` comes from the person. Use what they said (for example "nothing had changed since my last commit" is `dirty: false`); if they did not say, ask. If they do not know, the code version as a whole is `code: unknown`, because `code` needs all three fields.
 
-Exit 2 means a file name is wrong: a file that does not exist, a folder, or a file outside the result's repository. Correct it and run the command again. If a code file the run used really lies in another repository, this history cannot settle the version: ask the person, as for `not established`. A name printed as `<name withheld: ...>` is one the safety scan flagged; do not try to recover it.
+Exit 2 means a file name is wrong: a folder, a file outside the result's repository, or a file in no commit and not on disk. Never leave out a file the run used to get an answer. If you cannot name or find such a file (for example it lies in another repository), treat the answer as `not established` and ask the person. A name printed as `<name withheld: ...>` is one the safety scan flagged; do not try to recover it.
 
 Two files, two results or two versions are related only when evidence links them: a commit, a commit message that says so ("rerun with the fixed seed"), a configuration both name, or the person's statement. A later commit or a name like `final` or `v2` is not evidence. For a code version, only `code-version` decides.
 

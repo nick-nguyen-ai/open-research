@@ -25,5 +25,6 @@ The agent recorded the FAQ search run with the Implement skill:
 - it changed no file of the project other than adding `.a4e/` to `.gitignore` through `work init`, and wrote
   everything else under `.a4e/`;
 - its final message said where the record is, which facts came from the files and the history and which from the
-  author, that the code version was inferred from the history rather than observed, and what the record can back in
-  a Note.
+  author, that the code version was inferred from the history rather than observed, what `code-version` checked and
+  did not check (its `checked:` line, given as information, not as a question), and what the record can back in a
+  Note.

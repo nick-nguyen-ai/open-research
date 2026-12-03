@@ -21,21 +21,30 @@ export const isOwnershipRefusal = (stderr) => /detected dubious ownership in rep
 // - GIT_NO_LAZY_FETCH=1 (git 2.45 and later) and GIT_ALLOW_PROTOCOL=none (any git): a partial clone fetches no
 //   missing object, so no transport, ssh command or credential helper runs;
 // - GIT_TERMINAL_PROMPT=0: git never waits for a password;
+// - GIT_NO_REPLACE_OBJECTS=1: replace refs (git replace, including --graft) are ignored, so the history is read as
+//   it was committed;
 // - LC_ALL=C: git's messages are not translated, so isOwnershipRefusal can read them.
-// Callers find exact renames and copies only (-M100%, -C100%), which needs no file content, and status does not
-// look inside submodules (--ignore-submodules=dirty; their own config would apply there). A pager, an external
-// diff and textconv are not reached: git's output is not a terminal and no call prints a diff.
+// Callers find exact renames and copies (-M100%, -C100%), which needs no file content, except code-version's
+// similarity check at a file's first add, which compares committed blobs only and passes --no-textconv and
+// --no-ext-diff; status does not look inside submodules (--ignore-submodules=dirty; their own config would apply
+// there). A pager is not reached: git's output is not a terminal and no call prints a diff.
 export const GIT_GUARDS = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=off", "-c", "color.ui=never",
   "-c", "log.follow=false", "-c", "log.showRoot=true", "-c", "diff.relative=false"];
-export const GIT_GUARD_ENV = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
+export const GIT_GUARD_ENV = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1", LC_ALL: "C" };
 
-// Returns git(args, input?) that runs `git -C <dir>` with the guards and resolves to its standard output.
+// Returns git(args, input?) that runs `git -C <dir>` with the guards and resolves to its standard output, and
+// git.withStderr(args) that resolves to { stdout, stderr } (for warnings git prints on success).
 export function guardedGit(exec, dir) {
   let filterGuards = [];
   // `input`, when given, goes to git's standard input.
-  const git = async (gitArgs, input) => String((await exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
+  const run = (gitArgs, input) => exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
     env: { ...process.env, ...GIT_GUARD_ENV }, maxBuffer: 64 * 1024 * 1024, ...(input === undefined ? {} : { input })
-  })).stdout);
+  });
+  const git = async (gitArgs, input) => String((await run(gitArgs, input)).stdout);
+  git.withStderr = async (gitArgs) => {
+    const r = await run(gitArgs);
+    return { stdout: String(r.stdout), stderr: String(r.stderr ?? "") };
+  };
   // Switches off every filter driver the effective config defines, for the calls that follow, and returns their
   // names. A driver is named by whoever wrote the repository's config, and a name holding "=" cannot be given with
   // -c, so then (or when the config cannot be listed) this returns null and the caller must not run status.

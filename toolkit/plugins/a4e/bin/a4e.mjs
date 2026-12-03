@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadPluginStandard, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
-import { CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
+import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
@@ -38,13 +38,14 @@ usage:
   a4e code-version --result <file> --code <file> [--code <file>]...
                                   whether the history establishes which commit of the code produced
                                   a result file (--code for each script, configuration or prompt file
-                                  the run used): prints 'inferred from the history (not observed):
-                                  "<commit>"', the result's commit in quotes as a run input needs
-                                  it, or "not established: <reason>",
-                                  then "older than the current code: ..." for each code file changed
-                                  after the result's commit; reads no file content; a name the safety
-                                  scan flags is withheld; exit 0 for either answer, 2 for a missing
-                                  file, a folder or a file outside the result's repository
+                                  the run used, also one deleted since): prints 'inferred from the
+                                  history (not observed): "<commit>"', the result's commit in quotes
+                                  as a run input needs it, then a "checked: ..." line saying what was
+                                  and was not checked, or "not established: <reason>"; then "older
+                                  than the current code: ..." for each code file changed after the
+                                  result's commit; a name the safety scan flags is withheld; exit 0
+                                  for either answer, 2 for a folder, a file outside the result's
+                                  repository, or a missing file no commit holds
   a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]
                                   create the work folder <project-dir>/.a4e/work/<id>/ with a4e.yaml,
                                   evidence/ and figures/, and add .a4e/ to the project's .gitignore
@@ -517,7 +518,7 @@ async function codeVersion(args, { stdout }, checks, exec) {
   // as a number without them, and record refuses a number.
   const answer = commit === null ? `${NOT_ESTABLISHED_PREFIX}${reason}` : `${INFERRED_PREFIX}"${commit}"`;
   const notice = (name) => `older than the current code: ${name} changed after the result's commit; never attribute this result to the current code`;
-  const lines = [answer, ...olderThan.map(notice)];
+  const lines = [answer, ...(commit === null ? [] : [CHECKED_LIMIT]), ...olderThan.map(notice)];
   const flagged = new Set(checks.scanText(lines.join("\n")).map((h) => h.line));
   const out = lines.map((line, i) => (!flagged.has(i + 1) ? line
     : i === 0 ? `${NOT_ESTABLISHED_PREFIX}the safety scan withheld part of the answer`

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -51,10 +51,22 @@ function scratch() {
     const r = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), "code-version", ...args], { cwd, encoding: "utf8", env: { ...gitEnv(home), ...env } });
     return { code: r.status, out: r.stdout, err: r.stderr };
   };
-  return { home, repo, git, write, commit, cv, cleanup: () => rmSync(home, { recursive: true, force: true }) };
+  // Stages a symbolic link at `path` pointing to `target` without creating one on disk (Windows needs a privilege for
+  // that): the index entry has mode 120000, and with core.symlinks off the working copy is a plain file holding the
+  // target, as git for Windows checks a link out.
+  const link = (path, target) => {
+    git(["config", "core.symlinks", "false"]);
+    const hashed = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: target, encoding: "utf8", env: gitEnv(home) });
+    assert.equal(hashed.status, 0, hashed.stderr);
+    git(["update-index", "--add", "--cacheinfo", `120000,${hashed.stdout.trim()},${path}`]);
+    write(path, target);
+  };
+  return { home, repo, git, write, commit, cv, link, cleanup: () => rmSync(home, { recursive: true, force: true }) };
 }
 
-const inferred = (hash) => `inferred from the history (not observed): "${hash}"\n`;
+// The line after an inferred commit, which says what was checked and what could not be.
+const CHECKED = "checked: every code file has one committed version up to the result's commit, and git finds no move or copy into any named file; not checked: a file moved in with edits from a file deleted in an earlier commit\n";
+const inferred = (hash) => `inferred from the history (not observed): "${hash}"\n${CHECKED}`;
 const notEstablished = (reason) => `not established: ${reason}\n`;
 const olderThan = (name) => `older than the current code: ${name} changed after the result's commit; never attribute this result to the current code\n`;
 
@@ -396,6 +408,149 @@ test("a repository's log.showRoot, log.follow and diff.relative settings change 
   // Without the guards these settings do change what log prints.
   const plain = spawnSync("git", ["-C", join(s.repo, "exp"), "log", "--format=%h", "--name-status", "--", "."], { encoding: "utf8", env: gitEnv(s.home) }).stdout;
   assert.ok(!plain.includes("exp/run.py"), "plain git log prints folder-relative paths and hides the first commit's files");
+}));
+
+// ---------------------------------------------------------------- fix round 5
+
+test("R5.1 a code or result file stored in the history as a symbolic link: not established, never decided on the link's own history", { skip }, () => withRepo((s) => {
+  s.write("lib/real.py", "v1\n");
+  s.commit("real v1");
+  s.write("lib/real.py", "v2\n");
+  s.commit("real v2");
+  s.link(CODE, "../lib/real.py");
+  s.commit("run.py links to real.py");
+  s.write(RESULT, "{}\n");
+  s.commit("result");
+  assert.equal(s.git(["ls-files", "-s", CODE]).slice(0, 6), "120000", "the code is a link in the index");
+  assert.equal(s.cv(args(CODE)).out, notEstablished("exp/run.py is stored in the history as a symbolic link or a submodule, not as a file"));
+  s.write("data/out.json", "{}\n");
+  s.link("exp/results/linked.json", "../../data/out.json");
+  s.commit("a linked result");
+  assert.equal(s.cv(["--result", "exp/results/linked.json", "--code", "lib/real.py"]).out,
+    notEstablished("exp/results/linked.json is stored in the history as a symbolic link or a submodule, not as a file"));
+}));
+
+const canSymlink = (() => {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-cv-link-"));
+  try {
+    writeFileSync(join(dir, "a"), "a\n");
+    symlinkSync("a", join(dir, "b"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
+test("R5.1b a code file that is a symbolic link on disk: not established", { skip: skip || (!canSymlink && "this account cannot create a symbolic link") }, () => withRepo((s) => {
+  s.write("lib/real.py", "v1\n");
+  s.write(RESULT, "{}\n");
+  s.commit("real and result");
+  symlinkSync("../lib/real.py", join(s.repo, CODE));
+  assert.equal(s.cv(args(CODE)).out, notEstablished("exp/run.py is a symbolic link, so the history of the file it points to is not read"));
+}));
+
+test("R5.2 a code file deleted since is decided from its history; a path never committed and not on disk is a usage error", { skip }, () => withRepo((s) => {
+  s.write(CODE, "v1\n");
+  s.write("exp/helper.py", "h1\n");
+  s.commit("code");
+  s.write("exp/helper.py", "h2\n");
+  s.commit("helper h2");
+  s.write(RESULT, "{}\n");
+  s.commit("result");
+  s.git(["rm", "-q", "exp/helper.py"]);
+  s.commit("remove the helper");
+  const r = s.cv(args(CODE, "exp/helper.py"));
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out, notEstablished("exp/helper.py has 2 committed versions up to the result's commit, so the history cannot show which one produced the result") + olderThan("exp/helper.py"));
+  const never = s.cv(args(CODE, "exp/never.py"));
+  assert.equal(never.code, 2);
+  assert.equal(never.out, "");
+}));
+
+test("R5.2b a code file with one version, deleted after the result's commit (folder and all): inferred, with the older-than notice", { skip }, () => withRepo((s) => {
+  s.write(CODE, "v1\n");
+  s.write("exp/lib/helper.py", "h1\n");
+  s.write(RESULT, "{}\n");
+  const result = s.commit("code and result");
+  s.git(["rm", "-q", "-r", "exp/lib"]);
+  s.commit("remove the helper folder");
+  assert.equal(s.cv(args(CODE, "exp/lib/helper.py")).out, inferred(result) + olderThan("exp/lib/helper.py"));
+}));
+
+const SCRIPT_V1 = Array.from({ length: 30 }, (_, i) => `step ${i} of the training script, with its own settings ${i * 7}\n`).join("");
+const SCRIPT_V2 = SCRIPT_V1.replace("step 3 of", "step three of");
+
+test("R5.3 an edited copy of another file, the old file kept: not established, it looks copied", { skip }, () => withRepo((s) => {
+  s.write("scripts/train.py", SCRIPT_V1);
+  s.commit("train v1");
+  s.write("scripts/train.py", SCRIPT_V2);
+  s.commit("train v2");
+  s.write(CODE, `${SCRIPT_V2}# tweaked for the experiment\n`);
+  s.commit("a tweaked copy");
+  s.write(RESULT, "{}\n");
+  s.commit("result");
+  assert.equal(s.cv(args(CODE)).out, notEstablished("exp/run.py looks like it was moved or copied from another file, so its history may start elsewhere"));
+}));
+
+test("R5.3b a move with edits after the old file was deleted in an earlier commit: inferred, and the checked line says this was not checked", { skip }, () => withRepo((s) => {
+  s.write("scripts/train.py", SCRIPT_V1);
+  s.commit("train v1");
+  s.write("scripts/train.py", SCRIPT_V2);
+  s.commit("train v2");
+  s.git(["rm", "-q", "-r", "scripts"]);
+  s.commit("remove scripts");
+  s.write("src/exp/run.py", `${SCRIPT_V2}# moved here\n`);
+  s.commit("the script in its new place");
+  s.write("src/exp/results/out.json", "{}\n");
+  const result = s.commit("stale result");
+  const r = s.cv(["--result", "src/exp/results/out.json", "--code", "src/exp/run.py"]);
+  assert.equal(r.out, inferred(result));
+  assert.match(r.out, /not checked: a file moved in with edits from a file deleted in an earlier commit/);
+}));
+
+test("R5.4 replace refs are ignored, so a grafted history is read as it is", { skip }, () => withRepo((s) => {
+  s.write(CODE, "v1\n");
+  s.commit("code v1");
+  s.write(CODE, "v2\n");
+  s.commit("code v2");
+  s.write(RESULT, "{}\n");
+  s.commit("result");
+  s.git(["replace", "--graft", "HEAD"]);
+  assert.equal(s.cv(args(CODE)).out, notEstablished("exp/run.py has 2 committed versions up to the result's commit, so the history cannot show which one produced the result"));
+}));
+
+test("R5.4b a grafts file: not established", { skip }, () => withRepo((s) => {
+  s.write(CODE, "v1\n");
+  s.commit("code v1");
+  s.write(CODE, "v2\n");
+  s.commit("code v2");
+  s.write(RESULT, "{}\n");
+  s.commit("result");
+  writeFileSync(join(s.repo, ".git", "info", "grafts"), `${s.git(["rev-parse", "HEAD"]).trim()}\n`);
+  assert.equal(s.cv(args(CODE)).out, notEstablished("the repository has a grafts file (info/grafts), which changes what its history shows"));
+}));
+
+test("R5.3c the similarity check runs no textconv or external diff the repository configures and leaves the index bytes unchanged", { skip }, () => withRepo((s) => {
+  const markers = join(s.home, "markers");
+  mkdirSync(markers);
+  s.write(".gitattributes", "*.py diff=tc\n");
+  s.write("scripts/train.py", SCRIPT_V1);
+  s.commit("train");
+  s.write(CODE, "a different script\n");
+  s.write(RESULT, "{}\n");
+  const result = s.commit("code and result");
+  s.git(["config", "diff.tc.textconv", `touch '${slash(join(markers, "textconv"))}'; cat`]);
+  s.git(["config", "diff.external", `touch '${slash(join(markers, "external"))}'; true`]);
+  s.git(["config", "diff.renameLimit", "1"]);
+  const index = readFileSync(join(s.repo, ".git", "index"));
+  assert.equal(s.cv(args(CODE)).out, inferred(result));
+  assert.deepEqual(readdirSync(markers), []);
+  assert.ok(readFileSync(join(s.repo, ".git", "index")).equals(index), "the index is unchanged");
+  spawnSync("git", ["log", "-1", "-p", "--textconv", "HEAD^"], { cwd: s.repo, encoding: "utf8", env: gitEnv(s.home) });
+  spawnSync("git", ["log", "-1", "-p", "--ext-diff", "HEAD"], { cwd: s.repo, encoding: "utf8", env: gitEnv(s.home) });
+  assert.deepEqual(readdirSync(markers).sort(), ["external", "textconv"], "plain git log does run both");
 }));
 
 // The repository's own config is untrusted. The traps below would fire under plain git status; code-version runs

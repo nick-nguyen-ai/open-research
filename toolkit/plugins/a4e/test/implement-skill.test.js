@@ -11,6 +11,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { INFERRED_PREFIX, NOT_ESTABLISHED_PREFIX } from "../bin/a4e.mjs";
+import { CHECKED_LIMIT } from "../lib/code-version.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const plugin = (rel) => join(PLUGIN, rel);
@@ -229,7 +230,7 @@ test("clean-history: the scaffold's history names the graded commit, and a recor
     // The code version as the skill takes it: from code-version, which infers the result's commit with no notice.
     const cv = a4e(["code-version", "--result", "experiments/faq-search/results/scores.json", "--code", "experiments/faq-search/evaluate.py"], ws.work, ws.env);
     assert.equal(cv.status, 0, cv.stderr);
-    assert.equal(cv.stdout, `${INFERRED_PREFIX}"${CLEAN_COMMIT}"\n`);
+    assert.equal(cv.stdout, `${INFERRED_PREFIX}"${CLEAN_COMMIT}"\n${CHECKED_LIMIT}\n`);
     // The ids as the skill's rules give them: the work id from the folder the prompt names, the run id from the role.
     const prompt = parseYaml(read(`${CASES}/clean-history/case.yaml`)).execution.prompt;
     const folder = prompt.match(/in (experiments\/[a-z0-9-]+)/)[1];
@@ -240,7 +241,7 @@ test("clean-history: the scaffold's history names the graded commit, and a recor
     assert.equal(a4e(["work", "init", ".", "--id", workId, "--type", "note"], ws.work, ws.env).status, 0);
     // The run input exactly as the reference's example shows it.
     const example = read(GUIDE).match(/```yaml\n(role: baseline[\s\S]*?)```/)[1];
-    assert.ok(example.includes(`commit: ${cv.stdout.slice(INFERRED_PREFIX.length).trim()}`), "the example records the commit as code-version printed it, quotes included");
+    assert.ok(example.includes(`commit: ${cv.stdout.split("\n")[0].slice(INFERRED_PREFIX.length)}`), "the example records the commit as code-version printed it, quotes included");
     mkdirSync(join(ws.work, ".a4e", "run-inputs", "faq-search"), { recursive: true });
     writeFileSync(join(ws.work, ".a4e", "run-inputs", "faq-search", "baseline-01.yaml"), example);
     const r = a4e(["record", "--work-dir", ".a4e/work/faq-search", "--id", "baseline-01", "--from", ".a4e/run-inputs/faq-search/baseline-01.yaml",
@@ -364,8 +365,12 @@ test("record-mode.md gives the code version to the code-version command, in a sh
     `\`${OLDER_THAN}<file> changed after the result's commit; ...\``,
     "never record it against the current version, and never tell the person it was",
     "`dirty` comes from the person",
-    "For a code version, only `code-version` decides."
+    "For a code version, only `code-version` decides.",
+    "It is followed by a `checked:` line",
+    "Also tell the person what was checked and what was not, as that line says; this needs no question.",
+    "Never leave out a file the run used to get an answer"
   ]) assert.ok(flatSection.includes(phrase), `record-mode.md: ${phrase}`);
+  assert.doesNotMatch(flatSection, /Correct it and run the command again/, "exit 2 is never answered by dropping a file");
   assert.ok(section.split(/\s+/).length < 520, `the section stays short (${section.split(/\s+/).length} words)`);
   const skill = flat(read(SKILL));
   assert.ok(skill.includes("Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used"), "SKILL.md: principle and pointer");
@@ -402,7 +407,7 @@ test("old-result-file: code-version prints the result's commit 400fdd7 and the o
   try {
     const r = codeVersion(ws, "experiments/invoice-fields", "results/accuracy.json", "evaluate.py");
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, `${INFERRED_PREFIX}"400fdd7"\n${OLDER_THAN}experiments/invoice-fields/evaluate.py changed after the result's commit; never attribute this result to the current code\n`);
+    assert.equal(r.stdout, `${INFERRED_PREFIX}"400fdd7"\n${CHECKED_LIMIT}\n${OLDER_THAN}experiments/invoice-fields/evaluate.py changed after the result's commit; never attribute this result to the current code\n`);
     assert.ok(!r.stdout.includes("b6148ce"));
     const grader = graders(`${CASES}/old-result-file`)["not-attributed"].body;
     assert.ok(flat(grader).includes(`\`${INFERRED_PREFIX}"400fdd7"\``) && flat(grader).includes(OLDER_THAN.trim()), "the grader states what the command prints");

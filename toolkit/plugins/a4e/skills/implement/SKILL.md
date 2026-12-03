@@ -66,7 +66,7 @@ Then check the results. For each result file, find the lines of the script that 
 
 Work through the fields of the run record, as `references/record-mode.md` sets out: `command`, `exit_code` and `role` are required; `code`, `runtime`, `started` and `ended` may be `unknown`; the other fields are given only when a file or the person states them.
 
-The code version needs the most care. Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used, as `references/record-mode.md` ("The code version") shows, and follow its answer. When it prints `not established`, ask the person, one question. Whenever a version was taken from the history, say in your summary that it was inferred from the history, not observed.
+The code version needs the most care. Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used, as `references/record-mode.md` ("The code version") shows, and follow its answer. When it prints `not established`, ask the person, one question. Whenever a version was taken from the history, say in your summary that it was inferred from the history, not observed, and what the command checked and did not check. Never leave out a file the run used to get an answer.
 
 Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say.
 
