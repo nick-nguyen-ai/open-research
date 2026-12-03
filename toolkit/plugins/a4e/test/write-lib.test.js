@@ -4,7 +4,7 @@
 // folder (every session test injects `home`), and every sandbox a test creates is removed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -141,7 +141,7 @@ test("ready is true for a Note with low dimensions and passing checks", () => {
 
 test("ready lists each script failure with its fix, the Evaluator when it did not run, and each failed check", () => {
   const record = evaluationFromFindings({
-    contribution: ID, type: "note", findings: [
+    contribution: ID, type: "note", fingerprint: `v1:${"0".repeat(64)}`, standard, findings: [
       { file: "/x/index.md", rule: "claims", check: "C-S3", line: 4, message: "marker unknown", fix: "register the claim" },
       { file: "/x", rule: "structure", message: "no index.md", fix: "add an index.md" }
     ]
@@ -157,94 +157,218 @@ test("ready lists each script failure with its fix, the Evaluator when it did no
 
 // ---- the commands -------------------------------------------------------------------------------------------------
 
-function record(dir, name, evaluation, extra = {}) {
-  const file = join(dir, name);
-  writeFileSync(file, JSON.stringify({ schema: EVALUATION_SCHEMA, contribution: ID, type: "note", fingerprint: null, evaluated: Array.isArray(evaluation.checks), ...evaluation, ...extra }));
-  return file;
-}
+const STANDARD = { criteria_version: standard.version.criteria_version, sha256: standard.sha256 };
 
-test("a4e revision prints keep or discard, which draft stands and whether it is ready", async () => {
-  const dir = temp();
-  const r1 = record(dir, "r1.json", evaluated({ failing: ["N4", "N8"] }));
-  const r2 = record(dir, "r2.json", evaluated({ failing: ["N8"] }));
-  const r3 = record(dir, "r3.json", scriptsFailed("C-S3"));
-  const r4 = record(dir, "r4.json", evaluated({ score: 1 }));
-  const kept = await a4e(["revision", "--before", r1, "--after", r2]);
-  assert.equal(kept.code, 0, kept.stderr);
-  assert.equal(kept.stdout, "keep: resolves N4, and nothing that passed before fails now\nthe draft that stands is the revision (--after)\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
-  const discarded = await a4e(["revision", "--before", r2, "--after", r3]);
-  assert.equal(discarded.code, 0);
-  assert.match(discarded.stdout, /^discard: C-S3 passed before and fails now\nthe draft that stands is the one before the revision \(--before\): restore it from its snapshot\nnot ready: 1 item\(s\) missing\nmissing: N8 \(check\): N8 fix\n$/);
-  const first = await a4e(["revision", "--after", r4]);
-  assert.equal(first.stdout, "ready\n", "a first round has no keep decision");
-});
-
-test("a4e revision refuses what is not an evaluation record, two drafts, and a missing --after", async () => {
-  const dir = temp();
-  const good = record(dir, "good.json", evaluated());
-  const other = record(dir, "other.json", evaluated(), { contribution: "another-note" });
-  const notRecord = join(dir, "x.json");
-  writeFileSync(notRecord, JSON.stringify({ mode: "evaluator", findings: {} }));
-  const bad = await a4e(["revision", "--after", notRecord]);
-  assert.equal(bad.code, 2);
-  assert.match(bad.stderr, /is not an evaluation record: save one with --save/);
-  const mixed = await a4e(["revision", "--before", good, "--after", other]);
-  assert.equal(mixed.code, 2);
-  assert.match(mixed.stderr, /compare two rounds of the same draft/);
-  assert.equal((await a4e(["revision", "--before", good])).code, 2);
-  const unknownType = record(dir, "tutorial.json", evaluated(), { type: "tutorial" });
-  const refused = await a4e(["revision", "--after", unknownType]);
-  assert.equal(refused.code, 2);
-  assert.match(refused.stderr, /Tutorials are not available/);
-});
-
-// A work folder made by `work init`, with an index.md and an evidence file.
-async function workFolder() {
+// A work folder made by `work init` holding the valid Note: a draft every script check passes.
+async function noteWork() {
   const project = temp("a4e-write-project-");
-  const init = await a4e(["work", "init", project, "--id", "my-note", "--type", "note"]);
+  const init = await a4e(["work", "init", project, "--id", ID, "--type", "note"]);
   assert.equal(init.code, 0, init.stderr);
   const dir = init.stdout.trim();
-  writeFileSync(join(dir, "index.md"), "---\nid: my-note\n---\n\nFirst draft.\r\n");
-  writeFileSync(join(dir, "evidence", "claims.yaml"), "[]\n");
+  cpSync(VALID_NOTE, dir, { recursive: true });
   return { project, dir };
 }
 
-test("work snapshot and work restore bring a work folder back byte for byte", async () => {
-  const { project, dir } = await workFolder();
-  const snap = join(project, ".a4e", "write", "my-note", "round-1", "snapshot");
-  const made = await a4e(["work", "snapshot", dir, "--to", snap]);
-  assert.equal(made.code, 0, made.stderr);
-  assert.match(made.stdout, /^snapshot of 3 file\(s\) in /);
-  const before = readFileSync(join(dir, "index.md"));
-  // A revision: one file changed, one added in a new folder, one removed.
-  writeFileSync(join(dir, "index.md"), "---\nid: my-note\n---\n\nRevised.\n");
-  mkdirSync(join(dir, "figures", "extra"));
-  writeFileSync(join(dir, "figures", "extra", "plot.txt"), "new");
-  rmSync(join(dir, "evidence", "claims.yaml"));
-  const restored = await a4e(["work", "restore", dir, "--from", snap]);
-  assert.equal(restored.code, 0, restored.stderr);
-  assert.match(restored.stdout, /3 file\(s\), 1 removed that the snapshot did not hold/);
-  assert.ok(readFileSync(join(dir, "index.md")).equals(before), "byte for byte, CRLF kept");
-  assert.equal(readFileSync(join(dir, "evidence", "claims.yaml"), "utf8"), "[]\n");
-  assert.ok(!existsSync(join(dir, "figures", "extra")), "a folder the revision added is gone");
-  assert.ok(existsSync(join(dir, "figures")), "the work folder's own figures/ stays");
+// An evaluation record of the work folder as it is now, written by hand: what a record from --save holds. This is
+// also the stated limit of revision: a record that names the right draft and standard is accepted, whoever wrote it.
+function record(dir, file, evaluation, extra = {}) {
+  const frontmatter = checks.loadContribution(dir).contributions[0].frontmatter;
+  const asked = checks.applicableChecks(standard, frontmatter).filter((c) => c.kind === "reviewer").map((c) => c.id);
+  const isEvaluated = Array.isArray(evaluation.checks);
+  writeFileSync(file, JSON.stringify({
+    schema: EVALUATION_SCHEMA, contribution: ID, type: "note", fingerprint: checks.fingerprint(dir), standard: STANDARD, evaluated: isEvaluated,
+    ...(isEvaluated ? { applicable: asked } : {}), ...evaluation, ...extra
+  }));
+  return file;
+}
+
+const edit = (dir, from, to) => writeFileSync(join(dir, "index.md"), readFileSync(join(dir, "index.md"), "utf8").replace(from, to));
+
+test("a4e revision prints keep or discard, which draft stands and whether it is ready; a discard restores the snapshot", async () => {
+  const { project, dir } = await noteWork();
+  const rounds = join(project, "rounds");
+  mkdirSync(rounds);
+  // Round 1: the draft as it is, snapshotted, the Evaluator failing N4 and N8.
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", join(rounds, "s1")])).code, 0);
+  const r1 = record(dir, join(rounds, "r1.json"), evaluated({ failing: ["N4", "N8"] }));
+  const draft1 = readFileSync(join(dir, "index.md"));
+  // Round 2: a revision that resolves N4 is kept, and the folder is left alone.
+  edit(dir, "## Summary", "## Summary\n");
+  const r2 = record(dir, join(rounds, "r2.json"), evaluated({ failing: ["N8"] }));
+  const draft2 = readFileSync(join(dir, "index.md"));
+  const kept = await a4e(["revision", "--work-dir", dir, "--before", r1, "--snapshot", join(rounds, "s1"), "--after", r2]);
+  assert.equal(kept.code, 0, kept.stderr);
+  assert.equal(kept.stdout, "keep: resolves N4, and nothing that passed before fails now\nthe draft that stands is the revision (--after); the work folder is left as it is\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  assert.ok(readFileSync(join(dir, "index.md")).equals(draft2));
+  // Round 3: a revision that breaks C-S3 is discarded, and revision itself restores the round-2 draft.
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", join(rounds, "s2")])).code, 0);
+  edit(dir, "## Summary", "## Summary\n\n");
+  const r3 = record(dir, join(rounds, "r3.json"), scriptsFailed("C-S3"));
+  const discarded = await a4e(["revision", "--work-dir", dir, "--before", r2, "--snapshot", join(rounds, "s2"), "--after", r3]);
+  assert.equal(discarded.code, 0, discarded.stderr);
+  assert.equal(discarded.stdout, "discard: C-S3 passed before and fails now\nrestored 2 draft file(s) from the snapshot; runs, results and figures were not touched\nthe draft that stands is the one before the revision (--before), now back in the work folder\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  assert.ok(readFileSync(join(dir, "index.md")).equals(draft2), "the kept draft is back, byte for byte");
+  assert.ok(!readFileSync(join(dir, "index.md")).equals(draft1));
+  // A first round has no keep decision.
+  const fresh = await noteWork();
+  const first = await a4e(["revision", "--work-dir", fresh.dir, "--after", record(fresh.dir, join(fresh.project, "r.json"), evaluated({ score: 1 }))]);
+  assert.equal(first.stdout, "ready\n");
 });
 
-test("work snapshot refuses a target inside the work folder or one that exists; restore refuses a snapshot that changed", async () => {
-  const { project, dir } = await workFolder();
+test("a4e revision is bound to the draft: other contribution, other type, stale fingerprint, other standard, missing fields and uncovered checks are refused with their cause", async () => {
+  const { project, dir } = await noteWork();
+  const f = (name) => join(project, name);
+  const refused = async (args, pattern) => {
+    const r = await a4e(["revision", "--work-dir", dir, ...args]);
+    assert.equal(r.code, 2, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, pattern);
+    assert.equal(r.stdout, "");
+  };
+  // The reviewer's probe: a record typed by hand with nothing in it is not ready, it is refused.
+  writeFileSync(f("bare.json"), JSON.stringify({ schema: EVALUATION_SCHEMA, contribution: ID, type: "note", scriptFailures: [], failed: [], checks: [] }));
+  await refused(["--after", f("bare.json")], /--after is not a usable evaluation record: no fingerprint of the draft; no standard version and hash; no evaluated field/);
+  writeFileSync(f("notjson.json"), "{");
+  await refused(["--after", f("notjson.json")], /--after is not JSON/);
+  writeFileSync(f("other-shape.json"), JSON.stringify({ mode: "evaluator", findings: {} }));
+  await refused(["--after", f("other-shape.json")], /--after is not an evaluation record \(no "schema"/);
+  await refused(["--after", record(dir, f("other.json"), evaluated(), { contribution: "another-note" })], /--after is an evaluation of another-note, not of the work folder prompt-cache-evals/);
+  await refused(["--after", record(dir, f("tutorial.json"), evaluated(), { type: "tutorial" })], /Tutorials are not available/);
+  await refused(["--after", record(dir, f("old-standard.json"), evaluated(), { standard: { ...STANDARD, sha256: "0".repeat(64) } })], /--after was evaluated under version .* of the standard \(hash 000000000000\), and the plugin now has version/);
+  await refused(["--after", record(dir, f("old-version.json"), evaluated(), { standard: { ...STANDARD, criteria_version: "2000.1.1" } })], /under version 2000\.1\.1/);
+  const empty = evaluated();
+  await refused(["--after", record(dir, f("empty-checks.json"), { ...empty, checks: [] })], /--after has no answer for /);
+  await refused(["--after", record(dir, f("not-asked.json"), empty, { applicable: ["N4"] })], /does not cover the reviewer checks every note is asked/);
+  await refused(["--after", record(dir, f("strange.json"), empty, { applicable: [...reviewerIds, "X9"] })], /lists X9 among the checks asked/);
+  // A record of the draft before it was edited again (the reviewer's stale --after) is refused.
+  const stale = record(dir, f("stale.json"), evaluated());
+  edit(dir, "## Summary", "## Summary\n");
+  await refused(["--after", stale], /--after is not an evaluation of the work folder as it is now: the folder changed after it was evaluated/);
+  // --before of a different type, and a snapshot of another draft.
+  const snap = f("snap");
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", snap])).code, 0);
+  const now = record(dir, f("now.json"), evaluated());
+  const typed = record(dir, f("typed.json"), evaluated(), { type: "paper" });
+  await refused(["--before", typed, "--snapshot", snap, "--after", now], /--before is an evaluation of a paper, and the draft is now a note/);
+  const older = record(dir, f("older.json"), evaluated(), { fingerprint: `v1:${"1".repeat(64)}` });
+  await refused(["--before", older, "--snapshot", snap, "--after", now], /--snapshot is not the snapshot of the draft --before evaluated/);
+  const usage = await a4e(["revision", "--work-dir", dir, "--before", now, "--after", now]);
+  assert.equal(usage.code, 2);
+  assert.match(usage.stderr, /--before and --snapshot go together/);
+  assert.equal((await a4e(["revision", "--after", now])).code, 2, "--work-dir is required");
+  // The reviewer's other probe: --before with script failures, --after with another fingerprint and empty checks.
+  const scripts = record(dir, f("scripts.json"), scriptsFailed("C-S3"));
+  await refused(["--before", scripts, "--snapshot", snap, "--after", record(dir, f("hollow.json"), { ...empty, checks: [] }, { fingerprint: `v1:${"2".repeat(64)}` })], /--after is not an evaluation of the work folder as it is now/);
+});
+
+test("evaluate prepare --save on a draft with no type in its frontmatter writes a record revision can read, typed from a4e.yaml", async () => {
+  const { project, dir } = await noteWork();
+  edit(dir, "type: note\n", "");
+  const file = join(project, "rounds", "round-1.json");
+  const r = await a4e(["evaluate", "prepare", dir, "--handle", "nick-l", "--save", file], { home: join(project, "home"), exec: fakeExecForSave });
+  assert.equal(r.code, 1, r.stderr);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(saved.type, "note");
+  assert.ok(saved.scriptFailures.length > 0, "the missing type is itself a script failure the record carries");
+  const decision = await a4e(["revision", "--work-dir", dir, "--after", file]);
+  assert.equal(decision.code, 0, decision.stderr);
+  assert.match(decision.stdout, /^not ready: /);
+  // A folder with neither a type nor an a4e.yaml: --save is refused with the true cause, before prepare runs.
+  const bare = join(temp(), ID);
+  cpSync(VALID_NOTE, bare, { recursive: true });
+  edit(bare, "type: note\n", "");
+  const refused = await a4e(["evaluate", "prepare", bare, "--handle", "nick-l", "--save", join(project, "x.json")], { home: join(project, "home"), exec: fakeExecForSave });
+  assert.equal(refused.code, 2);
+  assert.match(refused.stderr, /the draft names no type in its frontmatter and the folder has no a4e\.yaml/);
+});
+
+const fakeExecForSave = async (cmd) => {
+  throw Object.assign(new Error(`${cmd} is not available in tests`), { code: "ENOENT" });
+};
+
+test("work snapshot and work restore bring the draft files back byte for byte and leave evidence added since", async () => {
+  const { project, dir } = await noteWork();
+  const snap = join(project, ".a4e", "write", ID, "round-1", "snapshot");
+  const made = await a4e(["work", "snapshot", dir, "--to", snap]);
+  assert.equal(made.code, 0, made.stderr);
+  assert.match(made.stdout, /^snapshot of \d draft file\(s\) in /);
+  const manifest = JSON.parse(readFileSync(join(snap, ".a4e-snapshot.json"), "utf8"));
+  assert.equal(manifest.contribution, ID);
+  assert.equal(manifest.fingerprint, checks.fingerprint(dir));
+  assert.ok(manifest.files.every((x) => ["index.md", "evidence/claims.yaml", "evidence/references.yaml"].includes(x.path)), "draft files only");
+  writeFileSync(join(dir, "index.md"), readFileSync(join(dir, "index.md"), "utf8").replace(/\n/g, "\r\n"));
+  const crlf = readFileSync(join(dir, "index.md"));
+  rmSync(join(snap), { recursive: true });
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", snap])).code, 0);
+  // A revision edits the draft and adds a reference; meanwhile a run record and a figure are added.
+  writeFileSync(join(dir, "index.md"), "revised\n");
+  const refsFile = join(dir, "evidence", "references.yaml");
+  const hadRefs = existsSync(refsFile);
+  writeFileSync(refsFile, `${hadRefs ? readFileSync(refsFile, "utf8") : ""}- key: added-later\n  title: "A source"\n  identifier: { kind: url, value: "https://example.org/a" }\n  checked: { status: unchecked }\n`);
+  mkdirSync(join(dir, "evidence", "runs"), { recursive: true });
+  writeFileSync(join(dir, "evidence", "runs", "late-run.yaml"), "id: late-run\n");
+  writeFileSync(join(dir, "figures", "late.png"), "png");
+  const restored = await a4e(["work", "restore", dir, "--from", snap]);
+  assert.equal(restored.code, 0, restored.stderr);
+  assert.match(restored.stdout, /^restored \d draft file\(s\) from the snapshot.*; runs, results and figures were not touched\nreferences removed with the draft: added-later \(add them again if the restored draft needs them\)\n$/);
+  assert.ok(readFileSync(join(dir, "index.md")).equals(crlf), "byte for byte, CRLF kept");
+  assert.equal(readFileSync(join(dir, "evidence", "runs", "late-run.yaml"), "utf8"), "id: late-run\n", "a run record added after the snapshot stays");
+  assert.ok(existsSync(join(dir, "figures", "late.png")), "a figure added after the snapshot stays");
+  assert.ok(existsSync(join(dir, "a4e.yaml")));
+  assert.deepEqual(readdirSync(join(dir, "..")).filter((n) => n.startsWith(".")), [], "no staging folder is left beside the work folder");
+});
+
+test("work snapshot and restore refuse a target or snapshot inside the work folder, another work folder's snapshot, and a snapshot that changed", async () => {
+  const { project, dir } = await noteWork();
   const inside = await a4e(["work", "snapshot", dir, "--to", join(dir, "snap")]);
   assert.equal(inside.code, 2);
   assert.match(inside.stderr, /must be outside the work folder/);
   const snap = join(project, "snap");
   assert.equal((await a4e(["work", "snapshot", dir, "--to", snap])).code, 0);
   assert.match((await a4e(["work", "snapshot", dir, "--to", snap])).stderr, /already exists/);
+  // The reviewer's probe: a snapshot moved inside the work folder is refused, and nothing is deleted.
+  const draft = readFileSync(join(dir, "index.md"));
+  cpSync(snap, join(dir, "figures", "snap"), { recursive: true });
+  const fromInside = await a4e(["work", "restore", dir, "--from", join(dir, "figures", "snap")]);
+  assert.equal(fromInside.code, 2);
+  assert.match(fromInside.stderr, /the snapshot is inside the work folder/);
+  assert.ok(existsSync(join(dir, "figures", "snap", "index.md")), "the snapshot inside is untouched");
+  assert.ok(readFileSync(join(dir, "index.md")).equals(draft));
+  // A snapshot of another work folder: a refusal, exit 1.
+  const other = await a4e(["work", "init", project, "--id", "another-note", "--type", "note"]);
+  const otherDir = other.stdout.trim();
+  const wrong = await a4e(["work", "restore", otherDir, "--from", snap]);
+  assert.equal(wrong.code, 1, wrong.stderr);
+  assert.match(wrong.stderr, /the snapshot is of the work folder prompt-cache-evals, not of another-note; nothing was restored/);
   writeFileSync(join(snap, "index.md"), "tampered");
-  const refused = await a4e(["work", "restore", dir, "--from", snap]);
-  assert.equal(refused.code, 2);
-  assert.match(refused.stderr, /changed after it was made/);
-  assert.equal(readFileSync(join(dir, "index.md"), "utf8"), "---\nid: my-note\n---\n\nFirst draft.\r\n", "nothing was touched");
-  assert.throws(() => snapshotWork(project, join(project, "x")), WriteError, "a folder without a4e.yaml is not a work folder");
-  assert.throws(() => restoreWork(dir, project), WriteError, "a folder that is not a snapshot");
+  const changed = await a4e(["work", "restore", dir, "--from", snap]);
+  assert.equal(changed.code, 2);
+  assert.match(changed.stderr, /changed after it was made/);
+  assert.ok(readFileSync(join(dir, "index.md")).equals(draft), "nothing was touched");
+  assert.throws(() => snapshotWork(project, join(project, "x"), { contribution: ID }), WriteError, "a folder without a4e.yaml is not a work folder");
+  assert.throws(() => restoreWork(dir, project, { contribution: ID }), WriteError, "a folder that is not a snapshot");
+});
+
+test("a path or key the safety scan flags is refused by kind before it is used, and never printed", async () => {
+  const { project, dir } = await noteWork();
+  const secret = "AKIAZ3MHALQ4QRT7XWBN";
+  const cases = [
+    ["work", "snapshot", dir, "--to", join(project, secret)],
+    ["work", "restore", dir, "--from", join(project, secret)],
+    ["revision", "--work-dir", dir, "--after", join(project, `${secret}.json`)],
+    ["revision", "--work-dir", dir, "--after", join(project, "a.json"), "--before", join(project, `${secret}.json`), "--snapshot", join(project, "s")],
+    ["revision", "--work-dir", dir, "--after", join(project, "a.json"), "--before", join(project, "b.json"), "--snapshot", join(project, secret)],
+    ["evaluate", "prepare", dir, "--handle", "nick-l", "--save", join(project, `${secret}.json`)],
+    ["evaluate", "finish", "--session", "x", "--output", join(project, "o.json"), "--save", join(project, `${secret}.json`)],
+    ["refs", dir, "--key", secret]
+  ];
+  writeFileSync(join(project, "o.json"), "{}");
+  for (const args of cases) {
+    const r = await a4e(args, { home: join(project, "home"), exec: fakeExecForSave, fetch: async () => { throw new Error("no request"); } });
+    assert.equal(r.code, 1, `${args.slice(0, 2).join(" ")}: ${r.stderr}`);
+    assert.match(r.stderr, /the safety scan found:\n  --?[a-z -]+: secret/);
+    assert.ok(!(r.stdout + r.stderr).includes(secret), "the value is never printed");
+  }
+  assert.ok(!existsSync(join(project, secret)) && !existsSync(join(project, `${secret}.json`)), "nothing was written");
 });
 
 const fakeExec = async (cmd) => {
@@ -260,7 +384,7 @@ test("evaluate prepare --save records the script findings of a round; a path ins
   const home = join(work, "home");
   const inside = await a4e(["evaluate", "prepare", dir, "--handle", "nick-l", "--save", join(dir, "round-1.json")], { home, exec: fakeExec });
   assert.equal(inside.code, 2);
-  assert.match(inside.stderr, /is inside/);
+  assert.match(inside.stderr, /is inside the work folder or the sandbox/);
   const file = join(work, "rounds", "round-1.json");
   const r = await a4e(["evaluate", "prepare", dir, "--handle", "nick-l", "--save", file], { home, exec: fakeExec });
   assert.equal(r.code, 1, r.stderr);
@@ -274,6 +398,7 @@ test("evaluate prepare --save records the script findings of a round; a path ins
   assert.equal(saved.evaluated, false);
   assert.ok(saved.scriptFailures.includes("C-S2"), JSON.stringify(saved.scriptFailures));
   assert.match(saved.fingerprint, /^v1:[0-9a-f]{64}$/);
+  assert.deepEqual(saved.standard, { criteria_version: standard.version.criteria_version, sha256: standard.sha256 });
   const again = await a4e(["evaluate", "prepare", dir, "--handle", "nick-l", "--save", file], { home, exec: fakeExec });
   assert.match(again.stderr, /already exists/, "each round saves to a new file");
 });
@@ -298,8 +423,16 @@ test("evaluate finish --save writes the round's evaluation record; a path in the
   writeFileSync(reply, JSON.stringify(answer));
   const refused = await a4e(["evaluate", "finish", "--session", sessionId, "--output", reply, "--save", join(sandboxPath(sessionId), "x.json")], { home, exec: fakeExec });
   assert.equal(refused.code, 2);
-  assert.match(refused.stderr, /is inside/);
+  assert.match(refused.stderr, /is inside the work folder or the sandbox/);
   assert.ok(existsSync(join(home, ".a4e", "sessions", `${sessionId}.json`)), "the session is still open");
+  // A record that cannot be written (its folder is a file) keeps the session too, so the round is not lost.
+  writeFileSync(join(work, "plain-file"), "x");
+  const blocked = join(work, "plain-file", "round-1.json");
+  const unwritable = await a4e(["evaluate", "finish", "--session", sessionId, "--output", reply, "--save", blocked], { home, exec: fakeExec });
+  assert.equal(unwritable.code, 2);
+  assert.match(unwritable.stderr, /the evaluation record could not be written to the --save path \([A-Z]+\); the session is kept: finish again with another --save\n$/);
+  assert.equal(unwritable.stdout, "");
+  assert.ok(existsSync(join(home, ".a4e", "sessions", `${sessionId}.json`)), "the session is still open after a failed write");
   const file = join(work, "rounds", "round-1.json");
   const done = await a4e(["evaluate", "finish", "--session", sessionId, "--output", reply, "--save", file], { home, exec: fakeExec });
   assert.equal(done.code, 1, done.stderr);
@@ -309,7 +442,10 @@ test("evaluate finish --save writes the round's evaluation record; a path in the
   assert.equal(saved.evaluated, true);
   assert.equal(saved.fingerprint, session.fingerprint);
   assert.deepEqual(saved.failed.map((f) => f.id), ["N8"]);
-  assert.deepEqual(saved, evaluationFromEvaluator({ contribution: ID, type: "note", fingerprint: session.fingerprint, findings: printed.findings }));
+  assert.deepEqual(saved, evaluationFromEvaluator({ session, findings: printed.findings }));
+  assert.deepEqual(saved.standard, { criteria_version: session.criteria_version, sha256: session.standard_sha256 });
+  assert.deepEqual(saved.applicable, session.applicable.filter((c) => c.kind === "reviewer").map((c) => c.id));
+  assert.ok(!existsSync(blocked));
   // ready() agrees with finish's own findings.ready.
   assert.equal(ready(saved, NOTE).ready, printed.findings.ready);
   assert.ok(!existsSync(sandboxDir), "finish removed the sandbox");
@@ -335,7 +471,7 @@ test("a4e refs --key resolves only that reference and leaves every other entry a
   const r = await a4e(["refs", dir, "--key", "second"], { fetch, sleep: fakeSleep, now: () => new Date("2026-12-03T10:00:00Z") });
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(calls, ["https://api.crossref.org/works/10.1000/second"]);
-  assert.match(r.stdout, /^second: resolved \(crossref\), metadata equivalent\nresults recorded in evidence\/references\.yaml\n1 reference: 1 resolved/);
+  assert.match(r.stdout, /^second: resolved \(crossref\), metadata equivalent\nresults recorded in evidence\/references\.yaml\n1 reference \(only --key second was checked\): 1 resolved/);
   const written = checks.parseYaml(readFileSync(file, "utf8"));
   assert.deepEqual(written[0].checked, { status: "resolved", method: "crossref", date: "2026-11-01", metadata: "equivalent" }, "the other entry is untouched");
   assert.equal(written[1].checked.status, "resolved");
@@ -343,4 +479,72 @@ test("a4e refs --key resolves only that reference and leaves every other entry a
   assert.equal(missing.code, 2);
   assert.match(missing.stderr, /no reference in evidence\/references\.yaml has the key "third"; add its entry first, with checked: \{ status: unchecked \}/);
   assert.equal(calls.length, 1, "nothing was sent for an unknown key");
+});
+
+test("refs --key writes the file exactly as a whole-file run would when the other entries are unchanged", async () => {
+  const fetch = async () => crossref();
+  const opts = { fetch, sleep: fakeSleep, now: () => new Date("2026-12-03T10:00:00Z") };
+  const make = () => {
+    const dir = temp();
+    mkdirSync(join(dir, "evidence"));
+    const done = entry("first", "10.1000/first").replace("    status: unchecked\n", "    status: resolved\n    method: crossref\n    date: 2026-12-03\n    metadata: equivalent\n");
+    writeFileSync(join(dir, "evidence", "references.yaml"), `# sources\n${done}${entry("second", "10.1000/second")}`);
+    return dir;
+  };
+  const one = make();
+  const all = make();
+  assert.equal((await a4e(["refs", one, "--key", "second"], opts)).code, 0);
+  assert.equal((await a4e(["refs", all], opts)).code, 0);
+  assert.equal(readFileSync(join(one, "evidence", "references.yaml"), "utf8"), readFileSync(join(all, "evidence", "references.yaml"), "utf8"));
+});
+
+test("restore leaves the work folder byte for byte as it was when the swap fails, prints no raw file system text and leaves nothing beside it", async () => {
+  const { project, dir } = await noteWork();
+  const snap = join(project, "snap");
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", snap])).code, 0);
+  edit(dir, "## Summary", "## Summary\n");
+  const before = readFileSync(join(dir, "index.md"));
+  const beside = () => readdirSync(join(dir, "..")).filter((n) => n.startsWith("."));
+  const failing = (which) => {
+    let n = 0;
+    return (from, to) => {
+      n += 1;
+      if (n === which) throw Object.assign(new Error(`EPERM: operation not permitted, rename '${from}' -> '${to}'`), { code: "EPERM" });
+      return renameSync(from, to);
+    };
+  };
+  for (const which of [1, 2]) {
+    const err = (() => {
+      try {
+        restoreWork(dir, snap, { contribution: ID, rename: failing(which) });
+      } catch (e) {
+        return e;
+      }
+      return null;
+    })();
+    assert.ok(err instanceof WriteError, `rename ${which}: a WriteError`);
+    assert.match(err.message, /nothing was restored \(EPERM\)$/);
+    assert.doesNotMatch(err.message, /operation not permitted|->/, "no raw file system text");
+    assert.ok(readFileSync(join(dir, "index.md")).equals(before), `rename ${which}: the folder is as it was`);
+    assert.deepEqual(beside(), [], `rename ${which}: nothing is left beside the folder`);
+  }
+  // The old copy that cannot be removed after a successful swap is reported, not thrown.
+  const done = restoreWork(dir, snap, { contribution: ID, remove: () => { throw Object.assign(new Error("EBUSY: resource busy"), { code: "EBUSY" }); } });
+  assert.match(done.leftover, /\.prompt-cache-evals\.before-restore-[0-9a-f]+$/);
+  rmSync(done.leftover, { recursive: true, force: true });
+});
+
+test("a discard whose restore cannot run says the decision, that the revision is still in the folder, and how to go on", async () => {
+  const { project, dir } = await noteWork();
+  const kept = record(dir, join(project, "r1.json"), evaluated({ failing: ["N8"] }));
+  // A snapshot inside the work folder passes the snapshot checks and is refused by the restore.
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", join(project, "s1")])).code, 0);
+  cpSync(join(project, "s1"), join(dir, "figures", "s1"), { recursive: true });
+  const revised = record(dir, join(project, "r2.json"), scriptsFailed("C-S3"));
+  const before = readFileSync(join(dir, "index.md"));
+  const r = await a4e(["revision", "--work-dir", dir, "--before", kept, "--snapshot", join(dir, "figures", "s1"), "--after", revised]);
+  assert.equal(r.code, 2);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /^a4e: discard: C-S3 passed before and fails now; the restore did not run, so the discarded revision is still in the work folder: the snapshot is inside the work folder .*; fix that and run the same revision command again\n$/);
+  assert.ok(readFileSync(join(dir, "index.md")).equals(before));
 });

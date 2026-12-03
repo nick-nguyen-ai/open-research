@@ -8,16 +8,32 @@
 // `scriptFailures` holds the id of every script finding (its check, or its rule when it has no check). `checks` and
 // `dimensions` are present only when the Evaluator ran: when a script check fails, `evaluate prepare` refuses and no
 // reviewer check is answered, so an Evaluation without `checks` says nothing about the reviewer checks.
+//
+// A saved record also says which draft and which standard it is about: `contribution`, `type`, `fingerprint` (the
+// work folder's content fingerprint when it was evaluated), `standard` ({ criteria_version, sha256 }) and, when the
+// Evaluator ran, `applicable` (the reviewer checks it was asked). `bindRecord` checks these against the work folder
+// and the plugin's standard as they are now. That ties a record to a draft and a standard; it cannot prove that an
+// Evaluator wrote the answers in it, which is the same limit a scorecard has.
 import { createHash, randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 export const EVALUATION_SCHEMA = "a4e/evaluation@1";
 export const SNAPSHOT_MANIFEST = ".a4e-snapshot.json";
 const SNAPSHOT_SCHEMA = "a4e/snapshot@1";
+const FINGERPRINT = /^v1:[0-9a-f]{64}$/;
+
+// The files of a work folder the Write skill edits: the draft. A snapshot holds these and nothing else, so a restore
+// never touches what Implement or the person put in the folder (a4e.yaml, evidence/runs/, evidence/results/,
+// figures/, artifacts), even when it was added after the snapshot.
+export const DRAFT_FILES = ["index.md", "evidence/claims.yaml", "evidence/references.yaml"];
 
 // A problem the person (or the skill) can fix: the a4e command prints the message and exits 2.
 export class WriteError extends Error {}
+// A refusal of a well-formed request (a value the safety scan flags, a snapshot of another work folder): exit 1.
+export class WriteRefusal extends WriteError {
+  refusal = true;
+}
 
 const unique = (list) => [...new Set(list)];
 const failingIds = (e) => new Set([...(e.scriptFailures ?? []), ...(e.failed ?? []).map((f) => f.id)]);
@@ -95,166 +111,299 @@ export function mustPassIds(standard, typeCfg) {
   return new Set([...checks, ...Object.keys(typeCfg.dimension_minimums ?? {})]);
 }
 
+const standardOf = (standard) => ({ criteria_version: standard.version.criteria_version, sha256: standard.sha256 });
+
 // The evaluation record of a round whose script checks failed (`evaluate prepare` returned script-findings).
-export function evaluationFromFindings({ contribution, type, fingerprint = null, findings }) {
+export function evaluationFromFindings({ contribution, type, fingerprint, standard, findings }) {
   return {
-    schema: EVALUATION_SCHEMA, contribution, type, fingerprint, evaluated: false,
+    schema: EVALUATION_SCHEMA, contribution, type, fingerprint, standard: standardOf(standard), evaluated: false,
     scriptFailures: unique(findings.map((f) => f.check ?? f.rule)),
     scriptFindings: findings.map(({ file, rule, check, line, message, fix }) => ({ file, rule, ...(check ? { check } : {}), ...(line ? { line } : {}), message, fix })),
     failed: []
   };
 }
 
-// The evaluation record of a round the Evaluator answered (`evaluate finish` in evaluator mode).
-export function evaluationFromEvaluator({ contribution, type, fingerprint, findings }) {
+// The evaluation record of a round the Evaluator answered (`evaluate finish` in evaluator mode), from its session.
+export function evaluationFromEvaluator({ session, findings }) {
   const { checks, dimensions, failed, ready_by_checks: readyByChecks, ready: isReady, reviewer } = findings;
   return {
-    schema: EVALUATION_SCHEMA, contribution, type, fingerprint, evaluated: true, scriptFailures: [], scriptFindings: [],
-    checks, dimensions, failed, ready_by_checks: readyByChecks, ready: isReady, reviewer
+    schema: EVALUATION_SCHEMA, contribution: session.contribution_id, type: session.type, fingerprint: session.fingerprint,
+    standard: { criteria_version: session.criteria_version, sha256: session.standard_sha256 }, evaluated: true,
+    applicable: session.applicable.filter((c) => c.kind === "reviewer").map((c) => c.id),
+    scriptFailures: [], scriptFindings: [], checks, dimensions, failed, ready_by_checks: readyByChecks, ready: isReady, reviewer
   };
 }
 
-// Reads an evaluation record a round saved. Throws WriteError when the file is not one.
-export function readEvaluation(file) {
+// Reads an evaluation record a round saved. Throws WriteError naming what is wrong with the file.
+export function readEvaluation(file, label = file) {
+  const refuse = (why) => new WriteError(`${label} ${why}`);
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    throw refuse("cannot be read: name a file that --save wrote");
+  }
   let data;
   try {
-    data = JSON.parse(readFileSync(file, "utf8"));
+    data = JSON.parse(text);
   } catch {
-    throw new WriteError(`${file} is not an evaluation record: save one with --save on evaluate prepare or evaluate finish`);
+    throw refuse("is not JSON, so it is not an evaluation record: save one with --save on evaluate prepare or evaluate finish");
   }
-  const ok = data && data.schema === EVALUATION_SCHEMA && typeof data.type === "string" && typeof data.contribution === "string"
-    && Array.isArray(data.scriptFailures) && data.scriptFailures.every((id) => typeof id === "string")
-    && Array.isArray(data.failed) && data.failed.every((f) => typeof f?.id === "string" && typeof f?.kind === "string")
-    && (data.checks === undefined || Array.isArray(data.checks));
-  if (!ok) throw new WriteError(`${file} is not an evaluation record: save one with --save on evaluate prepare or evaluate finish`);
+  if (data === null || typeof data !== "object" || Array.isArray(data) || data.schema !== EVALUATION_SCHEMA) {
+    throw refuse(`is not an evaluation record (no "schema": "${EVALUATION_SCHEMA}"): save one with --save on evaluate prepare or evaluate finish`);
+  }
+  const problems = [];
+  if (typeof data.contribution !== "string" || data.contribution === "") problems.push("no contribution");
+  if (typeof data.type !== "string" || data.type === "") problems.push("no type");
+  if (typeof data.fingerprint !== "string" || !FINGERPRINT.test(data.fingerprint)) problems.push("no fingerprint of the draft");
+  if (typeof data.standard?.criteria_version !== "string" || typeof data.standard?.sha256 !== "string") problems.push("no standard version and hash");
+  if (!Array.isArray(data.scriptFailures) || !data.scriptFailures.every((id) => typeof id === "string")) problems.push("no list of script failures");
+  if (!Array.isArray(data.failed) || !data.failed.every((f) => typeof f?.id === "string" && typeof f?.kind === "string")) problems.push("no list of failed items");
+  if (typeof data.evaluated !== "boolean") problems.push("no evaluated field");
+  else if (data.evaluated) {
+    if (!Array.isArray(data.checks) || !data.checks.every((c) => typeof c?.id === "string")) problems.push("evaluated is true but there is no list of answered checks");
+    if (!Array.isArray(data.applicable) || !data.applicable.every((id) => typeof id === "string")) problems.push("evaluated is true but there is no list of the checks the Evaluator was asked");
+    if (data.scriptFailures?.length) problems.push("evaluated is true but script failures are listed");
+  } else if (data.checks !== undefined) problems.push("evaluated is false but checks are listed");
+  if (problems.length) throw refuse(`is not a usable evaluation record: ${problems.join("; ")}`);
   return data;
 }
 
-// True when `inner` is `outer` or inside it (both resolved).
+// Checks that a record is about this draft and this standard. `now` is { contribution, type, fingerprint (or null
+// when the record need not be the folder's current content), standard, applicable (the reviewer check ids that
+// apply now, or null), typeReviewerIds, alwaysReviewerIds }. Throws WriteError with the true cause.
+export function bindRecord(record, label, now) {
+  if (record.contribution !== now.contribution) {
+    throw new WriteError(`${label} is an evaluation of ${record.contribution}, not of the work folder ${now.contribution}; name a record of this draft`);
+  }
+  if (record.standard.criteria_version !== now.standard.criteria_version || record.standard.sha256 !== now.standard.sha256) {
+    throw new WriteError(`${label} was evaluated under version ${record.standard.criteria_version} of the standard (hash ${record.standard.sha256.slice(0, 12)}), and the plugin now has version ${now.standard.criteria_version} (hash ${now.standard.sha256.slice(0, 12)}); evaluate the draft again`);
+  }
+  if (now.type !== undefined && record.type !== now.type) {
+    throw new WriteError(`${label} is an evaluation of a ${record.type}, and the draft is now a ${now.type}; evaluate the draft again`);
+  }
+  if (now.fingerprint !== null && now.fingerprint !== undefined && record.fingerprint !== now.fingerprint) {
+    throw new WriteError(`${label} is not an evaluation of the work folder as it is now: the folder changed after it was evaluated (its fingerprint differs); evaluate the draft again`);
+  }
+  if (record.evaluated) {
+    const asked = new Set(record.applicable);
+    const strange = record.applicable.filter((id) => !now.typeReviewerIds.has(id));
+    if (strange.length) throw new WriteError(`${label} lists ${strange.join(", ")} among the checks asked, which are not reviewer checks of a ${record.type}; evaluate the draft again`);
+    const left = [...now.alwaysReviewerIds].filter((id) => !asked.has(id));
+    if (left.length) throw new WriteError(`${label} does not cover the reviewer checks every ${record.type} is asked: ${left.join(", ")} missing; evaluate the draft again`);
+    if (now.applicable) {
+      const missing = now.applicable.filter((id) => !asked.has(id));
+      const extra = record.applicable.filter((id) => !now.applicable.includes(id));
+      if (missing.length || extra.length) throw new WriteError(`${label} was asked other reviewer checks than apply to the draft now (${[...missing.map((id) => `${id} not asked`), ...extra.map((id) => `${id} does not apply`)].join(", ")}); evaluate the draft again`);
+    }
+    const answeredIds = new Set(record.checks.map((c) => c.id));
+    const unanswered = record.applicable.filter((id) => !answeredIds.has(id));
+    if (unanswered.length) throw new WriteError(`${label} has no answer for ${unanswered.join(", ")}; evaluate the draft again`);
+  }
+}
+
+// `path` with every folder that exists resolved through links and junctions (realpath), the rest joined on, so an
+// inside check cannot be got past with a junction or a link.
+export function realPath(path) {
+  let at = resolve(path);
+  const rest = [];
+  for (;;) {
+    try {
+      return join(realpathSync.native(at), ...rest);
+    } catch {
+      const up = dirname(at);
+      if (up === at) return join(at, ...rest);
+      rest.unshift(basename(at));
+      at = up;
+    }
+  }
+}
+
+// True when `inner` is `outer` or inside it, both read through realPath.
 export const isInside = (inner, outer) => {
-  const rel = relative(resolve(outer), resolve(inner));
+  const rel = relative(realPath(outer), realPath(inner));
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };
 
 // Checks a --save path before anything runs: a new file, not inside any of `forbidden` folders. Returns it resolved.
-export function checkSavePath(path, forbidden) {
+export function checkSavePath(path, forbidden, label = path) {
   const file = resolve(path);
   for (const dir of forbidden) {
-    if (isInside(file, dir)) throw new WriteError(`--save ${path} is inside ${dir}; save the evaluation outside the work folder and the sandbox, for example under .a4e/write/<id>/`);
+    if (isInside(file, dir)) throw new WriteError(`--save ${label} is inside the work folder or the sandbox; save the evaluation outside them, for example under .a4e/write/<id>/`);
   }
-  if (existsSync(file)) throw new WriteError(`--save ${path}: ${file} already exists; each round saves to a new file`);
+  if (existsSync(file)) throw new WriteError(`--save ${label} already exists; each round saves to a new file`);
   return file;
 }
 
-// Writes an evaluation record to a path checkSavePath accepted (exclusive create; parent folders made).
-export function saveEvaluation(file, record) {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
+// Writes an evaluation record to a path checkSavePath accepted (exclusive create; parent folders made). A failure is
+// a WriteError naming only the file label and the error code, never the raw message.
+export function saveEvaluation(file, record, label = file) {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
+  } catch (err) {
+    throw new WriteError(`the evaluation record could not be written to ${label} (${err?.code ?? "write failed"})`);
+  }
 }
 
 // ---- snapshots ----------------------------------------------------------------------------------------------------
 
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+const fsFailure = (what, err) => new WriteError(`${what} (${err?.code ?? "file system error"})`);
 
-// Every file under `dir` as [{ path (with /), sha256 of the raw bytes }], sorted; `skip` names top-level entries to
-// leave out. A symbolic link anywhere is refused: a snapshot holds only plain files.
-function filesOf(dir, skip = []) {
-  const out = [];
+// Every file under `dir` as [{ path (with /), sha256 of the raw bytes }], sorted, and every folder as a list of
+// paths; `skip` names top-level entries to leave out. A symbolic link anywhere is refused: a work folder holds plain
+// files only.
+function treeOf(dir, skip = []) {
+  const files = [];
+  const folders = [];
   const walk = (sub) => {
     for (const name of readdirSync(join(dir, sub)).sort()) {
       const rel = sub ? `${sub}/${name}` : name;
       if (!sub && skip.includes(name)) continue;
       const info = lstatSync(join(dir, rel));
-      if (info.isSymbolicLink()) throw new WriteError(`${rel} in ${dir} is a symbolic link; a work folder holds plain files only`);
-      if (info.isDirectory()) walk(rel);
-      else if (info.isFile()) out.push({ path: rel, sha256: sha256(join(dir, rel)) });
-      else throw new WriteError(`${rel} in ${dir} is not a file or folder`);
+      if (info.isSymbolicLink()) throw new WriteError(`${rel} in the folder is a symbolic link; a work folder holds plain files only`);
+      if (info.isDirectory()) {
+        folders.push(rel);
+        walk(rel);
+      } else if (info.isFile()) files.push({ path: rel, sha256: sha256(join(dir, rel)) });
+      else throw new WriteError(`${rel} in the folder is not a file or folder`);
     }
   };
   walk("");
+  const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return { files: files.sort((a, b) => order(a.path, b.path)), folders: folders.sort(order) };
+}
+
+const isWorkFolder = (dir) => {
+  try {
+    return lstatSync(dir).isDirectory() && lstatSync(join(dir, "a4e.yaml")).isFile();
+  } catch {
+    return false;
+  }
+};
+
+// The draft files of a work folder as [{ path, sha256 }], each a plain file.
+function draftOf(dir) {
+  const out = [];
+  for (const path of DRAFT_FILES) {
+    let info;
+    try {
+      info = lstatSync(join(dir, path));
+    } catch {
+      continue;
+    }
+    if (!info.isFile()) throw new WriteError(`${path} in the work folder is not a plain file`);
+    out.push({ path, sha256: sha256(join(dir, path)) });
+  }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-const isWorkFolder = (dir) => existsSync(join(dir, "a4e.yaml")) && lstatSync(dir).isDirectory();
-
-// Copies the whole work folder (a4e.yaml included) to `to`, a new folder outside it, byte for byte, with a manifest of
-// every file's hash. Returns { to, files }.
-export function snapshotWork(workDir, to) {
+// Copies the draft files of a work folder (DRAFT_FILES) to `to`, a new folder outside it, byte for byte, with a
+// manifest naming the contribution, the folder's fingerprint (or null) and every file's hash. Returns { to, files }.
+export function snapshotWork(workDir, to, { contribution, fingerprint = null }) {
   const from = resolve(workDir);
   const dest = resolve(to);
-  if (!existsSync(from) || !isWorkFolder(from)) throw new WriteError(`${workDir} is not a work folder (no a4e.yaml in it)`);
-  if (isInside(dest, from) || isInside(from, dest)) throw new WriteError(`--to ${to} must be outside the work folder, for example .a4e/write/<id>/round-<n>/snapshot`);
-  if (existsSync(dest)) throw new WriteError(`--to ${to}: ${dest} already exists; each snapshot goes to a new folder`);
-  const files = filesOf(from);
+  if (!isWorkFolder(from)) throw new WriteError(`the work folder is not one (no a4e.yaml in it)`);
+  if (isInside(dest, from) || isInside(from, dest)) throw new WriteError(`--to must be outside the work folder, for example .a4e/write/<id>/round-<n>/snapshot`);
+  if (existsSync(dest)) throw new WriteError(`--to names a folder that already exists; each snapshot goes to a new folder`);
+  const files = draftOf(from);
   const staging = `${dest}.${randomBytes(6).toString("hex")}.partial`;
   try {
+    mkdirSync(staging, { recursive: true });
     for (const f of files) {
       mkdirSync(dirname(join(staging, f.path)), { recursive: true });
       copyFileSync(join(from, f.path), join(staging, f.path));
     }
-    mkdirSync(staging, { recursive: true });
-    writeFileSync(join(staging, SNAPSHOT_MANIFEST), `${JSON.stringify({ schema: SNAPSHOT_SCHEMA, files }, null, 2)}\n`);
-    const copied = filesOf(staging, [SNAPSHOT_MANIFEST]);
-    if (JSON.stringify(copied) !== JSON.stringify(files)) throw new WriteError(`the work folder changed while it was copied; nothing was kept, snapshot again`);
-    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(join(staging, SNAPSHOT_MANIFEST), `${JSON.stringify({ schema: SNAPSHOT_SCHEMA, contribution, fingerprint, files }, null, 2)}\n`);
+    if (JSON.stringify(treeOf(staging, [SNAPSHOT_MANIFEST]).files) !== JSON.stringify(files)) throw new WriteError(`the draft changed while it was copied; nothing was kept, snapshot again`);
     renameSync(staging, dest);
   } catch (err) {
     rmSync(staging, { recursive: true, force: true });
-    throw err;
+    if (err instanceof WriteError) throw err;
+    throw fsFailure("the snapshot could not be written; nothing was kept", err);
   }
   return { to: dest, files: files.length };
 }
 
-// Makes the work folder hold exactly what the snapshot holds: every file written back byte for byte, every file the
-// snapshot does not have removed, then folders left empty removed. The snapshot is checked against its manifest
-// first and the work folder against it after. Returns { files, removed }.
-export function restoreWork(workDir, from) {
-  const work = resolve(workDir);
+// Reads and verifies a snapshot: its manifest, and every file against it. Returns the manifest.
+export function readSnapshot(from) {
   const snap = resolve(from);
-  if (!existsSync(work) || !isWorkFolder(work)) throw new WriteError(`${workDir} is not a work folder (no a4e.yaml in it)`);
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(join(snap, SNAPSHOT_MANIFEST), "utf8"));
   } catch {
-    throw new WriteError(`${from} is not a snapshot made by work snapshot (no readable ${SNAPSHOT_MANIFEST})`);
+    throw new WriteError(`the snapshot folder was not made by work snapshot (no readable ${SNAPSHOT_MANIFEST})`);
   }
-  if (manifest?.schema !== SNAPSHOT_SCHEMA || !Array.isArray(manifest.files)) throw new WriteError(`${from} is not a snapshot made by work snapshot`);
-  if (JSON.stringify(filesOf(snap, [SNAPSHOT_MANIFEST])) !== JSON.stringify(manifest.files)) {
-    throw new WriteError(`the snapshot ${from} changed after it was made; it cannot be restored from`);
+  if (manifest?.schema !== SNAPSHOT_SCHEMA || typeof manifest.contribution !== "string" || !Array.isArray(manifest.files)
+    || !manifest.files.every((f) => DRAFT_FILES.includes(f?.path) && typeof f.sha256 === "string")) {
+    throw new WriteError(`the snapshot folder was not made by this version of work snapshot`);
   }
-  if (!manifest.files.some((f) => f.path === "a4e.yaml")) throw new WriteError(`${from} is not a snapshot of a work folder (no a4e.yaml)`);
-  const wanted = new Map(manifest.files.map((f) => [f.path, f.sha256]));
-  const current = filesOf(work);
-  let removed = 0;
-  for (const f of current) {
-    if (!wanted.has(f.path)) {
-      rmSync(join(work, f.path));
-      removed += 1;
-    }
+  if (JSON.stringify(treeOf(snap, [SNAPSHOT_MANIFEST]).files) !== JSON.stringify(manifest.files)) {
+    throw new WriteError(`the snapshot changed after it was made; it cannot be restored from`);
   }
-  for (const f of manifest.files) {
-    const target = join(work, f.path);
-    if (current.some((c) => c.path === f.path && c.sha256 === f.sha256)) continue;
-    mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(join(snap, f.path), target);
-  }
-  removeEmptyFolders(work, wanted);
-  if (JSON.stringify(filesOf(work)) !== JSON.stringify(manifest.files)) throw new WriteError(`the work folder does not match the snapshot after the restore; something else is editing it`);
-  return { files: manifest.files.length, removed };
+  return manifest;
 }
 
-// Removes folders under `dir` left with no file, except those that lead to a snapshot file and the work folder's
-// own evidence/ and figures/.
-function removeEmptyFolders(dir, wanted) {
-  const keep = new Set(["evidence", "figures"]);
-  const visit = (sub) => {
-    for (const name of readdirSync(join(dir, sub))) {
-      const rel = sub ? `${sub}/${name}` : name;
-      if (!lstatSync(join(dir, rel)).isDirectory()) continue;
-      visit(rel);
-      if (!sub && keep.has(name)) continue;
-      if (readdirSync(join(dir, rel)).length === 0 && ![...wanted.keys()].some((p) => p.startsWith(`${rel}/`))) rmdirSync(join(dir, rel));
+// Puts the draft files of a snapshot back in the work folder, byte for byte; a draft file the snapshot does not hold
+// is removed. Nothing else in the folder is touched. The restored folder is built beside the work folder, checked,
+// then swapped in, so a failure leaves the folder as it was. Refuses a snapshot inside the work folder (or the work
+// folder inside it) and, as a WriteRefusal, a snapshot of another contribution. Returns { files, removed: [path],
+// leftover? }: `leftover` names the old copy of the folder when it could not be removed after the swap. `rename` and
+// `remove` are injected by tests to make the swap fail.
+export function restoreWork(workDir, from, { contribution, rename = renameSync, remove = (path) => rmSync(path, { recursive: true, force: true }) }) {
+  const work = resolve(workDir);
+  const snap = resolve(from);
+  if (!isWorkFolder(work)) throw new WriteError(`the work folder is not one (no a4e.yaml in it)`);
+  if (isInside(snap, work) || isInside(work, snap)) throw new WriteError(`the snapshot is inside the work folder (or holds it); a snapshot is restored only from outside the folder`);
+  const manifest = readSnapshot(snap);
+  if (manifest.contribution !== contribution) {
+    throw new WriteRefusal(`the snapshot is of the work folder ${manifest.contribution}, not of ${contribution}; nothing was restored`);
+  }
+  const current = treeOf(work);
+  const wanted = new Map(manifest.files.map((f) => [f.path, f.sha256]));
+  const removed = current.files.filter((f) => DRAFT_FILES.includes(f.path) && !wanted.has(f.path)).map((f) => f.path);
+  const expected = [...current.files.filter((f) => !DRAFT_FILES.includes(f.path)), ...manifest.files]
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const tag = randomBytes(6).toString("hex");
+  const staging = join(dirname(work), `.${basename(work)}.restore-${tag}`);
+  const old = join(dirname(work), `.${basename(work)}.before-restore-${tag}`);
+  try {
+    mkdirSync(staging);
+    for (const folder of current.folders) mkdirSync(join(staging, folder), { recursive: true });
+    for (const f of current.files) if (!DRAFT_FILES.includes(f.path)) copyFileSync(join(work, f.path), join(staging, f.path));
+    for (const f of manifest.files) {
+      mkdirSync(dirname(join(staging, f.path)), { recursive: true });
+      copyFileSync(join(snap, f.path), join(staging, f.path));
     }
-  };
-  visit("");
+    if (JSON.stringify(treeOf(staging).files) !== JSON.stringify(expected)) throw new WriteError("the restored copy does not match the snapshot; nothing was restored");
+    if (JSON.stringify(treeOf(work).files) !== JSON.stringify(current.files)) throw new WriteError("the work folder changed during the restore; nothing was restored, restore again");
+  } catch (err) {
+    rmSync(staging, { recursive: true, force: true });
+    if (err instanceof WriteError) throw err;
+    throw fsFailure("the restore could not build the restored copy; nothing was restored", err);
+  }
+  try {
+    rename(work, old);
+  } catch (err) {
+    rmSync(staging, { recursive: true, force: true });
+    throw fsFailure("the work folder could not be replaced (a file in it may be open in another program); nothing was restored", err);
+  }
+  try {
+    rename(staging, work);
+  } catch (err) {
+    try {
+      renameSync(old, work);
+    } catch (back) {
+      throw fsFailure(`the restored copy could not be put in place, and the work folder could not be moved back: it is now ${basename(old)} beside the work folder's place; rename it back by hand`, back);
+    }
+    rmSync(staging, { recursive: true, force: true });
+    throw fsFailure("the restored copy could not be put in place; the work folder is as it was, nothing was restored", err);
+  }
+  try {
+    remove(old);
+  } catch {
+    return { files: manifest.files.length, removed, leftover: old };
+  }
+  return { files: manifest.files.length, removed };
 }

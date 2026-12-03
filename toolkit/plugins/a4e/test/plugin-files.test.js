@@ -99,8 +99,10 @@ test("registration-check.md records the commands and the Claude Code version", (
 });
 
 test("no file in the plugin folder uses an em dash", () => {
+  // evals/results/ holds the eval tool's own reports (git-ignored, written by `claude plugin eval`), not plugin text.
+  const generated = new Set([plugin("node_modules"), plugin(join("evals", "results"))].map((p) => join(p)));
   const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? (e.name === "node_modules" ? [] : walk(join(d, e.name))) : [join(d, e.name)]);
+    e.isDirectory() ? (generated.has(join(d, e.name)) || e.name === "node_modules" ? [] : walk(join(d, e.name))) : [join(d, e.name)]);
   for (const f of walk(plugin("."))) {
     if (/\.(png|jpg|woff2?)$/.test(f)) continue;
     assert.ok(!readFileSync(f, "utf8").includes(String.fromCharCode(0x2014)), `${f} contains an em dash`);

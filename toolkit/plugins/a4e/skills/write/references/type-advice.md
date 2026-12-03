@@ -28,7 +28,11 @@ When the person names a type, answer the boundary question for that type against
 - If it holds, agree in one sentence and name the evidence: "I agree: this is a Technical report. You measured the old and the new pipeline on the same 500 tickets."
 - If it does not hold, say so plainly and why, name the type you would choose instead, and leave the choice to them: "I would not call this a Paper yet: there is no baseline run under the same conditions and no ablation. As it stands it fits a Technical report. You decide."
 
-Never agree to a type to please the person, and never refuse to draft because they chose differently. If the decided type is not available in this version, `work init` prints the standard's message (SKILL.md step 2): show that line, and do not write your own wording of it.
+Never agree to a type to please the person, and never refuse to draft because they chose differently.
+
+## When the type is not available
+
+When the type that fits best is not available in this version, check before you stop whether the evidence also supports an available type, by the same boundary questions. If it does, say so once and offer it: "Your before and after measurement also supports a Note on its main finding, which this version offers, and a Note can be upgraded later." The person decides. If they keep the type that is not available, `work init` prints the standard's message (SKILL.md step 2): show that line, do not write your own wording of it, and stop.
 
 ## Upgrade paths
 

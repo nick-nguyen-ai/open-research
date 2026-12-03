@@ -86,6 +86,10 @@ test("the skill states the absent, never estimated rule", () => {
   for (const file of [SKILL, FORMAT]) {
     assert.ok(flat(read(file)).includes("A metric the person asks for that no file holds is reported as absent, never estimated."), `${file}: absent, never estimated`);
   }
+  // A worked-out number is computed by nobody downstream either: Write writes only registered values.
+  const skill = flat(read(SKILL));
+  assert.ok(skill.includes("The Write skill does not compute it either: a number goes in a draft only when it is a registered value."));
+  assert.doesNotMatch(skill, /Write skill may compute/);
 });
 
 test("the skill keeps to the named folders, writes only under .a4e/briefs/, and states the superseded and conflict rules", () => {

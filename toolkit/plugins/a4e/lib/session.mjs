@@ -487,14 +487,16 @@ function readOutputs(checks, session, outputs) {
   });
 }
 
-// finish({ sessionId, outputs, mode?, home?, pluginDir?, now?, exec?, beforeOutputs? }) -> (exec answers
-// `claude --version`; mode, when given, must be the session's; beforeOutputs(session) runs once the session is verified)
+// finish({ sessionId, outputs, mode?, home?, pluginDir?, now?, exec?, beforeOutputs?, beforeDiscard? }) -> (exec
+// answers `claude --version`; mode, when given, must be the session's; beforeOutputs(session) runs once the session is
+// verified; in evaluator mode beforeDiscard(session, findings) runs before the session is removed, and a throw from
+// either keeps the session)
 //   { mode: "review", scorecard, file }
 //   | { mode: "evaluator", findings: { checks, dimensions, failed, ready_by_checks, ready, reviewer } }
 // Uses only the session's frozen values (N01). Throws SessionError when the session cannot be used (it is then
 // removed with its sandbox, except for a mode mismatch or a reviews/ that is not a folder) and ReviewOutputError
 // when an output is not usable (nothing is written and the session stays for a retry).
-export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGIN_DIR, now = new Date(), exec = defaultExec, beforeOutputs } = {}) {
+export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGIN_DIR, now = new Date(), exec = defaultExec, beforeOutputs, beforeDiscard } = {}) {
   const checks = await loadChecks(pluginDir);
   const found = readSessionFile(checks, home, sessionId);
   const { session, sandbox } = found;
@@ -536,8 +538,11 @@ export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGI
     const result = checks.evaluate(typeCfg, session.applicable, reviewers[0]);
     // Ready: no must-pass check failed and no dimension is below its minimum (ready_by_checks covers checks only).
     const ready = result.ready_by_checks && !result.failed.some((f) => f.kind === "dimension");
+    const findings = { ...result, ready, reviewer: reviewers[0] };
+    // The caller keeps what it needs (the a4e command saves the round's record) while the session still exists.
+    if (beforeDiscard) beforeDiscard(session, findings);
     discard(found);
-    return { mode: "evaluator", findings: { ...result, ready, reviewer: reviewers[0] } };
+    return { mode: "evaluator", findings };
   }
 
   const result = checks.combine(typeCfg, session.applicable, reviewers);

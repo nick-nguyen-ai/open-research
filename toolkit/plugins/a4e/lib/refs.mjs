@@ -648,7 +648,7 @@ export async function resolveReferences(dir, { fetch, hosts, now = () => new Dat
   }
   if (valueHits.length) throw new SafetyError(valueHits);
   if (key !== undefined && !entries.some((entry) => entry.key === key)) {
-    const named = scanText(String(key), safety).length ? "the key given (withheld by the safety scan)" : `"${key}"`;
+    const named = scanText(String(key), safety).length ? "you gave (the safety scan withheld it)" : `"${key}"`;
     throw new RefsError(`no reference in ${REFERENCES} has the key ${named}; add its entry first, with checked: { status: unchecked }`);
   }
 

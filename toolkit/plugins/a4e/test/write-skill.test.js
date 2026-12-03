@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
-import { HELP, run } from "../bin/a4e.mjs";
+import { HELP, REJECTED_PREFIX, run } from "../bin/a4e.mjs";
 import { commandProblems } from "../lib/command-problems.mjs";
 import { ready } from "../lib/write.mjs";
 
@@ -88,11 +88,14 @@ test("the skill states the unavailable-type stop, and work init prints the one s
   for (const phrase of [
     "The types this version offers are the files in `${CLAUDE_PLUGIN_ROOT}/standard/types/`: list them with Glob",
     "Never assume the list.",
-    "When the type they decide on is not available, run `work init` with that type",
+    "first check whether the evidence also supports an available type",
+    "When they still want the type that is not available, run `work init` with that type",
     "Show that line as it is printed, without rewording it, and stop. No `index.md` is written."
   ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
-  // Advice comes first (N06): the type advice paragraph precedes the stop.
-  assert.ok(skill.indexOf("Propose one type with a one-line reason") < skill.indexOf("When the type they decide on is not available"));
+  // Advice comes first (N06): the type advice, then the offer of an available type, then the stop.
+  assert.ok(skill.indexOf("Propose one type with a one-line reason") < skill.indexOf("first check whether the evidence also supports an available type"));
+  assert.ok(skill.indexOf("first check whether the evidence also supports an available type") < skill.indexOf("When they still want the type that is not available"));
+  assert.ok(flat(read(ADVICE)).includes("check before you stop whether the evidence also supports an available type"));
   // The message is the standard's, word for word; the skill files hold no copy of it.
   const project = temp();
   for (const existing of [false, true]) {
@@ -105,7 +108,8 @@ test("the skill states the unavailable-type stop, and work init prints the one s
     }
   }
   for (const file of WRITE_FILES) assert.doesNotMatch(read(file), /are not available in version/, `${file} holds no second wording of the message`);
-  assert.deepEqual(readdirSync(plugin("standard/types")), ["note.yaml"], "Stage 1 offers the Note only; the skill reads the list, so nothing else changes when a type is added");
+  // The skill reads the list from the standard: it names no type file, so nothing in it changes when a type is added.
+  for (const name of readdirSync(plugin("standard/types"))) assert.ok(!read(SKILL).includes(name), `SKILL.md does not name ${name}`);
 });
 
 test("no em dash in the Write skill, its references or the Evaluator agent", () => {
@@ -140,9 +144,13 @@ test("the flow follows spec 7.3 in order: inventory, type advice, outline, claim
 test("the honesty rules are stated", () => {
   const skill = flat(read(SKILL));
   for (const rule of [
-    "Every number in the draft is a registered value",
+    "Every quantity in the draft, written in digits or in words, is a registered value",
     "never compute a new number (a difference, a ratio, a mean) that no file holds",
-    "Never name a baseline, a result, a tool, a source or a limitation that is not in the evidence or in what the person told you.",
+    "a quantity written in words (\"two runs\", \"twice\") passes them unnoticed, so this rule rests on you",
+    "A result, a baseline or a limitation enters the draft only from the evidence: a run record or an observation artifact in the work folder.",
+    "What the person tells you may supply context that is not a result: tool names and versions, which recorded run is the baseline, the authors, why the work was done.",
+    "When the person reports a result, a baseline or a failure that is not recorded, do not write it: it goes on the list of what is missing",
+    "Personal data the person types in this conversation, such as a customer's name or an account number, never enters the draft",
     "Report the negative and null findings the evidence holds",
     "Never weaken a claim silently.",
     "A revision is kept or discarded by the `revision` command, never by your impression of the draft",
@@ -155,15 +163,36 @@ test("the honesty rules are stated", () => {
   assert.doesNotMatch(read(SKILL), /`git [a-z]/, "no git command");
   const drafting = flat(read(DRAFTING));
   for (const rule of [
-    "Every number in the draft is a registered value, with its unit, its run and that run's role.",
+    "Every quantity in the draft is a registered value, with its unit, its run and that run's role.",
+    "That holds whether it is written in digits or in words",
+    "The script checks find numbers written in digits only, so a quantity written in words passes them unnoticed; the rule rests on you.",
+    "In this version a table in the text is typed by hand from registered values",
     "Values are read through JSON or YAML pointers in this version",
     "Tables (`table:` claims) and CSV pointers (`row:<n>,col:<name>`) arrive in a later release",
     "name the baseline and the treatment in the sentence itself",
-    "A draft never names a baseline, a result, a tool, a dataset or a limitation that is not in the evidence or in what the person told you.",
+    "A draft never names a baseline, a result, a tool, a dataset or a limitation that is not in the evidence.",
+    "A result, a baseline or a failure the person reports enters the draft only after it is recorded through `a4e:implement`",
+    "When it is `unknown`, or `command` is `unknown`, or `dirty` is `true`, never name a commit or \"the current version\" for the result.",
+    "When Implement reported the result's code as older than the current code, never attribute the result to the current code.",
     "Report the negative and null findings the evidence holds",
     "give `locator` (where in the source: a section, a table, a page) or `excerpt`",
     "Never invent a failure that was not observed"
   ]) assert.ok(drafting.includes(rule), `drafting.md: ${rule}`);
+  // The wide wording is gone: what the person says is context, never a result, baseline or limitation.
+  for (const file of WRITE_FILES) assert.doesNotMatch(flat(read(file)), /or in what the person told you/, file);
+  // Step 1 lists the code-version gaps, as record-mode.md records them.
+  for (const gap of ["`code: unknown`", "`command: unknown`", "`dirty: true`", "never attribute the result to the current code"]) assert.ok(skill.includes(gap), `SKILL.md: ${gap}`);
+  const recordMode = flat(read("skills/implement/references/record-mode.md"));
+  for (const field of ["`code: unknown`", "`dirty`", "older than the current code"]) assert.ok(recordMode.includes(field), `record-mode.md still has ${field}`);
+  // C-S7 and C-S8 where the draft is assembled; the table is typed from registered values in this version.
+  assert.ok(skill.includes("(check C-S7)") && skill.includes("(check C-S8)"));
+  assert.ok(skill.includes("In this version a table is typed by hand from registered values"));
+  // Style rule 7 and rule 11 as ruled.
+  const style = flat(read(STYLE));
+  assert.ok(style.includes("A quantity written in words (\"two runs\", \"twice\") is still a quantity and still needs registering"));
+  assert.doesNotMatch(style, /spell out zero to nine/);
+  assert.ok(style.includes("Use no vertical lines and no rules between data rows."));
+  assert.ok(style.includes("the script checks accept a caption above or below"));
 });
 
 test("every command in the Write files is in the accepted form and names a sub-command the a4e command has", () => {
@@ -176,6 +205,61 @@ test("every command in the Write files is in the accepted form and names a sub-c
   }
   const used = new Set(commands.map(([, sub, verb]) => (["work", "evaluate"].includes(sub) ? `${sub} ${verb}` : sub)));
   for (const needed of ["show", "work init", "refs", "check", "work snapshot", "evaluate prepare", "evaluate finish", "revision", "work restore"]) assert.ok(used.has(needed), needed);
+});
+
+test("every --flag a Write skill command uses appears in that command's usage text", () => {
+  const usageOf = (name) => {
+    const at = HELP.indexOf(`  a4e ${name}`);
+    assert.ok(at >= 0, name);
+    const rest = HELP.slice(at + 3);
+    const next = rest.search(/\n {2}a4e /);
+    return rest.slice(0, next < 0 ? undefined : next);
+  };
+  let flags = 0;
+  for (const [line] of read(SKILL).matchAll(/node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/a4e\.mjs" [^\n]+/g)) {
+    const [, sub, verb] = line.match(/a4e\.mjs" ([a-z-]+)(?: ([a-z-]+))?/);
+    const name = ["work", "evaluate"].includes(sub) ? `${sub} ${verb}` : sub;
+    for (const [flag] of line.matchAll(/--[a-z-]+/g)) {
+      flags += 1;
+      assert.ok(usageOf(name).includes(flag), `${name} ${flag}`);
+    }
+  }
+  assert.ok(flags >= 12);
+});
+
+test("the lines the skill keys on are the commands' real output", async () => {
+  const skill = flat(read(SKILL));
+  // The handle message.
+  const project = temp();
+  const init = await a4e(["work", "init", project, "--id", "my-note", "--type", "note"]);
+  const noHandle = await a4e(["evaluate", "prepare", init.stdout.trim()], { home: join(project, "home"), exec: async () => { throw Object.assign(new Error("none"), { code: "ENOENT" }); } });
+  assert.equal(noHandle.code, 2);
+  const handleLine = noHandle.stderr.replace(/^a4e: /, "").trim();
+  assert.ok(skill.includes(`If it says \`${handleLine}\``), `SKILL.md keys on: ${handleLine}`);
+  // The folder-exists line.
+  const again = await a4e(["work", "init", project, "--id", "my-note", "--type", "note"]);
+  assert.equal(again.code, 1);
+  const shape = again.stderr.replace(/^a4e: /, "").trim().replace(init.stdout.trim(), "<path>");
+  assert.ok(skill.includes(`exits 1 with \`${shape}\``), `SKILL.md keys on: ${shape}`);
+  // The rejection prefix, the show refusals and the refs status words.
+  assert.ok(skill.includes(`It starts with \`a4e: ${REJECTED_PREFIX}\``));
+  assert.ok(read("bin/a4e.mjs").includes("not shown, safety scan found") && skill.includes("`not shown, safety scan found ...`"));
+  assert.ok(read("bin/a4e.mjs").includes("is over the 256 KB limit") && skill.includes("is over the 256 KB limit`"));
+  assert.ok(read("bin/a4e.mjs").includes("references removed with the draft: ") && skill.includes("`references removed with the draft: ...`"));
+});
+
+test("after a discard the skill gives no instruction to revise or restore before the command has restored", () => {
+  const skill = flat(read(SKILL));
+  const step7 = skill.slice(skill.indexOf("## 7. Keep or discard a revision"), skill.indexOf("## 8. Stop"));
+  const discard = step7.slice(step7.indexOf("- On `discard`"), step7.indexOf("Use `work restore` yourself only"));
+  assert.ok(discard.includes("the command has already put back the draft files of `<kept>/snapshot`, byte for byte, before it printed its answer"));
+  assert.doesNotMatch(discard, /work restore/);
+  assert.ok(discard.indexOf("has already put back") < discard.indexOf("The next revision starts from the restored draft."));
+  // Step 6 revises the draft that stands, after the command answered; every stop says what stands.
+  assert.ok(skill.includes("Otherwise revise the draft that now stands against the `missing` items only"));
+  for (const stop of ["**Ready.** The work folder holds", "**Round 3, not ready.** The work folder holds", "**Rejected twice.** The work folder holds a revision no Evaluator assessed."]) assert.ok(skill.includes(stop), stop);
+  assert.ok(skill.includes("number the rounds 1, 2 and 3 by the records saved, so the number never passes 3"));
+  assert.doesNotMatch(skill, /When it prints `discard`, restore/);
 });
 
 test("the skill tells the author what each refs status means and reads the status, not the exit code", () => {
@@ -194,21 +278,36 @@ test("the skill tells the author what each refs status means and reads the statu
 test("every outcome the skill can meet has a next step", () => {
   const skill = flat(read(SKILL));
   for (const phrase of [
-    "`show` refuses a file the safety scan flags. Tell the person which file and what kind of finding it named",
-    "If `work init` says the folder already exists, it holds earlier work: use it",
+    "It exits 1 with `not shown, safety scan found ...` when the scan flags the file: tell the person which file and what kind of finding it named",
+    "choose another id or continue in that folder`, it holds earlier work: use it",
     "`script-findings` (exit 1)",
     "`unavailable-type` (exit 1)",
-    "if it says no handle was found, ask the person for their GitHub login",
+    "ask the person for their GitHub login and run `prepare` again with `--handle <login>` added",
+    "It exits 2 when the path is not a file: check the path.",
+    "Exit 2 means the folder could not be checked (the line says why): correct the path and run it again.",
+    "Exit 2 means the target already exists or is inside the work folder",
+    "Exit 1 means the snapshot is of another work folder, or the safety scan flagged a path: check the path.",
+    "Exit 2 means a record is not of this draft and this standard",
+    "Exit 1 means the safety scan flagged a path you gave, or `--snapshot` is another work folder's: check the paths.",
+    "exit 2 with the reason: correct the id and run it again",
+    "and tell the person exactly what you removed",
+    "if the entry's year or title is, correct it and run `refs --key` again",
     "It starts with `a4e: reviewer output rejected (session kept):`",
     "If it is rejected again, stop",
-    "It names the `--save` file",
+    "It names the `--save` path",
     "It ends with \"prepare again\"",
-    "When it prints `discard`, restore the draft last kept, byte for byte",
-    "Exit 2 means it refused, and its line says why",
-    "When the draft is not ready after round 3, list exactly what is missing"
+    "On `discard`, the command has already put back the draft files",
+    "Exit 2 means it refused (the snapshot changed, is inside the work folder, or a file is held open by another program); the work folder is then exactly as it was",
+    "When the draft is not ready, list exactly what is missing"
   ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
-  // The rejection prefix is the one the command prints.
-  assert.ok(read("bin/a4e.mjs").includes('export const REJECTED_PREFIX = "reviewer output rejected (session kept):"'));
+  // Every exit code the skill names for revision, snapshot and restore is one the commands state.
+  for (const [name, codes] of [["revision", /Exit 0 for any answer, 1 for [\s\S]*, 2 for/], ["work restore", /exits 1/]]) {
+    const at = HELP.indexOf(`  a4e ${name}`);
+    const block = HELP.slice(at, HELP.indexOf("\n  a4e ", at + 3));
+    assert.match(block, codes, name);
+  }
+  assert.ok(skill.includes("If the line starts with `discard:` and says the restore did not run, the decision stands but the discarded revision is still in the folder"));
+  assert.ok(skill.includes("If it prints `missing: evaluation (evaluator)` after a discard"));
 });
 
 test("the Evaluator is not the Reviewer: advisory, no scorecard, no publication, a fresh agent on the frozen sandbox", () => {
@@ -267,7 +366,7 @@ test("style.md carries the spec 8.1 rules and all 15 rules of the research note,
   const sourceRules = [...note.slice(note.indexOf("Writing rules (each with")).matchAll(/^(\d+)\. ([^.]+)\./gm)].slice(0, 15);
   assert.equal(sourceRules.length, 15);
   // Rule 7 and check C-S3: a registered value is written in digits, in its registered form.
-  assert.ok(flat(text).includes("A registered value is always written in its registered form, in digits with its unit, exactly as check C-S3 expects, even when it is under 10."));
+  assert.ok(flat(text).includes("Every measured or counted quantity is a registered value, written in its registered form, in digits with its unit, exactly as check C-S3 expects, even when it is under 10."));
   assert.doesNotMatch(text, /Check: /, "the rules are instructions, without the research note's detection methods");
 });
 
@@ -311,7 +410,41 @@ test("the worked example of drafting.md passes every script check as written", a
   assert.match(index, /compares_items: true/);
   assert.match(index, /^Table 1: .*\[claim:accuracy-gain\]/m);
   assert.match(index, /\[@nogueira2019\]/);
-  assert.match(index, /slower/);
+  assert.match(index, /latency rose/);
+});
+
+// The body of a section of the example's index.md, and its sentences with markers and citations taken out.
+const section = (text, heading) => text.slice(text.indexOf(`## ${heading}\n`) + heading.length + 4).split(/\n## /)[0].trim();
+const sentences = (text) => text.replace(/\[claim:[a-z0-9-]+\]|\[@[^\]]+\]/g, "").replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
+
+test("the worked example obeys its own rules and the Note template", () => {
+  const index = exampleBlock("index.md");
+  const claims = parseYaml(exampleBlock("evidence/claims.yaml"));
+  const byId = new Map(claims.map((c) => [c.id, c]));
+  const summary = section(index, "Summary");
+  assert.ok([2, 3].includes(sentences(summary).length), `Summary: ${sentences(summary).length} sentences`);
+  assert.ok(sentences(section(index, "Context")).length <= 3, "Context: three sentences or fewer");
+  // Each result claim's sentence carries its values, in registered form, and names the runs; a caption's table does.
+  const shown = (v) => (v.unit === "%" ? `${v.value}%` : `${v.value} ${v.unit}`);
+  const body = index.split(/^---$/m)[2];
+  for (const line of body.split("\n").filter((l) => /\[claim:/.test(l))) {
+    for (const [, id] of line.matchAll(/\[claim:([a-z0-9-]+)\]/g)) {
+      const claim = byId.get(id);
+      assert.ok(claim, `${id} is registered`);
+      if (claim.kind === "citation") {
+        assert.ok(claim.refs.every((key) => line.includes(`[@${key}]`)), `${id}: its source is cited beside it`);
+        assert.ok(claim.locator || claim.excerpt, `${id}: a locator or an excerpt`);
+        continue;
+      }
+      const where = /^Table \d+:/.test(line) ? body.slice(body.lastIndexOf("| Setup", body.indexOf(line)), body.indexOf(line)) : line;
+      for (const v of claim.values) assert.ok(where.includes(shown(v)), `${id}: ${shown(v)} beside its marker in "${line.slice(0, 50)}"`);
+    }
+  }
+  for (const run of ["baseline-01", "treatment-01"]) assert.ok(sentences(summary)[0].includes(run), `the Summary's first sentence names ${run}`);
+  assert.ok(claims.some((c) => c.kind === "citation" && index.includes(`[claim:${c.id}]`)), "the citation claim is wired");
+  // No quantity in words: every count is registered or written around.
+  const prose = body.replace(/`[^`]*`/g, "");
+  assert.doesNotMatch(prose, /\b(two|three|four|five|six|seven|eight|nine|ten|twice|thrice|once|both|single|dozen|pair|couple)\b/i);
 });
 
 // One Evaluator reply for a session, written by hand: every reviewer check answered, the four dimensions scored.
@@ -327,13 +460,14 @@ function evaluatorReply(home, sessionId, failing = []) {
   });
 }
 
-test("dry run of three Evaluator rounds: kept, discarded and restored byte for byte, then kept and ready", async () => {
+test("dry run of three Evaluator rounds as the skill runs them: kept, discarded and restored by revision itself, then kept and ready", async () => {
   const { project, dir } = await exampleProject();
   const home = join(project, "home");
   const opts = { home, exec: fakeExec };
   const roundDir = (n) => join(project, ".a4e", "write", "faq-reranking", `round-${n}`);
   const note = checks.typeConfig(standard, "note");
 
+  // Step 5: snapshot, prepare --save, one Evaluator reply, finish --save.
   async function round(n, failing) {
     const r = roundDir(n);
     assert.equal((await a4e(["work", "snapshot", dir, "--to", join(r, "snapshot")])).code, 0);
@@ -348,28 +482,28 @@ test("dry run of three Evaluator rounds: kept, discarded and restored byte for b
     const saved = JSON.parse(readFileSync(join(r, "evaluation.json"), "utf8"));
     assert.equal(ready(saved, note).ready, printed.findings.ready, "ready() agrees with finish");
     assert.equal(ready(saved, note).ready, failing.length === 0, "a Note's low dimension scores (2) do not block");
-    return { evaluation: join(r, "evaluation.json"), fingerprint: saved.fingerprint };
+    return { evaluation: join(r, "evaluation.json"), snapshot: join(r, "snapshot"), fingerprint: saved.fingerprint };
   }
+  const revision = (kept, current) => a4e(["revision", "--work-dir", dir, ...(kept ? ["--before", kept.evaluation, "--snapshot", kept.snapshot] : []), "--after", current.evaluation]);
 
   // Round 1: the Evaluator fails N8.
   const r1 = await round(1, ["N8"]);
-  const first = await a4e(["revision", "--after", r1.evaluation]);
+  const first = await revision(null, r1);
   assert.equal(first.stdout, "not ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
-  // Round 2: a revision that resolves N8 but breaks C-R1 is discarded and the round-1 draft restored.
+  // Round 2: a revision that resolves N8 but breaks C-R1 is discarded, and revision itself puts the round-1 draft back.
   const original = readFileSync(join(dir, "index.md"));
   writeFileSync(join(dir, "index.md"), original.toString("utf8").replace("## Context\n\n", "## Context\n\nThis section gives some background.\n\n"));
   const r2 = await round(2, ["C-R1"]);
-  const second = await a4e(["revision", "--before", r1.evaluation, "--after", r2.evaluation]);
-  assert.match(second.stdout, /^discard: C-R1 passed before and fails now, although it resolves N8\nthe draft that stands is the one before the revision/);
-  const restored = await a4e(["work", "restore", dir, "--from", join(roundDir(1), "snapshot")]);
-  assert.equal(restored.code, 0, restored.stderr);
-  assert.ok(readFileSync(join(dir, "index.md")).equals(original), "byte for byte");
+  const second = await revision(r1, r2);
+  assert.equal(second.code, 0, second.stderr);
+  assert.equal(second.stdout, "discard: C-R1 passed before and fails now, although it resolves N8\nrestored 3 draft file(s) from the snapshot; runs, results and figures were not touched\nthe draft that stands is the one before the revision (--before), now back in the work folder\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  assert.ok(readFileSync(join(dir, "index.md")).equals(original), "byte for byte, with no separate restore step");
   assert.equal((await a4e(["fingerprint", dir])).stdout.trim(), r1.fingerprint, "the restored draft is the one round 1 evaluated");
-  // Round 3: a revision that resolves N8 and breaks nothing is kept, and the draft is ready.
-  writeFileSync(join(dir, "index.md"), original.toString("utf8").replace("which is a cost of the change, not a side note.", "which is a cost of the change and a negative result."));
+  // Round 3: a revision of the restored draft resolves N8 and breaks nothing: kept, and the draft is ready.
+  writeFileSync(join(dir, "index.md"), original.toString("utf8").replace("The slower answers are a cost of the change:", "The slower answers are a cost of the change and a negative result:"));
   const r3 = await round(3, []);
-  const third = await a4e(["revision", "--before", r1.evaluation, "--after", r3.evaluation]);
-  assert.equal(third.stdout, "keep: resolves N8, and nothing that passed before fails now\nthe draft that stands is the revision (--after)\nready\n");
+  const third = await revision(r1, r3);
+  assert.equal(third.stdout, "keep: resolves N8, and nothing that passed before fails now\nthe draft that stands is the revision (--after); the work folder is left as it is\nready\n");
   // Nothing was written into the contribution: no reviews/ folder, no scorecard.
   assert.ok(!existsSync(join(dir, "reviews")));
 });
@@ -381,10 +515,11 @@ test("dry run: a round whose script checks fail is saved by prepare, and a later
   const good = readFileSync(join(dir, "index.md"), "utf8");
   writeFileSync(join(dir, "index.md"), good.replace("74% without it", "73% without it"));
   assert.equal((await a4e(["check", dir])).code, 1);
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", join(r1, "snapshot")])).code, 0);
   const prep = await a4e(["evaluate", "prepare", dir, "--handle", "sam-author", "--save", join(r1, "evaluation.json")], { home, exec: fakeExec });
   assert.equal(prep.code, 1);
   assert.equal(JSON.parse(prep.stdout).status, "script-findings");
-  const out = await a4e(["revision", "--after", join(r1, "evaluation.json")]);
+  const out = await a4e(["revision", "--work-dir", dir, "--after", join(r1, "evaluation.json")]);
   assert.match(out.stdout, /^not ready: \d+ item\(s\) missing\nmissing: C-S4 \(script\): register it: list 73 /, "a number with no registered value fails C-S4");
   assert.match(out.stdout, /missing: evaluator \(evaluator\): /);
   writeFileSync(join(dir, "index.md"), good);
@@ -396,7 +531,7 @@ test("dry run: a round whose script checks fail is saved by prepare, and a later
   temps.push(sandboxDir);
   writeFileSync(join(r2, "evaluator.json"), evaluatorReply(home, sessionId, ["N4"]));
   await a4e(["evaluate", "finish", "--session", sessionId, "--output", join(r2, "evaluator.json"), "--save", join(r2, "evaluation.json")], { home, exec: fakeExec });
-  const decision = await a4e(["revision", "--before", join(r1, "evaluation.json"), "--after", join(r2, "evaluation.json")]);
+  const decision = await a4e(["revision", "--work-dir", dir, "--before", join(r1, "evaluation.json"), "--snapshot", join(r1, "snapshot"), "--after", join(r2, "evaluation.json")]);
   assert.match(decision.stdout, /^keep: resolves C-S4, and nothing that passed before fails now\n/, "N4 failing for the first time is not a regression");
 });
 
