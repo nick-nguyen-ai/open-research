@@ -52,14 +52,14 @@ const steps = [
         </div>
         <h1 class="rv font-display">Findings your colleagues <em>can check for themselves.</em></h1>
         <p class="rv stand">Every contribution carries its evidence and is checked before it is published.
-          When other teams verify a finding, it says who, on which benchmark and what changed.</p>
+          Verification by other teams comes later; when it does, the page will say who checked it and what they found.</p>
         <div class="rv cta-row">
           <a class="abtn abtn-primary" href={featured ? `/contributions/${featured.slug}` : "/browse"}>{featured ? "Read a verified finding" : "Browse the record"}</a>
           <a class="abtn" href="/contribute">Contribute in 15 minutes</a>
           <a class="abtn" href="/toolkit">Install the toolkit</a>
         </div>
         <div class="rv statline caps">
-          <div><b data-count-to={stats.contributions}>0</b><span>{contributionsWord}</span></div>
+          <div><b data-count-to={stats.contributions}>{stats.contributions}</b><span>{contributionsWord}</span></div>
         </div>
       </div>
       {proof && (
@@ -96,7 +96,7 @@ const steps = [
       <div class="proofgrid">
         <div class="proofcopy">
           <h2 class="rv font-display lsec-title">Proof, not promises:<br /><em>including the proofs that failed.</em></h2>
-          <p class="rv pc">Replications earn as much standing as authorship, and negative results stay published.
+          <p class="rv pc">Negative results stay published.
             When our own rerun of heading-aware chunking came back at parity, it went up as
             <b>partial</b> - the recall gain didn't transfer, the 66% smaller index did.
             That page is still live. That's the point.</p>

@@ -4,6 +4,7 @@ import Masthead from "../components/Masthead.astro";
 import Footer from "../components/Footer.astro";
 import { fmtDate } from "../lib/format.mjs";
 import digest from "../data/digest.json";
+// digest.movers (points earned in the window) is not shown: star totals wait until Stage 5 (docs/governance.md).
 const empty = digest.contributions.length === 0 && digest.replications.length === 0 && digest.adoptions.length === 0;
 ---
 <Base title="Digest · OpenResearch">
@@ -36,7 +37,7 @@ const empty = digest.contributions.length === 0 && digest.replications.length ==
 
     {digest.replications.length > 0 && (
       <section class="sec rv">
-        <p class="caps" style="color: var(--oxblood)">New replications</p>
+        <p class="caps" style="color: var(--oxblood)">New verifications</p>
         {digest.replications.map((r) => (
           <a class="item" href={`/contributions/${r.slug}`}>
             <span class="it-title">{r.slug}</span>
@@ -58,19 +59,6 @@ const empty = digest.contributions.length === 0 && digest.replications.length ==
       </section>
     )}
 
-    {digest.movers.length > 0 && (
-      <section class="sec rv">
-        <p class="caps" style="color: var(--oxblood)">Movers</p>
-        <div class="movers">
-          {digest.movers.map((m, i) => (
-            <a class="mover" href={`/people/${m.handle}`}>
-              <span class="mv-rank">{i + 1}</span><span class="mv-name">{m.name}</span><span class="mv-pts">+{m.points}</span>
-            </a>
-          ))}
-        </div>
-      </section>
-    )}
-
     <Footer />
   </main>
 </Base>
@@ -83,11 +71,4 @@ const empty = digest.contributions.length === 0 && digest.replications.length ==
   .item:hover { background: var(--soft); }
   .it-title { color: var(--ink); font-weight: 600; }
   .it-meta { color: var(--slate); font-size: 12.5px; font-family: system-ui, sans-serif; }
-  .movers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
-  .mover { display: inline-flex; align-items: baseline; gap: 8px; text-decoration: none; color: inherit;
-           border: 1px solid var(--hairline); border-radius: 6px; padding: 6px 12px; }
-  .mover:hover { border-color: var(--oxblood); }
-  .mv-rank { color: var(--oxblood); font-weight: 700; font-variant-numeric: tabular-nums; }
-  .mv-name { color: var(--ink); font-weight: 600; }
-  .mv-pts { color: var(--slate); font-variant-numeric: tabular-nums; }
 </style>

@@ -13,7 +13,7 @@ import benchmarks from "../data/benchmarks.json";
         Shared eval sets, so deltas are comparable across teams.
       </h1>
       <p style="color: var(--slate); margin: 0;">
-        Every registered benchmark, its owner and metrics, and the contributions and replications that cite it.
+        Every registered benchmark, its owner and metrics, and the contributions that cite it.
         Tracking a paper toward a new contribution? See the <a href="/watchlist">watchlist</a>.
       </p>
     </section>
@@ -48,12 +48,12 @@ import benchmarks from "../data/benchmarks.json";
                 ? <ul>{b.contributions.map((c) => <li><a href={`/contributions/${c.slug}`}>{c.title}</a></li>)}</ul>
                 : <p class="none">none yet</p>}
             </div>
+            {b.replications.length > 0 && (
             <div>
-              <span class="caps" style="color: var(--oxblood)">Replications ({b.replications.length})</span>
-              {b.replications.length > 0
-                ? <ul>{b.replications.map((r) => <li><a href={`/contributions/${r.slug}`}>{r.slug}</a> · {r.team} · {r.outcome}{r.delta ? ` · ${r.delta}` : ""}</li>)}</ul>
-                : <p class="none">none yet</p>}
+              <span class="caps" style="color: var(--oxblood)">Verifications ({b.replications.length})</span>
+              <ul>{b.replications.map((r) => <li><a href={`/contributions/${r.slug}`}>{r.slug}</a> · {r.team} · {r.outcome}{r.delta ? ` · ${r.delta}` : ""}</li>)}</ul>
             </div>
+            )}
           </div>
         </article>
       ))}

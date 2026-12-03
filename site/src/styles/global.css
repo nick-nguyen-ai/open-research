@@ -93,6 +93,7 @@ body { font-family: var(--font-prose); font-size: 16px; line-height: 1.65; -webk
 .card:hover h3 { color: var(--oxblood); }
 .card .card-typeword { color: var(--type-hue, var(--slate)); }
 .card .card-summary { margin: 0 0 14px; color: var(--slate); font-size: 14.5px; }
+.card .card-summary:last-child { margin-bottom: 0; }
 .card .card-ev { font-family: system-ui, sans-serif; font-size: 12px; color: var(--slate); display: flex; gap: 14px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .card .card-ev b { color: var(--ink); font-weight: 600; }
 .card .card-ev .ev-verified, .card .card-ev .ev-verified b { color: var(--verified); }

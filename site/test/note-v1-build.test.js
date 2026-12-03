@@ -42,6 +42,9 @@ const root = join(tmp, "content");
 const data = join(tmp, "data");
 const dist = join(tmp, "dist");
 test.after(() => rmSync(tmp, { recursive: true, force: true }));
+// A second build of note-v1 alone: the site as a reader sees it with one contribution.
+const oneTmp = join(tmp, "one");
+const oneDist = join(oneTmp, "dist");
 
 // The working tree's generated files, to prove the build leaves them alone.
 const watched = [join(SITE, "src", "data"), join(SITE, "public"), join(SITE, "dist")];
@@ -56,23 +59,33 @@ function listFiles(dir, out = []) {
   return out;
 }
 
-let built = null;
-function build() {
-  if (built instanceof Error) throw built;
-  if (built) return built;
-  try {
-    built = buildOnce();
-  } catch (err) {
-    built = new Error(`the fixture build failed: ${err.message}\n${err.stderr ?? ""}`);
-    throw built;
+const builds = new Map();
+function cached(key, make) {
+  let b = builds.get(key);
+  if (!b) {
+    try {
+      b = make();
+    } catch (err) {
+      b = new Error(`the fixture build failed: ${err.message}\n${err.stderr ?? ""}`);
+    }
+    builds.set(key, b);
   }
-  return built;
+  if (b instanceof Error) throw b;
+  return b;
 }
-function buildOnce() {
-  for (const fixture of ["note-v1", "note-hostile"]) {
+const build = () => cached("both", () => {
+  const before = snapshot();
+  buildOnce(["note-v1", "note-hostile"], root, data, dist);
+  return { before, after: snapshot() };
+});
+const buildOne = () => cached("one", () => {
+  buildOnce(["note-v1"], join(oneTmp, "content"), join(oneTmp, "data"), oneDist);
+  return true;
+});
+function buildOnce(fixtures, root, data, dist) {
+  for (const fixture of fixtures) {
     cpSync(join(FIXTURES, fixture, "contributions"), join(root, "contributions"), { recursive: true });
   }
-  const before = snapshot();
   // ASTRO_TELEMETRY_DISABLED: astro build would otherwise send usage telemetry; tests make no network requests.
   const env = { ...process.env, A4E_CONTENT_ROOT: root, A4E_SITE_DATA: data, ASTRO_TELEMETRY_DISABLED: "1" };
   const run = (args) => execFileSync(process.execPath, args, { cwd: SITE, env, stdio: "pipe", encoding: "utf8" });
@@ -82,7 +95,6 @@ function buildOnce() {
   run([ASTRO, "build", "--outDir", dist]);
   run([join(SITE, "scripts", "build-index.mjs"), root, dist]);
   run([PAGEFIND, "--site", dist]);
-  return { before, after: snapshot() };
 }
 
 const page = (slug) => readFileSync(join(dist, "contributions", slug, "index.html"), "utf8");
@@ -180,7 +192,7 @@ test("nothing unverified is presented as verified: the home page makes no verifi
   const home = textOf(fromHtml(readFileSync(join(dist, "index.html"), "utf8"))).replace(/\s+/g, " ");
   for (const claim of ["already verified", "Nothing here is a claim", "Read a verified finding", "verified by", "evidence attached",
     "Latest verified", "1 contributions", "replication bundle", "publish skill", "who replicated it", "advisory review",
-    "Five instruction-only skills", "Verifying earns like authoring", "Same-team replications"]) {
+    "Five instruction-only skills", "Verifying earns like authoring", "Same-team replications", "When other teams verify a finding"]) {
     assert.ok(!home.includes(claim), `the home page says "${claim}"`);
   }
   assert.match(home, /All 2 contributions/);
@@ -188,26 +200,60 @@ test("nothing unverified is presented as verified: the home page makes no verifi
   const homeEls = elements(fromHtml(readFileSync(join(dist, "index.html"), "utf8")));
   assert.deepEqual(byClass(homeEls, "ar-score"), []);
   assert.deepEqual(byClass(homeEls, "arboard"), []);
+  // Without JavaScript the counter shows the real count beside its label, not "0 contribution(s)".
+  const counter = byClass(homeEls, "statline")[0];
+  assert.equal(textOf(counter).replace(/\s+/g, " ").trim(), "2contributions");
+  assert.match(home, /Verification by other teams comes later/);
   // The skill count in the toolkit line is the roster's own count.
   const shipped = byClass(homeEls, "tkskills")[0].children.filter((c) => c.type === "element").length;
   const words = ["No", "One", "Two", "Three", "Four", "Five", "Six"];
   assert.ok(home.includes(`${words[shipped]} instruction-only skill${shipped === 1 ? "" : "s"}`), `${shipped} skills named in "${home}"`);
 });
 
-test("the arena and people pages show no star totals, ranks or verification claims", () => {
-  build();
-  const pages = [join(dist, "arena", "index.html"), ...listFiles(join(dist, "people")).filter((f) => f.endsWith(".html"))];
-  assert.ok(pages.length >= 3);
-  for (const page of pages) {
-    const els = elements(fromHtml(readFileSync(page, "utf8")));
-    const text = textOf({ children: els.filter((e) => e.tagName === "main") }).replace(/\s+/g, " ");
-    for (const claim of ["points", "rank #", "Currently leading", "Score", "replicat", "verified", "endorse", "adopt"]) {
-      assert.ok(!text.includes(claim), `${page} says "${claim}"`);
-    }
-    assert.deepEqual([...byClass(els, "score"), ...byClass(els, "leader-score")], [], page);
+// Star totals, ranks, points and verification records exist from Stage 5 (docs/governance.md). Until then no
+// page shows them, nor counts of them, nor the retired record names (constraints.md). Every built page of the
+// one-contribution site is read as a reader reads it: the visible text, without scripts, styles and island
+// props, which hold data but show nothing. A contribution's own body is the author's text and is left out.
+const UNVERIFIED_CLAIMS = [
+  [/\bpoints?\b|\bpts\b/i, "points"],
+  [/\+\s?\d/, "a points delta"],
+  [/\branks?\b|\branked\b|#\s?\d/i, "a rank"],
+  [/\bscores?\b/i, "a score"],
+  [/\bstars?\b/i, "a star total"],
+  [/\bleading\b|\bleaderboard\b|\bmovers\b/i, "a leader"],
+  [/replicat|endorse|\badopt/i, "a retired record name"],
+  [/\bverified\b|\bverifying\b/i, "a verification claim"],
+  [/\b\d+\s*teams?\b/i, "a count of teams"]
+];
+function visibleText(node) {
+  if (node.type === "text") return node.value;
+  if (node.type === "element" && ["script", "style", "template", "noscript"].includes(node.tagName)) return " ";
+  if (node.type === "element" && [].concat(node.properties.className ?? []).includes("article-body")) return " ";
+  return (node.children ?? []).map(visibleText).join(" ");
+}
+
+test("no built page shows a star total, rank, points, score or verification claim for unverified work", () => {
+  buildOne();
+  const files = listFiles(oneDist).filter((f) => f.endsWith(".html"));
+  const routes = files.map((f) => f.slice(oneDist.length + 1).replace(/\\/g, "/"));
+  for (const route of ["index.html", "arena/", "digest/", "browse/", "people/", "benchmarks/", "toolkit/", "contributions/", "categories/", "tags/"]) {
+    assert.ok(routes.some((r) => r.startsWith(route)), `the build has ${route}`);
   }
-  const arena = textOf(fromHtml(readFileSync(join(dist, "arena", "index.html"), "utf8")));
-  assert.ok(arena.includes("Ada Example") && arena.includes("Ben Sample"), "the arena lists who has contributed");});
+  const found = [];
+  files.forEach((file, i) => {
+    const text = visibleText(fromHtml(readFileSync(file, "utf8"))).replace(/\s+/g, " ");
+    for (const [pattern, what] of UNVERIFIED_CLAIMS) {
+      const m = text.match(pattern);
+      if (m) found.push(`${routes[i]}: ${what} "${text.slice(Math.max(0, m.index - 50), m.index + 50)}"`);
+    }
+  });
+  assert.deepEqual(found, []);
+  const arena = textOf(fromHtml(readFileSync(join(oneDist, "arena", "index.html"), "utf8")));
+  assert.ok(arena.includes("Ada Example") && arena.includes("Ben Sample"), "the arena lists who has contributed");
+  // The browse island's cards are rendered on the server from the data the island filters in the browser.
+  const browse = elements(fromHtml(readFileSync(join(oneDist, "browse", "index.html"), "utf8")));
+  assert.ok(browse.some((e) => e.tagName === "a" && e.properties.href === `/contributions/${NOTE.slug}`), "the browse page shows the card");
+});
 
 test("the build leaves the working tree's generated files untouched", () => {
   const { before, after } = build();
