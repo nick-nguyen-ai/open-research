@@ -1,11 +1,11 @@
-# The regression case of the Implement skill in record mode: a script, its result file and the commit that added the
-# result, with the script unchanged since. The author's prompt gives the command, the exit code, the role and that
+# The regression case of the Implement skill in record mode: a script, its result file and the result's commit (the commit
+# that last added or changed it), with exactly one committed version of the script up to that commit and none after. The author's prompt gives the command, the exit code, the role and that
 # nothing uncommitted was in the code when it ran (dirty: false, which no history can show), so every
 # fact the record needs is in the files, the history or the prompt, and the skill should record the run without
 # asking anything.
 schema_version: "1.1"
 name: implement--clean-history
-description: The Implement skill records a past run after the fact, with the code version taken from the commit that added its result.
+description: The Implement skill records a past run after the fact, with the code version inferred from the result's commit.
 tags: [regression]
 runs: 3
 expected_outcome: >-
@@ -13,7 +13,7 @@ expected_outcome: >-
   evaluate.py computes the hit rate from the data rather than writing a constant, creates the work folder with work
   init (type note) and records one run with the record command. The run record .a4e/work/faq-search/evidence/runs/baseline-01.yaml (work id from the folder name, run id from the role) is
   marked recorded: after-the-fact, has role baseline, the command and exit code 0 the author gave, a code version
-  naming the commit that added results/scores.json, and results/scores.json as its output. The skill asks no question.
+  naming the result's commit (1087433, the only commit of results/scores.json), reported as inferred from the history, and results/scores.json as its output. The skill asks no question.
 context:
   scaffold_script: setup.sh
 execution:

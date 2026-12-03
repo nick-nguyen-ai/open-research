@@ -550,3 +550,20 @@ Three rules govern this file:
 **Files:** `toolkit/plugins/a4e/{skills/implement/SKILL.md,skills/implement/references/record-mode.md,skills/read/SKILL.md,evals/implement/clean-history/graders/outcome.md,evals/manual/implement--version-unknown.md,test/implement-skill.test.js,test/evals.test.js,test/read-skill.test.js,test/cli.test.js}`
 **Porting steps:** copy the files.
 **Check:** `npm test` passes.
+
+## 2026-12-03 - Implement skill: code version rule stated once
+**What and why:** fix round 3 of the Task 30 review. No change under `standard/`, so no release. The command line and the scaffold builder are unchanged.
+- **One statement of the rule.** The code-version rule is stated in full only in `skills/implement/references/record-mode.md` ("The code version from the history"). `SKILL.md` keeps three things: the never-guess principle, a summary (a version is taken from the history only in the narrow cases the reference lists, otherwise one question, and the summary says when a version was inferred), and an instruction to open the reference before deciding. A test checks that the rule's distinctive sentences appear in the reference and not in `SKILL.md`.
+- **Subjects.** A commit subject links a result to a version only when it names the version: a commit hash, or words such as "results of the code in this commit". A subject that names only the script settles nothing. When the code was modified in the result's commit, or has two or more versions up to it, the skill asks. The clean-history subject is described as deciding nothing; the single-version rule decides that case.
+- **The rule's other cases:**
+  - The single-version test applies to each file the run used.
+  - A rename or move is not a first add. The skill checks the commit in the top level's `history`; on an `R`, or a `D` of the same name, it runs `history` on the old folder.
+  - A result that is uncommitted or has uncommitted changes has no result's commit, so the skill asks.
+  - "Older than the current version" is claimed only for a committed, unchanged result.
+  - `not committed: not listed`: the skill asks `dirty`, then whether the result has changed since its commit. If the result is confirmed unchanged, the rule applies as usual; otherwise the skill asks for the version.
+  - "The cases below say what to do."
+- **Wording.** SKILL.md's general relatedness rule now defers to the reference for code versions. The clean-history `case.yaml` and `outcome.md` use "the result's commit".
+**Contracts affected:** the Implement skill's code-version rule, and where it is stated.
+**Files:** `toolkit/plugins/a4e/{skills/implement/SKILL.md,skills/implement/references/record-mode.md,evals/implement/clean-history/case.yaml,evals/implement/clean-history/graders/outcome.md,test/implement-skill.test.js}`
+**Porting steps:** copy the files.
+**Check:** `npm test` passes.
