@@ -54,4 +54,4 @@ toolkit/
 ```
 
 Portability is governed by `platform.config.json` at the repo root and by the plugin's
-`deployment.json` (`platform_repo`, `reference_hosts`), which a deploying organisation sets in its copy.
+`deployment.json` (`platform_repo`, `platform_host`, `reference_hosts`), which a deploying organisation sets in its copy.

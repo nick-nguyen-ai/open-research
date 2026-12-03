@@ -7,8 +7,10 @@
 // calls: every transport but https, ssh and file (so ext::, which runs a command, and a remote helper named by
 // remote.<name>.vcs are refused), and the upload-pack and receive-pack programs a config names (git's own are named
 // on the command line, TRANSFER_OPTIONS).
-// submit also pins what is pushed and where (lib/submit.mjs): one explicit refspec, no tags, no submodules, and an
-// origin whose fetch and push addresses it checked.
+// A fetch or push through git.transfer must carry --no-recurse-submodules (it is refused otherwise), so a
+// fetch.recurseSubmodules, push.recurseSubmodules or submodule.recurse setting cannot reach a submodule's address.
+// submit also pins what is pushed and where (lib/submit.mjs): one explicit refspec, no tags, and an origin whose
+// fetch and push addresses it checked.
 //
 // Allowed, from every config level including the repository's own .git/config and the files it includes: commit
 // signing (commit.gpgsign, gpg.program and the like, so a commit can be signed as the person's setup requires) and,
@@ -79,6 +81,7 @@ export function guardedGit(exec, dir) {
   };
   git.transfer = async ([command, ...rest]) => {
     if (!Object.hasOwn(TRANSFER_OPTIONS, command)) throw new Error(`git.transfer runs fetch, ls-remote or push, not ${command}`);
+    if (command !== "ls-remote" && !rest.includes("--no-recurse-submodules")) throw new Error(`git.transfer runs ${command} only with --no-recurse-submodules`);
     return String((await run([command, TRANSFER_OPTIONS[command], ...rest], undefined, { GIT_ALLOW_PROTOCOL: TRANSFER_PROTOCOLS })).stdout);
   };
   // The version of the git that runs, as { major, minor, text } (text such as "2.45.1"), or null when `git version`

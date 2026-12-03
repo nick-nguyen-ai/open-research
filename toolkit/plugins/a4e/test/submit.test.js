@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { defaultExec } from "../lib/config.mjs";
 import { GIT_GUARD_ENV, TRANSFER_OPTIONS, TRANSFER_PROTOCOLS, guardedGit } from "../lib/git.mjs";
 import {
-  NO_PLATFORM_REPO, ON_MAIN, SubmitError, SubmitIncomplete, SubmitRefusal, idMismatch, noPushAccess, originElsewhere, planCreate, prBody,
+  NO_PLATFORM_REPO, ON_MAIN, SubmitError, SubmitIncomplete, SubmitRefusal, ghHostElsewhere, idMismatch, noPushAccess, originElsewhere, planCreate, prBody,
   repositoryOf, submit
 } from "../lib/submit.mjs";
 import { readWork } from "../lib/work.mjs";
@@ -30,8 +30,8 @@ const FIXTURE = join(PLUGIN, "evals", "contribute", "clean-note-submits", "input
 const hasGit = spawnSync("git", ["--version"]).status === 0;
 const skip = !hasGit && "git is not installed";
 
-// The origin check reads GH_HOST from this process (lib/submit.mjs); the caller's own value must not decide these
-// tests. The test that needs one sets it and puts it back.
+// submit reads GH_HOST from the process environment unless a test passes `env`; the caller's own value must not
+// decide these tests. The tests about GH_HOST pass their own `env`.
 delete process.env.GH_HOST;
 
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$|GIT_)/i.test(k)));
@@ -102,7 +102,7 @@ function stubExec(p, { failGit = () => null, gh = {} } = {}) {
         // The platform repository's address stands for the local origin: the harness (not the clone's config, which a4e
         // checks) sends the transfer there, so nothing reaches the network.
         for (const url of urls) {
-          if (url === PLATFORM_URL) harness = ["-c", `url.${p.origin.replaceAll("\\", "/")}.insteadOf=${PLATFORM_URL}`];
+          if (url === PLATFORM_URL || url === ENTERPRISE_URL) harness = ["-c", `url.${p.origin.replaceAll("\\", "/")}.insteadOf=${url}`];
           else assert.ok(inside(p.root, url), `${plain[0]} reaches a local folder only: ${url}`);
         }
         assert.equal(options.env?.GIT_ALLOW_PROTOCOL, TRANSFER_PROTOCOLS, `${plain[0]} is a transfer call`);
@@ -134,6 +134,8 @@ function stripGuards(args) {
 const LOCAL = { platform_repo: null };
 const PLATFORM = { platform_repo: "eval-org/eval-platform" };
 const PLATFORM_URL = "https://github.com/eval-org/eval-platform.git";
+// The same repository on a GitHub Enterprise host (deployment.json platform_host).
+const ENTERPRISE_URL = "https://ghe.example.com/eval-org/eval-platform.git";
 
 // The words a POSIX shell would make of `line`, or an assertion failure when the shell would expand or run anything
 // in it: an unquoted $, backtick, ;, |, &, <, >, (, ) or newline, or a $ or backtick inside double quotes.
@@ -181,7 +183,7 @@ test("planCreate never lists a4e.yaml and lists reviews/round-01.json", { skip }
     assert.ok(!plan.files.includes("a4e.yaml"), "the work manifest is never submitted");
     assert.ok(plan.files.includes("reviews/round-01.json"), "the scorecard is submitted");
     assert.ok(plan.files.includes("index.md") && plan.files.includes("evidence/claims.yaml"));
-    assert.deepEqual(plan.steps.slice(0, 3), ["check that the platform clone has no uncommitted changes", "git fetch origin main", `git switch -c ${BRANCH} origin/main`]);
+    assert.deepEqual(plan.steps.slice(0, 3), ["check that the platform clone has no uncommitted changes", "git fetch --no-recurse-submodules origin main", `git switch -c ${BRANCH} origin/main`]);
     assert.match(plan.steps.at(-1), new RegExp(`^gh pr create --base main --head '${BRANCH}' --title '`));
     assert.match(plan.body, /Five identical requests/);
   } finally {
@@ -266,7 +268,7 @@ test("the branch is created from origin/main before any file is copied", { skip 
     });
     await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: LOCAL });
     const calls = seen.map((c) => c.call);
-    const fetch = calls.indexOf("fetch origin main");
+    const fetch = calls.indexOf("fetch --no-recurse-submodules origin main");
     const create = calls.indexOf(`switch -c ${BRANCH} origin/main`);
     const add = calls.indexOf(`add -- content/contributions/${ID}`);
     assert.ok(fetch >= 0 && create > fetch, `fetch, then the branch: ${calls.join(" | ")}`);
@@ -392,11 +394,34 @@ test("a failure before push deletes the local branch and restores the previous b
       assert.equal(p.git(["symbolic-ref", "--short", "HEAD"]).trim(), "my-work", failing);
       assert.equal(p.git(["branch", "--list", BRANCH]), "", failing);
       assert.equal(p.git(["status", "--porcelain", "--untracked-files=all"]), "", `${failing}: the clone is clean`);
-      assert.ok(!existsSync(join(p.clone, "content", "contributions", ID)), failing);
+      // main has no content/ folder: the undo removes every folder the copy created, not only the contribution's.
+      assert.ok(!existsSync(join(p.clone, "content")), `${failing}: no folder is left behind`);
       assert.equal(p.git(["ls-remote", "--heads", "origin", BRANCH]), "", `${failing}: nothing on the origin`);
       assert.equal(s.ghCalls().length, 0);
       assert.equal(readWork(p.workDir).pull_request, undefined);
     }
+  } finally {
+    p.cleanup();
+  }
+});
+
+test("M8: an undo removes only the folders the copy created; folders already in the clone stay", { skip }, async () => {
+  const p = platform();
+  try {
+    // main has content/contributions/ with another contribution, and the clone has an empty, untracked content/drafts/.
+    mkdirSync(join(p.clone, "content", "contributions", "someone-else"), { recursive: true });
+    writeFileSync(join(p.clone, "content", "contributions", "someone-else", "index.md"), "published\n");
+    p.git(["add", "-A"]);
+    p.git(["commit", "-q", "-m", "publish someone-else"]);
+    p.git(["push", "-q", "origin", "main"]);
+    mkdirSync(join(p.clone, "content", "drafts"));
+    const failure = Object.assign(new Error("commit refused"), { code: 1, stderr: "fatal: cannot commit\n" });
+    const s = stubExec(p, { failGit: (args) => (args[0] === "commit" ? failure : null) });
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: LOCAL }), /nothing was pushed: the branch/);
+    assert.ok(!existsSync(join(p.clone, "content", "contributions", ID)), "the copy is gone");
+    assert.ok(existsSync(join(p.clone, "content", "contributions", "someone-else", "index.md")), "main's contribution stays");
+    assert.ok(existsSync(join(p.clone, "content", "drafts")), "an empty folder the person made stays");
+    assert.equal(p.git(["status", "--porcelain", "--untracked-files=all"]), "");
   } finally {
     p.cleanup();
   }
@@ -438,7 +463,7 @@ test("without push access the submission stops with the forks message", { skip }
       assert.equal(err.message, noPushAccess("eval-org/eval-platform"));
       return true;
     });
-    assert.deepEqual(s.ghCalls().map((c) => c.args), [["api", "repos/eval-org/eval-platform", "--jq", ".permissions.push"]]);
+    assert.deepEqual(s.ghCalls().map((c) => c.args), [["api", "repos/eval-org/eval-platform", "--hostname", "github.com", "--jq", ".permissions.push"]]);
     assert.ok(!s.gitCalls().some((c) => /^(fetch|push|ls-remote|switch)/.test(c)), "nothing was fetched or pushed");
   } finally {
     p.cleanup();
@@ -469,7 +494,7 @@ test("with push access and platform_repo set, the pull request names the reposit
     const s = stubExec(p);
     await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: PLATFORM });
     const pr = s.ghCalls().find((c) => c.args[0] === "pr");
-    assert.deepEqual(pr.args.slice(-2), ["--repo", "eval-org/eval-platform"]);
+    assert.deepEqual(pr.args.slice(-2), ["--repo", "github.com/eval-org/eval-platform"]);
   } finally {
     p.cleanup();
   }
@@ -625,37 +650,103 @@ test("O1: with platform_repo set, an origin that pushes anywhere else is refused
 
 test("O1: the https, ssh and scp forms of the platform repository's address are accepted, case and .git aside", () => {
   for (const url of ["https://github.com/eval-org/eval-platform.git", "https://github.com/Eval-Org/eval-platform", "https://github.com/eval-org/eval-platform/",
-    "git@github.com:eval-org/eval-platform.git", "ssh://git@github.com/eval-org/eval-platform.git", "ssh://git@github.com:22/eval-org/eval-platform"]) {
+    "git@github.com:eval-org/eval-platform.git", "ssh://git@github.com/eval-org/eval-platform.git", "ssh://git@github.com:22/eval-org/eval-platform",
+    // GitHub's SSH over the HTTPS port, for a network that blocks port 22.
+    "ssh://git@ssh.github.com:443/eval-org/eval-platform.git", "ssh://git@SSH.GitHub.com:443/eval-org/eval-platform"]) {
     assert.equal(repositoryOf(url), "eval-org/eval-platform", url);
   }
   for (const url of ["https://github.com.evil.example/eval-org/eval-platform.git", "https://example.invalid/eval-org/eval-platform.git", "https://github.com/eval-org/eval-platform/extra",
-    "https://github.com/eval-org", "file:///tmp/eval-platform.git", "C:/platform/origin.git", "ext::sh -c x", ""]) {
+    "https://github.com/eval-org", "file:///tmp/eval-platform.git", "C:/platform/origin.git", "ext::sh -c x", "",
+    // ssh.github.com stands for github.com only over ssh on port 443.
+    "ssh://git@ssh.github.com/eval-org/eval-platform.git", "ssh://git@ssh.github.com:22/eval-org/eval-platform.git",
+    "ssh://git@ssh.github.com:4430/eval-org/eval-platform.git", "git@ssh.github.com:eval-org/eval-platform.git",
+    "https://ssh.github.com/eval-org/eval-platform.git", "https://ssh.github.com:443/eval-org/eval-platform.git"]) {
     assert.equal(repositoryOf(url), null, url);
+  }
+  // Only github.com has that address: an Enterprise host is matched by its own name.
+  assert.equal(repositoryOf("ssh://git@ssh.github.com:443/eval-org/eval-platform.git", "ghe.example.com"), null);
+  assert.equal(repositoryOf("ssh://git@ghe.example.com:443/eval-org/eval-platform.git", "ghe.example.com"), "eval-org/eval-platform");
+});
+
+test("platform_host: github.com by default; a deployment's host decides the origin check and is named to gh", { skip }, async () => {
+  const p = platform();
+  try {
+    const ENTERPRISE = { ...PLATFORM, platform_host: "ghe.example.com" };
+    // The default: a github.com origin is the platform repository, an origin on another host is not.
+    p.git(["remote", "set-url", "origin", "https://ghe.example.com/eval-org/eval-platform.git"]);
+    const defaulted = stubExec(p);
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: defaulted.exec, deployment: PLATFORM, env: {} }), {
+      message: originElsewhere("eval-org/eval-platform")
+    });
+    assert.equal(defaulted.ghCalls().length, 0);
+    // With platform_host set (and no GH_HOST), an origin on that host passes and gh is asked on that host (answered
+    // "false" here, so nothing goes further); a github.com origin is refused.
+    const accepted = stubExec(p, { gh: { "api repos": "false\n" } });
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: accepted.exec, deployment: ENTERPRISE, env: {} }), {
+      message: noPushAccess("eval-org/eval-platform")
+    });
+    assert.deepEqual(accepted.ghCalls().map((c) => c.args), [["api", "repos/eval-org/eval-platform", "--hostname", "ghe.example.com", "--jq", ".permissions.push"]]);
+    p.git(["remote", "set-url", "origin", PLATFORM_URL]);
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: ENTERPRISE, env: {} }), {
+      message: originElsewhere("eval-org/eval-platform")
+    });
+    assert.equal(repositoryOf(PLATFORM_URL, "ghe.example.com"), null);
+    // A host that is not a bare lower-case host name is a configuration error.
+    for (const bad of ["https://ghe.example.com", "GHE.example.com", "ghe.example.com:8443", "", 7]) {
+      await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: { ...PLATFORM, platform_host: bad }, env: {} }), (err) => {
+        assert.ok(err instanceof SubmitError && !(err instanceof SubmitRefusal), String(bad));
+        assert.match(err.message, /^platform_host in deployment\.json must be a bare lower-case host name/);
+        return true;
+      });
+    }
+  } finally {
+    p.cleanup();
   }
 });
 
-test("with GH_HOST set, a github.com origin is refused and an origin on that host is accepted", { skip }, async () => {
+test("platform_host: the pull request is opened on the deployment's host", { skip }, async () => {
   const p = platform();
   try {
-    process.env.GH_HOST = "ghe.example.com";
-    p.git(["remote", "set-url", "origin", PLATFORM_URL]);
-    const refused = stubExec(p);
-    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: refused.exec, deployment: PLATFORM }), (err) => {
-      assert.ok(err instanceof SubmitRefusal, String(err));
-      assert.equal(err.message, originElsewhere("eval-org/eval-platform"));
-      return true;
-    });
-    assert.equal(refused.ghCalls().length, 0);
-    // An origin on GH_HOST passes the check and reaches the push-access question (answered "false" here, so nothing
-    // goes to the network).
-    p.git(["remote", "set-url", "origin", "https://ghe.example.com/eval-org/eval-platform.git"]);
-    const accepted = stubExec(p, { gh: { "api repos": "false\n" } });
-    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: accepted.exec, deployment: PLATFORM }), {
-      message: noPushAccess("eval-org/eval-platform")
-    });
-    assert.equal(repositoryOf(PLATFORM_URL, process.env.GH_HOST), null);
+    p.git(["remote", "set-url", "origin", ENTERPRISE_URL]);
+    const s = stubExec(p, { gh: { "pr create": "https://ghe.example.com/eval-org/eval-platform/pull/9\n" } });
+    const result = await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: { ...PLATFORM, platform_host: "ghe.example.com" }, env: {} });
+    assert.equal(result.prUrl, "https://ghe.example.com/eval-org/eval-platform/pull/9");
+    const pr = s.ghCalls().find((c) => c.args[0] === "pr");
+    assert.deepEqual(pr.args.slice(-2), ["--repo", "ghe.example.com/eval-org/eval-platform"]);
+    assert.equal(p.git(["rev-parse", BRANCH], p.origin).trim(), result.commit);
   } finally {
-    delete process.env.GH_HOST;
+    p.cleanup();
+  }
+});
+
+test("GH_HOST naming another host than platform_host is refused before gh runs; the same host or none passes", { skip }, async () => {
+  const p = platform();
+  try {
+    p.git(["remote", "set-url", "origin", PLATFORM_URL]);
+    for (const env of [{ GH_HOST: "ghe.example.com" }, { GH_HOST: "elsewhere.example.org" }]) {
+      const s = stubExec(p);
+      await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: PLATFORM, env }), (err) => {
+        assert.ok(err instanceof SubmitError && !(err instanceof SubmitRefusal), String(err));
+        assert.equal(err.message, ghHostElsewhere("github.com"));
+        assert.ok(!err.message.includes(env.GH_HOST), "the variable's value is not printed");
+        return true;
+      });
+      assert.equal(s.ghCalls().length, 0, "gh never ran");
+      assert.ok(!s.gitCalls().some((c) => /^(fetch|ls-remote|switch|push)/.test(c)), "nothing was fetched or changed");
+    }
+    assert.equal(ghHostElsewhere("github.com"), "GH_HOST names a host other than github.com, where the platform repository is, and gh reads it; unset GH_HOST or set it to github.com, then submit again");
+    // GH_HOST equal to platform_host (case aside), or empty, passes the check and reaches the push-access question.
+    for (const env of [{ GH_HOST: "GitHub.com" }, { GH_HOST: "" }, {}]) {
+      const s = stubExec(p, { gh: { "api repos": "false\n" } });
+      await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: PLATFORM, env }), {
+        message: noPushAccess("eval-org/eval-platform")
+      }, JSON.stringify(env));
+    }
+    // With platform_repo null and a local origin, gh is never asked about a host, so GH_HOST changes nothing.
+    p.git(["remote", "set-url", "origin", p.origin]);
+    const local = await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: LOCAL, env: { GH_HOST: "ghe.example.com" } });
+    assert.equal(local.branch, BRANCH);
+  } finally {
     p.cleanup();
   }
 });
@@ -672,7 +763,9 @@ test("O1: an address that applies only on the new branch (includeIf onbranch) is
     const s = stubExec(p);
     await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: PLATFORM }), (err) => {
       assert.ok(err instanceof SubmitRefusal, String(err));
-      assert.match(err.message, new RegExp(`^${originElsewhere("eval-org/eval-platform").replace(/[()]/g, "\\$&")}; nothing was pushed: the branch ${BRANCH} was deleted and the platform clone is back on main$`));
+      // The message that names the branch, although the addresses there no longer name the platform repository.
+      assert.equal(err.message, `the platform clone's origin points somewhere else on the branch ${BRANCH} than on main (a setting that applies to that branch only); `
+        + `remove that setting from the platform clone's git configuration, then submit again; nothing was pushed: the branch ${BRANCH} was deleted and the platform clone is back on main`);
       return true;
     });
     assert.ok(!s.gitCalls().some((c) => c.startsWith("push")), "no push ran");
@@ -681,6 +774,7 @@ test("O1: an address that applies only on the new branch (includeIf onbranch) is
     assert.equal(p.git(["symbolic-ref", "--short", "HEAD"]).trim(), "main");
     assert.equal(p.git(["branch", "--list", BRANCH]), "");
     assert.equal(p.git(["status", "--porcelain", "--untracked-files=all"]), "");
+    assert.ok(!existsSync(join(p.clone, "content")), "no folder is left behind");
   } finally {
     p.cleanup();
   }
@@ -702,7 +796,7 @@ test("T1: the printed finishing command quotes every value, so a hostile title r
       assert.equal(line, err.finish);
       const words = posixWords(line);
       const bodyFile = words[words.indexOf("--body-file") + 1];
-      assert.deepEqual(words, ["gh", "pr", "create", "--base", "main", "--head", BRANCH, "--title", title, "--body-file", bodyFile, "--repo", "eval-org/eval-platform"]);
+      assert.deepEqual(words, ["gh", "pr", "create", "--base", "main", "--head", BRANCH, "--title", title, "--body-file", bodyFile, "--repo", "github.com/eval-org/eval-platform"]);
       assert.ok(existsSync(bodyFile));
       rmSync(dirname(bodyFile), { recursive: true, force: true });
       return true;
@@ -883,13 +977,16 @@ test("GIT_GUARD_ENV still blocks every transport; only submit's fetch, ls-remote
 test("a transfer call names git's own upload-pack or receive-pack right after its sub-command; nothing else transfers", async () => {
   const seen = [];
   const git = guardedGit(async (cmd, args, options) => { seen.push({ args, env: options.env }); return { stdout: "" }; }, "/clone");
-  await git.transfer(["fetch", "origin", "main"]);
+  await git.transfer(["fetch", "--no-recurse-submodules", "origin", "main"]);
   await git.transfer(["ls-remote", "--heads", "origin"]);
-  await git.transfer(["push", "--no-verify", "origin", "refs/heads/b:refs/heads/b"]);
+  await git.transfer(["push", "--no-verify", "--no-recurse-submodules", "origin", "refs/heads/b:refs/heads/b"]);
   assert.deepEqual(seen.map((s) => s.args.slice(s.args.findIndex((a) => ["fetch", "ls-remote", "push"].includes(a))).slice(0, 2)), [
     ["fetch", "--upload-pack=git-upload-pack"], ["ls-remote", "--upload-pack=git-upload-pack"], ["push", "--receive-pack=git-receive-pack"]
   ]);
   for (const s of seen) assert.equal(s.env.GIT_ALLOW_PROTOCOL, TRANSFER_PROTOCOLS);
   await assert.rejects(git.transfer(["clone", "x"]), /fetch, ls-remote or push/);
+  // A fetch or push without --no-recurse-submodules never runs: a submodule setting in the clone could reach elsewhere.
+  await assert.rejects(git.transfer(["fetch", "origin", "main"]), /fetch only with --no-recurse-submodules/);
+  await assert.rejects(git.transfer(["push", "origin", "refs/heads/b:refs/heads/b"]), /push only with --no-recurse-submodules/);
   assert.equal(seen.length, 3);
 });

@@ -58,10 +58,11 @@ test("mcp/server.mjs imports only from inside the plugin folder", () => {
   assert.doesNotMatch(src, /build-index/);
 });
 
-test("deployment.json names platform_repo and a non-empty reference_hosts list", () => {
+test("deployment.json names platform_repo, platform_host and a non-empty reference_hosts list", () => {
   const d = JSON.parse(read("deployment.json"));
   assert.ok("platform_repo" in d);
   assert.equal(d.platform_repo, null);
+  assert.equal(d.platform_host, "github.com");
   assert.ok(Array.isArray(d.reference_hosts) && d.reference_hosts.length > 0);
   assert.deepEqual(d.reference_hosts, ["api.crossref.org", "api.datacite.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]);
 });

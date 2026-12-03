@@ -9,17 +9,21 @@
 //   the clone's origin: with platform_repo set, both the address origin fetches from and the one it pushes to
 //   (every line of `git remote get-url --all` with and without --push, so each pushurl and url, insteadOf,
 //   pushInsteadOf and included files all count)
-//   must name platform_repo; with platform_repo null, both must be local folders (tests and evaluations);
-//   push access (gh api repos/<platform_repo> --jq .permissions.push), skipped only in that local case;
-//   the clone is clean; git fetch origin main; the id is not on origin/main and no branch contribute/<id> exists here
-//   or on the origin; git switch -c contribute/<id> origin/main; copy the submission inventory into
+//   must name platform_repo on platform_host (deployment.json, default github.com), and a GH_HOST naming another
+//   host is refused; with platform_repo null, both must be local folders (tests and evaluations);
+//   push access (gh api repos/<platform_repo> --hostname <platform_host> --jq .permissions.push), skipped only in that
+//   local case; the clone is clean; git fetch --no-recurse-submodules origin main (a fetch.recurseSubmodules or
+//   submodule.recurse setting cannot reach a submodule's address); the id is not on origin/main and no branch
+//   contribute/<id> exists here or on the origin; git switch -c contribute/<id> origin/main; copy the submission inventory into
 //   content/contributions/<id>/; the script checks on the copy and its fingerprint against the work folder's;
 //   git add, git commit -m "contribute: <id>"; origin's addresses read again on the new branch (an includeIf onbranch
 //   setting could change them) and still the same; git push --no-follow-tags --no-recurse-submodules origin
 //   refs/heads/contribute/<id>:refs/heads/contribute/<id> (one explicit refspec, so a push refmap, push.followTags or
-//   a submodule setting in the clone's config cannot move main, push a tag or push anything else); gh pr create;
-//   pull_request recorded in a4e.yaml; the clone switched back to the branch (or detached commit) it was on.
-// A failure before the push unstages and removes the copy, switches back and deletes the new branch. A failure after
+//   a submodule setting in the clone's config cannot move main, push a tag or push anything else); gh pr create
+//   --repo <platform_host>/<platform_repo>; pull_request recorded in a4e.yaml; the clone switched back to the branch
+//   (or detached commit) it was on.
+// A failure before the push unstages and removes the copy (and any parent folder the copy created), switches back
+// and deletes the new branch, so the clone is left exactly as it was. A failure after
 // the push stops there and reports the steps that succeeded and the one command that finishes the job (no automatic
 // recovery, O8).
 //
@@ -64,23 +68,30 @@ export const noPushAccess = (repo) => `you need write access to ${repo}; forks a
 export const prRecorded = (url) => `this work folder already has a pull request (${url}); updating it arrives in a later release`;
 // No address is printed: a URL may carry a token.
 export const originElsewhere = (repo) => `the platform clone's origin does not fetch from and push to ${repo}; point it there in the platform clone (git remote -v shows where it goes now), then submit again`;
+// The value of GH_HOST is not printed: only the host the deployment names.
+export const ghHostElsewhere = (host) => `GH_HOST names a host other than ${host}, where the platform repository is, and gh reads it; unset GH_HOST or set it to ${host}, then submit again`;
 export const idMismatch = (manifestId, indexId) => `a4e.yaml names the contribution ${manifestId} but index.md has the id ${indexId}; make them the same (the id in index.md is the one published), then submit again`;
 
 // A POSIX shell word for `value`: single-quoted, with each ' written as '\''.
 const shellWord = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
 // "<owner>/<repository>" in lower case when `url` is an https, ssh or scp-style address of that repository on `host`
-// (GitHub's address forms; ".git" and a trailing slash aside), else null.
+// (GitHub's address forms; ".git" and a trailing slash aside), else null. For github.com, GitHub's SSH over the HTTPS
+// port (ssh://git@ssh.github.com:443/<owner>/<repository>.git, for a network that blocks port 22) is github.com too.
 const NAME = "[A-Za-z0-9_.-]+";
 const ADDRESS_FORMS = [
-  new RegExp(`^https://(?:[^@/]+@)?([^/:@]+)(?::443)?/(${NAME})/(${NAME}?)(?:\\.git)?/?$`, "i"),
-  new RegExp(`^ssh://(?:[^@/]+@)?([^/:@]+)(?::\\d+)?/(${NAME})/(${NAME}?)(?:\\.git)?/?$`, "i"),
-  new RegExp(`^(?:[^@/:]+@)?([^/:@]+):(${NAME})/(${NAME}?)(?:\\.git)?/?$`, "i")
+  new RegExp(`^https://(?:[^@/]+@)?(?<host>[^/:@]+)(?::443)?/(?<owner>${NAME})/(?<repo>${NAME}?)(?:\\.git)?/?$`, "i"),
+  new RegExp(`^ssh://(?:[^@/]+@)?(?<host>[^/:@]+)(?::(?<port>\\d+))?/(?<owner>${NAME})/(?<repo>${NAME}?)(?:\\.git)?/?$`, "i"),
+  new RegExp(`^(?:[^@/:]+@)?(?<host>[^/:@]+):(?<owner>${NAME})/(?<repo>${NAME}?)(?:\\.git)?/?$`, "i")
 ];
+const onHost = ({ host: found, port }, host) => {
+  const [got, want] = [found.toLowerCase(), host.toLowerCase()];
+  return got === want || (want === "github.com" && got === "ssh.github.com" && port === "443");
+};
 export function repositoryOf(url, host = "github.com") {
   for (const form of ADDRESS_FORMS) {
-    const found = form.exec(String(url));
-    if (found && found[1].toLowerCase() === host.toLowerCase() && found[3] !== "") return `${found[2]}/${found[3]}`.toLowerCase();
+    const found = form.exec(String(url))?.groups;
+    if (found && onHost(found, host) && found.repo !== "") return `${found.owner}/${found.repo}`.toLowerCase();
   }
   return null;
 }
@@ -184,7 +195,7 @@ export async function planCreate({ workDir, platformDir, handle = null, exec = d
     files: work.files,
     steps: [
       "check that the platform clone has no uncommitted changes",
-      "git fetch origin main",
+      "git fetch --no-recurse-submodules origin main",
       `git switch -c ${branch} origin/main`,
       `copy ${work.files.length} file${work.files.length === 1 ? "" : "s"} into ${dest}/`,
       `run the checks on ${dest} and compare its fingerprint with the work folder's`,
@@ -225,28 +236,39 @@ function isLocalUrl(url, platformDir) {
 }
 
 const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-// The host gh talks to, as gh itself reads it.
-const githubHost = () => process.env.GH_HOST || "github.com";
+// A bare lower-case host name: labels of letters, digits and inner hyphens joined by dots; no scheme, port or path.
+const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
-// Checks origin's addresses against the deployment: both must name platform_repo, or, with platform_repo null, both
-// must be local folders. Returns { repo, urls } for the check again before the push.
-async function checkOrigin({ git, platformDir, deployment }) {
-  const repo = deployment?.platform_repo ?? null;
-  if (repo !== null && (typeof repo !== "string" || !REPO_NAME.test(repo))) throw new SubmitError("platform_repo in deployment.json must be <owner>/<repository>");
-  const urls = await originUrls(git);
-  if (repo === null) {
-    if (urls && urls.every((u) => isLocalUrl(u, platformDir))) return { repo, urls };
-    throw new SubmitError(NO_PLATFORM_REPO);
-  }
-  if (!urls || urls.some((u) => repositoryOf(u, githubHost()) !== repo.toLowerCase())) throw new SubmitRefusal(originElsewhere(repo));
-  return { repo, urls };
+// The platform repository's host: deployment.json `platform_host` beside `platform_repo`, github.com when absent.
+export function platformHost(deployment) {
+  const host = deployment?.platform_host ?? "github.com";
+  if (typeof host !== "string" || !HOST_NAME.test(host)) throw new SubmitError("platform_host in deployment.json must be a bare lower-case host name, such as github.com");
+  return host;
 }
 
-async function checkPushAccess({ repo, platformDir, exec }) {
+// Checks origin's addresses against the deployment: both must name platform_repo on platform_host, or, with
+// platform_repo null, both must be local folders. With platform_repo set, a GH_HOST naming another host is refused:
+// gh reads it. Returns { repo, host, urls } for the check again before the push.
+async function checkOrigin({ git, platformDir, deployment, env }) {
+  const repo = deployment?.platform_repo ?? null;
+  if (repo !== null && (typeof repo !== "string" || !REPO_NAME.test(repo))) throw new SubmitError("platform_repo in deployment.json must be <owner>/<repository>");
+  const host = platformHost(deployment);
+  const urls = await originUrls(git);
+  if (repo === null) {
+    if (urls && urls.every((u) => isLocalUrl(u, platformDir))) return { repo, host, urls };
+    throw new SubmitError(NO_PLATFORM_REPO);
+  }
+  const ghHost = env?.GH_HOST;
+  if (typeof ghHost === "string" && ghHost.trim() !== "" && ghHost.trim().toLowerCase() !== host) throw new SubmitError(ghHostElsewhere(host));
+  if (!urls || urls.some((u) => repositoryOf(u, host) !== repo.toLowerCase())) throw new SubmitRefusal(originElsewhere(repo));
+  return { repo, host, urls };
+}
+
+async function checkPushAccess({ repo, host, platformDir, exec }) {
   if (repo === null) return;
   let answer;
   try {
-    answer = String((await exec(ghCommand(), ["api", `repos/${repo}`, "--jq", ".permissions.push"], { cwd: platformDir })).stdout).trim();
+    answer = String((await exec(ghCommand(), ["api", `repos/${repo}`, "--hostname", host, "--jq", ".permissions.push"], { cwd: platformDir })).stdout).trim();
   } catch (err) {
     if (err?.code === "ENOENT") throw new SubmitError("gh was not found on this machine; install GitHub CLI, sign in with gh auth login, then submit again");
     throw new SubmitError(`could not ask GitHub whether you can push to ${repo} (${reason(err)}); sign in with gh auth login, then submit again`);
@@ -274,7 +296,7 @@ async function step(label, fn) {
   }
 }
 
-export async function submit({ workDir, platformDir, handle, exec = defaultExec, deployment, pluginDir = PLUGIN_DIR }) {
+export async function submit({ workDir, platformDir, handle, exec = defaultExec, deployment, pluginDir = PLUGIN_DIR, env = process.env }) {
   const checks = await loadChecks(pluginDir);
   const standard = await loadPluginStandard(pluginDir);
   const work = resolve(workDir);
@@ -290,9 +312,9 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
   const destDir = join(platformDir, ...dest.split("/"));
 
   // 2. Where origin goes, then push access, before anything reaches the origin.
-  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deployment ?? readDeployment(pluginDir) }));
-  const { repo } = origin;
-  await checkPushAccess({ repo, platformDir, exec });
+  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deployment ?? readDeployment(pluginDir), env }));
+  const { repo, host } = origin;
+  await checkPushAccess({ repo, host, platformDir, exec });
 
   // 3. The clone: no filter driver, clean, the branch it is on.
   if (await step("listing the clone's filters", () => git.safeFilters()) === null) {
@@ -320,7 +342,7 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
   if (await exists(`refs/heads/${branch}`)) throw new SubmitRefusal(branchHere);
 
   // 4. Fresh main from the origin; the id must not be on it, nor the branch on the origin.
-  await step("git fetch origin main failed (nothing was changed)", () => git.transfer(["fetch", "origin", "main"]));
+  await step("git fetch origin main failed (nothing was changed)", () => git.transfer(["fetch", "--no-recurse-submodules", "origin", "main"]));
   const published = await onMain(git, id);
   if (published === true) throw new SubmitRefusal(ON_MAIN);
   if (published === null) throw new SubmitError("origin/main cannot be read after the fetch; check that the platform repository has a main branch, then submit again");
@@ -330,11 +352,15 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
   // 5. The branch, the copy, the checks, the commit and the push. A failure here undoes what this run did.
   const restoreArgs = detached ? ["switch", "--detach", previous] : ["switch", previous];
   const state = { created: false, copied: false, staged: false, committed: false };
+  // The folders the copy creates, deepest first (content/contributions/<id>, and content/contributions and content
+  // when main has none): an undo removes these and nothing else, so the clone is left exactly as it was.
+  const madeFolders = [];
   let commit;
   try {
     await step(`git switch -c ${branch} failed`, () => git(["switch", "-c", branch, "origin/main"]));
     state.created = true;
     if (existsSync(destDir)) throw new Error(`${dest} already exists in the platform clone, though main does not have it; remove it there, then submit again`);
+    for (let dir = destDir; !existsSync(dir); dir = dirname(dir)) madeFolders.push(dir);
     state.copied = true;
     for (const file of plan.files) {
       const to = join(destDir, ...file.split("/"));
@@ -349,9 +375,10 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
     await step("git commit failed", () => git(["commit", "--no-verify", "-q", "-m", `contribute: ${id}`]));
     state.committed = true;
     commit = (await step("reading the new commit", () => git(["rev-parse", "HEAD"]))).trim();
-    // On the new branch an includeIf onbranch setting may apply: origin must still go where it was checked to go.
-    const now = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: { platform_repo: repo } }));
-    if (now.urls.key !== origin.urls.key) {
+    // On the new branch an includeIf onbranch setting may apply: origin must still go exactly where it was checked to
+    // go. The addresses are compared before anything else, so any change gets the message that names the branch.
+    const now = await originUrls(git);
+    if (now?.key !== origin.urls.key) {
       throw new SubmitRefusal(`the platform clone's origin points somewhere else on the branch ${branch} than on ${previous} (a setting that applies to that branch only); remove that setting from the platform clone's git configuration, then submit again`);
     }
     // One explicit refspec: a push refmap, push.followTags or a submodule setting in the clone's config cannot change
@@ -371,7 +398,15 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
     if (state.created) {
       if (!state.committed) {
         if (state.staged) await attempt(() => git(["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", dest]));
-        if (state.copied) await attempt(async () => rmSync(destDir, { recursive: true, force: true }));
+        if (state.copied) {
+          await attempt(async () => rmSync(destDir, { recursive: true, force: true }));
+          // A parent the copy created goes too, but only while it is empty.
+          for (const dir of madeFolders.slice(1)) {
+            await attempt(async () => {
+              if (existsSync(dir) && readdirSync(dir).length === 0) rmSync(dir, { recursive: true, force: true });
+            });
+          }
+        }
       }
       await attempt(() => git(restoreArgs));
       if (cleanup.length === 0) await attempt(() => git(["branch", "-D", branch]));
@@ -391,10 +426,12 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
   const bodyDir = mkdtempSync(join(tmpdir(), "a4e-pr-"));
   const bodyFile = join(bodyDir, "body.md");
   writeFileSync(bodyFile, plan.body);
-  const prArgs = ["pr", "create", "--base", "main", "--head", branch, "--title", plan.title, "--body-file", bodyFile, ...(repo ? ["--repo", repo] : [])];
+  // --repo names the host as well (gh's HOST/OWNER/REPO form), so gh opens the pull request on platform_host.
+  const repoArg = repo ? `${host}/${repo}` : null;
+  const prArgs = ["pr", "create", "--base", "main", "--head", branch, "--title", plan.title, "--body-file", bodyFile, ...(repoArg ? ["--repo", repoArg] : [])];
   // Printed for the person to paste into a POSIX shell: every value single-quoted.
   const prCommand = ["gh", "pr", "create", "--base", "main", "--head", shellWord(branch), "--title", shellWord(plan.title), "--body-file", shellWord(bodyFile),
-    ...(repo ? ["--repo", shellWord(repo)] : [])].join(" ");
+    ...(repoArg ? ["--repo", shellWord(repoArg)] : [])].join(" ");
   let prUrl;
   let number;
   try {
