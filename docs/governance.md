@@ -353,7 +353,7 @@ C-S4 is an aid to evidence discipline, not a proof. Reviewers still check that n
 
 It reads a number written as a word in two forms only. One is a word before a unit or count noun, such as "ten runs". The other is a count out of a total, such as "seven of ten". Any other number word passes: "errors fell from nine to two", "nine in ten" and "twice as fast" pass. The word "one" before a unit or count noun is read as wording ("one point"). So is "point" or "points" after a number word ("two points stand out").
 
-A count out of a total is a fraction in digits too. "7 of 10" and "7 out of 10" need both numbers registered, as "7/10" does. It is not read after a label, as in "page 2 of 10", or with a year on either side. In "one of six queues" the word "one" is an idiom, so only the total is read, as "six queues" would be. "One out of ten" is still a count. A total that reads as a year leaves the count unread: in "7 of 2000 samples", only "2000 samples" is measured.
+A count out of a total is a fraction in digits too. "7 of 10" and "7 out of 10" need both numbers registered, as "7/10" does. It is not read after a label, as in "page 2 of 10" or "run 2 of 3", or with a year on either side. A total before a count noun is no year: "7 of 2000 samples" needs both numbers. In "one of six queues" the word "one" is an idiom, so only the total is read, as "six queues" would be. "One out of ten" is still a count.
 
 A count in words is held to more than a count in digits: "ten runs" is flagged, and "10 runs" is not.
 

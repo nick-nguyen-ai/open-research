@@ -21077,6 +21077,8 @@ function patterns(numbers) {
       "gu"
     ),
     countNoun: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),
+    // A unit or count noun right after a number: a number from 1900 to 2100 there is not a year (spec 5.3).
+    measureAfter: new RegExp(String.raw`^[ \u00a0]?(?:${units}|${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),
     currency: [...numbers.currency_symbols].sort((a, b) => b.length - a.length),
     isoDate: /(?<![\p{L}\p{N}_])\d{4}-\d{2}-\d{2}(?!\d)/gu,
     labelBefore: new RegExp(String.raw`${word}(?:${anyOf(numbers.labels)})[ \u00a0]+$`, "iu"),
@@ -21129,8 +21131,9 @@ function phraseTokensIn(masked, p) {
   for (const m of masked.matchAll(p.countOf)) {
     const [raw, a, b] = m;
     const end = m.index + raw.length;
-    if (yearLike(a) || yearLike(b) || /^['\u2019]s(?![\p{L}\p{N}_])/u.test(masked.slice(end))) continue;
-    if (p.isWord(a) && num(a) === 1 && !/^\S+[  ]+out[  ]/iu.test(raw)) continue;
+    const rest = masked.slice(end);
+    if (yearLike(a) || yearLike(b) && !p.measureAfter.test(rest) || /^['\u2019]s(?![\p{L}\p{N}_])/u.test(rest)) continue;
+    if (p.isWord(a) && num(a) === 1 && !/^\S+[ \u00a0]+out[ \u00a0]/iu.test(raw)) continue;
     const words = p.isWord(a) || p.isWord(b);
     tokens.push(token(
       m.index,

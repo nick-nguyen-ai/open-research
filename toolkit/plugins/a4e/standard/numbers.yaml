@@ -15,8 +15,9 @@ multiplier_words: [times]
 comparison_words: [faster, slower, more, less, fewer, larger, smaller, higher, lower, better, worse, cheaper, quicker, longer, shorter, as, the, that, its, their, our]
 # A number directly after one of these symbols is measured: `$0.40`, `US$5`.
 currency_symbols: ["$", "US$", "€", "£", "¥"]
-# A numeral directly after one of these labels is exempt: `section 3`, `port 8080`.
-labels: [section, figure, table, step, equation, appendix, page, line, port, status, round]
+# A numeral directly after one of these labels is exempt: `section 3`, `port 8080`. So is a position
+# after one: `page 2 of 10`, `run 2 of 3`, `stage 1 of 5`.
+labels: [section, figure, table, step, equation, appendix, page, line, port, status, round, run, part, stage, version]
 # A numeral directly after one of these names is a version and exempt: `Python 3.12`, `GPT-4`,
 # `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`. The names in a contribution's own frontmatter
 # `tools` list count too.

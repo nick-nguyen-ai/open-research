@@ -464,6 +464,22 @@ test("fraction: a number inside a phrase is reported once, with the phrase", () 
   assertFlags("Seven of 12 runs failed [claim:r].", "Seven of 12", [result("r", [[12]])]);
 });
 
+test("fraction: a total from 1900 to 2100 before a unit or count noun is no year (spec 5.3): both numbers are read", () => {
+  const f = assertFlags("It failed on 7 of 2000 samples.", "7 of 2000");
+  assert.match(f.fix, /list 7 and 2000 among/);
+  assert.match(assertFlags("It failed on 7 of 2000 samples [claim:r].", "7 of 2000", [result("r", [[2000]])]).message, /registers 7 and 2000/);
+  assertClean("It failed on 7 of 1999 samples [claim:r].", [result("r", [[7], [1999]])]);
+  // With no unit or count noun after it, the total is still a year.
+  assertClean("We saw 3 of 2025 releases slip.");
+});
+
+test("fraction: a position after a position word is not a count; a count of runs is", () => {
+  assertClean("Run 2 of 3 failed.");
+  assertClean("Stage 1 of 5 is done.");
+  assertClean("This is part 2 of 4, version 3 of 7, step 2 of 5 and round 4 of 6.");
+  assertFlags("3 of 5 runs failed.", "3 of 5");
+});
+
 test("fraction: a side may group thousands with commas", () => {
   assertFlags("It failed on 7 of 1,200 samples.", "7 of 1,200");
   assertClean("It failed on 7 of 1,200 samples [claim:r].", [result("r", [[7], [1200]])]);
@@ -531,8 +547,6 @@ test("limit: a number word outside the two forms C-S4 reads is not detected", ()
   assertClean("The second run was twice as fast.");
   assertClean("We ran two hundred queries.");
   assertClean("Nine in ten passed.");
-  // A year-like total is a year, so the phrase is not read; only "2000 samples" is, as a count.
-  assertClean("It failed on 7 of 2000 samples [claim:r].", [result("r", [[2000]])]);
 });
 test("limit: a measured number in inline code escapes", () => assertClean("Accuracy was `98%` here."));
 test("limit: a small integer without a unit escapes, even before a count noun", () => {

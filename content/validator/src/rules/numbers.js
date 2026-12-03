@@ -15,7 +15,8 @@
 // - "<n> of <n>" or "<n> out of <n>" (also with "the" after "of") is a fraction in digits or words, and both
 //   numbers must be registered. It is not read after a label ("page 2 of 10"), with a year on either side, or
 //   when it is "one of <n>" with the word "one" ("one of six queues"): the total then reads as it would alone;
-//   "one out of ten" is still read. A year as the total passes: "7 of 2000 samples" registers neither number.
+//   "one out of ten" is still read. A total from 1900 to 2100 followed by a unit or count noun is no year, so
+//   "7 of 2000 samples" reads both numbers.
 // - A number written as inline code escapes the check: `98%` passes.
 // - An integer of ten or fewer with no unit escapes, even before a count noun: "improved by 8" and
 //   "8 files" pass. Points are a unit, so "8 points" is measured. Count nouns only tell a count
@@ -94,6 +95,8 @@ function patterns(numbers) {
       "gu"
     ),
     countNoun: new RegExp(String.raw`^[ \u00a0]+(${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),
+    // A unit or count noun right after a number: a number from 1900 to 2100 there is not a year (spec 5.3).
+    measureAfter: new RegExp(String.raw`^[ \u00a0]?(?:${units}|${anyOf(numbers.count_nouns)})(?![\p{L}\p{N}_])`, "iu"),
     currency: [...numbers.currency_symbols].sort((a, b) => b.length - a.length),
     isoDate: /(?<![\p{L}\p{N}_])\d{4}-\d{2}-\d{2}(?!\d)/gu,
     labelBefore: new RegExp(String.raw`${word}(?:${anyOf(numbers.labels)})[ \u00a0]+$`, "iu"),
@@ -140,7 +143,8 @@ const WORDING_UNITS = new Set(["point", "points"]);
 
 // The quantities read from phrases in `masked` (see wordPatterns), as tokens like tokensIn's:
 // - "<n> of <n>" is one token, read as a fraction: both numbers must be registered. It is not read when a side is a
-//   year ("one of 2024's best") or "'s" follows it, and when it is "one of <n>" with the word "one" ("one of six
+//   year ("one of 2024's best"; a total followed by a unit or count noun is no year: "7 of 2000 samples") or "'s"
+//   follows it, and when it is "one of <n>" with the word "one" ("one of six
 //   queues"), an idiom: the total is then read as it would be alone ("one of ten runs" reads "ten runs"). "one out
 //   of <n>" is no idiom and is read. A side may group thousands with commas ("7 of 1,200").
 // - A number word before a unit or count noun. The word "one" there is mostly wording ("one second thought") and is
@@ -156,8 +160,9 @@ function phraseTokensIn(masked, p) {
   for (const m of masked.matchAll(p.countOf)) {
     const [raw, a, b] = m;
     const end = m.index + raw.length;
-    if (yearLike(a) || yearLike(b) || /^['\u2019]s(?![\p{L}\p{N}_])/u.test(masked.slice(end))) continue;
-    if (p.isWord(a) && num(a) === 1 && !/^\S+[  ]+out[  ]/iu.test(raw)) continue;
+    const rest = masked.slice(end);
+    if (yearLike(a) || (yearLike(b) && !p.measureAfter.test(rest)) || /^['\u2019]s(?![\p{L}\p{N}_])/u.test(rest)) continue;
+    if (p.isWord(a) && num(a) === 1 && !/^\S+[ \u00a0]+out[ \u00a0]/iu.test(raw)) continue;
     const words = p.isWord(a) || p.isWord(b);
     tokens.push(token(m.index, raw, num(a), num(b), words ? "it is a count out of a total, written in words" : "it is a count out of a total, read as a fraction",
       `${num(a)} of ${num(b)}`, words));
