@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { defaultExec } from "../lib/config.mjs";
 import { GIT_GUARD_ENV, TRANSFER_OPTIONS, TRANSFER_PROTOCOLS, guardedGit } from "../lib/git.mjs";
 import {
-  NO_PLATFORM_REPO, ON_MAIN, SubmitError, SubmitIncomplete, SubmitRefusal, ghHostElsewhere, idMismatch, noPushAccess, originElsewhere, planCreate, prBody,
+  NO_PLATFORM_REPO, ON_MAIN, SubmitError, SubmitIncomplete, SubmitRefusal, idMismatch, noPushAccess, originElsewhere, planCreate, prBody,
   repositoryOf, submit
 } from "../lib/submit.mjs";
 import { readWork } from "../lib/work.mjs";
@@ -30,8 +30,8 @@ const FIXTURE = join(PLUGIN, "evals", "contribute", "clean-note-submits", "input
 const hasGit = spawnSync("git", ["--version"]).status === 0;
 const skip = !hasGit && "git is not installed";
 
-// submit reads GH_HOST from the process environment unless a test passes `env`; the caller's own value must not
-// decide these tests. The tests about GH_HOST pass their own `env`.
+// gh reads GH_HOST from the environment; the caller's own value must not decide these tests. The test about GH_HOST
+// sets its own value and restores this state.
 delete process.env.GH_HOST;
 
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$|GIT_)/i.test(k)));
@@ -186,6 +186,10 @@ test("planCreate never lists a4e.yaml and lists reviews/round-01.json", { skip }
     assert.deepEqual(plan.steps.slice(0, 3), ["check that the platform clone has no uncommitted changes", "git fetch --no-recurse-submodules origin main", `git switch -c ${BRANCH} origin/main`]);
     assert.match(plan.steps.at(-1), new RegExp(`^gh pr create --base main --head '${BRANCH}' --title '`));
     assert.match(plan.body, /Five identical requests/);
+    // With platform_repo set, the plan names platform_host as gh is given it: the push-access question and --repo.
+    const deployed = await planCreate({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec, deployment: { ...PLATFORM, platform_host: "ghe.example.com" } });
+    assert.equal(deployed.steps[0], "gh api 'repos/eval-org/eval-platform' --hostname 'ghe.example.com' --jq .permissions.push");
+    assert.match(deployed.steps.at(-1), / --repo 'ghe\.example\.com\/eval-org\/eval-platform'$/);
   } finally {
     p.cleanup();
   }
@@ -675,25 +679,25 @@ test("platform_host: github.com by default; a deployment's host decides the orig
     // The default: a github.com origin is the platform repository, an origin on another host is not.
     p.git(["remote", "set-url", "origin", "https://ghe.example.com/eval-org/eval-platform.git"]);
     const defaulted = stubExec(p);
-    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: defaulted.exec, deployment: PLATFORM, env: {} }), {
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: defaulted.exec, deployment: PLATFORM }), {
       message: originElsewhere("eval-org/eval-platform")
     });
     assert.equal(defaulted.ghCalls().length, 0);
     // With platform_host set (and no GH_HOST), an origin on that host passes and gh is asked on that host (answered
     // "false" here, so nothing goes further); a github.com origin is refused.
     const accepted = stubExec(p, { gh: { "api repos": "false\n" } });
-    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: accepted.exec, deployment: ENTERPRISE, env: {} }), {
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: accepted.exec, deployment: ENTERPRISE }), {
       message: noPushAccess("eval-org/eval-platform")
     });
     assert.deepEqual(accepted.ghCalls().map((c) => c.args), [["api", "repos/eval-org/eval-platform", "--hostname", "ghe.example.com", "--jq", ".permissions.push"]]);
     p.git(["remote", "set-url", "origin", PLATFORM_URL]);
-    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: ENTERPRISE, env: {} }), {
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: ENTERPRISE }), {
       message: originElsewhere("eval-org/eval-platform")
     });
     assert.equal(repositoryOf(PLATFORM_URL, "ghe.example.com"), null);
     // A host that is not a bare lower-case host name is a configuration error.
     for (const bad of ["https://ghe.example.com", "GHE.example.com", "ghe.example.com:8443", "", 7]) {
-      await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: { ...PLATFORM, platform_host: bad }, env: {} }), (err) => {
+      await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: { ...PLATFORM, platform_host: bad } }), (err) => {
         assert.ok(err instanceof SubmitError && !(err instanceof SubmitRefusal), String(bad));
         assert.match(err.message, /^platform_host in deployment\.json must be a bare lower-case host name/);
         return true;
@@ -709,7 +713,7 @@ test("platform_host: the pull request is opened on the deployment's host", { ski
   try {
     p.git(["remote", "set-url", "origin", ENTERPRISE_URL]);
     const s = stubExec(p, { gh: { "pr create": "https://ghe.example.com/eval-org/eval-platform/pull/9\n" } });
-    const result = await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: { ...PLATFORM, platform_host: "ghe.example.com" }, env: {} });
+    const result = await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: { ...PLATFORM, platform_host: "ghe.example.com" } });
     assert.equal(result.prUrl, "https://ghe.example.com/eval-org/eval-platform/pull/9");
     const pr = s.ghCalls().find((c) => c.args[0] === "pr");
     assert.deepEqual(pr.args.slice(-2), ["--repo", "ghe.example.com/eval-org/eval-platform"]);
@@ -719,35 +723,24 @@ test("platform_host: the pull request is opened on the deployment's host", { ski
   }
 });
 
-test("GH_HOST naming another host than platform_host is refused before gh runs; the same host or none passes", { skip }, async () => {
-  const p = platform();
-  try {
-    p.git(["remote", "set-url", "origin", PLATFORM_URL]);
-    for (const env of [{ GH_HOST: "ghe.example.com" }, { GH_HOST: "elsewhere.example.org" }]) {
-      const s = stubExec(p);
-      await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: PLATFORM, env }), (err) => {
-        assert.ok(err instanceof SubmitError && !(err instanceof SubmitRefusal), String(err));
-        assert.equal(err.message, ghHostElsewhere("github.com"));
-        assert.ok(!err.message.includes(env.GH_HOST), "the variable's value is not printed");
-        return true;
-      });
-      assert.equal(s.ghCalls().length, 0, "gh never ran");
-      assert.ok(!s.gitCalls().some((c) => /^(fetch|ls-remote|switch|push)/.test(c)), "nothing was fetched or changed");
+test("a set GH_HOST does not change where gh points: every gh call names platform_host itself", { skip }, async () => {
+  for (const ghHost of ["elsewhere.example.org", "ghe.example.com"]) {
+    const p = platform();
+    process.env.GH_HOST = ghHost;
+    try {
+      p.git(["remote", "set-url", "origin", PLATFORM_URL]);
+      const s = stubExec(p, { gh: { "pr create": "https://github.com/eval-org/eval-platform/pull/9\n" } });
+      const result = await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: PLATFORM });
+      assert.equal(result.prUrl, "https://github.com/eval-org/eval-platform/pull/9");
+      const calls = s.ghCalls().map((c) => c.args);
+      assert.deepEqual(calls[0], ["api", "repos/eval-org/eval-platform", "--hostname", "github.com", "--jq", ".permissions.push"]);
+      const pr = calls.find((a) => a[0] === "pr");
+      assert.deepEqual(pr.slice(-2), ["--repo", "github.com/eval-org/eval-platform"]);
+      assert.ok(!calls.flat().some((a) => String(a).includes(ghHost)), "GH_HOST's host is never named to gh");
+    } finally {
+      delete process.env.GH_HOST;
+      p.cleanup();
     }
-    assert.equal(ghHostElsewhere("github.com"), "GH_HOST names a host other than github.com, where the platform repository is, and gh reads it; unset GH_HOST or set it to github.com, then submit again");
-    // GH_HOST equal to platform_host (case aside), or empty, passes the check and reaches the push-access question.
-    for (const env of [{ GH_HOST: "GitHub.com" }, { GH_HOST: "" }, {}]) {
-      const s = stubExec(p, { gh: { "api repos": "false\n" } });
-      await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: PLATFORM, env }), {
-        message: noPushAccess("eval-org/eval-platform")
-      }, JSON.stringify(env));
-    }
-    // With platform_repo null and a local origin, gh is never asked about a host, so GH_HOST changes nothing.
-    p.git(["remote", "set-url", "origin", p.origin]);
-    const local = await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: LOCAL, env: { GH_HOST: "ghe.example.com" } });
-    assert.equal(local.branch, BRANCH);
-  } finally {
-    p.cleanup();
   }
 });
 

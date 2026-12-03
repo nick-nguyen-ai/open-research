@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { run } from "../bin/a4e.mjs";
 import { defaultExec } from "../lib/config.mjs";
-import { ON_MAIN, ghHostElsewhere, idMismatch, noPushAccess, originElsewhere, prRecorded } from "../lib/submit.mjs";
+import { ON_MAIN, idMismatch, noPushAccess, originElsewhere, prRecorded } from "../lib/submit.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const plugin = (rel) => join(PLUGIN, rel);
@@ -127,7 +127,7 @@ test("the skill tells a clean undo from an unfinished one, and says the finishin
 test("the reference page gives every refusal exactly as submit prints it", () => {
   const text = flat(read(REFERENCE));
   for (const message of [ON_MAIN, noPushAccess("<repository>"), prRecorded("<address>"), "set platform_repo in deployment.json",
-    originElsewhere("<repository>"), idMismatch("<id>", "<id>"), ghHostElsewhere("<host>"),
+    originElsewhere("<repository>"), idMismatch("<id>", "<id>"),
     "not submitted: <path> is a symbolic link; replace <path> with a regular file, or delete it (nothing was planned or sent)",
     "nothing was pushed, but undoing the local steps did not finish",
     "the platform clone <folder> has uncommitted changes; commit or stash them there, then submit again (nothing was changed)"]) {

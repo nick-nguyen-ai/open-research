@@ -110,7 +110,7 @@ usage:
                                   commit, push, gh pr create, the pull request recorded in a4e.yaml,
                                   the clone switched back; runs no git hook; pushes only
                                   refs/heads/contribute/<id>, no tag, and only to an origin that
-                                  names platform_repo; --dry-run prints the plan as JSON, changes
+                                  names platform_repo on platform_host; --dry-run prints the plan as JSON, changes
                                   nothing and makes no network call: it reads the clone locally
                                   (git rev-parse, remote get-url and ls-tree of origin/main as last
                                   fetched) and git config a4e.handle, never the signed-in gh user

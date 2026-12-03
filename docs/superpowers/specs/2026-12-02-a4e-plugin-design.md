@@ -361,7 +361,7 @@ toolkit/plugins/a4e/
   checks/
     a4e-checks.mjs            the script checks, bundled into one file with no imports beyond Node built-ins
     validate.mjs              the command-line entry point that `npm run validate` and CI call
-  deployment.json             { platform_repo, reference_hosts }
+  deployment.json             { platform_repo, platform_host, reference_hosts }
 ```
 
 Each type file lists its template sections, reviewer count, combining rule, dimension minimums and checks. Each check has an id, the question, `kind: script | reviewer`, `must_pass`, and optional `applies_when`.
@@ -526,7 +526,7 @@ read ──► context brief ──► implement ──► evidence (run records
                             contribute ──► pull request ──► CI ──► site
 ```
 
-**Self-contained plugin [call, D1, D5].** Read, Implement, Write and Review need nothing but the plugin: the standard and the checks are inside it. Only Contribute, the verify path and an editor's independent run touch the platform repository, through a local clone whose path is given once (`a4e config set platform <path>`, stored in `~/.a4e/config.json`) or asked for on first use. There are no lock files, worktrees or freshness rules. Contribute refuses a clone with uncommitted changes and never resets it. The plugin's `deployment.json` names the platform repository (`platform_repo`) and the hosts a skill may contact for reference checks (`reference_hosts`), which a deploying organisation sets in its copy (N04). The default hosts are `api.crossref.org`, `doi.org`, `export.arxiv.org`, `arxiv.org` and `github.com`.
+**Self-contained plugin [call, D1, D5].** Read, Implement, Write and Review need nothing but the plugin: the standard and the checks are inside it. Only Contribute, the verify path and an editor's independent run touch the platform repository, through a local clone whose path is given once (`a4e config set platform <path>`, stored in `~/.a4e/config.json`) or asked for on first use. There are no lock files, worktrees or freshness rules. Contribute refuses a clone with uncommitted changes and never resets it. The plugin's `deployment.json` names the platform repository (`platform_repo`), the host that serves it (`platform_host`, default `github.com`, which Contribute requires of the clone's origin and passes to gh explicitly) and the hosts a skill may contact for reference checks (`reference_hosts`), which a deploying organisation sets in its copy (N04). The default hosts are `api.crossref.org`, `doi.org`, `export.arxiv.org`, `arxiv.org` and `github.com`.
 
 **Where work happens [call]:** an author works in their own project. Skills keep working files in `.a4e/` there: `.a4e/briefs/` for context briefs and `.a4e/work/<id>/` for a draft contribution, laid out exactly like section 5.2.
 

@@ -9,8 +9,9 @@
 //   the clone's origin: with platform_repo set, both the address origin fetches from and the one it pushes to
 //   (every line of `git remote get-url --all` with and without --push, so each pushurl and url, insteadOf,
 //   pushInsteadOf and included files all count)
-//   must name platform_repo on platform_host (deployment.json, default github.com), and a GH_HOST naming another
-//   host is refused; with platform_repo null, both must be local folders (tests and evaluations);
+//   must name platform_repo on platform_host (deployment.json, default github.com); with platform_repo null, both
+//   must be local folders (tests and evaluations). gh is given platform_host on every call (--hostname, and --repo
+//   <host>/<repo>), so GH_HOST cannot point it elsewhere;
 //   push access (gh api repos/<platform_repo> --hostname <platform_host> --jq .permissions.push), skipped only in that
 //   local case; the clone is clean; git fetch --no-recurse-submodules origin main (a fetch.recurseSubmodules or
 //   submodule.recurse setting cannot reach a submodule's address); the id is not on origin/main and no branch
@@ -68,8 +69,6 @@ export const noPushAccess = (repo) => `you need write access to ${repo}; forks a
 export const prRecorded = (url) => `this work folder already has a pull request (${url}); updating it arrives in a later release`;
 // No address is printed: a URL may carry a token.
 export const originElsewhere = (repo) => `the platform clone's origin does not fetch from and push to ${repo}; point it there in the platform clone (git remote -v shows where it goes now), then submit again`;
-// The value of GH_HOST is not printed: only the host the deployment names.
-export const ghHostElsewhere = (host) => `GH_HOST names a host other than ${host}, where the platform repository is, and gh reads it; unset GH_HOST or set it to ${host}, then submit again`;
 export const idMismatch = (manifestId, indexId) => `a4e.yaml names the contribution ${manifestId} but index.md has the id ${indexId}; make them the same (the id in index.md is the one published), then submit again`;
 
 // A POSIX shell word for `value`: single-quoted, with each ' written as '\''.
@@ -178,14 +177,18 @@ async function onMain(git, id) {
 }
 
 // planCreate: what submit would do, without doing it. Reads the clone's origin/main as last fetched (git ls-tree in
-// the clone; no fetch, nothing over the network). `handle` may be null: submit finds it then.
-export async function planCreate({ workDir, platformDir, handle = null, exec = defaultExec, pluginDir = PLUGIN_DIR }) {
+// the clone; no fetch, nothing over the network). `handle` may be null: submit finds it then. `deployment` defaults to
+// the plugin's deployment.json; with platform_repo set, the steps name platform_host as gh is given it.
+export async function planCreate({ workDir, platformDir, handle = null, exec = defaultExec, pluginDir = PLUGIN_DIR, deployment }) {
   const checks = await loadChecks(pluginDir);
   const standard = await loadPluginStandard(pluginDir);
   const work = await readWorkFolder(resolve(workDir), checks, standard.safety);
   if (await onMain(guardedGit(exec, platformDir), work.id) === true) throw new SubmitRefusal(ON_MAIN);
   const branch = `contribute/${work.id}`;
   const dest = `content/contributions/${work.id}`;
+  const deployed = deployment ?? readDeployment(pluginDir);
+  const repo = deployed?.platform_repo ?? null;
+  const host = platformHost(deployed);
   return {
     operation: "create",
     id: work.id,
@@ -194,6 +197,7 @@ export async function planCreate({ workDir, platformDir, handle = null, exec = d
     handle,
     files: work.files,
     steps: [
+      ...(repo ? [`gh api ${shellWord(`repos/${repo}`)} --hostname ${shellWord(host)} --jq .permissions.push`] : []),
       "check that the platform clone has no uncommitted changes",
       "git fetch --no-recurse-submodules origin main",
       `git switch -c ${branch} origin/main`,
@@ -202,7 +206,7 @@ export async function planCreate({ workDir, platformDir, handle = null, exec = d
       `git add ${dest}`,
       `git commit -m "contribute: ${work.id}"`,
       `git push --no-follow-tags --no-recurse-submodules origin refs/heads/${branch}:refs/heads/${branch}`,
-      `gh pr create --base main --head ${shellWord(branch)} --title ${shellWord(work.frontmatter.title)} --body-file <tmp>`
+      `gh pr create --base main --head ${shellWord(branch)} --title ${shellWord(work.frontmatter.title)} --body-file <tmp>${repo ? ` --repo ${shellWord(`${host}/${repo}`)}` : ""}`
     ],
     body: prBody(work.frontmatter, work.scorecards, { handle })
   };
@@ -247,9 +251,8 @@ export function platformHost(deployment) {
 }
 
 // Checks origin's addresses against the deployment: both must name platform_repo on platform_host, or, with
-// platform_repo null, both must be local folders. With platform_repo set, a GH_HOST naming another host is refused:
-// gh reads it. Returns { repo, host, urls } for the check again before the push.
-async function checkOrigin({ git, platformDir, deployment, env }) {
+// platform_repo null, both must be local folders. Returns { repo, host, urls } for the check again before the push.
+async function checkOrigin({ git, platformDir, deployment }) {
   const repo = deployment?.platform_repo ?? null;
   if (repo !== null && (typeof repo !== "string" || !REPO_NAME.test(repo))) throw new SubmitError("platform_repo in deployment.json must be <owner>/<repository>");
   const host = platformHost(deployment);
@@ -258,8 +261,6 @@ async function checkOrigin({ git, platformDir, deployment, env }) {
     if (urls && urls.every((u) => isLocalUrl(u, platformDir))) return { repo, host, urls };
     throw new SubmitError(NO_PLATFORM_REPO);
   }
-  const ghHost = env?.GH_HOST;
-  if (typeof ghHost === "string" && ghHost.trim() !== "" && ghHost.trim().toLowerCase() !== host) throw new SubmitError(ghHostElsewhere(host));
   if (!urls || urls.some((u) => repositoryOf(u, host) !== repo.toLowerCase())) throw new SubmitRefusal(originElsewhere(repo));
   return { repo, host, urls };
 }
@@ -296,12 +297,12 @@ async function step(label, fn) {
   }
 }
 
-export async function submit({ workDir, platformDir, handle, exec = defaultExec, deployment, pluginDir = PLUGIN_DIR, env = process.env }) {
+export async function submit({ workDir, platformDir, handle, exec = defaultExec, deployment, pluginDir = PLUGIN_DIR }) {
   const checks = await loadChecks(pluginDir);
   const standard = await loadPluginStandard(pluginDir);
   const work = resolve(workDir);
   // 1. Safety scan, the recorded pull request and the title: nothing runs before these pass.
-  const plan = await planCreate({ workDir: work, platformDir, handle, exec: async () => ({ stdout: "" }), pluginDir });
+  const plan = await planCreate({ workDir: work, platformDir, handle, exec: async () => ({ stdout: "" }), pluginDir, deployment });
   const bodyHits = checks.scanText(`${plan.title}\n${plan.body}`, standard.safety);
   if (bodyHits.length) {
     throw new SubmitRefusal(`not submitted, the safety scan found ${[...new Set(bodyHits.map((h) => h.kind))].join(" and ")} in the pull request's title or description; nothing was sent`);
@@ -312,7 +313,7 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
   const destDir = join(platformDir, ...dest.split("/"));
 
   // 2. Where origin goes, then push access, before anything reaches the origin.
-  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deployment ?? readDeployment(pluginDir), env }));
+  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deployment ?? readDeployment(pluginDir) }));
   const { repo, host } = origin;
   await checkPushAccess({ repo, host, platformDir, exec });
 
