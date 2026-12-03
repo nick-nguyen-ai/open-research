@@ -102,7 +102,7 @@ A version is published when all of these hold.
 5. For a Tutorial or a Note, the dimension scores are published but do not block [here: the scorecard rule in CI, Stage 1].
 6. For each role, the latest round decides, on the current content; an earlier pass never rescues a later failure [here: the scorecard rule, Stage 1].
 7. A Paper's latest independent round must pass, on the same content as its latest author round [call] [here: CI, Stage 4].
-8. The independent round's editor is not an author, and their membership covers its date [call] [here: CI, Stage 4].
+8. The independent round's editor is not an author, and their membership covers its date; "Editors" states the same rule [call] [here: CI, Stage 4].
 9. An editor's active ruling of pass on a failed item counts as a pass for that item [here: CI, Stage 3].
 
 Until Stage 3, the available types have one reviewer and no dimension minimums, and the owner decides appeals in the pull request. Until Stage 4, Papers are not available.
@@ -266,14 +266,14 @@ Until Stage 5, stars are not shown. They are derived later from the merged histo
 - Each editor is listed in `content/governance/editors.yaml` with a start date, and an end date after leaving [here: records checks, Stage 3].
 - An entry in the editors file is never deleted, so earlier rulings stay valid [here: records checks, Stage 3].
 - A ruling is valid only when its date falls inside its editor's membership [here: records checks, Stage 3].
-- An independent run is valid only when its date falls inside its editor's membership [here: the scorecard rule, Stage 4].
+- An independent run is valid only when its date falls inside its editor's membership (also review system rule 8) [here: the scorecard rule, Stage 4].
 - An editor never rules on a contribution they authored [here: CI, Stage 3].
 - An editor never does the independent run for a contribution they authored [here: CI, Stage 4].
 - An editor stands aside from a contribution they verified or filed a discrepancy on [call] [process].
 - Changes to the editors file are merged by an editor or the owner, never automatically [here: the automatic-merge path list in CI, Stage 1].
 - Code-owner approval for the editors file is built by the deployment [deployment].
 
-The pilot does not meet the two-editor rule yet. It has one founding editor today, the repository owner (GitHub handle nick-nguyen-ai). The second founding editor is due before the first Paper. Until then, an appeal on the owner's own contribution has no editor free of a conflict. Until Stage 3, the editors file does not exist, and this document names the editors. Until Stage 4, Papers are not available. Until Stage 5, star totals are not shown, and the owner appoints editors directly. Until the end of Stage 1, automatic merge is not switched on, so the owner merges every pull request by hand.
+The pilot does not meet the two-editor rule yet. It has one founding editor today, the repository owner (GitHub handle nick-nguyen-ai). The second founding editor is due before the first Paper. Until then, an appeal on the owner's own contribution has no editor free of a conflict. Until Stage 3, the editors file does not exist, and this document names the editors. Until Stage 4, Papers are not available. Until Stage 5, star totals are not shown. The owner appoints the founding editors. Until the end of Stage 1, automatic merge is not switched on, so the owner merges every pull request by hand.
 
 ## Misconduct and sanctions
 
@@ -321,7 +321,7 @@ Until Stage 3, releases ship without a calibration report, and the pilot label s
 - A confirmed issue on an advisory check keeps the badge and shows the ruling [here: status derivation, Stage 5].
 - For a Paper, the badge needs both the author role and the independent role to still pass in the effective decision [here: status derivation, Stage 5].
 
-Until Stage 3, every rule runs on every contribution. So a new release can fail an unchanged published contribution in an unrelated pull request, and the owner decides such a case. Until Stage 5, no badges are shown.
+Until Stage 3, every publication rule other than scorecard verification runs on every contribution. So a new release can fail an unchanged published contribution in an unrelated pull request, and the owner decides such a case. Until Stage 5, no badges are shown.
 
 ## Honest limits
 
