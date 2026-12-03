@@ -178,9 +178,36 @@ test("hostile frontmatter and body reach every built page only as text", () => {
 test("nothing unverified is presented as verified: the home page makes no verification claim", () => {
   build();
   const home = textOf(fromHtml(readFileSync(join(dist, "index.html"), "utf8"))).replace(/\s+/g, " ");
-  for (const claim of ["already verified", "Nothing here is a claim", "Read a verified finding", "verified by", "evidence attached"]) {
+  for (const claim of ["already verified", "Nothing here is a claim", "Read a verified finding", "verified by", "evidence attached",
+    "Latest verified", "1 contributions", "replication bundle", "publish skill", "who replicated it", "advisory review",
+    "Five instruction-only skills", "Verifying earns like authoring", "Same-team replications"]) {
     assert.ok(!home.includes(claim), `the home page says "${claim}"`);
-  }});
+  }
+  assert.match(home, /All 2 contributions/);
+  // Star totals are not shown until verification exists: no ranked board with scores on the home page.
+  const homeEls = elements(fromHtml(readFileSync(join(dist, "index.html"), "utf8")));
+  assert.deepEqual(byClass(homeEls, "ar-score"), []);
+  assert.deepEqual(byClass(homeEls, "arboard"), []);
+  // The skill count in the toolkit line is the roster's own count.
+  const shipped = byClass(homeEls, "tkskills")[0].children.filter((c) => c.type === "element").length;
+  const words = ["No", "One", "Two", "Three", "Four", "Five", "Six"];
+  assert.ok(home.includes(`${words[shipped]} instruction-only skill${shipped === 1 ? "" : "s"}`), `${shipped} skills named in "${home}"`);
+});
+
+test("the arena and people pages show no star totals, ranks or verification claims", () => {
+  build();
+  const pages = [join(dist, "arena", "index.html"), ...listFiles(join(dist, "people")).filter((f) => f.endsWith(".html"))];
+  assert.ok(pages.length >= 3);
+  for (const page of pages) {
+    const els = elements(fromHtml(readFileSync(page, "utf8")));
+    const text = textOf({ children: els.filter((e) => e.tagName === "main") }).replace(/\s+/g, " ");
+    for (const claim of ["points", "rank #", "Currently leading", "Score", "replicat", "verified", "endorse", "adopt"]) {
+      assert.ok(!text.includes(claim), `${page} says "${claim}"`);
+    }
+    assert.deepEqual([...byClass(els, "score"), ...byClass(els, "leader-score")], [], page);
+  }
+  const arena = textOf(fromHtml(readFileSync(join(dist, "arena", "index.html"), "utf8")));
+  assert.ok(arena.includes("Ada Example") && arena.includes("Ben Sample"), "the arena lists who has contributed");});
 
 test("the build leaves the working tree's generated files untouched", () => {
   const { before, after } = build();

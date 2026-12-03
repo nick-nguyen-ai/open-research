@@ -5,7 +5,6 @@ import Footer from "../components/Footer.astro";
 import Card from "../components/Card.astro";
 import stats from "../data/stats.json";
 import cards from "../data/cards.json";
-import arena from "../data/arena.json";
 import toolkit from "../data/toolkit.json";
 import evidence from "../data/evidence.json";
 import { typeLabel, fmtDate } from "../lib/format.mjs";
@@ -29,14 +28,15 @@ const specimen = [
   }))
 ];
 
-const top3 = arena.individuals.slice(0, 3);
-const maxScore = top3[0]?.score || 1;
 const shipped = toolkit.skills.filter((s) => !s.shipsIn);
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+const skillCount = `${NUMBER_WORDS[shipped.length] ?? shipped.length} instruction-only skill${shipped.length === 1 ? "" : "s"}`;
+const contributionsWord = `contribution${stats.contributions === 1 ? "" : "s"}`;
 
 const steps = [
-  { n: "01", t: "Read", copy: "Open any finding and its evidence is already in the margin: who replicated it, on which benchmark, what measurably changed. No claim stands alone.", href: "/browse", link: "Browse the record" },
-  { n: "02", t: "Try", copy: "Every contribution ships a replication bundle - a protocol you can run against your own workflow this afternoon. Partial and failed outcomes publish too; honesty is the house style.", href: "/toolkit", link: "See the toolkit" },
-  { n: "03", t: "Publish", copy: "Hand the publish skill a braindump and it drafts the contribution as a paper, technical report, tutorial or note. Reviewers check it before it is published.", href: "/contribute", link: "The 15-minute flow" },
+  { n: "01", t: "Read", copy: "Open any finding and each claim names the evidence it rests on: the runs, data or prompts kept with the contribution. No claim stands alone.", href: "/browse", link: "Browse the record" },
+  { n: "02", t: "Try", copy: "Every contribution keeps its evidence: the command, data or prompt you can try on your own workflow this afternoon. What did not work is published too; honesty is the house style.", href: "/toolkit", link: "See the toolkit" },
+  { n: "03", t: "Publish", copy: "The Write skill drafts the contribution with you from your notes and evidence, and the Review skill checks it before it is published.", href: "/contribute", link: "The 15-minute flow" },
 ];
 ---
 <Base>
@@ -59,9 +59,7 @@ const steps = [
           <a class="abtn" href="/toolkit">Install the toolkit</a>
         </div>
         <div class="rv statline caps">
-          <div><b data-count-to={stats.contributions}>0</b><span>contributions</span></div>
-          <div><b data-count-to={stats.replications}>0</b><span>replications</span></div>
-          <div><b data-count-to={stats.teams}>0</b><span>teams verifying</span></div>
+          <div><b data-count-to={stats.contributions}>0</b><span>{contributionsWord}</span></div>
         </div>
       </div>
       {proof && (
@@ -126,8 +124,8 @@ const steps = [
       <div class="tkgrid">
         <div>
           <h2 class="rv font-display lsec-title">The whole loop runs from <em>Claude Code.</em></h2>
-          <p class="rv pc">Five instruction-only skills - no API keys, no provider lock-in. Read a paper properly,
-            turn a rerun into a replication record, get an advisory review, publish as a pull request.</p>
+          <p class="rv pc">{skillCount} - no API keys, no provider lock-in. Read a paper or a project properly,
+            record your runs, draft a contribution and review it before it is published.</p>
           <a class="rv step-link caps" href="/toolkit">See it in action →</a>
         </div>
         <div class="rv tkterm" data-type="tutorial">
@@ -143,39 +141,23 @@ const steps = [
     <!-- ── The arena ────────────────────────────────────────── -->
     <section class="lsec">
       <div class="rv lsec-head"><span class="caps" style="color: var(--oxblood)">The arena</span></div>
-      <div class="argrid">
-        <div>
-          <h2 class="rv font-display lsec-title">Verifying earns like <em>authoring.</em></h2>
-          <p class="rv pc">Rank is weighted to what other teams confirmed: independent replications, adoption in
-            real pipelines, measured deltas. Same-team replications score zero - the rules are non-gameable
-            and public.</p>
-          <a class="rv step-link caps" href="/arena">See the full boards →</a>
-        </div>
-        <div class="arboard">
-          {top3.map((p, i) => (
-            <a class="rv arrow" href={`/people/${p.handle}`}>
-              <span class="ar-rank font-display">{i + 1}</span>
-              <span class="ar-who">
-                <b>{p.name}</b>
-                <span class="ar-team">{p.team}</span>
-              </span>
-              <span class="ar-barwrap"><span class="ar-bar" style={`--w:${Math.round((p.score / maxScore) * 100)}%`}></span></span>
-              <span class="ar-score font-display">{p.score}</span>
-            </a>
-          ))}
-        </div>
-      </div>
+      <h2 class="rv font-display lsec-title">Who has <em>contributed.</em></h2>
+      <p class="rv pc">Rankings and totals wait until other teams' verifications are recorded. Until then the
+        arena lists the people who have published.</p>
+      <a class="rv step-link caps" href="/arena">See who has contributed →</a>
     </section>
 
-    <!-- ── Latest verified ──────────────────────────────────── -->
+    <!-- ── Latest ──────────────────────────────────── -->
     <section class="lsec">
       <div class="rv lsec-head lsec-head-split">
-        <span class="caps" style="color: var(--oxblood)">Latest verified</span>
-        <a class="caps browse-all" href="/browse">All {stats.contributions} contributions →</a>
+        <span class="caps" style="color: var(--oxblood)">{latest.length > 0 ? "Latest verified" : "Contributions"}</span>
+        <a class="caps browse-all" href="/browse">All {stats.contributions} {contributionsWord} →</a>
       </div>
+      {latest.length > 0 && (
       <div class="cards3">
         {latest.map((card) => <Card card={card} />)}
       </div>
+      )}
     </section>
 
     <!-- ── Closing ──────────────────────────────────────────── -->
@@ -266,7 +248,7 @@ const steps = [
   .spec-meta .stamp { font-size: 9px; }
 
   /* ── toolkit terminal ── */
-  .tkgrid, .argrid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, 1fr); gap: 48px; align-items: center; }
+  .tkgrid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, 1fr); gap: 48px; align-items: center; }
   .tkterm { border: 1px solid var(--hairline); border-top: 3px solid var(--type-hue, var(--ink));
             background: var(--soft); padding: 0 0 16px; }
   .tkbar { display: flex; gap: 6px; padding: 12px 16px 10px; border-bottom: 1px solid var(--hairline); }
@@ -281,22 +263,6 @@ const steps = [
   .tkskills { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 18px; }
 
   /* ── arena teaser ── */
-  .arboard { display: flex; flex-direction: column; border-top: 2px solid var(--ink); }
-  .arrow { display: grid; grid-template-columns: 30px minmax(110px, auto) 1fr 44px; gap: 14px;
-           align-items: center; padding: 13px 4px; border-bottom: 1px solid var(--hairline);
-           text-decoration: none; color: inherit; transition: background .3s; }
-  .arrow:hover { background: var(--soft); }
-  .ar-rank { font-weight: 600; font-size: 18px; color: var(--slate); font-variant-numeric: tabular-nums; }
-  .arrow:first-of-type .ar-rank { color: var(--oxblood); }
-  .ar-who { display: flex; flex-direction: column; font-family: system-ui, sans-serif; font-size: 13.5px; }
-  .ar-who b { color: var(--ink); }
-  .arrow:hover .ar-who b { color: var(--oxblood); }
-  .ar-team { font-size: 11px; color: var(--slate); }
-  .ar-barwrap { height: 4px; background: var(--soft); border-radius: 2px; overflow: hidden; }
-  .ar-bar { display: block; height: 100%; background: var(--oxblood); width: var(--w);
-            transition: width 1s cubic-bezier(.2,.6,.2,1) .25s; border-radius: 2px; }
-  :global(html.js) .arrow:not(.on) .ar-bar { width: 0; }
-  .ar-score { font-weight: 600; font-size: 19px; text-align: right; font-variant-numeric: tabular-nums; }
 
   /* ── latest verified ── */
   .cards3 { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--hairline); margin-top: 16px; }
@@ -310,7 +276,7 @@ const steps = [
 
   /* ── responsive ── */
   @media (max-width: 860px) {
-    .hero, .proofgrid, .tkgrid, .argrid { grid-template-columns: 1fr; gap: 20px; }
+    .hero, .proofgrid, .tkgrid { grid-template-columns: 1fr; gap: 20px; }
     .hero-proof { margin-top: 12px; }
     .steps { grid-template-columns: 1fr; gap: 22px; }
     .cards3 { grid-template-columns: 1fr; }
