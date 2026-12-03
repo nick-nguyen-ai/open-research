@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { run } from "../bin/a4e.mjs";
 import { defaultExec } from "../lib/config.mjs";
-import { ON_MAIN, noPushAccess, prRecorded } from "../lib/submit.mjs";
+import { ON_MAIN, idMismatch, noPushAccess, originElsewhere, prRecorded } from "../lib/submit.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const plugin = (rel) => join(PLUGIN, rel);
@@ -116,9 +116,20 @@ test("the skill runs no git or gh, checks only unchecked references, reports eve
   assert.ok(prose.includes("when every check passes CI merges it, or says that it waits for an editor or the owner"));
 });
 
+test("the skill tells a clean undo from an unfinished one, and says the finishing command is for a POSIX shell", () => {
+  const text = flat(read(SKILL));
+  assert.ok(text.includes("a line with `nothing was pushed: the branch contribute/<id> was deleted and the platform clone is back on`"));
+  assert.ok(text.includes("a line with `nothing was pushed, but undoing the local steps did not finish`"));
+  assert.doesNotMatch(text, /a line starting `a4e: not submitted:`/, "the undo-failed line starts the same way");
+  assert.ok(text.includes("The command is for a POSIX shell (Git Bash on Windows)"));
+});
+
 test("the reference page gives every refusal exactly as submit prints it", () => {
   const text = flat(read(REFERENCE));
   for (const message of [ON_MAIN, noPushAccess("<repository>"), prRecorded("<address>"), "set platform_repo in deployment.json",
+    originElsewhere("<repository>"), idMismatch("<id>", "<id>"),
+    "not submitted: <path> is a symbolic link; replace <path> with a regular file, or delete it (nothing was planned or sent)",
+    "nothing was pushed, but undoing the local steps did not finish",
     "the platform clone <folder> has uncommitted changes; commit or stash them there, then submit again (nothing was changed)"]) {
     assert.ok(text.includes(message), message);
   }

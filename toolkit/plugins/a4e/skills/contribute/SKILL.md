@@ -39,11 +39,13 @@ If that exits 2, show its line (the folder is not a clone with an origin, or not
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" submit <work folder> --dry-run
 ```
 
-It plans the submission and changes nothing. Exit 0 prints the plan as JSON: `files` (the submission inventory: every file that will be submitted, scorecards included, never `a4e.yaml`), `branch`, `steps` and `body` (the pull request description). Show the person the files and the branch in a short list.
+It plans the submission, changes nothing and makes no network call. Exit 0 prints the plan as JSON: `files` (the submission inventory: every file that will be submitted, scorecards included, never `a4e.yaml`), `branch`, `handle` (null when it is found only at submit time), `steps` and `body` (the pull request description). Show the person the files and the branch in a short list.
 
 Exit 1 is a refusal; show its line and act on it:
 
 - `the safety scan found`: go to step 2, which lists every finding, and stop there.
+- `is a symbolic link`: show the line; the person replaces each link with a regular file or deletes it. Stop.
+- `a4e.yaml names the contribution`: show the line; the person makes the two ids the same. Stop.
 - `already has a pull request`: this version opens a new pull request only. Updating one arrives in a later release; until then the person pushes changes to that pull request's branch by hand. Stop.
 - `already published`: the contribution is on main. Revising it arrives in a later release. Stop.
 
@@ -99,8 +101,9 @@ It scans again, checks push access, refuses a clone with uncommitted changes, fe
 
 - Exit 0 prints `pull request opened: <address>`. Tell the person the address, that CI runs every check on the pull request and posts the result as a comment, and that when every check passes CI merges it, or says that it waits for an editor or the owner. It is not published until it is merged.
 - Exit 1 is a refusal; nothing was changed or sent. Show the line, explain it and give its next step (`references/pull-request.md` lists each one). Stop.
-- Exit 2, a line starting `a4e: not submitted:`: a step failed before the push; the branch was deleted and the clone put back as it was. Show the reason and its next step, then stop.
-- Exit 2, a line with `the branch was pushed but the submission did not finish`: show the `done:` list and the `finish with` command exactly as printed. The person runs it themselves in the platform clone; you do not run it or retry the submission. Stop.
+- Exit 2, a line with `nothing was pushed: the branch contribute/<id> was deleted and the platform clone is back on`: a step failed before the push, and the clone is as it was. Show the reason and its next step, then stop.
+- Exit 2, a line with `nothing was pushed, but undoing the local steps did not finish`: nothing left the machine, but the clone may still be on the branch `contribute/<id>`. Show the line and tell the person to look at the platform clone (`git status` there) before running Contribute again. Stop.
+- Exit 2, a line with `the branch was pushed but the submission did not finish`: show the `done:` list and the `finish with` command exactly as printed. The command is for a POSIX shell (Git Bash on Windows) and every value in it is single-quoted. The person runs it themselves in the platform clone; you do not run it or retry the submission. Stop.
 - Any other exit 2 line: show it, explain it in plain words and stop.
 
 ## What this version does not do

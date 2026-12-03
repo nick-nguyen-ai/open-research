@@ -192,6 +192,13 @@ test("a4e scan reports kind and line per hit, never the matched text, and exits 
 });
 
 // In-process runs for the commands that call git.
+// A git call's sub-command and arguments: after `-C <dir>` and the guards (`--no-optional-locks`, each `-c x=y`).
+function gitCommand(args) {
+  let i = args[0] === "-C" ? 2 : 0;
+  while (args[i] === "--no-optional-locks" || args[i] === "-c") i += args[i] === "-c" ? 2 : 1;
+  return args.slice(i);
+}
+
 function io() {
   const out = [];
   const err = [];
@@ -205,8 +212,8 @@ test("a4e config set platform stores a repository with an origin, config get pri
   const good = async (cmd, args) => {
     assert.equal(cmd, "git");
     assert.equal(args[0], "-C");
-    if (args.slice(2).join(" ") === "rev-parse --show-toplevel") return { stdout: `${args[1].replaceAll("\\", "/")}\n` };
-    assert.deepEqual(args.slice(2), ["remote", "get-url", "origin"]);
+    if (gitCommand(args).join(" ") === "rev-parse --show-toplevel") return { stdout: `${args[1].replaceAll("\\", "/")}\n` };
+    assert.deepEqual(gitCommand(args), ["remote", "get-url", "origin"]);
     return { stdout: "https://example.test/p.git\n" };
   };
   try {
@@ -352,7 +359,7 @@ test("a4e config set platform refuses a subfolder of a repository and says when 
   const top = join(home, "withorigin");
   const inner = join(top, "inner");
   const sub = async (cmd, args) => {
-    if (args.slice(2).join(" ") === "rev-parse --show-toplevel") return { stdout: `${top.replaceAll("\\", "/")}\n` };
+    if (gitCommand(args).join(" ") === "rev-parse --show-toplevel") return { stdout: `${top.replaceAll("\\", "/")}\n` };
     return { stdout: "https://example.test/p.git\n" };
   };
   try {
@@ -368,7 +375,7 @@ test("a4e config set platform refuses a subfolder of a repository and says when 
     assert.match(noGit.text().err, /git was not found/);
     assert.doesNotMatch(noGit.text().err, /not a git repository/);
     const upper = io();
-    const cased = async (cmd, args) => (args.slice(2).join(" ") === "rev-parse --show-toplevel" ? { stdout: `${top.replaceAll("\\", "/").toUpperCase()}\n` } : { stdout: "u\n" });
+    const cased = async (cmd, args) => (gitCommand(args).join(" ") === "rev-parse --show-toplevel" ? { stdout: `${top.replaceAll("\\", "/").toUpperCase()}\n` } : { stdout: "u\n" });
     const expected = process.platform === "win32" || process.platform === "darwin" ? 0 : 2;
     assert.equal(await run(["config", "set", "platform", top], { ...upper, home, exec: cased }), expected);
   } finally {

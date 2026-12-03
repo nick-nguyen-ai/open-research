@@ -1,9 +1,22 @@
-// The one way the a4e command runs git: in someone's project (history and code-version, read only) and in the
-// platform clone (submit, which also switches branches, stages, commits, fetches and pushes there). A repository's
-// config and .gitattributes are untrusted, so no call may run a program they name: no hook (commit and push too), no
-// file-system monitor, no filter driver once safeFilters has run. history and code-version never write to the
-// repository; submit writes only the branch, the index entries and the commit it makes, and its fetch and push are the
-// only calls that reach another repository (git.transfer).
+// The one way the a4e command runs git: in someone's project (history and code-version, read only), for the platform
+// clone's checks and the handle lookup (config), and in the platform clone (submit, which also switches branches,
+// stages, commits, fetches and pushes there). A repository's config and .gitattributes are untrusted.
+//
+// Blocked on every call: hooks from any source (commit and push too), the file-system monitor, and, once safeFilters
+// has run, every filter driver; outside git.transfer, every transport (GIT_ALLOW_PROTOCOL=none). On git.transfer
+// calls: every transport but https, ssh and file (so ext::, which runs a command, and a remote helper named by
+// remote.<name>.vcs are refused), and the upload-pack and receive-pack programs a config names (git's own are named
+// on the command line, TRANSFER_OPTIONS).
+// submit also pins what is pushed and where (lib/submit.mjs): one explicit refspec, no tags, no submodules, and an
+// origin whose fetch and push addresses it checked.
+//
+// Allowed, from every config level including the repository's own .git/config and the files it includes: commit
+// signing (commit.gpgsign, gpg.program and the like, so a commit can be signed as the person's setup requires) and,
+// on git.transfer calls only, what authenticates a transport and reaches the network (credential.helper,
+// core.sshCommand, core.askPass, http.* proxy and certificate settings), since a push must be able to sign in.
+//
+// history and code-version never write to the repository; submit writes only the branch, the index entries and the
+// commit it makes, and its fetch, ls-remote and push are the only calls that reach another repository.
 
 // git's refusal to use a repository another user account owns (the safe.directory check). git runs with
 // LC_ALL=C, so the message is not translated.
@@ -41,15 +54,22 @@ export const GIT_GUARD_ENV = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none
 // never allowed. What a transport itself runs comes from the person's own git setup: a credential helper for https,
 // the ssh command for ssh.
 export const TRANSFER_PROTOCOLS = "https:ssh:file";
+// Added after the sub-command of every git.transfer call: the program git runs at the other end for a fetch,
+// ls-remote or push over file and ssh is git's own, whatever remote.<name>.uploadpack and receivepack say. A `-c`
+// setting cannot do this: git keeps the first uploadpack or receivepack it reads, and the repository's config is read
+// before the command line; the command-line option wins over both.
+export const TRANSFER_OPTIONS = { fetch: "--upload-pack=git-upload-pack", "ls-remote": "--upload-pack=git-upload-pack", push: "--receive-pack=git-receive-pack" };
 
-// Returns git(args, input?) that runs `git -C <dir>` with the guards and resolves to its standard output,
-// git.withStderr(args) that resolves to { stdout, stderr } (for warnings git prints on success), and git.transfer(args)
-// for the only calls that reach another repository (submit's fetch, ls-remote and push): the same guards, with
-// GIT_ALLOW_PROTOCOL set to TRANSFER_PROTOCOLS in place of none.
+// Returns git(args, input?) that runs `git -C <dir>` (plain `git` in the working folder when `dir` is null) with the
+// guards and resolves to its standard output, git.withStderr(args) that resolves to { stdout, stderr } (for warnings
+// git prints on success), and git.transfer(args) for the only calls that reach another repository (submit's fetch,
+// ls-remote and push): the same guards and the sub-command's TRANSFER_OPTIONS, with GIT_ALLOW_PROTOCOL set to
+// TRANSFER_PROTOCOLS in place of none.
 export function guardedGit(exec, dir) {
   let filterGuards = [];
+  const where = dir === null || dir === undefined ? [] : ["-C", dir];
   // `input`, when given, goes to git's standard input.
-  const run = (gitArgs, input, env = {}) => exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
+  const run = (gitArgs, input, env = {}) => exec("git", [...where, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
     env: { ...process.env, ...GIT_GUARD_ENV, ...env }, maxBuffer: 64 * 1024 * 1024, ...(input === undefined ? {} : { input })
   });
   const git = async (gitArgs, input) => String((await run(gitArgs, input)).stdout);
@@ -57,7 +77,10 @@ export function guardedGit(exec, dir) {
     const r = await run(gitArgs);
     return { stdout: String(r.stdout), stderr: String(r.stderr ?? "") };
   };
-  git.transfer = async (gitArgs) => String((await run(gitArgs, undefined, { GIT_ALLOW_PROTOCOL: TRANSFER_PROTOCOLS })).stdout);
+  git.transfer = async ([command, ...rest]) => {
+    if (!Object.hasOwn(TRANSFER_OPTIONS, command)) throw new Error(`git.transfer runs fetch, ls-remote or push, not ${command}`);
+    return String((await run([command, TRANSFER_OPTIONS[command], ...rest], undefined, { GIT_ALLOW_PROTOCOL: TRANSFER_PROTOCOLS })).stdout);
+  };
   // The version of the git that runs, as { major, minor, text } (text such as "2.45.1"), or null when `git version`
   // prints something else.
   git.version = async () => {

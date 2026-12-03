@@ -80,7 +80,7 @@ test("readConfig honours EVAL_A4E_HOME through the environment when no home is i
 test("the handle comes from EVAL_A4E_HANDLE when set (no lookup), and from git config, then gh otherwise", async () => {
   const calls = [];
   const exec = async (cmd, args) => {
-    calls.push([cmd, ...args].join(" "));
+    calls.push([cmd, ...(cmd === "git" ? args.filter((a, i) => a !== "--no-optional-locks" && a !== "-c" && args[i - 1] !== "-c") : args)].join(" "));
     if (cmd === "git") throw new Error("not set");
     return { stdout: "gh-login\n" };
   };
@@ -95,7 +95,7 @@ test("the handle comes from EVAL_A4E_HANDLE when set (no lookup), and from git c
 test("EVAL_A4E_HANDLE, EVAL_A4E_GH and EVAL_A4E_GIT_LOG are ignored unless EVAL_A4E_HOME is also set", async () => {
   const calls = [];
   const exec = async (cmd, args) => {
-    calls.push([cmd, ...args].join(" "));
+    calls.push([cmd, ...(cmd === "git" ? args.filter((a, i) => a !== "--no-optional-locks" && a !== "-c" && args[i - 1] !== "-c") : args)].join(" "));
     if (cmd === "git") throw new Error("not set");
     return { stdout: "real-login\n" };
   };

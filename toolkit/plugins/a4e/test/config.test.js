@@ -13,11 +13,24 @@ import {
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const temp = () => mkdtempSync(join(tmpdir(), "a4e-config-"));
 
-// A fake exec: `answers` maps "cmd arg arg" to stdout, or to an Error to reject with. Records every call.
+// A git call's arguments without the guards (lib/git.mjs): `-C <dir>` kept, then `--no-optional-locks` and each
+// `-c name=value` dropped. `guarded` says whether they were there.
+function plainGit(args) {
+  const where = args[0] === "-C" ? args.slice(0, 2) : [];
+  let i = where.length;
+  while (args[i] === "--no-optional-locks" || args[i] === "-c") i += args[i] === "-c" ? 2 : 1;
+  return { args: [...where, ...args.slice(i)], guarded: args[where.length] === "--no-optional-locks" };
+}
+
+// A fake exec: `answers` maps "cmd arg arg" (git without its guards) to stdout, or to an Error to reject with. Records
+// every call; `exec.unguarded` lists git calls made without the guards or with a transport allowed.
 function fakeExec(answers) {
   const calls = [];
-  const exec = async (cmd, args = []) => {
-    const key = [cmd, ...args].join(" ");
+  const unguarded = [];
+  const exec = async (cmd, args = [], options = {}) => {
+    const plain = cmd === "git" ? plainGit(args) : { args, guarded: true };
+    if (cmd === "git" && (!plain.guarded || options.env?.GIT_ALLOW_PROTOCOL !== "none")) unguarded.push(args.join(" "));
+    const key = [cmd, ...plain.args].join(" ");
     calls.push(key);
     if (!(key in answers)) throw Object.assign(new Error(`unexpected command: ${key}`), { code: "ENOENT" });
     const answer = answers[key];
@@ -25,6 +38,7 @@ function fakeExec(answers) {
     return { stdout: answer };
   };
   exec.calls = calls;
+  exec.unguarded = unguarded;
   return exec;
 }
 
@@ -64,6 +78,8 @@ test("platformDir asks once, stores the answer and reuses it", async () => {
     assert.equal(await platformDir({ home, ask, exec }), repo);
     assert.equal(asked, 1);
     assert.equal((await readConfig({ home })).platform, repo);
+    assert.equal(exec.calls.length, 4);
+    assert.deepEqual(exec.unguarded, [], "the clone is checked through the guarded git (no hook, no transport)");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -102,6 +118,7 @@ test("resolveHandle prefers the flag, then git config, then gh, then throws Hand
   assert.equal(await resolveHandle({ flag: "flag-handle", exec: gitOnly }), "flag-handle");
   assert.deepEqual(gitOnly.calls, []);
   assert.equal(await resolveHandle({ exec: gitOnly }), "git-handle");
+  assert.deepEqual(gitOnly.unguarded, [], "git config a4e.handle runs through the guarded git");
   const ghOnly = fakeExec({
     "git config --get a4e.handle": Object.assign(new Error("exit 1"), { code: 1 }),
     "gh api user --jq .login": "gh-handle\n"
@@ -114,6 +131,11 @@ test("resolveHandle prefers the flag, then git config, then gh, then throws Hand
     () => resolveHandle({ exec: nothing }),
     (err) => err instanceof HandleError && err.message === "set your handle with --handle or git config a4e.handle"
   );
+  // Without the network (a dry run), gh is never asked and no handle is null, not an error.
+  const offline = fakeExec({ "git config --get a4e.handle": Object.assign(new Error("exit 1"), { code: 1 }), "gh api user --jq .login": "gh-handle\n" });
+  assert.equal(await resolveHandle({ exec: offline, network: false }), null);
+  assert.deepEqual(offline.calls, ["git config --get a4e.handle"]);
+  assert.equal(await resolveHandle({ exec: gitOnly, network: false }), "git-handle");
 });
 
 test("claudeCodeVersion compares claude --version with compat.json", async () => {

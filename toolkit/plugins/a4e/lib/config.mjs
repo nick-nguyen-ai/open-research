@@ -16,6 +16,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { guardedGit } from "./git.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -122,7 +123,7 @@ export async function checkPlatform(path, exec = defaultExec) {
   const refusal = `${path} is not a git repository with an origin remote; give the folder where you cloned the platform repository`;
   let top;
   try {
-    top = String((await exec("git", ["-C", path, "rev-parse", "--show-toplevel"])).stdout).trim();
+    top = (await guardedGit(exec, path)(["rev-parse", "--show-toplevel"])).trim();
   } catch (err) {
     if (err?.code === "ENOENT") throw new ConfigError("git was not found on this machine; install git, then try again");
     throw new ConfigError(refusal);
@@ -133,7 +134,7 @@ export async function checkPlatform(path, exec = defaultExec) {
   }
   let origin = "";
   try {
-    origin = String((await exec("git", ["-C", path, "remote", "get-url", "origin"])).stdout).trim();
+    origin = (await guardedGit(exec, path)(["remote", "get-url", "origin"])).trim();
   } catch {
     // reported below
   }
@@ -155,19 +156,23 @@ export async function platformDir({ home, ask, exec = defaultExec } = {}) {
   return path;
 }
 
-// --handle, else EVAL_A4E_HANDLE (evaluations only), else git config a4e.handle, else the signed-in gh
-// user; nothing else is guessed.
-export async function resolveHandle({ flag, exec = defaultExec, env = process.env } = {}) {
+// --handle, else EVAL_A4E_HANDLE (evaluations only), else git config a4e.handle (run guarded, lib/git.mjs), else
+// the signed-in gh user; nothing else is guessed. With `network: false` the gh user is not asked (it is a call to
+// GitHub) and null is returned when no other source has a handle.
+export async function resolveHandle({ flag, exec = defaultExec, env = process.env, network = true } = {}) {
   if (typeof flag === "string" && flag.trim() !== "") return flag.trim();
   if (evaluating(env) && typeof env.EVAL_A4E_HANDLE === "string" && env.EVAL_A4E_HANDLE.trim() !== "") return env.EVAL_A4E_HANDLE.trim();
-  for (const [cmd, args] of [["git", ["config", "--get", "a4e.handle"]], [ghCommand(env), ["api", "user", "--jq", ".login"]]]) {
+  const sources = [() => guardedGit(exec, null)(["config", "--get", "a4e.handle"])];
+  if (network) sources.push(async () => String((await exec(ghCommand(env), ["api", "user", "--jq", ".login"])).stdout));
+  for (const source of sources) {
     try {
-      const { stdout } = await exec(cmd, args);
-      if (String(stdout).trim() !== "") return String(stdout).trim();
+      const found = String(await source()).trim();
+      if (found !== "") return found;
     } catch {
       // not set, or the tool is not installed or not signed in: try the next source
     }
   }
+  if (!network) return null;
   throw new HandleError("set your handle with --handle or git config a4e.handle");
 }
 

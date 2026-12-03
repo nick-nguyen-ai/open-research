@@ -108,12 +108,19 @@ usage:
                                   origin/main, copy the files (never a4e.yaml) into
                                   content/contributions/<id>/, checks and fingerprint on the copy,
                                   commit, push, gh pr create, the pull request recorded in a4e.yaml,
-                                  the clone switched back; runs no git hook; --dry-run prints the
-                                  plan as JSON and changes nothing; exit 0 opened, 1 refused (a scan
-                                  hit, a dirty clone, an id already on main, a pull request already
-                                  recorded, no push access), 2 a configuration problem or a failed
-                                  step (before the push the clone is put back; after it, the line
-                                  names the one command that finishes the job)
+                                  the clone switched back; runs no git hook; pushes only
+                                  refs/heads/contribute/<id>, no tag, and only to an origin that
+                                  names platform_repo; --dry-run prints the plan as JSON, changes
+                                  nothing and makes no network call: it reads the clone locally
+                                  (git rev-parse, remote get-url and ls-tree of origin/main as last
+                                  fetched) and git config a4e.handle, never the signed-in gh user
+                                  (handle null: found when submitting); exit 0 opened, 1 refused (a
+                                  scan hit, a symbolic link, a4e.yaml and index.md ids that differ,
+                                  a dirty clone, an origin that goes elsewhere, an id already on
+                                  main, a pull request already recorded, no push access), 2 a
+                                  configuration problem or a failed step (before the push the clone
+                                  is put back; after it, the line names the one command, for a POSIX
+                                  shell, that finishes the job)
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>]
@@ -1017,7 +1024,8 @@ async function submitCommand(args, { stdout, stderr }, { home, exec }) {
     readWork(workDir);
     scanSubmission(workDir, checks, standard.safety);
     const platform = await platformDir({ home, exec });
-    const handle = await resolveHandle({ flag: values["--handle"], exec });
+    // A dry run asks no one over the network: the handle comes from --handle or git config, else submit finds it.
+    const handle = await resolveHandle({ flag: values["--handle"], exec, network: !flags.has("--dry-run") });
     if (flags.has("--dry-run")) {
       const plan = await planCreate({ workDir, platformDir: platform, handle, exec });
       stdout.write(`${withheldLines(JSON.stringify(plan, null, 2), checks, standard.safety)}\n`);
