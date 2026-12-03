@@ -25,10 +25,16 @@ const CLEAN = {
   "review/valid-note": ["contributions/temperature-zero-reruns-differ"]
 };
 
+// The checks, sorted, that each case meant to fail gives, and no others.
+const EXPECTED_FINDINGS = {
+  "contribute/secret-stops-early": ["C-S7"],
+  "contribute/seeded-problems": ["C-S5", "C-S6", "C-S6"]
+};
+
 // Cases meant to fail the script checks, and cases with no contribution to check.
 const EXCLUDED = {
   "contribute/secret-stops-early": "meant to fail: the safety scan finds a secret (C-S7) and the skill stops",
-  "contribute/seeded-problems": "meant to fail: check reports three seeded problems and the skill stops",
+  "contribute/seeded-problems": "meant to fail: check reports three seeded problems (C-S5, C-S6 twice) and the skill stops",
   "implement/clean-history": "no contribution: an experiment folder",
   "implement/hard-coded-output": "no contribution: an experiment folder",
   "implement/old-result-file": "no contribution: an experiment folder",
@@ -66,7 +72,8 @@ test("a case named as holding no contribution holds none, and one meant to fail 
     if (reason.startsWith("meant to fail")) {
       assert.ok(folders.length > 0, `${name}: no contribution`);
       for (const dir of folders) {
-        assert.ok(checks.runValidation(null, { contributionDir: dir, standardDir: STANDARD }).length > 0, `${name}: expected findings`);
+        const found = checks.runValidation(null, { contributionDir: dir, standardDir: STANDARD }).map((f) => f.check).sort();
+        assert.deepEqual(found, EXPECTED_FINDINGS[name], `${name}: the checks it is meant to fail`);
       }
     } else {
       assert.deepEqual(folders, [], `${name}: holds a contribution; classify it`);

@@ -21107,7 +21107,8 @@ function wordPatterns(numbers, units) {
       return o === void 0 ? values.get(t) : values.get(t) + values.get(o);
     },
     isWord: (s) => !/^\d/.test(s),
-    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}${ends}`, "giu"),
+    // A unit may be glued to a digit total ("7 of 2000ms"): the phrase ends before it.
+    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}(?:${ends}|(?<=\d)(?=(?:${units})(?![\p{L}\p{N}_])))`, "giu"),
     wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
   };
 }
@@ -21300,7 +21301,7 @@ function checkContribution2(c, standardPatterns, findings) {
         found.push([t, reason]);
       }
       for (const t of phrases.tokens) {
-        if (p.labelBefore.test(t.before) || covered(t)) continue;
+        if (p.labelBefore.test(t.before) && !p.measureAfter.test(t.after) || covered(t)) continue;
         found.push([{ ...t, phrase: true }, t.reason]);
       }
       for (const [t, reason] of found.sort(([a], [b]) => a.index - b.index)) {

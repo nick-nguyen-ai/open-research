@@ -471,13 +471,33 @@ test("fraction: a total from 1900 to 2100 before a unit or count noun is no year
   assertClean("It failed on 7 of 1999 samples [claim:r].", [result("r", [[7], [1999]])]);
   // With no unit or count noun after it, the total is still a year.
   assertClean("We saw 3 of 2025 releases slip.");
+  // A unit glued to the total is a unit all the same.
+  const g = assertFlags("7 of 2000ms were idle.", "7 of 2000");
+  assert.match(g.fix, /list 7 and 2000 among/);
 });
 
-test("fraction: a position after a position word is not a count; a count of runs is", () => {
-  assertClean("Run 2 of 3 failed.");
-  assertClean("Stage 1 of 5 is done.");
-  assertClean("This is part 2 of 4, version 3 of 7, step 2 of 5 and round 4 of 6.");
+test("fraction: run, stage, part and version are no labels, so a count after them is read", () => {
+  assertFlags("Run 2 of 3 failed.", "2 of 3");
+  assertFlags("Stage 1 of 5 is done.", "1 of 5");
   assertFlags("3 of 5 runs failed.", "3 of 5");
+  // The re-review's sentences, each a real count after one of those words.
+  assertFlags("In this run 7 of 10 requests failed.", "7 of 10");
+  assertFlags("At this stage 3 of 5 runs failed.", "3 of 5");
+  assertFlags("In this version 7 of 10 tests fail.", "7 of 10");
+  assertFlags("Part 3 of 5 runs failed.", "3 of 5");
+  assertFlags("We run 1000 trials.", "1000");
+  assertFlags("Each night we run 300 queries.", "300");
+  assertFlags("We run 64 iterations per seed.", "64");
+});
+
+test("fraction: after step or round, a position passes and a count with a unit or count noun after it is read", () => {
+  assertClean("This is step 3 of 5.");
+  assertClean("It failed at step 2 of 5 and passed in round 4 of 6.");
+  assertFlags("At each step 7 of 10 requests failed.", "7 of 10");
+  assertFlags("In each round 7 of 10 runs failed.", "7 of 10");
+  assertFlags("In round 2, 7 of 10 runs failed.", "7 of 10");
+  assertFlags("At step 3 of 5 seconds the cache warmed.", "3 of 5");
+  assertClean("At each step 7 of 10 requests failed [claim:r].", [result("r", [[7], [10]])]);
 });
 
 test("fraction: a side may group thousands with commas", () => {
