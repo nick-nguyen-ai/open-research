@@ -31,8 +31,8 @@ months: [January, February, March, April, May, June, July, August, September, Oc
 # `<n> out of <n>` (`seven of ten`, `three out of the 5`), where both numbers must be registered,
 # as in a fraction; the same phrase in digits (`7 of 10`) is a fraction too. `one` before a unit or
 # count noun is wording, not read (`one second`), as is `point` or `points` after a word
-# (`two points stand out`). A phrase that starts with `one` is an idiom (`one of six queues`): only
-# its total is read, as it would be alone. `one of the reasons`, `a one-off` and `from nine to two`
+# (`two points stand out`). `one of <n>` with the word `one` is an idiom (`one of six queues`): only
+# its total is read, as it would be alone; `one out of ten` is read. `one of the reasons`, `a one-off` and `from nine to two`
 # are not read. A tens word and a units word joined by a hyphen are one number (`twenty-one`).
 # Larger numbers in words (`two hundred`) are not read.
 number_words: { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,

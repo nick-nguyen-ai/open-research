@@ -464,6 +464,11 @@ test("fraction: a number inside a phrase is reported once, with the phrase", () 
   assertFlags("Seven of 12 runs failed [claim:r].", "Seven of 12", [result("r", [[12]])]);
 });
 
+test("fraction: a side may group thousands with commas", () => {
+  assertFlags("It failed on 7 of 1,200 samples.", "7 of 1,200");
+  assertClean("It failed on 7 of 1,200 samples [claim:r].", [result("r", [[7], [1200]])]);
+});
+
 test("fraction: a decimal is not a side of a phrase", () => {
   assertFlags("A weight of 0.7 of ten was used.", "0.7");
   assertFlags("Seven of 10.5 was used.", "10.5");
@@ -474,6 +479,8 @@ test("words: \"one of <n>\" is an idiom: the total is read as it would be alone"
   assertClean("The note comes in one of two forms.");
   assertFlags("It failed on one of ten runs.", "ten runs");
   assertFlags("It failed on one of 12 runs.", "12 runs");
+  // "one out of <n>" is a count, not the idiom.
+  assertFlags("One out of ten runs failed.", "One out of ten");
 });
 
 test("words: a number word before a count noun or a unit is a quantity", () => {
@@ -524,6 +531,8 @@ test("limit: a number word outside the two forms C-S4 reads is not detected", ()
   assertClean("The second run was twice as fast.");
   assertClean("We ran two hundred queries.");
   assertClean("Nine in ten passed.");
+  // A year-like total is a year, so the phrase is not read; only "2000 samples" is, as a count.
+  assertClean("It failed on 7 of 2000 samples [claim:r].", [result("r", [[2000]])]);
 });
 test("limit: a measured number in inline code escapes", () => assertClean("Accuracy was `98%` here."));
 test("limit: a small integer without a unit escapes, even before a count noun", () => {

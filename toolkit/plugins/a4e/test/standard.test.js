@@ -100,7 +100,7 @@ test("one byte changed in common.yaml without a new release fails with the relea
 
 test("a version that disagrees, a reused hash or a version out of order fails", () => {
   withPluginCopy((dir) => {
-    editJson(join(dir, "standard", "version.json"), (v) => (v.criteria_version = "2026.12.9"));
+    editJson(join(dir, "standard", "version.json"), (v) => (v.criteria_version = "2000.1.1"));
     assert.match(releaseProblems(dir, REPO, {}).join("\n"), /versions differ/);
   });
   withPluginCopy((dir) => {

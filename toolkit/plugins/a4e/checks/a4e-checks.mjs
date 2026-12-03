@@ -21098,7 +21098,7 @@ function wordPatterns(numbers, units) {
   const alone = String.raw`(?<![\p{L}\p{N}_-])(?<!\p{N}[.,])`;
   const ends = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}]|[.,]\p{N})`;
   const gap = String.raw`[ \u00a0]+`;
-  const side = String.raw`(${word}|\d+)`;
+  const side = String.raw`(${word}|\d{1,3}(?:,\d{3})+|\d+)`;
   return {
     wordValue: (w) => {
       const [t, o] = lower(w).split("-");
@@ -21124,13 +21124,13 @@ function phraseTokensIn(masked, p) {
     digits,
     word
   });
-  const num = (s) => p.isWord(s) ? p.wordValue(s) : Number(s);
+  const num = (s) => p.isWord(s) ? p.wordValue(s) : Number(s.replace(/,/g, ""));
   const yearLike = (s) => !p.isWord(s) && /^\d{4}$/.test(s) && Number(s) >= 1900 && Number(s) <= 2100;
   for (const m of masked.matchAll(p.countOf)) {
     const [raw, a, b] = m;
     const end = m.index + raw.length;
     if (yearLike(a) || yearLike(b) || /^['\u2019]s(?![\p{L}\p{N}_])/u.test(masked.slice(end))) continue;
-    if (p.isWord(a) && num(a) === 1) continue;
+    if (p.isWord(a) && num(a) === 1 && !/^\S+[  ]+out[  ]/iu.test(raw)) continue;
     const words = p.isWord(a) || p.isWord(b);
     tokens.push(token(
       m.index,
