@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The a4e command: check, fingerprint, scan and safely show files, list a folder's history, decide what the history
-// establishes about a result's code version, create work folders, record past runs, and prepare and finish reviews,
-// using only what ships in the plugin.
+// establishes about a result's code version, create work folders, record past runs, check a draft's references, and
+// prepare and finish reviews, using only what ships in the plugin. Only refs uses the network.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator).
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -12,13 +12,14 @@ import {
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
+import { REFERENCES, RefsError, resolveReferences } from "../lib/refs.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { WorkError, initWork, shown } from "../lib/work.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, record past runs, prepare and finish
-reviews (no network needed)
+export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, record past runs, check references,
+prepare and finish reviews (no network needed, except refs)
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
@@ -66,6 +67,14 @@ usage:
                                   200 KB not declared synthetic exits 1 and nothing is copied
                                   (record a summary instead with --derived-from and --method);
                                   a bad option, input file or output name exits 2
+  a4e refs <dir>                  check each reference in <dir>/evidence/references.yaml and record
+                                  the result under checked: a DOI at api.crossref.org, an arXiv id
+                                  at export.arxiv.org, a URL by GET; only https hosts listed in
+                                  deployment.json reference_hosts are contacted, redirects too;
+                                  sends only the identifier or the address, no cookie, credential
+                                  or personal detail; prints one line per reference (resolved,
+                                  not-found, inaccessible or unchecked, and the metadata outcome);
+                                  a safety scan hit in the file exits 1 and nothing is sent
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>]
@@ -531,6 +540,38 @@ async function codeVersion(args, { stdout }, checks, exec) {
   return 0;
 }
 
+// refs <dir>: checks every reference of a work folder (lib/refs.mjs decides and writes; this prints). The hosts come
+// from the plugin's deployment.json only: no option extends them. Exit 0 when the results are recorded, whatever
+// they are; 1 when the safety scan refuses the file (nothing sent); 2 for usage and file problems.
+async function refs(args, { stdout, stderr }, { fetch, sleep, now }) {
+  const { positionals } = parseArgs(args);
+  const dir = folderArg("refs", positionals);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
+  let deployment;
+  try {
+    deployment = JSON.parse(readFileSync(join(PLUGIN_DIR, "deployment.json"), "utf8"));
+  } catch {
+    throw new ConfigError("the plugin's deployment.json cannot be read");
+  }
+  const hosts = deployment?.reference_hosts;
+  if (!Array.isArray(hosts) || !hosts.every((h) => typeof h === "string" && h !== "")) {
+    throw new ConfigError("deployment.json reference_hosts must be a list of host names");
+  }
+  let results;
+  try {
+    results = await resolveReferences(dir, { fetch, hosts, sleep, now, safety: standard.safety });
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
+    return 1;
+  }
+  const lines = results.map((r) => `${r.key}: ${r.status} (${r.method})${r.metadata ? `, metadata ${r.metadata}` : ""}${r.detail ? `: ${r.detail}` : ""}`);
+  lines.push(`results recorded in ${REFERENCES}`);
+  stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
+  return 0;
+}
+
 // The first `bytes` bytes of a file as text. An output over the limit is read only this far: the text is still
 // over the limit (an incomplete UTF-8 sequence decodes to a longer replacement character), so finish rejects it,
 // but only after it has looked up and verified the session.
@@ -601,14 +642,14 @@ export function withheldLines(message, checks, safety) {
 // checked as well.
 async function isUserError(err) {
   if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError
-    || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError) return true;
+    || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError || err instanceof RefsError) return true;
   const checks = await loadChecks(PLUGIN_DIR);
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
 
-// Returns the exit code. `home` and `exec` are injected by tests; without `home` the A4E home comes from
-// the environment (a4eHome in lib/config.mjs).
-export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec } = {}) {
+// Returns the exit code. `home`, `exec`, and for refs `fetch`, `sleep` and `now`, are injected by tests; without
+// `home` the A4E home comes from the environment (a4eHome in lib/config.mjs).
+export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now } = {}) {
   const io = { stdout, stderr };
   try {
     const [command, ...args] = argv;
@@ -623,9 +664,10 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (command === "config") return await config(args, io, { home, exec });
     // These write into a contribution or a session; exit 1 means findings or refusals, so a failure that is not the
     // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
-    if (command === "review" || command === "evaluate" || command === "work" || command === "record") {
+    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "refs") {
       try {
         if (command === "work") return await work(args, io);
+        if (command === "refs") return await refs(args, io, { fetch, sleep, now });
         if (command === "record") return await record(args, io, await loadChecks(PLUGIN_DIR));
         return await session(command, args, io, { home, exec });
       } catch (err) {

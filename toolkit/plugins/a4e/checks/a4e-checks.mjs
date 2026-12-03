@@ -10744,7 +10744,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument2(source, options2 = {}) {
+    function parseDocument3(source, options2 = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options2);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options2);
@@ -10770,7 +10770,7 @@ var require_public_api = __commonJS({
       } else if (options2 === void 0 && reviver && typeof reviver === "object") {
         options2 = reviver;
       }
-      const doc = parseDocument2(src, options2);
+      const doc = parseDocument3(src, options2);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -10806,7 +10806,7 @@ var require_public_api = __commonJS({
     }
     exports2.parse = parse4;
     exports2.parseAllDocuments = parseAllDocuments;
-    exports2.parseDocument = parseDocument2;
+    exports2.parseDocument = parseDocument3;
     exports2.stringify = stringify2;
   }
 });
@@ -22203,6 +22203,7 @@ ${findings.length} problem(s) found
 // content/validator/src/index.js
 var import_yaml5 = __toESM(require_dist(), 1);
 var export_parseYaml = import_yaml5.parse;
+var export_parseYamlDocument = import_yaml5.parseDocument;
 var export_stringifyYaml = import_yaml5.stringify;
 export {
   BINARY_EXTENSIONS,
@@ -22238,6 +22239,7 @@ export {
   manifest,
   parseMarkers,
   export_parseYaml as parseYaml,
+  export_parseYamlDocument as parseYamlDocument,
   proseUnits,
   renderReport,
   resolveInside,
