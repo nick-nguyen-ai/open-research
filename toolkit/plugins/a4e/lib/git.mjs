@@ -1,5 +1,9 @@
-// The one way the a4e command runs git in someone's project (history and code-version). The project's repository
-// config and .gitattributes are untrusted, so no call may run a program they name or write to the repository.
+// The one way the a4e command runs git: in someone's project (history and code-version, read only) and in the
+// platform clone (submit, which also switches branches, stages, commits, fetches and pushes there). A repository's
+// config and .gitattributes are untrusted, so no call may run a program they name: no hook (commit and push too), no
+// file-system monitor, no filter driver once safeFilters has run. history and code-version never write to the
+// repository; submit writes only the branch, the index entries and the commit it makes, and its fetch and push are the
+// only calls that reach another repository (git.transfer).
 
 // git's refusal to use a repository another user account owns (the safe.directory check). git runs with
 // LC_ALL=C, so the message is not translated.
@@ -32,19 +36,28 @@ export const GIT_GUARDS = ["--no-optional-locks", "-c", "core.fsmonitor=false", 
   "-c", "log.follow=false", "-c", "log.showRoot=true", "-c", "diff.relative=false"];
 export const GIT_GUARD_ENV = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1", LC_ALL: "C" };
 
-// Returns git(args, input?) that runs `git -C <dir>` with the guards and resolves to its standard output, and
-// git.withStderr(args) that resolves to { stdout, stderr } (for warnings git prints on success).
+// The transports git.transfer allows (submit's fetch and push to the platform repository's origin): https and ssh for
+// a real host, file for a local repository (tests and evaluations). ext:: (which runs a command) and plain http are
+// never allowed. What a transport itself runs comes from the person's own git setup: a credential helper for https,
+// the ssh command for ssh.
+export const TRANSFER_PROTOCOLS = "https:ssh:file";
+
+// Returns git(args, input?) that runs `git -C <dir>` with the guards and resolves to its standard output,
+// git.withStderr(args) that resolves to { stdout, stderr } (for warnings git prints on success), and git.transfer(args)
+// for the only calls that reach another repository (submit's fetch, ls-remote and push): the same guards, with
+// GIT_ALLOW_PROTOCOL set to TRANSFER_PROTOCOLS in place of none.
 export function guardedGit(exec, dir) {
   let filterGuards = [];
   // `input`, when given, goes to git's standard input.
-  const run = (gitArgs, input) => exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
-    env: { ...process.env, ...GIT_GUARD_ENV }, maxBuffer: 64 * 1024 * 1024, ...(input === undefined ? {} : { input })
+  const run = (gitArgs, input, env = {}) => exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
+    env: { ...process.env, ...GIT_GUARD_ENV, ...env }, maxBuffer: 64 * 1024 * 1024, ...(input === undefined ? {} : { input })
   });
   const git = async (gitArgs, input) => String((await run(gitArgs, input)).stdout);
   git.withStderr = async (gitArgs) => {
     const r = await run(gitArgs);
     return { stdout: String(r.stdout), stderr: String(r.stderr ?? "") };
   };
+  git.transfer = async (gitArgs) => String((await run(gitArgs, undefined, { GIT_ALLOW_PROTOCOL: TRANSFER_PROTOCOLS })).stdout);
   // The version of the git that runs, as { major, minor, text } (text such as "2.45.1"), or null when `git version`
   // prints something else.
   git.version = async () => {

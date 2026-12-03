@@ -381,6 +381,50 @@ test("build-scaffold refuses a fixture path with a quote or a newline, a history
   }
 });
 
+test("input/platform.yaml adds the platform fixture to setup.sh: one commit on main, a bare origin by absolute path, and config.json when configure is true", () => {
+  for (const configure of [true, false]) {
+    const { evals, dir, input } = fixtureSuite({ history: false });
+    try {
+      rmSync(join(input, ".eval-home"), { recursive: true, force: true });
+      writeFile(join(input, ".eval-platform", "clone", "README.md"), "# Platform\n");
+      writeFile(join(input, "platform.yaml"), `configure: ${configure}\n`);
+      const script = buildSetup(dir);
+      assert.ok(!script.includes("'platform.yaml'"), "the platform file itself is not recreated");
+      assert.ok(script.includes("git init -q --bare -- '.eval-platform/origin.git'"));
+      assert.ok(script.includes("git -C '.eval-platform/clone' commit -q --no-verify -m 'Platform main'"));
+      assert.ok(script.includes("git -C '.eval-platform/clone' remote add origin \"$root/.eval-platform/origin.git\""));
+      assert.ok(script.includes("git -C '.eval-platform/clone' push -q -u origin main"));
+      assert.ok(script.includes('root="$(pwd -W 2>/dev/null || pwd)"'), "an absolute path node can read under Git for Windows too");
+      assert.equal(script.includes("> .eval-home/config.json"), configure);
+    } finally {
+      rmSync(evals, { recursive: true, force: true });
+    }
+  }
+});
+
+test("build-scaffold refuses a platform.yaml with an unknown key, no clone files, an origin in input/ or a config.json it would overwrite", () => {
+  const cases = [
+    ["an unknown key", (input) => writeFile(join(input, "platform.yaml"), "configure: true\nbranch: main\n")],
+    ["configure not a boolean", (input) => writeFile(join(input, "platform.yaml"), "configure: yes please\n")],
+    ["no clone files", (input) => writeFile(join(input, "platform.yaml"), "configure: false\n"), false],
+    ["an origin in input/", (input) => {
+      writeFile(join(input, "platform.yaml"), "configure: false\n");
+      writeFile(join(input, ".eval-platform", "origin.git", "HEAD"), "ref: refs/heads/main\n");
+    }],
+    ["a config.json configure would overwrite", (input) => writeFile(join(input, "platform.yaml"), "configure: true\n")]
+  ];
+  for (const [name, plant, withClone = true] of cases) {
+    const { evals, dir, input } = fixtureSuite({ history: false });
+    try {
+      if (withClone) writeFile(join(input, ".eval-platform", "clone", "README.md"), "# Platform\n");
+      plant(input);
+      assert.throws(() => buildSetup(dir), ScaffoldError, name);
+    } finally {
+      rmSync(evals, { recursive: true, force: true });
+    }
+  }
+});
+
 test("build-scaffold never runs a fixture file: a planted script stays inert", () => {
   const { evals, dir, input } = fixtureSuite({ history: false });
   try {
@@ -726,7 +770,7 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
 // A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
 // quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
-const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision"];
+const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit"];
 
 test("every tool_used input_match under evals/ that names a4e.mjs matches the accepted command form, raw and JSON-escaped", () => {
   let checked = 0;

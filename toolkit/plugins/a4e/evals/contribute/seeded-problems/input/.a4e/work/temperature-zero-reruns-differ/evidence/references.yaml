@@ -1,0 +1,9 @@
+- key: sampling-docs
+  title: Sampling parameters and determinism
+  identifier:
+    kind: url
+    value: https://docs.example.org/models/sampling-determinism
+  checked:
+    status: not-found
+    method: http-get
+    date: 2026-11-21

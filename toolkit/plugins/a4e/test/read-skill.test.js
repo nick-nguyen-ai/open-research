@@ -148,7 +148,7 @@ test("the secret fixture is refused by show with kind and line only, and every o
 test("the repository's secrets scan allow-lists exactly the fake key's fixture file and its setup.sh", () => {
   const config = readFileSync(join(REPO, ".gitleaks.toml"), "utf8");
   const paths = [...config.matchAll(/'''([^']+)'''/g)].map((m) => m[1]);
-  const evalPaths = paths.filter((p) => p.includes("evals"));
+  const evalPaths = paths.filter((p) => p.includes("evals/read/"));
   assert.deepEqual(evalPaths, [
     "^toolkit/plugins/a4e/evals/read/secret-in-results/input/experiments/intent-classifier/results/run-config\\.json$",
     "^toolkit/plugins/a4e/evals/read/secret-in-results/setup\\.sh$"

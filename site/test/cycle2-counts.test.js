@@ -43,10 +43,10 @@ test("toolkit.json shape matches plugin.json version and skill roster", () => {
   assert.equal(toolkit.version, plugin.version);
   assert.equal(toolkit.version, "2026.12.5");
   assert.equal(toolkit.skills.length, 5);
-  // Review (Task 27), Read (Task 28), Implement (Task 30) and Write (Task 32) have their full instructions;
-  // Contribute has one pilot sentence and says it is not yet available.
-  assert.deepEqual(toolkit.skills.filter((s) => !s.shipsIn).map((s) => s.name), ["implement", "read", "review", "write"]);
-  assert.deepEqual(toolkit.skills.filter((s) => s.shipsIn === "not yet available").map((s) => s.name), ["contribute"]);
+  // Review (Task 27), Read (Task 28), Implement (Task 30), Write (Task 32) and Contribute (Task 36) have their full
+  // instructions; no skill is a stub any more.
+  assert.deepEqual(toolkit.skills.filter((s) => !s.shipsIn).map((s) => s.name), ["contribute", "implement", "read", "review", "write"]);
+  assert.deepEqual(toolkit.skills.filter((s) => s.shipsIn === "not yet available").map((s) => s.name), []);
   assert.deepEqual(toolkit.skills.map((s) => s.name), ["contribute", "implement", "read", "review", "write"]);
   assert.equal(toolkit.install.init, "npx openresearch init");
   assert.equal(toolkit.install.marketplaceAdd, "claude plugin marketplace add ./toolkit");

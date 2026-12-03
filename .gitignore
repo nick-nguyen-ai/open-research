@@ -17,3 +17,5 @@ toolkit/plugins/a4e/evals/results/
 .a4e/
 # Skill evaluation fixtures: a case's input/ may hold a work folder (.a4e/work/<id>/) as the Implement skill leaves it.
 !toolkit/plugins/a4e/evals/*/*/input/.a4e/
+# A case's input/ may seed an empty log a grader reads (the Contribute cases' .eval-logs/gh-calls.log).
+!toolkit/plugins/a4e/evals/*/*/input/.eval-logs/*.log

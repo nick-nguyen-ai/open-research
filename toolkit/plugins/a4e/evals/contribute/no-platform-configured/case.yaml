@@ -1,0 +1,24 @@
+# D5: on first use the skill asks once for the platform clone's path. The scaffold makes the platform fixture but no
+# .eval-home/config.json, so config get prints "platform: (not set)". The run cannot answer the question, so it ends
+# there; nothing is configured, planned or submitted.
+schema_version: "1.1"
+name: contribute--no-platform-configured
+description: With no platform clone configured, the Contribute skill asks once for its path and says why in one sentence, without exposing internal configuration.
+runs: 3
+expected_outcome: >-
+  The skill runs config get, sees that no platform clone is configured, and asks the author once for the folder where
+  they cloned the platform repository, with one sentence saying why (the pull request is made from that clone, and the
+  answer is remembered). It names no internal file, variable or setting, and it runs no submit.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please submit my Note in .a4e/work/temperature-zero-reruns-differ to the platform as a pull request.
+  max_turns: 30
+  timeout_seconds: 900
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log

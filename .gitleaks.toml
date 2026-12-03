@@ -3,9 +3,12 @@ useDefault = true
 
 [allowlist]
 # Test fixtures that hold obviously fake secrets on purpose: the validator's safety-rule fixtures, and the one results
-# file of the Read skill's secret-in-results evaluation case with its base64 copy in the case's generated setup.sh.
+# file of the Read skill's secret-in-results evaluation case and the evidence file of the Contribute skill's
+# secret-stops-early case, each with its base64 copy in the case's generated setup.sh.
 paths = [
   '''^content/validator/test/fixtures/''',
   '''^toolkit/plugins/a4e/evals/read/secret-in-results/input/experiments/intent-classifier/results/run-config\.json$''',
   '''^toolkit/plugins/a4e/evals/read/secret-in-results/setup\.sh$''',
+  '''^toolkit/plugins/a4e/evals/contribute/secret-stops-early/input/\.a4e/work/temperature-zero-reruns-differ/evidence/observations/request-2026-11-20\.json$''',
+  '''^toolkit/plugins/a4e/evals/contribute/secret-stops-early/setup\.sh$''',
 ]

@@ -2,20 +2,21 @@
 // The a4e command: check, fingerprint, scan and safely show files, list a folder's history, decide what the history
 // establishes about a result's code version, create, snapshot and restore work folders, record past runs, check a
 // draft's references, prepare and finish reviews, and decide whether a Write revision is kept, using only what ships
-// in the plugin. Only refs uses the network.
+// in the plugin, and open a pull request for a work folder (submit). Only refs and submit use the network.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is the exception:
 // it exits 0 whatever statuses it records, and 1 only for a safety scan hit.
 import { closeSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadPluginStandard, readConfig, resolveHandle, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadPluginStandard, platformDir, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
 import { REFERENCES, RefsError, checkReferenceHosts, resolveReferences } from "../lib/refs.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
+import { SubmitError, planCreate, scanSubmission, submit as submitWork } from "../lib/submit.mjs";
 import { WorkError, initWork, readWork, shown } from "../lib/work.mjs";
 import {
   WriteError, WriteRefusal, bindRecord, checkSavePath, evaluationFromEvaluator, evaluationFromFindings, keepRevision, mustPassIds, readEvaluation,
@@ -25,7 +26,7 @@ import {
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, record past runs, check references,
-prepare and finish reviews (no network needed, except refs)
+prepare and finish reviews, and submit a work folder as a pull request (no network needed, except refs and submit)
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
@@ -100,6 +101,19 @@ usage:
                                   records (check C-S5 is the gate: not-found and mismatch fail
                                   it), 1 only for a safety scan hit in the file (nothing is
                                   sent), 2 for a usage or configuration error
+  a4e submit <work-dir> [--dry-run] [--handle <login>]
+                                  open a pull request for a work folder from the configured platform
+                                  clone: safety scan of every submitted file (scorecards included),
+                                  push access, clean clone, fetch main, branch contribute/<id> from
+                                  origin/main, copy the files (never a4e.yaml) into
+                                  content/contributions/<id>/, checks and fingerprint on the copy,
+                                  commit, push, gh pr create, the pull request recorded in a4e.yaml,
+                                  the clone switched back; runs no git hook; --dry-run prints the
+                                  plan as JSON and changes nothing; exit 0 opened, 1 refused (a scan
+                                  hit, a dirty clone, an id already on main, a pull request already
+                                  recorded, no push access), 2 a configuration problem or a failed
+                                  step (before the push the clone is put back; after it, the line
+                                  names the one command that finishes the job)
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>]
@@ -987,12 +1001,50 @@ export function withheldLines(message, checks, safety) {
   return lines.map((line, i) => (kinds.has(i + 1) ? `<line withheld: safety scan found ${kinds.get(i + 1).join(" and ")}>` : line)).join("\n");
 }
 
+// submit <work-dir> [--dry-run] [--handle <login>]: the create operation of lib/submit.mjs. The platform clone is the
+// configured one (config set platform); without it, exit 2 naming that command. Every printed line passes the safety
+// lists. A refusal exits 1; a failed step or a configuration problem exits 2 (thrown to run's handler).
+async function submitCommand(args, { stdout, stderr }, { home, exec }) {
+  const usage = "usage: a4e submit <work-dir> [--dry-run] [--handle <login>]";
+  const { positionals, flags, values } = parseArgs(args, ["--dry-run"], ["--handle"]);
+  if (positionals.length !== 1) throw new UsageError(usage);
+  const workDir = resolve(positionals[0]);
+  if (!stat(workDir)?.isDirectory()) throw new UsageError(`${positionals[0]}: ${workDir} is not a folder`);
+  const checks = await loadChecks(PLUGIN_DIR);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  try {
+    // Nothing else runs before the safety scan: not the platform check, not the handle lookup (which may ask gh).
+    readWork(workDir);
+    scanSubmission(workDir, checks, standard.safety);
+    const platform = await platformDir({ home, exec });
+    const handle = await resolveHandle({ flag: values["--handle"], exec });
+    if (flags.has("--dry-run")) {
+      const plan = await planCreate({ workDir, platformDir: platform, handle, exec });
+      stdout.write(`${withheldLines(JSON.stringify(plan, null, 2), checks, standard.safety)}\n`);
+      return 0;
+    }
+    const result = await submitWork({ workDir, platformDir: platform, handle, exec });
+    stdout.write(`${withheldLines([
+      `pull request opened: ${result.prUrl}`,
+      `branch ${result.branch}, commit ${result.commit.slice(0, 7)}`,
+      `recorded in a4e.yaml: pull_request number ${result.number}`,
+      `the platform clone is back on ${result.restored}`
+    ].join("\n"), checks, standard.safety)}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
+    return 1;
+  }
+}
+
 // Errors that are the person's input or setup, not a bug: exit 2 with the message. The bundle's own
 // ConfigError, FingerprintError and ReviewOutputError are other classes than the ones in lib/, so they are
 // checked as well.
 async function isUserError(err) {
   if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError
-    || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError || err instanceof RefsError || err instanceof WriteError) return true;
+    || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError || err instanceof RefsError || err instanceof WriteError
+    || err instanceof SubmitError) return true;
   const checks = await loadChecks(PLUGIN_DIR);
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
@@ -1014,8 +1066,9 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (command === "config") return await config(args, io, { home, exec });
     // These write into a contribution or a session; exit 1 means findings or refusals, so a failure that is not the
     // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
-    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "refs" || command === "revision") {
+    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "refs" || command === "revision" || command === "submit") {
       try {
+        if (command === "submit") return await submitCommand(args, io, { home, exec });
         if (command === "work") return await work(args, io);
         if (command === "revision") return await revision(args, io);
         if (command === "refs") return await refs(args, io, { fetch, sleep, now });

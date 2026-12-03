@@ -192,10 +192,12 @@ test("nothing unverified is presented as verified: the home page makes no verifi
   const home = textOf(fromHtml(readFileSync(join(dist, "index.html"), "utf8"))).replace(/\s+/g, " ");
   for (const claim of ["already verified", "Nothing here is a claim", "Read a verified finding", "verified by", "evidence attached",
     "Latest verified", "1 contributions", "replication bundle", "publish skill", "who replicated it", "advisory review",
-    "Five instruction-only skills", "Verifying earns like authoring", "Same-team replications", "When other teams verify a finding"]) {
+    "Verifying earns like authoring", "Same-team replications", "When other teams verify a finding"]) {
     assert.ok(!home.includes(claim), `the home page says "${claim}"`);
   }
   assert.match(home, /All 2 contributions/);
+  // The skill count is derived from the roster: since Task 36 all five skills ship, Contribute included.
+  assert.match(home, /Five instruction-only skills/);
   // Star totals are not shown until verification exists: no ranked board with scores on the home page.
   const homeEls = elements(fromHtml(readFileSync(join(dist, "index.html"), "utf8")));
   assert.deepEqual(byClass(homeEls, "ar-score"), []);
