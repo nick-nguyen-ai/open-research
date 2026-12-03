@@ -21095,24 +21095,25 @@ function wordPatterns(numbers, units) {
   const tens = [...values].filter(([, v]) => v >= 20 && v % 10 === 0).map(([w]) => w);
   const ones = [...values].filter(([, v]) => v >= 1 && v <= 9).map(([w]) => w);
   const word = String.raw`(?:(?:${anyOf(tens)})-(?:${anyOf(ones)})|${anyOf([...values.keys()])})`;
-  const alone = String.raw`(?<![\p{L}\p{N}_-])`;
-  const ends = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}])`;
-  const gap = String.raw`[  ]+`;
-  const side = String.raw`(${word}|\d+(?![.,]\d))`;
+  const alone = String.raw`(?<![\p{L}\p{N}_-])(?<!\p{N}[.,])`;
+  const ends = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}]|[.,]\p{N})`;
+  const gap = String.raw`[ \u00a0]+`;
+  const side = String.raw`(${word}|\d+)`;
   return {
     wordValue: (w) => {
       const [t, o] = lower(w).split("-");
       return o === void 0 ? values.get(t) : values.get(t) + values.get(o);
     },
     isWord: (s) => !/^\d/.test(s),
-    wordOfWord: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}${side}${ends}`, "giu"),
+    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}${ends}`, "giu"),
     wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
   };
 }
-function wordTokensIn(masked, p) {
+var WORDING_UNITS = /* @__PURE__ */ new Set(["point", "points"]);
+function phraseTokensIn(masked, p) {
   const tokens = [];
   const taken = [];
-  const token = (index, raw, value, denominator, reason) => ({
+  const token = (index, raw, value, denominator, reason, digits, word) => ({
     index,
     raw,
     before: masked.slice(0, index),
@@ -21120,23 +21121,36 @@ function wordTokensIn(masked, p) {
     value,
     denominator,
     reason,
-    word: true
+    digits,
+    word
   });
-  for (const m of masked.matchAll(p.wordOfWord)) {
+  const num = (s) => p.isWord(s) ? p.wordValue(s) : Number(s);
+  const yearLike = (s) => !p.isWord(s) && /^\d{4}$/.test(s) && Number(s) >= 1900 && Number(s) <= 2100;
+  for (const m of masked.matchAll(p.countOf)) {
     const [raw, a, b] = m;
-    if (!p.isWord(a) && !p.isWord(b)) continue;
-    const num = (s) => p.isWord(s) ? p.wordValue(s) : Number(s);
-    tokens.push({ ...token(m.index, raw, num(a), num(b), "it is a count written in words"), digits: `${num(a)} of ${num(b)}` });
-    taken.push([m.index, m.index + raw.length]);
+    const end = m.index + raw.length;
+    if (yearLike(a) || yearLike(b) || /^['\u2019]s(?![\p{L}\p{N}_])/u.test(masked.slice(end))) continue;
+    if (p.isWord(a) && num(a) === 1) continue;
+    const words = p.isWord(a) || p.isWord(b);
+    tokens.push(token(
+      m.index,
+      raw,
+      num(a),
+      num(b),
+      words ? "it is a count out of a total, written in words" : "it is a count out of a total, read as a fraction",
+      `${num(a)} of ${num(b)}`,
+      words
+    ));
+    taken.push([m.index, end]);
   }
   for (const m of masked.matchAll(p.wordBefore)) {
     const [raw, w, after] = m;
     const value = p.wordValue(w);
-    if (value === 1 || taken.some(([a, b]) => m.index < b && m.index + raw.length > a)) continue;
+    if (value === 1 || WORDING_UNITS.has(lower(after)) || taken.some(([a, b]) => m.index < b && m.index + raw.length > a)) continue;
     const kind = p.countNoun.test(` ${after}`) ? "count noun" : "unit";
-    tokens.push({ ...token(m.index, raw, value, null, `it is a number written as a word before the ${kind} "${after}"`), digits: `${value} ${after}` });
+    tokens.push(token(m.index, raw, value, null, `it is a number written as a word before the ${kind} "${after}"`, `${value} ${after}`, true));
   }
-  return tokens.sort((x, y) => x.index - y.index);
+  return { tokens: tokens.sort((x, y) => x.index - y.index), taken };
 }
 var toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
 function maskedText(text, p) {
@@ -21253,11 +21267,9 @@ function checkContribution2(c, standardPatterns, findings) {
       const where = unit.kind === "table" ? "the table's caption (the line above or below it)" : `this ${what}`;
       const hints = [];
       let codeExample = "seed=42";
-      const date = t.word ? null : p.monthAfter.exec(t.after);
-      const tool = isPlain(t) && !t.word ? new RegExp("(\\p{Lu}[\\p{L}.-]*)[ \\u00a0]$", "u").exec(t.before) : null;
-      if (t.word) {
-        hints.push(`if it is a quantity, write it in digits (${t.digits}), the form check C-S3 compares with the registered value`);
-      } else if (date) {
+      const date = t.phrase ? null : p.monthAfter.exec(t.after);
+      const tool = isPlain(t) && !t.phrase ? new RegExp("(\\p{Lu}[\\p{L}.-]*)[ \\u00a0]$", "u").exec(t.before) : null;
+      if (date) {
         const month = String(p.months.findIndex((m) => m.toLowerCase() === date[1].toLowerCase()) + 1).padStart(2, "0");
         const iso = `${date[2] ?? "YYYY"}-${month}-${String(t.integer ?? t.value).padStart(2, "0")}`;
         codeExample = iso;
@@ -21266,8 +21278,9 @@ function checkContribution2(c, standardPatterns, findings) {
         codeExample = `${tool[1]} ${shown2}`;
         hints.push(`if it is a version, list ${tool[1]} with its version in the frontmatter \`tools\`, or write it with a v prefix (${tool[1]} v${shown2}) or as inline code (\`${codeExample}\`)`);
       }
+      const inDigits = t.word ? `, then write it in digits (${t.digits}), the form check C-S3 compares` : "";
       const ways = [
-        markers.length === 0 ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml` : `register it: list ${plain} among the values of one of those claims in evidence/claims.yaml`,
+        markers.length === 0 ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml${inDigits}` : `register it: list ${plain} among the values of one of those claims in evidence/claims.yaml${inDigits}`,
         `if the number comes from a source, cite it with a citation claim that registers ${plain}`,
         `if it is a setting rather than a result, write it as inline code (for example \`${codeExample}\`)`
       ];
@@ -21276,14 +21289,16 @@ function checkContribution2(c, standardPatterns, findings) {
     const checkText2 = (text, line, exemptSpans = []) => {
       const unmarked = text.replace(MARKER_RE2, (m) => " ".repeat(m.length));
       const found = [];
+      const phrases = phraseTokensIn(maskedText(unmarked, p), p);
       for (const t of tokensIn(unmarked, p)) {
         const reason = measuredReason(t);
         if (!reason || exemptionOf(t, p) || covered(t)) continue;
+        if (phrases.taken.some(([a, b]) => t.index >= a && t.index < b)) continue;
         found.push([t, reason]);
       }
-      for (const t of wordTokensIn(maskedText(unmarked, p), p)) {
+      for (const t of phrases.tokens) {
         if (p.labelBefore.test(t.before) || covered(t)) continue;
-        found.push([t, t.reason]);
+        found.push([{ ...t, phrase: true }, t.reason]);
       }
       for (const [t, reason] of found.sort(([a], [b]) => a.index - b.index)) {
         if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;

@@ -10,7 +10,11 @@
 // Known limits of C-S4 (the governance document lists the same):
 // - A number written as a word is read in two forms only: before a unit or count noun ("ten runs") and in
 //   "<n> of <n>" ("seven of ten"). Any other passes: "errors fell from nine to two", "twice as fast", "two hundred
-//   queries". The word "one" before a unit or count noun is read as wording ("one point").
+//   queries", "nine in ten". The word "one" before a unit or count noun is read as wording ("one second"), as is
+//   "point" or "points" after a number word ("two points stand out"); in digits "8 points" is still measured.
+// - "<n> of <n>" or "<n> out of <n>" (also with "the" after "of") is a fraction in digits or words, and both
+//   numbers must be registered. It is not read after a label ("page 2 of 10"), with a year on either side, or
+//   when it starts with the word "one" ("one of six queues"): the total then reads as it would alone.
 // - A number written as inline code escapes the check: `98%` passes.
 // - An integer of ten or fewer with no unit escapes, even before a count noun: "improved by 8" and
 //   "8 files" pass. Points are a unit, so "8 points" is measured. Count nouns only tell a count
@@ -103,55 +107,68 @@ function patterns(numbers) {
   };
 }
 
-// Numbers written as words (numbers.yaml `number_words`, each word with its value), and the two places a word is read
-// as a quantity: before a unit or count noun ("ten runs", "three seconds"), and in "<n> of <n>" or "<n> out of <n>"
-// with a word on at least one side ("seven of ten", "three out of 5"). A word joined by a hyphen to another word that
+// Numbers written as words (numbers.yaml `number_words`, each word with its value), and the phrases read as a count
+// out of a total. A word is read as a quantity before a unit or count noun ("ten runs", "three seconds"). A phrase
+// "<n> of <n>" or "<n> out of <n>", optionally with "the" after "of", is read as a fraction whether its numbers are
+// digits or words ("7 of 10", "seven of the ten", "three out of 5"). A word joined by a hyphen to another word that
 // is not a number ("a one-off", "two-step") is not a number. A tens word and a units word joined by a hyphen
-// ("twenty-one") are one number.
+// ("twenty-one") are one number. A digit side is a whole number not inside a longer number ("0.7 of ten" is no phrase).
 function wordPatterns(numbers, units) {
   const values = new Map(Object.entries(numbers.number_words).map(([w, v]) => [w.toLowerCase(), v]));
   const tens = [...values].filter(([, v]) => v >= 20 && v % 10 === 0).map(([w]) => w);
   const ones = [...values].filter(([, v]) => v >= 1 && v <= 9).map(([w]) => w);
   const word = String.raw`(?:(?:${anyOf(tens)})-(?:${anyOf(ones)})|${anyOf([...values.keys()])})`;
-  const alone = String.raw`(?<![\p{L}\p{N}_-])`;
-  const ends = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}])`;
-  const gap = String.raw`[  ]+`;
-  const side = String.raw`(${word}|\d+(?![.,]\d))`;
+  const alone = String.raw`(?<![\p{L}\p{N}_-])(?<!\p{N}[.,])`;
+  const ends = String.raw`(?![\p{L}\p{N}_]|-[\p{L}\p{N}]|[.,]\p{N})`;
+  const gap = String.raw`[ \u00a0]+`;
+  const side = String.raw`(${word}|\d+)`;
   return {
     wordValue: (w) => {
       const [t, o] = lower(w).split("-");
       return o === undefined ? values.get(t) : values.get(t) + values.get(o);
     },
     isWord: (s) => !/^\d/.test(s),
-    wordOfWord: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}${side}${ends}`, "giu"),
+    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}${ends}`, "giu"),
     wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
   };
 }
 
-// Every quantity written in words in `masked` (see wordPatterns), as a token like tokensIn's. A phrase "<n> of <n>"
-// is one token, read like a fraction: both numbers must be registered. The word "one" before a unit or count noun is
-// mostly wording ("one point", "one second thought") and is not read there.
-function wordTokensIn(masked, p) {
+// A unit that is mostly wording after a number word ("two points stand out"): not read there. In digits it is still
+// a unit ("8 points").
+const WORDING_UNITS = new Set(["point", "points"]);
+
+// The quantities read from phrases in `masked` (see wordPatterns), as tokens like tokensIn's:
+// - "<n> of <n>" is one token, read as a fraction: both numbers must be registered. It is not read when a side is a
+//   year ("one of 2024's best") or "'s" follows it, and when its first number is the word "one" ("one of six
+//   queues"), an idiom: the total is then read as it would be alone ("one of ten runs" reads "ten runs").
+// - A number word before a unit or count noun. The word "one" there is mostly wording ("one second thought") and is
+//   not read, nor is a unit in WORDING_UNITS.
+function phraseTokensIn(masked, p) {
   const tokens = [];
   const taken = [];
-  const token = (index, raw, value, denominator, reason) => ({
-    index, raw, before: masked.slice(0, index), after: masked.slice(index + raw.length), value, denominator, reason, word: true
+  const token = (index, raw, value, denominator, reason, digits, word) => ({
+    index, raw, before: masked.slice(0, index), after: masked.slice(index + raw.length), value, denominator, reason, digits, word
   });
-  for (const m of masked.matchAll(p.wordOfWord)) {
+  const num = (s) => (p.isWord(s) ? p.wordValue(s) : Number(s));
+  const yearLike = (s) => !p.isWord(s) && /^\d{4}$/.test(s) && Number(s) >= 1900 && Number(s) <= 2100;
+  for (const m of masked.matchAll(p.countOf)) {
     const [raw, a, b] = m;
-    if (!p.isWord(a) && !p.isWord(b)) continue;
-    const num = (s) => (p.isWord(s) ? p.wordValue(s) : Number(s));
-    tokens.push({ ...token(m.index, raw, num(a), num(b), "it is a count written in words"), digits: `${num(a)} of ${num(b)}` });
-    taken.push([m.index, m.index + raw.length]);
+    const end = m.index + raw.length;
+    if (yearLike(a) || yearLike(b) || /^['\u2019]s(?![\p{L}\p{N}_])/u.test(masked.slice(end))) continue;
+    if (p.isWord(a) && num(a) === 1) continue;
+    const words = p.isWord(a) || p.isWord(b);
+    tokens.push(token(m.index, raw, num(a), num(b), words ? "it is a count out of a total, written in words" : "it is a count out of a total, read as a fraction",
+      `${num(a)} of ${num(b)}`, words));
+    taken.push([m.index, end]);
   }
   for (const m of masked.matchAll(p.wordBefore)) {
     const [raw, w, after] = m;
     const value = p.wordValue(w);
-    if (value === 1 || taken.some(([a, b]) => m.index < b && m.index + raw.length > a)) continue;
+    if (value === 1 || WORDING_UNITS.has(lower(after)) || taken.some(([a, b]) => m.index < b && m.index + raw.length > a)) continue;
     const kind = p.countNoun.test(` ${after}`) ? "count noun" : "unit";
-    tokens.push({ ...token(m.index, raw, value, null, `it is a number written as a word before the ${kind} "${after}"`), digits: `${value} ${after}` });
+    tokens.push(token(m.index, raw, value, null, `it is a number written as a word before the ${kind} "${after}"`, `${value} ${after}`, true));
   }
-  return tokens.sort((x, y) => x.index - y.index);
+  return { tokens: tokens.sort((x, y) => x.index - y.index), taken };
 }
 
 const toNumber = (s) => Number(s.replace(/,/g, "").replace(/\u2212/g, "-"));
@@ -296,11 +313,9 @@ function checkContribution(c, standardPatterns, findings) {
       // The hint that fits the case comes first, with an example made from the text itself.
       const hints = [];
       let codeExample = "seed=42";
-      const date = t.word ? null : p.monthAfter.exec(t.after);
-      const tool = isPlain(t) && !t.word ? /(\p{Lu}[\p{L}.-]*)[ \u00a0]$/u.exec(t.before) : null;
-      if (t.word) {
-        hints.push(`if it is a quantity, write it in digits (${t.digits}), the form check C-S3 compares with the registered value`);
-      } else if (date) {
+      const date = t.phrase ? null : p.monthAfter.exec(t.after);
+      const tool = isPlain(t) && !t.phrase ? /(\p{Lu}[\p{L}.-]*)[ \u00a0]$/u.exec(t.before) : null;
+      if (date) {
         const month = String(p.months.findIndex((m) => m.toLowerCase() === date[1].toLowerCase()) + 1).padStart(2, "0");
         const iso = `${date[2] ?? "YYYY"}-${month}-${String(t.integer ?? t.value).padStart(2, "0")}`;
         codeExample = iso;
@@ -309,10 +324,12 @@ function checkContribution(c, standardPatterns, findings) {
         codeExample = `${tool[1]} ${shown}`;
         hints.push(`if it is a version, list ${tool[1]} with its version in the frontmatter \`tools\`, or write it with a v prefix (${tool[1]} v${shown}) or as inline code (\`${codeExample}\`)`);
       }
+      // A quantity written in words is registered and then written in digits, the form C-S3 compares with the value.
+      const inDigits = t.word ? `, then write it in digits (${t.digits}), the form check C-S3 compares` : "";
       const ways = [
         markers.length === 0
-          ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml`
-          : `register it: list ${plain} among the values of one of those claims in evidence/claims.yaml`,
+          ? `register it: put a [claim:<id>] marker in ${where} and list ${plain} among that claim's values in evidence/claims.yaml${inDigits}`
+          : `register it: list ${plain} among the values of one of those claims in evidence/claims.yaml${inDigits}`,
         `if the number comes from a source, cite it with a citation claim that registers ${plain}`,
         `if it is a setting rather than a result, write it as inline code (for example \`${codeExample}\`)`
       ];
@@ -323,15 +340,18 @@ function checkContribution(c, standardPatterns, findings) {
       // A marker's id may hold digits ([claim:run-2024]); it is not prose.
       const unmarked = text.replace(MARKER_RE, (m) => " ".repeat(m.length));
       const found = [];
+      const phrases = phraseTokensIn(maskedText(unmarked, p), p);
       for (const t of tokensIn(unmarked, p)) {
         const reason = measuredReason(t);
         if (!reason || exemptionOf(t, p) || covered(t)) continue;
+        // A number inside a phrase read below ("Seven of 12") is reported once, with the phrase.
+        if (phrases.taken.some(([a, b]) => t.index >= a && t.index < b)) continue;
         found.push([t, reason]);
       }
-      // A quantity written in words; after a label ("page two of ten") it is a position, not a quantity.
-      for (const t of wordTokensIn(maskedText(unmarked, p), p)) {
+      // A phrase after a label ("page two of ten", "step 2 of 5") is a position, not a quantity.
+      for (const t of phrases.tokens) {
         if (p.labelBefore.test(t.before) || covered(t)) continue;
-        found.push([t, t.reason]);
+        found.push([{ ...t, phrase: true }, t.reason]);
       }
       for (const [t, reason] of found.sort(([a], [b]) => a.index - b.index)) {
         if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;

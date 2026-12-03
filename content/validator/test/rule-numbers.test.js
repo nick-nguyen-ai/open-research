@@ -438,6 +438,42 @@ test("words: \"<n> of <n>\" and \"<n> out of <n>\" with a word on either side ar
   assertFlags("Seven of ten failed.", "Seven of ten");
   assertFlags("Three out of 5 runs failed.", "Three out of 5");
   assertFlags("In 7 of ten runs the answer changed.", "7 of ten");
+  assertFlags("Seven of the ten runs failed.", "Seven of the ten");
+});
+
+test("fraction: \"<n> of <n>\" and \"<n> out of <n>\" in digits are fractions, as 7/10 is", () => {
+  const f = assertFlags("7 of 10 runs failed.", "7 of 10");
+  assert.match(f.message, /it is a count out of a total, read as a fraction/);
+  assert.match(f.fix, /list 7 and 10 among/);
+  assertFlags("In 3 out of 5 runs the answer changed.", "3 out of 5");
+  assertFlags("Two of the 3 runs failed.", "Two of the 3");
+  assertClean("7 of 10 runs failed [claim:r].", [result("r", [[7], [10]])]);
+  assert.match(assertFlags("7 of 10 runs failed [claim:r].", "7 of 10", [result("r", [[7]])]).message, /registers 7 and 10/);
+});
+
+test("fraction: a position after a label and a year on either side are not counts", () => {
+  assertClean("See page 2 of 10.");
+  assertClean("This is step 3 of 5.");
+  assertClean("It was 1 of 2024's best models.");
+  assertClean("It was one of 2024's best models.");
+  assertClean("We saw 3 of 2025 releases slip.");
+});
+
+test("fraction: a number inside a phrase is reported once, with the phrase", () => {
+  assertFlags("Seven of 12 runs failed.", "Seven of 12");
+  assertFlags("Seven of 12 runs failed [claim:r].", "Seven of 12", [result("r", [[12]])]);
+});
+
+test("fraction: a decimal is not a side of a phrase", () => {
+  assertFlags("A weight of 0.7 of ten was used.", "0.7");
+  assertFlags("Seven of 10.5 was used.", "10.5");
+});
+
+test("words: \"one of <n>\" is an idiom: the total is read as it would be alone", () => {
+  assertClean("We route each ticket to one of six queues.");
+  assertClean("The note comes in one of two forms.");
+  assertFlags("It failed on one of ten runs.", "ten runs");
+  assertFlags("It failed on one of 12 runs.", "12 runs");
 });
 
 test("words: a number word before a count noun or a unit is a quantity", () => {
@@ -450,25 +486,29 @@ test("words: a number word before a count noun or a unit is a quantity", () => {
 
 test("words: wording that is not a quantity is not read", () => {
   for (const body of ["One of the reasons is cost.", "It was a one-off.", "On the one hand, it is simple.", "One point stands out.",
-    "We used a two-step setup.", "One second thought changed the plan.", "See page two of ten.", "Two of them agreed.", "We compared both setups."]) {
+    "Two points stand out.", "We used a two-step setup.", "One second thought changed the plan.", "See page two of ten.", "Two of them agreed.",
+    "We compared both setups."]) {
     assertClean(body);
   }
+  assertFlags("The score rose by 8 points.", "8 points");
 });
 
 test("words: a count in words is covered like a fraction: both numbers registered", () => {
   assertClean("Seven of ten runs failed [claim:r].", [result("r", [[7], [10]])]);
   assertClean("It failed on ten runs [claim:r].", [result("r", [[10]])]);
   const f = assertFlags("Seven of ten runs failed [claim:r].", "Seven of ten", [result("r", [[7]])]);
-  assert.match(f.message, /it is a count written in words/);
+  assert.match(f.message, /it is a count out of a total, written in words/);
   assert.match(f.message, /registers 7 and 10/);
 });
 
-test("words: the finding's first fix is the quantity in digits, the form C-S3 compares", () => {
+test("words: the digits hint is part of registering, never a way out on its own", () => {
   const f = assertFlags("Seven of ten runs failed.", "Seven of ten");
-  assert.match(f.fix, /^if it is a quantity, write it in digits \(7 of 10\), the form check C-S3 compares with the registered value; register it:/);
+  assert.match(f.fix, /^register it: put a \[claim:<id>\] marker in this sentence and list 7 and 10 among that claim's values in evidence\/claims\.yaml, then write it in digits \(7 of 10\), the form check C-S3 compares; /);
   const g = assertFlags("Twenty-one requests timed out.", "Twenty-one requests");
-  assert.match(g.fix, /write it in digits \(21 requests\)/);
+  assert.match(g.fix, /^register it: .*, then write it in digits \(21 requests\)/);
   assert.match(g.message, /it is a number written as a word before the count noun "requests"/);
+  const h = assertFlags("7 of 10 runs failed.", "7 of 10");
+  assert.doesNotMatch(h.fix, /write it in digits/);
 });
 
 test("words: an exempt section, inline code and a citing quotation exempt words as they exempt digits", () => {
@@ -483,6 +523,7 @@ test("limit: a number word outside the two forms C-S4 reads is not detected", ()
   assertClean("Errors fell from nine to two.");
   assertClean("The second run was twice as fast.");
   assertClean("We ran two hundred queries.");
+  assertClean("Nine in ten passed.");
 });
 test("limit: a measured number in inline code escapes", () => assertClean("Accuracy was `98%` here."));
 test("limit: a small integer without a unit escapes, even before a count noun", () => {

@@ -30,7 +30,7 @@ const standard = loadStandard(STANDARD_DIR);
 const note = standard.types.note;
 
 test("the standard loads with its version, the four dimensions and the lists", () => {
-  assert.equal(standard.version.criteria_version, "2026.12.7");
+  assert.equal(standard.version.criteria_version, "2026.12.8");
   const agentModel = readFileSync(reviewerAgent, "utf8").match(/^model:\s*(\S+)\s*$/m)[1];
   assert.equal(standard.version.model_id, agentModel);
   assert.deepEqual(standard.dimensions.map((d) => d.id), ["soundness", "evidence", "clarity", "usefulness"]);
@@ -191,7 +191,7 @@ test("runValidation without standardDir throws ConfigError; with it, rules see c
   } finally {
     RULES.pop();
   }
-  assert.equal(seen[0].version.criteria_version, "2026.12.7");
+  assert.equal(seen[0].version.criteria_version, "2026.12.8");
   assert.equal(seen[0].sha256, standard.sha256);
 });
 
@@ -218,6 +218,25 @@ test("numbers.yaml carries unit_forms: a unit, then its written forms with {n}",
   assert.ok(forms.USD.includes("${n}"));
   assert.ok(forms["%"].includes("{n} percent"));
   for (const list of Object.values(forms)) for (const form of list) assert.equal(form.split("{n}").length, 2);
+});
+
+test("number_words missing, or with an upper-case word, a value above 99 or a non-integer, is a ConfigError naming numbers.yaml", () => {
+  const cases = [
+    ["", /expected number_words/],
+    ["number_words: { Ten: 10 }\n", /number_words\.Ten must map a lower-case word/],
+    ["number_words: { hundred: 100 }\n", /number_words\.hundred must map a lower-case word to a whole number from 0 to 99/],
+    ["number_words: { half: 0.5 }\n", /number_words\.half must map a lower-case word to a whole number from 0 to 99/]
+  ];
+  for (const [replacement, message] of cases) {
+    withCopy((dir) => {
+      const file = join(dir, "numbers.yaml");
+      const text = readFileSync(file, "utf8");
+      const next = text.replace(/^number_words:[^}]*\}\n/m, replacement);
+      assert.notEqual(next, text);
+      writeFileSync(file, next);
+      assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes("numbers.yaml") && message.test(err.message), replacement);
+    });
+  }
 });
 
 test("a unit form without {n}, or twice, or an empty list is a ConfigError naming numbers.yaml", () => {
