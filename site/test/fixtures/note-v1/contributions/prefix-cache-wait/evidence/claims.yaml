@@ -1,0 +1,4 @@
+- id: wait-log
+  kind: observation
+  text: The nightly run log shows a shorter wait for the first token after caching, with unchanged scores.
+  artifact: run-log.txt

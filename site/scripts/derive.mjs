@@ -4,25 +4,26 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { loadContent } from "@openresearch/validator/load";
 import { firstSentence, slugifyName } from "../src/lib/format.mjs";
+import { contentRoot as defaultContentRoot, siteDataDir } from "../src/lib/site-paths.mjs";
 
 function gitRev(file) {
   try {
-    const out = execFileSync("git", ["log", "-1", "--format=%h", "--", file], { encoding: "utf8" }).trim();
+    const out = execFileSync("git", ["log", "-1", "--format=%h", "--", file], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     return out || null;
   } catch {
-    return null; // no git history available (e.g. tarball checkout) — citation omits the revision
+    return null; // no git history available (e.g. tarball checkout) - citation omits the revision
   }
 }
 
 // Last 5 non-merge commits touching a directory: {rev, date, subject}. Empty when
-// git history is unavailable (tarball / shallow clone) — same graceful degradation as gitRev.
+// git history is unavailable (tarball / shallow clone) - same graceful degradation as gitRev.
 // The \x1f (unit separator) delimiter cannot appear in commit subjects, so parsing is safe.
 function gitLog(dir) {
   try {
     const out = execFileSync(
       "git",
       ["log", "-n", "5", "--no-merges", "--date=short", "--format=%h%x1f%ad%x1f%s", "--", dir],
-      { encoding: "utf8" }
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
     );
     return out.split("\n").filter(Boolean).map((line) => {
       const [rev, date, subject] = line.split("\x1f");
@@ -63,7 +64,7 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
   const content = loadContent(contentRoot);
   if (content.errors.length > 0) {
     const lines = content.errors.map((e) => `${e.file} · ${e.rule} · ${e.message}`);
-    throw new Error(`derive: content has errors — run npm run validate\n${lines.join("\n")}`);
+    throw new Error(`derive: content has errors - run npm run validate\n${lines.join("\n")}`);
   }
 
   const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
@@ -161,7 +162,8 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
 }
 
 // The skill roster is read from the plugin's own skills folder, so it cannot drift from what ships.
-// A SKILL.md with no body after its frontmatter is a stub and is reported as not yet available.
+// A SKILL.md with no body after its frontmatter, or whose description says it is not yet available,
+// is a stub and is reported as not yet available.
 function readSkillRoster(skillsDir) {
   if (!existsSync(skillsDir)) return [];
   return readdirSync(skillsDir, { withFileTypes: true })
@@ -174,7 +176,8 @@ function readSkillRoster(skillsDir) {
         const kv = m[1].match(new RegExp(String.raw`^${key}:\s*(.*)$`, "m"));
         return kv ? kv[1].trim().replace(/^"(.*)"$/, "$1") : "";
       };
-      return { name: field("name") || d.name, purpose: field("description"), shipsIn: m[2].trim() ? null : "not yet available" };
+      const stub = !m[2].trim() || /not yet available/i.test(field("description"));
+      return { name: field("name") || d.name, purpose: field("description"), shipsIn: stub ? "not yet available" : null };
     })
     .sort((x, y) => x.name.localeCompare(y.name));
 }
@@ -225,7 +228,7 @@ const POINTS = { authored: 10 };
 export function buildScoreModel(content) {
   if (content.errors && content.errors.length > 0) {
     const lines = content.errors.map((e) => `${e.file} · ${e.rule} · ${e.message}`);
-    throw new Error(`buildScoreModel: content has errors — run npm run validate\n${lines.join("\n")}`);
+    throw new Error(`buildScoreModel: content has errors - run npm run validate\n${lines.join("\n")}`);
   }
 
   const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
@@ -278,7 +281,7 @@ export function buildScoreModel(content) {
   const byScore = (keyName) => (a, b) =>
     b.score - a.score || b.repCount - a.repCount || a[keyName].localeCompare(b[keyName]);
 
-  // Individuals — sort, then assign collision-safe handles.
+  // Individuals - sort, then assign collision-safe handles.
   const individuals = [...people.values()].sort(byScore("name"));
   const seen = new Set();
   for (const ind of individuals) {
@@ -295,7 +298,7 @@ export function buildScoreModel(content) {
     members: [...t.members].sort((x, y) => x.localeCompare(y))
   })).sort(byScore("team"));
 
-  // Divisions — exclude teams with no division.
+  // Divisions - exclude teams with no division.
   const divMap = new Map();
   for (const t of teamList) {
     if (t.division == null) continue;
@@ -388,9 +391,10 @@ export function deriveBenchmarks(content) {
 }
 
 // CLI: node scripts/derive.mjs [contentRoot] [outDir]
+// The content root defaults to A4E_CONTENT_ROOT, else content/; the output folder to A4E_SITE_DATA, else src/data.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const contentRoot = process.argv[2] ?? fileURLToPath(new URL("../../content", import.meta.url));
-  const outDir = process.argv[3] ?? fileURLToPath(new URL("../src/data", import.meta.url));
+  const contentRoot = process.argv[2] ?? defaultContentRoot();
+  const outDir = process.argv[3] ?? siteDataDir();
   try {
     const { stats, cards, filters, evidence } = derive(contentRoot);
     mkdirSync(outDir, { recursive: true });

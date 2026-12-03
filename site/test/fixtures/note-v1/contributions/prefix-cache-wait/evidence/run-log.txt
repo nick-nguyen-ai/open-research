@@ -1,0 +1,4 @@
+night 1, caching off: first-token wait long, scores baseline
+night 2, caching off: first-token wait long, scores baseline
+night 3, caching on: first-token wait shorter, scores unchanged
+night 4, caching on: first-token wait shorter, scores unchanged

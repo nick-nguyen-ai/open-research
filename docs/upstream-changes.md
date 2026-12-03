@@ -782,3 +782,17 @@ Three rules govern this file:
 1. Copy the files.
 2. A caller matching the old stands line matches `RESTORED_CHANGED_STANDS`.
 **Check:** `npm test` passes.
+
+## 2026-12-03 - The site renders a real-format Note safely
+**What and why:** Task 35 (N10, M45). Contribution content is hostile input, so the site now renders it safely, and it can build on any content root. No change under `standard/`, so no release.
+- **Markdown pipeline** (`site/src/lib/render.mjs`, used by `site/astro.config.mjs` as `markdown`): Astro 5.18.2 passes raw HTML in Markdown through as live markup (remark-rehype and rehype-stringify run with `allowDangerousHtml: true`, rehype-raw runs last). Now every HTML node is shown as text, except a node that is exactly one HTML comment, which is dropped. A link keeps its URL only if `safeHref` accepts it (http:, https: or a path on this site; a scheme-less `//host` is refused); otherwise it becomes its text. An image keeps its source only if `safeImageSrc` accepts it (https:, or a relative path inside the contribution); otherwise it becomes its alt text. The checks run on the Markdown tree and again on the HTML tree; `remarkRehype.allowDangerousHtml` is false as a failsafe. Exports: `safeHref(url): string | null`, `safeImageSrc(src): string | null`, `escapeText(s): string`, `markdownConfig`.
+- **Content root** (`site/src/lib/site-paths.mjs`): `A4E_CONTENT_ROOT` names the content root (default `content/`) and `A4E_SITE_DATA` the derived data folder (default `site/src/data`). A relative value is resolved against the repository root. `derive.mjs`, `build-digest.mjs`, `build-index.mjs` and the Astro collection (`site/src/content.config.mjs`) read them; when `A4E_SITE_DATA` is set, the pages' `../data/*.json` imports point there. The collection's store is cleared before each load, so a build never shows another content root's pages. The content root must be on the site's drive on Windows.
+- **Contribution page**: each author shows name and `@handle`; the Note's replication count and the `evidence:` search label (retired records) are removed. The watchlist page shows an unsafe `source_url` as text.
+- **Toolkit roster**: a skill whose description says it is not yet available is reported as not yet available.
+**Contracts affected:** contribution Markdown renders raw HTML as text and drops unsafe URLs; two new environment variables for the site build.
+**Files:** `site/{astro.config.mjs,scripts/derive.mjs,scripts/build-digest.mjs,scripts/build-index.mjs,src/content.config.mjs,src/lib/render.mjs,src/lib/site-paths.mjs,src/pages/contributions/[slug].astro,src/pages/watchlist.astro}`, `site/test/{render.test.js,note-v1-build.test.js,cycle2-counts.test.js,fixtures/note-v1/,fixtures/note-hostile/}`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Copy the files.
+2. A page you added that renders contribution text keeps it in Astro expressions (escaped) and never uses `set:html`; a link built from content goes through `safeHref`.
+3. To build the site on your own content, set `A4E_CONTENT_ROOT`, for example `A4E_CONTENT_ROOT=site/test/fixtures/note-v1 npm run build -w site`.
+**Check:** `npm test -w site` passes, including the fixture build in `note-v1-build.test.js`.

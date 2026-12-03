@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { loadContent } from "@openresearch/validator/load";
 import { slugifyName } from "../src/lib/format.mjs";
+import { contentRoot as defaultContentRoot, siteDataDir } from "../src/lib/site-paths.mjs";
 
 const WINDOW_DAYS = 7;
 const POINTS = { authored: 10 };
@@ -18,7 +19,7 @@ function addDays(iso, n) {
 export function buildDigest(content, { now = () => new Date() } = {}) {
   if (content.errors && content.errors.length > 0) {
     const lines = content.errors.map((e) => `${e.file} · ${e.rule} · ${e.message}`);
-    throw new Error(`build-digest: content has errors — run npm run validate\n${lines.join("\n")}`);
+    throw new Error(`build-digest: content has errors - run npm run validate\n${lines.join("\n")}`);
   }
   const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
 
@@ -54,9 +55,10 @@ export function buildDigest(content, { now = () => new Date() } = {}) {
 }
 
 // CLI: node scripts/build-digest.mjs [contentRoot] [outDir]
+// The content root defaults to A4E_CONTENT_ROOT, else content/; the output folder to A4E_SITE_DATA, else src/data.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const contentRoot = process.argv[2] ?? fileURLToPath(new URL("../../content", import.meta.url));
-  const outDir = process.argv[3] ?? fileURLToPath(new URL("../src/data", import.meta.url));
+  const contentRoot = process.argv[2] ?? defaultContentRoot();
+  const outDir = process.argv[3] ?? siteDataDir();
   try {
     const digest = buildDigest(loadContent(contentRoot));
     mkdirSync(outDir, { recursive: true });

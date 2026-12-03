@@ -1,0 +1,262 @@
+{
+  "schema": "a4e/scorecard@1",
+  "contribution": "prefix-cache-wait",
+  "type": "note",
+  "round": 1,
+  "fingerprint": "v1:5bcfaf7e171566e80e15411fd51969dd4a1691f635b06466508cdc7cdeead6a6",
+  "manifest": [
+    {
+      "path": "evidence/claims.yaml",
+      "sha256": "7fa70b48ee039217666dde6eac3b96f1f2d4a834a639d689e09af60e580af9f8"
+    },
+    {
+      "path": "evidence/run-log.txt",
+      "sha256": "3f3d9f1857781c9afb1552312c1f89c450c434f2c613f3b0536696f80c0c83e5"
+    },
+    {
+      "path": "evidence/wait-chart.png",
+      "sha256": "d2143c6bd3644a4b095cd8cbeb07316cd819f200ee0c2d0955217ce2a2011bd6"
+    },
+    {
+      "path": "index.md",
+      "sha256": "9fbe2b25d11b4817fdde15a35b9b4e495416b2c833e20ca976a7ed6f9fe3789a"
+    }
+  ],
+  "standard_sha256": "3e8786d5773743aab8915418b8d4d01037fa8a50fc7ac20948873ca4730495cc",
+  "criteria_version": "2026.12.5",
+  "reviewer_version": {
+    "requested_model_id": "claude-opus-5-5",
+    "prompt_sha256": "69984e0db12bae968bedaecbb0d8e3bcc890fda7c63a1033e9294a7218dcacba",
+    "claude_code_version": "2.1.331"
+  },
+  "run_by": {
+    "handle": "ada-example",
+    "role": "author"
+  },
+  "session": "20261203T070721Z-f77554",
+  "isolation": "read-only reviewer subagent (Read, Glob, Grep) given only a temporary sandbox copy of the contribution",
+  "created": "2026-12-03T07:07:21.446Z",
+  "calibration": false,
+  "reviewers": [
+    {
+      "n": 1,
+      "checks": [
+        {
+          "id": "C-R1",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R2",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R3",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R4",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R5",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R6",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N1.r",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N2",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N3.r",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N4",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N6",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N8",
+          "interpretation": "Fixture answer for the site build test",
+          "expects": "the check's expectation",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        }
+      ],
+      "dimensions": {
+        "soundness": {
+          "score": 3,
+          "rationale": "Fixture soundness rationale.",
+          "improvement": "Fixture soundness improvement."
+        },
+        "evidence": {
+          "score": 3,
+          "rationale": "Fixture evidence rationale.",
+          "improvement": "Fixture evidence improvement."
+        },
+        "clarity": {
+          "score": 3,
+          "rationale": "Fixture clarity rationale.",
+          "improvement": "Fixture clarity improvement."
+        },
+        "usefulness": {
+          "score": 3,
+          "rationale": "Fixture usefulness rationale.",
+          "improvement": "Fixture usefulness improvement."
+        }
+      },
+      "summary": "Fixture review written by hand for the site build test; no model ran."
+    }
+  ],
+  "combined": {
+    "checks": [
+      {
+        "id": "C-R1",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R2",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R3",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R4",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R5",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R6",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N1.r",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N2",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N3.r",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N4",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N6",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N8",
+        "must_pass": true,
+        "result": "pass"
+      }
+    ],
+    "dimensions": {
+      "soundness": 3,
+      "evidence": 3,
+      "clarity": 3,
+      "usefulness": 3
+    }
+  },
+  "failed": [],
+  "decision": "pass"
+}
