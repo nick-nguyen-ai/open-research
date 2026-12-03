@@ -73,7 +73,8 @@ function buildOnce() {
     cpSync(join(FIXTURES, fixture, "contributions"), join(root, "contributions"), { recursive: true });
   }
   const before = snapshot();
-  const env = { ...process.env, A4E_CONTENT_ROOT: root, A4E_SITE_DATA: data };
+  // ASTRO_TELEMETRY_DISABLED: astro build would otherwise send usage telemetry; tests make no network requests.
+  const env = { ...process.env, A4E_CONTENT_ROOT: root, A4E_SITE_DATA: data, ASTRO_TELEMETRY_DISABLED: "1" };
   const run = (args) => execFileSync(process.execPath, args, { cwd: SITE, env, stdio: "pipe", encoding: "utf8" });
   // The scripts read the content root and the data folder from the environment when given no arguments.
   run([join(SITE, "scripts", "derive.mjs")]);
@@ -97,7 +98,9 @@ const byClass = (els, cls) => els.filter((e) => [].concat(e.properties.className
 
 test("the site builds on the fixture content root and check-links passes on the output", () => {
   build();
-  assert.ok(existsSync(join(dist, "contributions", NOTE.slug, "index.html")));
+  // One page per contribution folder; evidence/ and reviews/ became no page.
+  assert.deepEqual(readdirSync(join(dist, "contributions")).sort(), ["hostile-note", NOTE.slug]);
+  assert.deepEqual(readdirSync(join(dist, "contributions", NOTE.slug)), ["index.html"]);
   assert.deepEqual(checkDist(dist, {
     requiredRoutes: ["/", "/browse/", "/contribute/", "/digest/", `/contributions/${NOTE.slug}/`, "/contributions/hostile-note/", "/404.html"]
   }), []);

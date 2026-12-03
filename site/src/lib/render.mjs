@@ -65,7 +65,8 @@ export function remarkSafeMarkdown() {
   return (tree) => {
     const definitions = new Map();
     const collect = (node) => {
-      if (node.type === "definition") definitions.set(node.identifier, node.url);
+      // The first definition of a label wins, as in CommonMark and in mdast-util-to-hast.
+      if (node.type === "definition" && !definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
       for (const child of node.children ?? []) collect(child);
     };
     collect(tree);

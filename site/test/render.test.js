@@ -125,6 +125,17 @@ test("a javascript: autolink and a javascript: reference-style link are rendered
   assert.match(html, /See javascript:alert\(1\) and this\./);
 });
 
+test("a label defined twice is judged by its first definition, as CommonMark renders it", async () => {
+  const link = await render("[x][e]\n\n[e]: javascript:alert(1)\n[e]: https://ok.example");
+  assertNoLink(link);
+  assert.match(link, /<p>x<\/p>/);
+  const kept = await render("[x][e]\n\n[e]: https://ok.example\n[e]: javascript:alert(1)");
+  assert.deepEqual(urlsOf(kept), ["https://ok.example"]);
+  const image = await processor.render("![chart][i]\n\n[i]: ../../secret.png\n[i]: evidence/chart.png", { fileURL: FILE });
+  assert.match(image.code, /<p>chart<\/p>/);
+  assert.deepEqual(image.metadata.localImagePaths, []);
+});
+
 test("mixed-case, space, control-character, tab and entity-obfuscated schemes are rendered as text", async () => {
   const cases = [
     "[a](JaVaScRiPt:alert(1))",
