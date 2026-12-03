@@ -126,7 +126,7 @@ node trusted/toolkit/plugins/a4e/checks/validate.mjs --root pr/content --base-ro
 **Left simple on purpose.** Authors use their own Claude Code credentials. There is no proxy, no usage accounting and no data-classification gate beyond the safety scan, which is guaranteed before publication but is not data-loss prevention.
 
 **What to build or adapt.**
-1. Set `reference_hosts` to the hosts your network policy allows (for example an internal mirror of a DOI registry).
+1. Set `reference_hosts` to the hosts your network policy allows (for example an internal mirror of a DOI registry). The default list is `api.crossref.org`, `api.datacite.org`, `doi.org`, `export.arxiv.org`, `arxiv.org` and `github.com`. `a4e refs` contacts only these hosts, registry lookups included. Each entry must be a bare lower-case host name: no scheme, port, path, trailing dot or wildcard. Any other entry is a configuration error. A DOI that Crossref does not know is looked up at `api.datacite.org`. If that host is left out, such a DOI is recorded `unchecked`.
 2. If your organisation routes model calls through an approved endpoint, configure Claude Code accordingly; the plugin does not call models directly.
 3. Changing the model ID is a standard release: update `agents/reviewer.md`, `agents/evaluator.md` and `standard/version.json` together, add a `standard/releases.json` entry, run calibration (`npm run calibrate -- --standard-dir <candidate>`), and commit the report.
 4. Add your restricted-data markers and allowed example e-mail domains to `standard/safety.yaml` (a standard release).

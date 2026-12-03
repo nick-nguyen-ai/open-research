@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseYaml } from "../checks/a4e-checks.mjs";
 import {
-  MAX_RESPONSE_BYTES, RETRY_WAITS_MS, SafetyError, TIMEOUT_MS, USER_AGENT, compareMetadata, resolveReferences
+  MAX_RESPONSE_BYTES, RETRY_WAITS_MS, RefsError, SafetyError, TIMEOUT_MS, USER_AGENT, checkReferenceHosts, cleanRegistryTitle, compareMetadata,
+  resolveReferences
 } from "../lib/refs.mjs";
 import { HELP, run } from "../bin/a4e.mjs";
 
@@ -134,17 +135,24 @@ test("a registry record with no year gives uncertain", async () => {
   assert.equal(compareMetadata({ title: "Scaling Laws for Neural Language Models", year: 2020 }, { titles: ["Scaling Laws for Neural Language Models"], years: [] }), "uncertain");
 });
 
-test("metadata edges: normalisation, a short main title, the reference's year missing, one date off by one, two dates in one year", () => {
+test("metadata edges: normalisation, a short main title, the reference's year missing, the year span (fix round 1 ruling B)", () => {
   const same = { titles: ["Scaling Laws for Neural Language Models"], years: [2020] };
-  assert.equal(compareMetadata({ title: "SCALING laws, for neural language-models!", year: 2020 }, { titles: ["Scaling Laws for Neural Languagemodels"], years: [2020] }), "equivalent", "case and punctuation");
+  assert.equal(compareMetadata({ title: "SCALING laws, for neural language-models!", year: 2020 }, { titles: ["Scaling Laws for Neural Language Models"], years: [2020] }), "equivalent", "case and punctuation");
   assert.equal(compareMetadata({ title: "Über Café Résumé Learning", year: 2020 }, { titles: ["Uber Cafe Resume Learning"], years: [2020] }), "equivalent", "diacritics");
   assert.equal(compareMetadata({ title: "Ｓｃａｌｉｎｇ Laws for Neural Language Models", year: 2020 }, same), "equivalent", "NFKC");
   assert.equal(compareMetadata({ title: "Deep Nets", year: 2020 }, { titles: ["Deep Nets: A Study"], years: [2020] }), "uncertain", "a main title under four words is never equivalent");
   assert.equal(compareMetadata({ title: "Scaling Laws for Neural Language Models" }, same), "uncertain", "the reference has no year");
   assert.equal(compareMetadata({ title: "Scaling Laws for Neural Language Models", year: 2021 }, same), "uncertain", "one registry date, off by one");
-  assert.equal(compareMetadata({ title: "Scaling Laws for Neural Language Models", year: 2021 }, { titles: same.titles, years: [2020, 2020] }), "equivalent",
-    "two registry dates (online and print, or two versions) allow a difference of one, as the spec says");
-  assert.equal(compareMetadata({ title: "Scaling Laws for Neural Language Models", year: 2022 }, { titles: same.titles, years: [2020, 2020] }), "mismatch");
+  // Ruling B: equal to a registry year, or inside the span of two or more, is equivalent; within one year of the
+  // nearest registry year is uncertain; further is mismatch.
+  const year = (y, years) => compareMetadata({ title: "Scaling Laws for Neural Language Models", year: y }, { titles: same.titles, years });
+  assert.equal(year(2021, [2020, 2020]), "uncertain", "two dates in one year do not widen the span");
+  assert.equal(year(2022, [2020, 2020]), "mismatch");
+  assert.equal(year(2024, [2025, 2026]), "uncertain", "one year before the span");
+  assert.equal(year(2027, [2025, 2026]), "uncertain", "one year after the span");
+  assert.equal(year(2023, [2025, 2026]), "mismatch");
+  assert.equal(year(2026, [2024, 2027]), "equivalent", "inside the span");
+  assert.equal(year(2025, [2024, 2027]), "equivalent");
   assert.equal(compareMetadata({ title: "Scaling Laws for Neural Language Models", year: 2020 }, { titles: [], years: [2020] }), "uncertain", "no registry title");
   assert.equal(compareMetadata({ title: "Neural Language Models Scaling Study", year: 2020 }, same), "uncertain", "shares most words but is not the same title");
 });
@@ -169,9 +177,10 @@ test("429 three times is inaccessible, not not-found", async () => {
 });
 
 test("404 is not-found", async () => {
-  const r = await resolveOne(entry(), () => status(404));
+  // A DOI is not-found only when Crossref and DataCite both answer 404 (fix round 1, ruling A).
+  const r = await resolveOne(entry(), () => status(404), { hosts: [...HOSTS, "api.datacite.org"] });
   assert.equal(r.result.status, "not-found");
-  assert.equal(r.calls.length, 1, "a 404 is not retried");
+  assert.equal(r.calls.length, 2, "a 404 is not retried; DataCite is asked once");
   const gone = await resolveOne(entry({ kind: "url", value: "https://example.org/paper" }), () => status(410));
   assert.equal(gone.result.status, "not-found");
 });
@@ -206,7 +215,7 @@ test("an address with credentials, a port, an IP number or another scheme is unc
     ["https://127.0.0.1/x", "an address given as an IP number is never fetched"],
     ["https://[::1]/x", "an address given as an IP number is never fetched"]
   ]) {
-    const r = await resolveOne(entry({ kind: "url", value }), () => assert.fail("fetched"), { hosts: [...HOSTS, "127.0.0.1", "[::1]"] });
+    const r = await resolveOne(entry({ kind: "url", value }), () => assert.fail("fetched"), { hosts: HOSTS });
     assert.equal(r.result.status, "unchecked", value);
     assert.equal(r.result.detail, detail, value);
     assert.equal(r.calls.length, 0, value);
@@ -478,6 +487,7 @@ test("a4e refs prints one line per reference, records the results and passes the
       "kaplan2020: resolved (crossref), metadata equivalent",
       "site: unchecked (http-get): elsewhere.example is not in reference_hosts",
       "results recorded in evidence/references.yaml",
+      "2 references: 1 resolved, 0 not-found, 0 inaccessible, 1 unchecked; metadata: 1 equivalent, 0 mismatch, 0 uncertain; not-found and mismatch fail check C-S5",
       ""
     ].join("\n"));
     assert.deepEqual(f.calls.map((c) => new URL(c.url).hostname), ["api.crossref.org"]);
@@ -524,6 +534,156 @@ test("without an injected sleep, the request timer is released and the process e
     assert.equal(child.status, 0, child.stderr);
     assert.equal(child.stdout.trim(), "resolved equivalent");
     assert.ok(Date.now() - started < 5000, `exited after ${Date.now() - started} ms`);
+  } finally {
+    w.cleanup();
+  }
+});
+
+// --- fix round 1 ------------------------------------------------------------------------------------------------
+
+test("a registry title with HTML, JATS or MathML markup and entities is compared and shown as text", async () => {
+  const r = await resolveOne(entry({ title: "In vivo CRISPR screening", year: 2020 }), () => crossref({ title: ["<i>In vivo</i> <i>CRISPR</i> screening"], issued: 2020 }));
+  assert.equal(r.result.metadata, "equivalent");
+  for (const [ours, theirs] of [
+    ["In vivo CRISPR screening of Treg cells", "<jats:italic>In vivo</jats:italic> CRISPR screening of T<jats:sub>reg</jats:sub> cells"],
+    ["Learning x2 squared fast", "Learning <mml:math><mml:msup><mml:mi>x</mml:mi><mml:mn>2</mml:mn></mml:msup></mml:math> squared fast"],
+    ["Cats & Dogs in Images", "Cats &amp; Dogs in Images"],
+    ["Cats & Dogs in Images", "Cats &#38; Dogs &#x49;n Images"],
+    ["Nested bold italic words here", "<b><i>Nested</b> bold</i> <scp>italic</scp> words here"],
+    ["Bounds when a<b holds", "Bounds when a<b holds"]
+  ]) {
+    assert.equal(compareMetadata({ title: ours, year: 2020 }, { titles: [cleanRegistryTitle(theirs)], years: [2020] }), "equivalent", theirs);
+  }
+  assert.equal(cleanRegistryTitle("Bounds when a<b holds"), "Bounds when a<b holds", "a < in a real title stays");
+  assert.equal(cleanRegistryTitle("An <i>unclosed tag"), "An unclosed tag");
+  assert.equal(cleanRegistryTitle("A dangling <i"), "A dangling <i");
+  const shown = await resolveOne(entry({ title: "Something else entirely", year: 2020 }), () => crossref({ title: ["<i>In vivo</i> CRISPR &amp; more"], issued: 2020 }));
+  assert.equal(shown.result.metadata, "mismatch");
+  assert.equal(shown.result.detail, 'the registry gives "In vivo CRISPR & more", 2020', "no raw tags or entities in detail");
+});
+
+test("stripping markup is linear on a long hostile title", () => {
+  for (const hostile of ["<".repeat(200_000), "<a ".repeat(100_000), `<${"a".repeat(300_000)}`, "<i>".repeat(100_000), "&#".repeat(150_000)]) {
+    const started = Date.now();
+    cleanRegistryTitle(hostile);
+    assert.ok(Date.now() - started < 1000, `${hostile.slice(0, 6)}... took ${Date.now() - started} ms`);
+  }
+});
+
+test("a secret that straddles the shortening point of a registry title or a redirect host is still withheld", async () => {
+  const title = `${"Word ".repeat(37)}xx ${KEY} tail`; // the key starts before character 200 and ends after it
+  assert.ok(title.indexOf(KEY) < 200 && title.indexOf(KEY) + KEY.length > 200);
+  const r = await resolveOne(entry({ year: 2020 }), () => crossref({ title: [title], issued: 2020 }));
+  assert.equal(r.result.detail, "the registry gives a title the safety scan withheld (secret), 2020");
+  assert.ok(!JSON.stringify(r.written).includes(KEY.slice(0, 20)));
+  const host = `${"a".repeat(60)}.${KEY.toLowerCase()}.example`;
+  const redirect = await resolveOne(entry({ kind: "url", value: "https://example.org/a" }), () => status(302, { location: `https://${host}/x` }));
+  assert.equal(redirect.result.status, "unchecked");
+  assert.match(redirect.result.detail, /^redirect to a host the safety scan withheld \(.+\) outside reference_hosts$/);
+});
+
+test("Crossref 404 then DataCite 200 resolves with method datacite", async () => {
+  const datacite = { data: { id: "10.5281/zenodo.123", type: "dois", attributes: { titles: [{ title: "A Dataset of Things" }], publicationYear: 2021 } } };
+  const r = await resolveOne(entry({ title: "A Dataset of Things", year: 2021, value: "10.5281/zenodo.123" }), (url) => (url.startsWith("https://api.crossref.org/") ? status(404)
+    : url === "https://api.datacite.org/dois/10.5281/zenodo.123" ? new Response(JSON.stringify(datacite), { status: 200 }) : assert.fail(url)), { hosts: [...HOSTS, "api.datacite.org"] });
+  assert.deepEqual(r.result, { key: "ref1", status: "resolved", method: "datacite", metadata: "equivalent" });
+  assert.equal(r.written[0].checked.method, "datacite");
+});
+
+test("Crossref and DataCite both 404 is not-found", async () => {
+  const r = await resolveOne(entry({ value: "10.5281/zenodo.123" }), () => status(404), { hosts: [...HOSTS, "api.datacite.org"] });
+  assert.equal(r.result.status, "not-found");
+  assert.equal(r.result.method, "datacite");
+  assert.equal(r.result.detail, "neither Crossref nor DataCite has a record of this DOI");
+  assert.equal(r.calls.length, 2);
+});
+
+test("Crossref 404 with DataCite unlisted is unchecked and DataCite is never fetched", async () => {
+  const r = await resolveOne(entry({ value: "10.48550/arXiv.1706.03762" }), () => status(404));
+  assert.equal(r.result.status, "unchecked");
+  assert.equal(r.result.method, "crossref");
+  assert.equal(r.result.detail, "Crossref has no record of this DOI, and api.datacite.org is not in reference_hosts");
+  assert.deepEqual(r.calls.map((c) => new URL(c.url).hostname), ["api.crossref.org"]);
+});
+
+test("Crossref 404 then DataCite 429 three times is inaccessible", async () => {
+  const r = await resolveOne(entry({ value: "10.5281/zenodo.123" }), (url) => (url.startsWith("https://api.crossref.org/") ? status(404) : status(429)), { hosts: [...HOSTS, "api.datacite.org"] });
+  assert.equal(r.result.status, "inaccessible");
+  assert.equal(r.result.method, "datacite");
+  assert.equal(r.calls.length, 4);
+  const garbled = await resolveOne(entry({ value: "10.5281/zenodo.123" }), (url) => (url.startsWith("https://api.crossref.org/") ? status(404) : new Response("<html>", { status: 200 })), { hosts: [...HOSTS, "api.datacite.org"] });
+  assert.equal(garbled.result.status, "inaccessible");
+});
+
+test("the default reference_hosts list includes api.datacite.org", () => {
+  const d = JSON.parse(readFileSync(new URL("../deployment.json", import.meta.url), "utf8"));
+  assert.ok(d.reference_hosts.includes("api.datacite.org"));
+});
+
+test("the word-share threshold: exactly half of the shorter title's words is not a mismatch, just under half is", () => {
+  // Shorter title: 4 distinct words, 2 shared (exactly half).
+  assert.equal(compareMetadata({ title: "alpha beta gamma delta", year: 2020 }, { titles: ["alpha beta omega sigma tau"], years: [2020] }), "uncertain");
+  // Shorter title: 5 distinct words, 2 shared (under half).
+  assert.equal(compareMetadata({ title: "alpha beta gamma delta epsilon", year: 2020 }, { titles: ["alpha beta omega sigma tau upsilon"], years: [2020] }), "mismatch");
+});
+
+test("normalisation: hyphens and dashes are spaces, and sharp s folds to ss", () => {
+  const same = (a, b) => compareMetadata({ title: a, year: 2020 }, { titles: [b], years: [2020] });
+  assert.equal(same("Scaling Language-Models for Search", "Scaling Language Models for Search"), "equivalent");
+  assert.equal(same("Scaling Language\u2013Models for Search", "Scaling Language Models for Search"), "equivalent");
+  assert.equal(same("Die Straße der Modelle", "Die Strasse der Modelle"), "equivalent");
+  assert.equal(same("DIE STRASSE DER MODELLE", "Die Straße der Modelle"), "equivalent");
+});
+
+test("a byte order mark is accepted; YAML anchors and aliases are refused before any request", async () => {
+  const bom = await resolveOne(String.fromCharCode(0xfeff) + entry({ year: 2020 }), () => crossref({ issued: 2020 }));
+  assert.equal(bom.result.status, "resolved");
+  const f = fakeFetch(() => assert.fail("fetched"));
+  for (const text of [
+    `${entry({ key: "a" })}- key: b\n  title: x\n  identifier: &id\n    kind: doi\n    value: "10.1000/y"\n  checked:\n    status: unchecked\n- key: c\n  title: y\n  identifier: *id\n  checked:\n    status: unchecked\n`,
+    `- &first\n  key: a\n  title: x\n  identifier:\n    kind: doi\n    value: "10.1000/y"\n  checked:\n    status: unchecked\n`
+  ]) {
+    const w = workFolder(text);
+    try {
+      await assert.rejects(resolveReferences(w.dir, { fetch: f.fetch, hosts: HOSTS, now: NOW, sleep: fakeSleep().sleep }), (err) => err instanceof RefsError && /anchors or aliases/.test(err.message));
+    } finally {
+      w.cleanup();
+    }
+  }
+  assert.equal(f.calls.length, 0);
+});
+
+test("an empty or blank Location is no destination, not followed", async () => {
+  for (const location of ["", "   "]) {
+    const r = await resolveOne(entry({ kind: "url", value: "https://example.org/a" }), () => status(302, { location }));
+    assert.equal(r.result.status, "inaccessible", JSON.stringify(location));
+    assert.equal(r.calls.length, 1);
+  }
+});
+
+test("reference_hosts entries must be bare lower-case host names", () => {
+  assert.doesNotThrow(() => checkReferenceHosts(["api.crossref.org", "doi.org", "a-b.example"]));
+  for (const [hosts, n] of [[["https://doi.org"], 1], [["doi.org", "doi.org:443"], 2], [["DOI.org"], 1], [["doi.org."], 1], [["*.doi.org"], 1], [["doi.org/x"], 1], [[""], 1], [[7], 1], [["127.0.0.1"], 1], [["doi org"], 1]]) {
+    assert.throws(() => checkReferenceHosts(hosts), (err) => err instanceof RefsError && err.message.includes(`entry ${n}`), JSON.stringify(hosts));
+  }
+  assert.throws(() => checkReferenceHosts("doi.org"), RefsError);
+});
+
+test("an upper-case scheme is fetched like a lower-case one", async () => {
+  const r = await resolveOne(entry({ kind: "url", value: "HTTPS://example.org/x" }), () => new Response("ok", { status: 200 }));
+  assert.equal(r.result.status, "resolved");
+  assert.equal(r.calls[0].url, "https://example.org/x");
+});
+
+test("a4e refs ends with a line counting each status and says exit 0 does not mean every reference passed", async () => {
+  const w = workFolder(entry({ key: "a", year: 2020 }) + entry({ key: "b", value: "10.1000/gone" }) + entry({ key: "c", kind: "url", value: "https://elsewhere.example/x" }));
+  const stdout = capture();
+  try {
+    const code = await run(["refs", w.dir], { stdout, stderr: capture(), fetch: fakeFetch((url) => (url.includes("gone") ? status(404) : crossref({ issued: 2020 }))).fetch, sleep: fakeSleep().sleep, now: NOW });
+    assert.equal(code, 0);
+    const lines = stdout.text.trimEnd().split("\n");
+    assert.equal(lines.at(-1), "3 references: 1 resolved, 1 not-found, 0 inaccessible, 1 unchecked; metadata: 1 equivalent, 0 mismatch, 0 uncertain; not-found and mismatch fail check C-S5");
+    assert.match(HELP.replace(/\s+/g, " "), /exits 0 whatever statuses it records/);
   } finally {
     w.cleanup();
   }

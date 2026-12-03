@@ -18441,7 +18441,7 @@ var references_schema_default = {
           required: ["status"],
           properties: {
             status: { enum: ["resolved", "not-found", "inaccessible", "unchecked"] },
-            method: { enum: ["crossref", "arxiv-api", "http-get"] },
+            method: { enum: ["crossref", "datacite", "arxiv-api", "http-get"] },
             date: { type: "string", format: "date" },
             metadata: { enum: ["equivalent", "mismatch", "uncertain"] },
             detail: { type: "string" }

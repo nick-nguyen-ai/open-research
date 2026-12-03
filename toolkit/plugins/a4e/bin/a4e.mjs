@@ -2,7 +2,8 @@
 // The a4e command: check, fingerprint, scan and safely show files, list a folder's history, decide what the history
 // establishes about a result's code version, create work folders, record past runs, check a draft's references, and
 // prepare and finish reviews, using only what ships in the plugin. Only refs uses the network.
-// Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator).
+// Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is the exception:
+// it exits 0 whatever statuses it records, and 1 only for a safety scan hit.
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,7 @@ import {
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
-import { REFERENCES, RefsError, resolveReferences } from "../lib/refs.mjs";
+import { REFERENCES, RefsError, checkReferenceHosts, resolveReferences } from "../lib/refs.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { WorkError, initWork, shown } from "../lib/work.mjs";
 
@@ -68,13 +69,17 @@ usage:
                                   (record a summary instead with --derived-from and --method);
                                   a bad option, input file or output name exits 2
   a4e refs <dir>                  check each reference in <dir>/evidence/references.yaml and record
-                                  the result under checked: a DOI at api.crossref.org, an arXiv id
-                                  at export.arxiv.org, a URL by GET; only https hosts listed in
+                                  the result under checked: a DOI at api.crossref.org (then
+                                  api.datacite.org when Crossref has no record), an arXiv id at
+                                  export.arxiv.org, a URL by GET; only https hosts listed in
                                   deployment.json reference_hosts are contacted, redirects too;
                                   sends only the identifier or the address, no cookie, credential
                                   or personal detail; prints one line per reference (resolved,
-                                  not-found, inaccessible or unchecked, and the metadata outcome);
-                                  a safety scan hit in the file exits 1 and nothing is sent
+                                  not-found, inaccessible or unchecked, and the metadata outcome)
+                                  and a last line counting each; exits 0 whatever statuses it
+                                  records (check C-S5 is the gate: not-found and mismatch fail
+                                  it), 1 only for a safety scan hit in the file (nothing is
+                                  sent), 2 for a usage or configuration error
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>]
@@ -541,8 +546,10 @@ async function codeVersion(args, { stdout }, checks, exec) {
 }
 
 // refs <dir>: checks every reference of a work folder (lib/refs.mjs decides and writes; this prints). The hosts come
-// from the plugin's deployment.json only: no option extends them. Exit 0 when the results are recorded, whatever
-// they are; 1 when the safety scan refuses the file (nothing sent); 2 for usage and file problems.
+// from the plugin's deployment.json only: no option extends them, and each must be a bare lower-case host name.
+// Exit 0 when the results are recorded, whatever statuses they hold (they are printed, with a last line counting
+// each, and written to references.yaml; check C-S5 is the gate); 1 only when the safety scan refuses the file
+// (nothing sent); 2 for usage, file and configuration problems.
 async function refs(args, { stdout, stderr }, { fetch, sleep, now }) {
   const { positionals } = parseArgs(args);
   const dir = folderArg("refs", positionals);
@@ -554,10 +561,7 @@ async function refs(args, { stdout, stderr }, { fetch, sleep, now }) {
   } catch {
     throw new ConfigError("the plugin's deployment.json cannot be read");
   }
-  const hosts = deployment?.reference_hosts;
-  if (!Array.isArray(hosts) || !hosts.every((h) => typeof h === "string" && h !== "")) {
-    throw new ConfigError("deployment.json reference_hosts must be a list of host names");
-  }
+  const hosts = checkReferenceHosts(deployment?.reference_hosts);
   let results;
   try {
     results = await resolveReferences(dir, { fetch, hosts, sleep, now, safety: standard.safety });
@@ -568,6 +572,9 @@ async function refs(args, { stdout, stderr }, { fetch, sleep, now }) {
   }
   const lines = results.map((r) => `${r.key}: ${r.status} (${r.method})${r.metadata ? `, metadata ${r.metadata}` : ""}${r.detail ? `: ${r.detail}` : ""}`);
   lines.push(`results recorded in ${REFERENCES}`);
+  const count = (field, value) => results.filter((r) => r[field] === value).length;
+  lines.push(`${results.length} reference${results.length === 1 ? "" : "s"}: ${["resolved", "not-found", "inaccessible", "unchecked"].map((v) => `${count("status", v)} ${v}`).join(", ")}; `
+    + `metadata: ${["equivalent", "mismatch", "uncertain"].map((v) => `${count("metadata", v)} ${v}`).join(", ")}; not-found and mismatch fail check C-S5`);
   stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
   return 0;
 }

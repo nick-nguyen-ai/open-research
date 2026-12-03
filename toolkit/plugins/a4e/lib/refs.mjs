@@ -39,6 +39,10 @@ export const USER_AGENT = "a4e-reference-check";
 const MAX_FILE_BYTES = 1024 * 1024;
 const CROSSREF = "https://api.crossref.org/works/";
 const ARXIV = "https://export.arxiv.org/api/query?id_list=";
+// DataCite registers the DOIs Crossref does not (arXiv's 10.48550, Zenodo's 10.5281): asked only after Crossref answers
+// 404 or 410, and only when api.datacite.org is in `hosts`.
+const DATACITE_HOST = "api.datacite.org";
+const DATACITE = `https://${DATACITE_HOST}/dois/`;
 // Crossref's own recommended DOI pattern (letters, digits and -._;()/:), within the checks' DOI pattern. A DOI with
 // any other character is not sent.
 const STRICT_DOI = /^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]{1,200}$/;
@@ -60,9 +64,10 @@ export class SafetyError extends RefsError {
 
 // ---- metadata (spec 7.3) ----------------------------------------------------------------------------------------
 
-// Unicode NFKC, case-folded, diacritics and punctuation (and symbols) removed, spaces collapsed.
-const normalise = (text) => String(text).normalize("NFKC").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
-  .replace(/[\p{P}\p{S}]/gu, "").replace(/\s+/g, " ").trim().normalize("NFC");
+// Unicode compatibility form (NFKD), diacritics removed, case-folded (lower case, and sharp s as ss), hyphens and
+// dashes made spaces, other punctuation and symbols removed, spaces collapsed.
+const normalise = (text) => String(text).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\xdf/g, "ss")
+  .replace(/\p{Pd}/gu, " ").replace(/[\p{P}\p{S}]/gu, "").replace(/\s+/g, " ").trim().normalize("NFC");
 // The part before the first colon (after NFKC, so a full-width colon counts), normalised; null without a colon.
 const mainTitle = (text) => {
   const folded = String(text).normalize("NFKC");
@@ -74,11 +79,14 @@ const words = (normalised) => (normalised === "" ? [] : normalised.split(" "));
 // titles (a title with its subtitle counts as one more), years one per date it reports (online and print, or each
 // arXiv version). Returns "equivalent", "mismatch" or "uncertain", exactly as spec section 7.3 defines them:
 // - equivalent: some registry title equals the entry's title once normalised, or one is the other's main title
-//   (before a colon) and that main title has at least four words; and the years are equal, or differ by one where
-//   the registry reports two or more dates;
+//   (before a colon) and that main title has at least four words; and the entry's year equals a registry year, or
+//   lies within the span of the registry's years when it reports two or more (online and print, or arXiv versions);
 // - mismatch: the titles share less than half their words and neither is the other's main title, for every registry
-//   title, or the years differ by more than one from every registry year;
-// - uncertain: anything else, including a missing title or year on either side.
+//   title, or the year is more than one year from the nearest registry year (and outside the span);
+// - uncertain: anything else, including a year within one year of the nearest registry year, and a missing title
+//   or year on either side.
+// The year rule is the coordinator's ruling on the spec's "differ by one where the registry reports both an online
+// and a print date": a year inside the reported span is equivalent, one year outside it is uncertain.
 // "Share less than half their words" is read as less than half of the shorter title's distinct words, so a short
 // title that a longer one contains (`Attention`) is never a mismatch through the title alone.
 export function compareMetadata({ title, year }, { titles = [], years = [] }) {
@@ -95,13 +103,13 @@ export function compareMetadata({ title, year }, { titles = [], years = [] }) {
     return shared < Math.min(a.size, b.size) / 2;
   };
   const titlesMismatch = ours !== "" && theirs.length > 0 && theirs.every((t) => lowShare(t) && !isMain(t));
-  const yearsMismatch = hasYear && dates.length > 0 && dates.every((y) => Math.abs(y - year) > 1);
+  const inSpan = hasYear && (dates.includes(year) || (dates.length >= 2 && year >= Math.min(...dates) && year <= Math.max(...dates)));
+  const yearsMismatch = hasYear && dates.length > 0 && !inSpan && dates.every((y) => Math.abs(y - year) > 1);
   if (titlesMismatch || yearsMismatch) return "mismatch";
 
   const longMain = (main, other) => main !== null && main === other && words(main).length >= 4;
   const titlesEqual = ours !== "" && theirs.some((t) => normalise(t) === ours || longMain(mainTitle(t), ours) || longMain(mainTitle(title), normalise(t)));
-  const yearsEqual = hasYear && (dates.includes(year) || (dates.length >= 2 && dates.some((y) => Math.abs(y - year) === 1)));
-  return titlesEqual && yearsEqual ? "equivalent" : "uncertain";
+  return titlesEqual && inSpan ? "equivalent" : "uncertain";
 }
 
 // ---- requests ---------------------------------------------------------------------------------------------------
@@ -118,14 +126,71 @@ function refusal(url, hosts) {
   return null;
 }
 
-// A value from a response, fit to write and print: control characters become spaces, spaces collapse, the length is
-// capped. Returns { text } or { withheld: kinds } when the safety scan flags it.
-function fromResponse(value, limit, safety) {
-  let text = String(value).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ").trim();
-  if (text.length > limit) text = `${text.slice(0, limit)}...`;
-  const kinds = [...new Set(scanText(text, safety).map((h) => h.kind))];
-  return kinds.length ? { withheld: kinds.join(" and ") } : { text };
+const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+// A value from a response, fit to write and print. The safety scan runs first, over the whole value as it came
+// (`raw`, and any earlier forms in `also`, such as a title before its markup was stripped), over it with control
+// characters made spaces and with them removed, so neither a cut nor a reformatting can split what the scan would
+// find. Only then are control characters made spaces, spaces collapsed and the length capped. Returns { text }, or
+// { withheld: kinds } when the scan flags any form.
+function fromResponse(raw, limit, safety, also = []) {
+  const value = String(raw);
+  const spaced = value.replace(CONTROL, " ").replace(/\s+/g, " ").trim();
+  const forms = [value, spaced, value.replace(CONTROL, ""), ...also.map(String)];
+  const kinds = [...new Set(forms.flatMap((form) => scanText(form, safety).map((h) => h.kind)))];
+  if (kinds.length) return { withheld: kinds.join(" and ") };
+  return { text: spaced.length > limit ? `${spaced.slice(0, limit)}...` : spaced };
 }
+
+// Markup a registry puts in a title: HTML inline tags, any namespaced tag (JATS `jats:italic`, MathML `mml:mi`) and
+// bare MathML. Only these are removed, and only as whole tags closed by ">" before any further "<", so a real "<"
+// in a title (`a<b`) and a dangling `<i` stay as text.
+const TITLE_TAGS = new Set(["i", "b", "u", "em", "strong", "sub", "sup", "sc", "scp", "small", "span", "tt", "br", "p", "italic", "bold",
+  "underline", "monospace", "sans-serif", "roman", "math", "mi", "mn", "mo", "ms", "mtext", "mrow", "msub", "msup", "msubsup", "mfrac",
+  "msqrt", "mroot", "mover", "munder", "munderover", "mspace", "mstyle", "mfenced", "semantics", "annotation"]);
+const isNameChar = (c) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === ":" || c === "-";
+const TAG_NAME = /^(?:[a-z][a-z0-9]*:)?[a-z][a-z0-9-]*$/;
+
+// A registry title as text: markup tags removed, then HTML and XML entities decoded. One pass over the text: each
+// character is looked at by at most one tag attempt (an attempt stops at the next "<"), so the time is linear.
+export function cleanRegistryTitle(title) {
+  const text = String(title);
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] !== "<") {
+      const next = text.indexOf("<", i);
+      const end = next < 0 ? text.length : next;
+      out += text.slice(i, end);
+      i = end;
+      continue;
+    }
+    let j = i + 1;
+    if (text[j] === "/") j++;
+    const start = j;
+    while (j < text.length && isNameChar(text[j])) j++;
+    const name = text.slice(start, j).toLowerCase();
+    let end = -1;
+    if (TAG_NAME.test(name) && (name.includes(":") || TITLE_TAGS.has(name)) && j < text.length && (text[j] === ">" || text[j] === "/" || /\s/.test(text[j]))) {
+      let k = j;
+      while (k < text.length && text[k] !== ">" && text[k] !== "<") k++;
+      if (text[k] === ">") end = k;
+    }
+    if (end < 0) {
+      out += "<";
+      i += 1;
+    } else {
+      i = end + 1;
+    }
+  }
+  return decodeEntities(out);
+}
+
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-", hellip: "..." };
+const decodeEntities = (text) => text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (whole, name) => {
+  if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? whole;
+  const code = name[1].toLowerCase() === "x" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+});
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const RETRY = Symbol("retry");
@@ -202,7 +267,7 @@ async function attempt(start, accept, options) {
     if (answer.error) return { status: RETRY, detail: "the host could not be reached" };
     const code = answer.status;
     if (REDIRECTS.has(code)) {
-      if (answer.location === null || answer.location === undefined) return { status: "inaccessible", detail: `HTTP ${code} with no destination` };
+      if (typeof answer.location !== "string" || answer.location.trim() === "") return { status: "inaccessible", detail: `HTTP ${code} with no destination` };
       if (hop === MAX_REDIRECTS) return { status: "inaccessible", detail: `more than ${MAX_REDIRECTS} redirects` };
       try {
         url = new URL(answer.location, url);
@@ -249,11 +314,40 @@ function crossrefMetadata(body) {
   const message = parsed?.message;
   if (message === null || typeof message !== "object" || Array.isArray(message)) return null;
   const strings = (list) => (Array.isArray(list) ? list.filter((t) => typeof t === "string" && t.trim() !== "") : []);
-  const subtitle = strings(message.subtitle)[0];
-  const titles = strings(message.title).flatMap((t) => (subtitle ? [t, `${t}: ${subtitle}`] : [t]));
+  const rawTitles = strings(message.title);
+  const subtitle = strings(message.subtitle).map(cleanRegistryTitle)[0];
+  const titles = rawTitles.map(cleanRegistryTitle).flatMap((t) => (subtitle ? [t, `${t}: ${subtitle}`] : [t]));
   let years = [yearOf(message["published-online"]), yearOf(message["published-print"])].filter((y) => y !== undefined);
   if (years.length === 0) years = [yearOf(message.issued) ?? yearOf(message.published)].filter((y) => y !== undefined);
-  return { titles, years };
+  return { titles, rawTitles, years };
+}
+
+// DataCite's JSON:API record (unverified until a live run): data.attributes.titles[].title (a "Subtitle" titleType
+// is joined to the main title) and publicationYear, else the "Issued" dates. null when the answer is not such a
+// record.
+function dataciteMetadata(body) {
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const attributes = parsed?.data?.attributes;
+  if (attributes === null || typeof attributes !== "object" || Array.isArray(attributes)) return null;
+  const entries = (Array.isArray(attributes.titles) ? attributes.titles : []).filter((t) => typeof t?.title === "string" && t.title.trim() !== "");
+  const main = entries.filter((t) => t.titleType === undefined || t.titleType === null);
+  const subtitle = entries.find((t) => t.titleType === "Subtitle");
+  const rawTitles = (main.length ? main : entries.filter((t) => t !== subtitle)).map((t) => t.title);
+  const titles = rawTitles.map(cleanRegistryTitle).flatMap((t) => (subtitle ? [t, `${t}: ${cleanRegistryTitle(subtitle.title)}`] : [t]));
+  const asYear = (value) => {
+    const y = typeof value === "number" ? value : /^\d{4}/.test(String(value ?? "")) ? Number(String(value).slice(0, 4)) : undefined;
+    return Number.isInteger(y) && y >= 1000 && y <= 9999 ? y : undefined;
+  };
+  let years = [asYear(attributes.publicationYear)].filter((y) => y !== undefined);
+  if (years.length === 0 && Array.isArray(attributes.dates)) {
+    years = attributes.dates.filter((d) => d?.dateType === "Issued").map((d) => asYear(d.date)).filter((y) => y !== undefined);
+  }
+  return { titles, rawTitles, years };
 }
 
 const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -262,9 +356,10 @@ const xmlText = (text) => text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").repl
   const code = name[1].toLowerCase() === "x" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
   return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
 });
+const rawElement = (xml, name) => new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(xml)?.[1];
 const element = (xml, name) => {
-  const found = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(xml);
-  return found ? xmlText(found[1]) : undefined;
+  const found = rawElement(xml, name);
+  return found === undefined ? undefined : xmlText(found);
 };
 
 // The arXiv API's Atom feed: null when the answer is not a feed, "not-found" when it has no entry for the id (or an
@@ -279,14 +374,15 @@ function arxivMetadata(body) {
   const year = (stamp) => (/^\d{4}-/.test(stamp ?? "") ? Number(stamp.slice(0, 4)) : undefined);
   // A later version has its own date; a single version has updated equal to published.
   const years = [year(published), ...(updated && updated !== published ? [year(updated)] : [])].filter((y) => y !== undefined);
-  return { titles: title === undefined ? [] : [title], years };
+  return { titles: title === undefined ? [] : [title], rawTitles: title === undefined ? [] : [rawElement(entry, "title")], years };
 }
 
-// What a mismatch or an uncertain outcome tells the author about the registry's record.
-function registryDetail({ titles, years }, safety) {
+// What a mismatch or an uncertain outcome tells the author about the registry's record. The title is scanned as it
+// came (before its markup was stripped) and as text, before it is shortened.
+function registryDetail({ titles, rawTitles = [], years }, safety) {
   const when = years.length ? [...new Set(years)].join(" and ") : "no year";
   if (titles.length === 0) return `the registry gives no title, ${when}`;
-  const shown = fromResponse(titles[0], TITLE_SHOWN, safety);
+  const shown = fromResponse(titles[0], TITLE_SHOWN, safety, rawTitles.slice(0, 1));
   return shown.text === undefined ? `the registry gives a title the safety scan withheld (${shown.withheld}), ${when}` : `the registry gives "${shown.text}", ${when}`;
 }
 
@@ -300,7 +396,7 @@ async function resolveEntry(entry, options) {
     } catch {
       return { status: "unchecked", method: "http-get", detail: "the address cannot be read" };
     }
-    if (!IDENTIFIER_PATTERNS.url.test(value)) return { status: "unchecked", method: "http-get", detail: "only https addresses are fetched" };
+    // The scheme is judged on the parsed address (lower case), so HTTPS://... is fetched like https://...
     url.hash = "";
     const outcome = await request(url, "*/*", options);
     return outcome.ok === undefined ? { method: "http-get", ...outcome } : { status: "resolved", method: "http-get" };
@@ -316,7 +412,20 @@ async function resolveEntry(entry, options) {
     return { status: "unchecked", method: registry.method, detail: "the DOI has an empty, . or .. part, which this check does not send" };
   }
   const encoded = kind === "doi" ? parts.map(encodeURIComponent).join("/") : encodeURIComponent(value);
-  const outcome = await request(new URL(registry.base + encoded), registry.accept, options);
+  const first = await lookup(registry, encoded, entry, options);
+  if (kind !== "doi" || first.status !== "not-found") return first;
+  // A Crossref 404 is not evidence that the DOI does not exist: DataCite registers others.
+  const datacite = new URL(DATACITE + encoded);
+  if (refusal(datacite, options.hosts)) {
+    return { status: "unchecked", method: "crossref", detail: `Crossref has no record of this DOI, and ${DATACITE_HOST} is not in reference_hosts` };
+  }
+  const second = await lookup({ method: "datacite", accept: "application/vnd.api+json, application/json", read: dataciteMetadata }, encoded, entry, options, datacite);
+  return second.status === "not-found" ? { status: "not-found", method: "datacite", detail: "neither Crossref nor DataCite has a record of this DOI" } : second;
+}
+
+// Asks one registry and compares what it reports. Returns { status, method, metadata?, detail? }.
+async function lookup(registry, encoded, entry, options, url = new URL(registry.base + encoded)) {
+  const outcome = await request(url, registry.accept, options);
   if (outcome.ok === undefined) return { method: registry.method, ...outcome };
   const found = registry.read(outcome.ok);
   if (found === null) return { status: "inaccessible", method: registry.method, detail: "the registry's answer could not be read" };
@@ -326,6 +435,31 @@ async function resolveEntry(entry, options) {
 }
 
 // ---- references.yaml --------------------------------------------------------------------------------------------
+
+// A bare lower-case host name: labels of letters, digits and inner hyphens, joined by dots; no scheme, port, path,
+// trailing dot, wildcard or IP number.
+const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+// Checks deployment.json's reference_hosts: a list of bare lower-case host names. Anything else is a configuration
+// error naming the entry's position (1-based), never a silent `unchecked`.
+export function checkReferenceHosts(hosts) {
+  if (!Array.isArray(hosts)) throw new RefsError("deployment.json reference_hosts must be a list of host names");
+  for (const [i, host] of hosts.entries()) {
+    if (typeof host !== "string" || !HOST_NAME.test(host) || isIpLiteral(host)) {
+      throw new RefsError(`deployment.json reference_hosts entry ${i + 1} is not a bare lower-case host name (no scheme, port, path, trailing dot, wildcard or IP number)`);
+    }
+  }
+  return hosts;
+}
+
+// True when a YAML node (or any node below it) has an anchor or is an alias.
+function hasAnchorOrAlias(node) {
+  if (node === null || typeof node !== "object") return false;
+  if (node.anchor) return true;
+  if (typeof node.source === "string" && !("items" in node) && !("value" in node)) return true;
+  if (Array.isArray(node.items)) return node.items.some(hasAnchorOrAlias);
+  return ("key" in node && hasAnchorOrAlias(node.key)) || ("value" in node && hasAnchorOrAlias(node.value));
+}
 
 const schemaProblems = (validate) => (validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ");
 
@@ -351,7 +485,7 @@ const canonical = (value) => JSON.stringify(value, Object.keys(value ?? {}).sort
 // the entries are kept.
 export async function resolveReferences(dir, { fetch, hosts, now = () => new Date(), sleep = defaultSleep, safety } = {}) {
   if (typeof fetch !== "function") throw new TypeError("resolveReferences needs a fetch function");
-  if (!Array.isArray(hosts)) throw new TypeError("resolveReferences needs the list of hosts");
+  checkReferenceHosts(hosts);
   const file = join(dir, REFERENCES);
   const info = (() => {
     try {
@@ -366,13 +500,16 @@ export async function resolveReferences(dir, { fetch, hosts, now = () => new Dat
   const textHits = scanText(text, safety);
   if (textHits.length) throw new SafetyError(textHits.map((h) => ({ where: `${REFERENCES} line ${h.line}`, kind: h.kind })));
 
-  const doc = parseYamlDocument(text);
+  // A leading byte order mark is not part of the YAML.
+  const doc = parseYamlDocument(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
   if (doc.errors.length) {
     // The parser's message quotes the line it stopped at, so only its position is given.
     const at = doc.errors[0].linePos?.[0];
     throw new RefsError(`${REFERENCES} is not valid YAML${at ? ` (line ${at.line}, column ${at.col})` : ""}`);
   }
-  const entries = doc.toJS();
+  // An anchor or alias would make one entry's checked block another's, and an edit through it fail after requests.
+  if (hasAnchorOrAlias(doc.contents)) throw new RefsError(`${REFERENCES} uses YAML anchors or aliases (& or *); write each entry out in full`);
+  const entries = doc.toJS({ maxAliasCount: 0 });
   const validate = getValidator("references");
   if (!validate(entries)) throw new RefsError(`${REFERENCES} does not match the references schema: ${schemaProblems(validate)}`);
   const valueHits = [];

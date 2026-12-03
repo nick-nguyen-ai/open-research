@@ -617,3 +617,31 @@ Three rules govern this file:
 **Files:** `content/validator/src/index.js`, `toolkit/plugins/a4e/{checks/a4e-checks.mjs,lib/refs.mjs,bin/a4e.mjs,test/refs.test.js}`
 **Porting steps:** copy the files and rebuild the bundle (`npm run bundle:checks`). Set `reference_hosts` in your `deployment.json` to the hosts your network policy allows; keep `api.crossref.org` and `export.arxiv.org` if DOIs and arXiv ids should be checked, and add the hosts of any URL your authors cite, including the destinations of their redirects (for example a publisher behind `doi.org`). A host left out is never contacted and its references are recorded `unchecked`.
 **Check:** `npm test` passes; the tests use a fake `fetch` and make no network request.
+
+## 2026-12-03 - Reference resolver fix round 1: registry markup, scan before cutting, DataCite, year span
+**What and why:** review findings on Task 31. No change under `toolkit/plugins/a4e/standard/`, so no release; `content/schemas/references.schema.json` gains a `method` value and the bundle is rebuilt.
+- **Registry markup.** Crossref (and DataCite) titles often carry inline markup. Stripping punctuation glued tag letters onto words (`<i>In vivo</i>` became `iin vivoi`) and gave a false `mismatch`, and `detail` printed the raw tags. `cleanRegistryTitle` (exported) now removes HTML inline tags, any namespaced tag (JATS `jats:*`, MathML `mml:*`) and bare MathML element names, each only as a whole tag closed by `>` before the next `<`. A real `a<b` and a dangling `<i` stay as text. It then decodes named and numeric entities (`&amp;`, `&#38;`, `&#x49;`). It makes one linear pass, and a test times hostile 300 KB inputs. arXiv titles were already XML-decoded and are not tag-stripped.
+- **Scan before cutting.** A registry title was cut to 200 characters before the scan, so a secret straddling the cut could be shortened below recognition and then written. Every value taken from a response is now scanned in full before it is shortened or reformatted: the registry title as it came (before markup stripping and entity decoding), as text, with control characters made spaces and with them removed. A redirect's host is treated the same way at 100 characters. Any hit withholds the value, which is then replaced by its kind.
+- **DataCite (ruling A).** A Crossref 404 is not evidence that a DOI does not exist: arXiv (`10.48550`) and Zenodo (`10.5281`) DOIs are DataCite's.
+  - On a Crossref 404 or 410, `https://api.datacite.org/dois/<doi>` is asked, with the same encoding and gate, method `datacite`.
+  - The result is `not-found` only when both answer 404. Any other DataCite failure follows the normal mapping.
+  - When `api.datacite.org` is not in `reference_hosts`, the result is `unchecked` (method `crossref`) with `Crossref has no record of this DOI, and api.datacite.org is not in reference_hosts`.
+  - DataCite's record is read as `data.attributes.titles[].title`, a `Subtitle` titleType joined to the main title, then `publicationYear`, else `Issued` dates. This shape is unverified until a live run, like the other two registries.
+  - `references.schema.json` `checked.method` gains `datacite`. `deployment.json`'s default `reference_hosts` gains `api.datacite.org`. `docs/internal-integration.md` section 7 lists the default.
+- **Year rule (ruling B).** A year is `equivalent` when it equals a registry year, or lies within the span of the registry's years when two or more are reported. Within one year of the nearest registry year it is `uncertain`; further is `mismatch`. So 2024 or 2027 against [2025, 2026] is `uncertain`, and so is 2021 against [2020, 2020]. The earlier reading allowed a difference of one whenever two dates were reported.
+- **Normalisation.** Compatibility form (NFKD) with diacritics removed, lower case and `ß` folded to `ss`, then hyphens and dashes made spaces, other punctuation and symbols removed and spaces collapsed. So "Language-Models" equals "Language Models", and "Straße" equals "Strasse".
+- **references.yaml.** A leading UTF-8 byte order mark is accepted. YAML anchors and aliases are refused with a plain usage error before any request: an aliased `checked` block would make an edit fail after requests were sent.
+- **Writing.** Writing normalises the YAML formatting: indentation, folded scalars, blank lines and CRLF become LF, and a comment inside an old `checked` block is dropped. The data, key and entry order, other comments and quoting style are kept.
+- **Requests.** An empty or blank `Location` is no destination (`inaccessible`) and is not followed. A URL's scheme is judged on the parsed address, so `HTTPS://...` is fetched like `https://...`.
+- **Hosts validation.** `checkReferenceHosts` (exported) checks `reference_hosts` when the configuration is read. Each entry must be a bare lower-case host name, with no scheme, port, path, trailing dot, wildcard or IP number. Anything else is a configuration error (exit 2) naming the entry's position.
+- **Command.** The usage text and the bin header say that `a4e refs` exits 0 whatever statuses it records, because check C-S5 is the gate. It exits 1 only for a safety hit and 2 for usage or configuration errors. The output now ends with one line counting each status and metadata outcome, for example `3 references: 1 resolved, 1 not-found, 0 inaccessible, 1 unchecked; metadata: 1 equivalent, 0 mismatch, 0 uncertain; not-found and mismatch fail check C-S5`.
+**Contracts affected:**
+- `references.schema.json` (`method: datacite`).
+- `deployment.json` default `reference_hosts`, and the rule that its entries are bare lower-case host names.
+- The `a4e refs` output (the final count line) and the metadata rule (year span, normalisation).
+**Files:** `content/schemas/references.schema.json`, `docs/internal-integration.md`, `toolkit/plugins/a4e/{checks/a4e-checks.mjs,deployment.json,lib/refs.mjs,bin/a4e.mjs,test/refs.test.js,test/plugin-files.test.js}`
+**Porting steps:**
+1. Copy the files and rebuild the bundle.
+2. Add `api.datacite.org` to your `reference_hosts` if DataCite DOIs should be checked.
+3. Make sure every entry is a bare lower-case host name.
+**Check:** `npm test` passes; the tests use a fake `fetch` only.

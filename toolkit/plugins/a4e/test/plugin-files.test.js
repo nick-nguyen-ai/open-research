@@ -63,7 +63,7 @@ test("deployment.json names platform_repo and a non-empty reference_hosts list",
   assert.ok("platform_repo" in d);
   assert.equal(d.platform_repo, null);
   assert.ok(Array.isArray(d.reference_hosts) && d.reference_hosts.length > 0);
-  assert.deepEqual(d.reference_hosts, ["api.crossref.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]);
+  assert.deepEqual(d.reference_hosts, ["api.crossref.org", "api.datacite.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]);
 });
 
 test("compat.json records the supported Claude Code version", () => {
