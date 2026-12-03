@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { excerptParts } from "../../lib/excerpt.mjs";
 
 export default function SearchOverlay() {
   const [open, setOpen] = useState(false);
@@ -105,7 +106,7 @@ export default function SearchOverlay() {
             <a key={r.url} id={"sh-" + i} role="option" aria-selected={i === active}
                className={i === active ? "shit sh-active" : "shit"} href={r.url}
                onMouseEnter={() => setActive(i)}>
-              <h4 dangerouslySetInnerHTML={{ __html: r.excerpt }} />
+              <h4>{excerptParts(r.excerpt).map((p, j) => (p.mark ? <mark key={j}>{p.text}</mark> : <Fragment key={j}>{p.text}</Fragment>))}</h4>
               <div className="sm">{r.meta?.type ?? ""} {r.meta?.category ? `· ${r.meta.category}` : ""} {r.meta?.evidence ? `· ${r.meta.evidence}` : ""}</div>
             </a>
           ))}
