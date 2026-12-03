@@ -10,7 +10,10 @@ import toolkit from "../data/toolkit.json";
 import evidence from "../data/evidence.json";
 import { typeLabel, fmtDate } from "../lib/format.mjs";
 
-const featured = cards.find((c) => c.replications > 0) ?? cards[0] ?? null;
+// Only a verified contribution is featured as verified. Until verification exists (Stage 5), the latest
+// contribution is shown plainly: no verified wording, no count, no stamp.
+const featured = cards.find((c) => c.replications > 0) ?? null;
+const proof = featured ?? cards[0] ?? null;
 const latest = cards.filter((c) => c.replications > 0 && c.slug !== featured?.slug).slice(0, 3);
 
 // The evidence specimen is real: heading-aware-chunking's live records,
@@ -47,9 +50,9 @@ const steps = [
           <p class="caps">The internal record of applied AI research</p>
           <p class="caps folio">Vol. I · Est. July 2026</p>
         </div>
-        <h1 class="rv font-display">Findings your colleagues have <em>already verified.</em></h1>
-        <p class="rv stand">Nothing here is a claim. Every technique carries its evidence — who replicated it,
-          on which benchmark, what it measurably changed — so you adopt results, not opinions.</p>
+        <h1 class="rv font-display">Findings your colleagues <em>can check for themselves.</em></h1>
+        <p class="rv stand">Every contribution carries its evidence and is checked before it is published.
+          When other teams verify a finding, it says who, on which benchmark and what changed.</p>
         <div class="rv cta-row">
           <a class="abtn abtn-primary" href={featured ? `/contributions/${featured.slug}` : "/browse"}>{featured ? "Read a verified finding" : "Browse the record"}</a>
           <a class="abtn" href="/contribute">Contribute in 15 minutes</a>
@@ -61,12 +64,12 @@ const steps = [
           <div><b data-count-to={stats.teams}>0</b><span>teams verifying</span></div>
         </div>
       </div>
-      {featured && (
-      <a class="rv hero-proof" href={`/contributions/${featured.slug}`} data-type={featured.type}>
-        <span class="caps proof-eyebrow"><span class="proof-type">{typeLabel(featured.type)}</span> · verified by {featured.teams} team{featured.teams === 1 ? "" : "s"}</span>
-        <div class="proof-title font-display">{featured.title}</div>
-        <span class="proof-more caps">Read the evidence →</span>
-        <span class="stamp proof-stamp">evidence attached</span>
+      {proof && (
+      <a class="rv hero-proof" href={`/contributions/${proof.slug}`} data-type={proof.type}>
+        <span class="caps proof-eyebrow"><span class="proof-type">{typeLabel(proof.type)}</span> · {featured ? `verified by ${featured.teams} team${featured.teams === 1 ? "" : "s"}` : "latest"}</span>
+        <div class="proof-title font-display">{proof.title}</div>
+        <span class="proof-more caps">{featured ? "Read the evidence" : "Read it"} →</span>
+        {featured && <span class="stamp proof-stamp">evidence attached</span>}
       </a>
       )}
     </section>

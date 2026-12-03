@@ -43,8 +43,8 @@ const isNote = type === "note";
         </span>
         <h1 class="font-display rt" transition:name={`title-${slug}`}>{fm.title}</h1>
         <p class="byline">
-          {fm.authors.map((a, i) => <Fragment>{i > 0 && ", "}<a class="pl" href={`/people/${slugifyName(a.name)}`}><b>{a.name}</b></a>{a.handle && <Fragment> <span class="handle">@{a.handle}</span></Fragment>}{a.team && ` · ${a.team}`}</Fragment>)}
-          {" "}· {fmtDate(fm.updated, "long")}{!isNote && ` · ${readTime(entry.body)}`}
+          {fm.authors.map((a, i) => <Fragment>{i > 0 && ", "}<a class="pl" href={`/people/${slugifyName(a.name)}`}><b>{a.name}</b></a>{a.handle && <Fragment> <span class="handle">@{a.handle}</span></Fragment>}{a.team && ` (${a.team})`}</Fragment>)}
+          {!isNote && ` · ${fmtDate(fm.updated, "long")} · ${readTime(entry.body)}`}
         </p>
         {!isNote && <ActionRow benchmarks={fm.benchmarks ?? []} />}
         {(type === "technical-report" || type === "paper") && <ContentsList headings={h2s} />}

@@ -111,11 +111,14 @@ test("the Note's page shows its title, both authors with handles, its type and i
   const els = elements(fromHtml(page(NOTE.slug)));
   const article = els.find((e) => e.tagName === "article");
   assert.equal(textOf(els.find((e) => e.tagName === "h1")), NOTE.title);
-  const byline = textOf(byClass(els, "byline")[0]);
+  const byline = textOf(byClass(els, "byline")[0]).replace(/\s+/g, " ").trim();
   for (const [name, handle] of NOTE.authors) {
     assert.ok(byline.includes(name), `${name} in "${byline}"`);
     assert.ok(byline.includes(`@${handle}`), `@${handle} in "${byline}"`);
   }
+  // A team sits in brackets after its author, so it never reads as another item; a Note's date is shown once.
+  assert.equal(byline, "Ada Example @ada-example (Evaluation), Ben Sample @ben-sample");
+  assert.equal(textOf(article).match(/December 2026/g)?.length, 1);
   assert.equal(textOf(byClass(els, "typeword")[0]), "Note");
   const body = textOf(byClass(els, "article-body")[0]).replace(/\s+/g, " ");
   assert.ok(body.includes(NOTE.first), body);
@@ -163,7 +166,21 @@ test("hostile frontmatter and body reach every built page only as text", () => {
   assert.ok(body.includes(`<img src=x onerror="alert('${MARKER} img')">`), "the img is shown as text");
   assert.ok(body.includes("js link") && body.includes("protocol relative"), "unsafe links keep their text");
   assert.ok(els.some((e) => e.tagName === "a" && e.properties.href === "#summary"), "a relative link is kept");
+  // No image of the hostile page was published: not its SVG, not its SVG named .png, not the other
+  // contribution's PNG reached through %5C. Each is its alt text.
+  const article = byClass(els, "article-body")[0];
+  assert.deepEqual(elements(article).filter((e) => e.tagName === "img"), []);
+  for (const alt of ["svg image", "svg named png", "escaping image", "assets link", "https colon"]) assert.ok(body.includes(alt), alt);
+  assert.deepEqual(listFiles(dist).filter((f) => /\.svg$/i.test(f) && f.includes("_astro")), []);
+  assert.equal(listFiles(join(dist, "_astro")).filter((f) => /wait-chart/.test(f)).length > 0, true, "the Note's own chart is there");
 });
+
+test("nothing unverified is presented as verified: the home page makes no verification claim", () => {
+  build();
+  const home = textOf(fromHtml(readFileSync(join(dist, "index.html"), "utf8"))).replace(/\s+/g, " ");
+  for (const claim of ["already verified", "Nothing here is a claim", "Read a verified finding", "verified by", "evidence attached"]) {
+    assert.ok(!home.includes(claim), `the home page says "${claim}"`);
+  }});
 
 test("the build leaves the working tree's generated files untouched", () => {
   const { before, after } = build();
