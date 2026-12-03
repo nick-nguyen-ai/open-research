@@ -136,7 +136,7 @@ test("the flow follows spec 7.3 in order: inventory, type advice, outline, claim
     "Only then write the sentence around it",
     "Add each source to `evidence/references.yaml` when you first cite it, with `checked: { status: unchecked }`, and check it at once",
     "Start one agent of type `a4e:evaluator`, alone",
-    "Stop when `revision` prints `ready`, or after round 3, whichever comes first, or when an earlier step sends you here.",
+    "Stop when `revision` prints `ready`, after round 3, or when an earlier step sends you here;",
     "list exactly what is missing"
   ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
 });
@@ -257,7 +257,7 @@ test("after a discard the skill gives no instruction to revise or restore before
   assert.ok(discard.indexOf("has already put back") < discard.indexOf("The next revision starts from the restored draft."));
   // Step 6 revises the draft that stands, after the command answered; every stop says what stands.
   assert.ok(skill.includes("Otherwise revise the draft that now stands against the `missing` items only"));
-  for (const stop of ["**Ready.** The work folder holds", "**Round 3, not ready.** The work folder holds", "**Rejected twice.** The work folder holds a revision no Evaluator assessed."]) assert.ok(skill.includes(stop), stop);
+  for (const stop of ["**Ready**: it printed `ready`.", "**Not ready**: it printed `missing:` lines", "**Rejected twice.** The work folder holds a revision no Evaluator assessed."]) assert.ok(skill.includes(stop), stop);
   assert.ok(skill.includes("number the rounds 1, 2 and 3 by the records saved, so the number never passes 3"));
   assert.doesNotMatch(skill, /When it prints `discard`, restore/);
 });
@@ -316,8 +316,8 @@ test("every outcome the skill can meet has a next step", () => {
   // The evidence-changed answer applies in any round, round 3 included (its step runs no Evaluator), so it comes
   // before the round-3 stop; past the cap, a new evaluation is not started.
   const evidenceAt = skill.indexOf("If it prints `evidence changed since the kept round: ...`, in any round (round 3 included)");
-  assert.ok(evidenceAt >= 0 && evidenceAt < skill.indexOf("If it prints `ready`, go to step 8. If this was round 3, go to step 8."), "evidence changed is handled before the round-3 stop");
-  assert.ok(skill.includes("When that discard came in round 3, stop at step 8 instead and say that whether the draft is ready is not known."));
+  assert.ok(evidenceAt >= 0 && evidenceAt < skill.indexOf("If it prints `ready`, if this was round 3,"), "evidence changed is handled before the round-3 stop");
+  assert.ok(skill.includes("When that discard came in round 3, go to step 8 instead."));
   // The "prepare again" branch reuses the round's snapshot, which the command binds to its draft files only.
   assert.ok(skill.includes("Its snapshot is already made and stays usable: a snapshot is bound to the draft files it holds"));
   // Every inline work restore is a whole command.
@@ -333,7 +333,6 @@ test("carried Task 32 text fixes: the kept round, its snapshot, resuming, and a 
     "a round that started the kept round again at step 6",
     "`<kept-snapshot>` for the snapshot the kept round made: `<kept>/kept-snapshot` when that round started the kept round again, otherwise `<kept>/snapshot` (or the folder used in its place, below)",
     "The revision was not compared with the earlier kept draft: a check it broke now shows only as a `missing` item, and the earlier draft is still in the old kept round's snapshot. Tell the person so.",
-    "when round 3 started the kept round again, the revision as it was evaluated, never compared with the draft kept before it",
     // B2: one rule for --after only.
     "In round 1, in the first round of a later session (step 5), and in a round evaluated after `revision` printed `the folder changed while revision ran` (below), and when a line of `revision` says to start from a record as the kept round, give this round's record only",
     "In every other round, compare it with the kept round",
@@ -352,10 +351,10 @@ test("carried Task 32 text fixes: the kept round, its snapshot, resuming, and a 
     "count the `evaluation.json` files under `<project-folder>/.a4e/write/<id>/`",
     "Which round was kept is not written down",
     "If three records are already saved, evaluate nothing",
-    "count the saved records again (step 5) and use the next number; if three are saved, stop at step 8",
+    "count the saved records again (step 5) and use the next number; if three are saved, go to step 8",
     // B11: commits are never observed; stop early; the record's role wins.
     "a commit named in a run record is never an observed fact",
-    "If every `missing` item needs new evidence (a run, an artifact, a source), go to step 8 too: another round cannot fix it."
+    "or if every `missing` item needs new evidence (a run, an artifact, a source), which another round cannot fix, go to step 8."
   ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
   // B9: every inline work snapshot is a whole command.
   for (const m of skill.matchAll(/(?<!`)`([^`]*work snapshot [^`]*)`(?!`)/g)) assert.match(m[1], /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/a4e\.mjs" work snapshot /, m[1]);
@@ -547,7 +546,7 @@ test("dry run of three Evaluator rounds as the skill runs them: kept, discarded 
   // Round 1: the Evaluator fails N8.
   const r1 = await round(1, ["N8"]);
   const first = await revision(null, r1);
-  assert.equal(first.stdout, "not ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  assert.equal(first.stdout, "the draft that stands is the one in the work folder, as --after evaluated it\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
   // Round 2: a revision that resolves N8 but breaks C-R1 is discarded, and revision itself puts the round-1 draft back.
   const original = readFileSync(join(dir, "index.md"));
   writeFileSync(join(dir, "index.md"), original.toString("utf8").replace("## Context\n\n", "## Context\n\nThis section gives some background.\n\n"));
@@ -578,7 +577,7 @@ test("dry run: a round whose script checks fail is saved by prepare, and a later
   assert.equal(prep.code, 1);
   assert.equal(JSON.parse(prep.stdout).status, "script-findings");
   const out = await a4e(["revision", "--work-dir", dir, "--after", join(r1, "evaluation.json")]);
-  assert.match(out.stdout, /^not ready: \d+ item\(s\) missing\nmissing: C-S4 \(script\): register it: list 73 /, "a number with no registered value fails C-S4");
+  assert.match(out.stdout, /^the draft that stands is the one in the work folder, as --after evaluated it\nnot ready: \d+ item\(s\) missing\nmissing: C-S4 \(script\): register it: list 73 /, "a number with no registered value fails C-S4");
   assert.match(out.stdout, /missing: evaluator \(evaluator\): /);
   writeFileSync(join(dir, "index.md"), good);
   const r2 = join(project, ".a4e", "write", "faq-reranking", "round-2");
@@ -633,7 +632,7 @@ function dryRun(project, dir) {
   return { cmd, round, revision, outputs };
 }
 
-const EVIDENCE_CHANGED_OUTPUT = /^evidence changed since the kept round: [^\n]+\nnext: start again with --after as the kept round[^\n]+\n$/;
+const EVIDENCE_CHANGED_OUTPUT = /^evidence changed since the kept round: [^\n]+\nthe draft that stands is the one in the work folder, not compared with the kept round\nnext: start again with --after as the kept round[^\n]+\n$/;
 const ANSWER_LINE = /^(keep|discard|ready|not ready)\b/m;
 
 test("dry run: evidence added during a round closes the session, prepare again keeps the round's snapshot usable, and revision names one next step", async () => {
@@ -642,7 +641,7 @@ test("dry run: evidence added during a round closes the session, prepare again k
   const original = readFileSync(join(dir, "index.md"), "utf8");
   // Round 1: the Evaluator fails N8.
   const r1 = await round(1, ["N8"]);
-  assert.equal((await revision(null, r1)).stdout, "not ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  assert.equal((await revision(null, r1)).stdout, "the draft that stands is the one in the work folder, as --after evaluated it\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
   // Round 2: a revision that does not resolve N8, and a log added to the evidence while the Evaluator ran: finish
   // says "prepare again", and the round prepares again with its snapshot already made.
   writeFileSync(join(dir, "index.md"), original.replace("The slower answers are a cost of the change:", "The slower answers are a cost of the change, as measured:"));
@@ -659,7 +658,7 @@ test("dry run: evidence added during a round closes the session, prepare again k
   assert.equal((await cmd(["work", "snapshot", dir, "--to", fresh])).code, 0);
   const restart = await revision(null, r2);
   assert.equal(restart.code, 0, restart.stderr);
-  assert.equal(restart.stdout, "not ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  assert.equal(restart.stdout, "the draft that stands is the one in the work folder, as --after evaluated it\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
   // Round 3 is discarded against the fresh snapshot, and the round-2 draft is back.
   writeFileSync(join(dir, "index.md"), revised.toString("utf8").replace("## Context\n\n", "## Context\n\nThis section gives some background.\n\n"));
   const r3 = await round(3, ["N8", "C-R1"]);
@@ -698,7 +697,7 @@ test("dry run: an evidence file changed during a revision gives one next step, a
   const fresh = join(r2.dir, "kept-snapshot");
   assert.equal((await cmd(["work", "snapshot", dir, "--to", fresh])).code, 0);
   const restart = await revision(null, r2);
-  assert.equal(restart.stdout, "not ready: 2 item(s) missing\nmissing: C-R1 (check): C-R1 fix\nmissing: N8 (check): N8 fix\n");
+  assert.equal(restart.stdout, "the draft that stands is the one in the work folder, as --after evaluated it\nnot ready: 2 item(s) missing\nmissing: C-R1 (check): C-R1 fix\nmissing: N8 (check): N8 fix\n");
   writeFileSync(join(dir, "index.md"), original);
   const r3 = await round(3, ["N8"]);
   const kept = await revision(r2, r3, fresh);
@@ -743,8 +742,40 @@ test("fix round 1 of Task 33: resume is scoped to the skill's start, a stated cl
   // Step 8: the stop condition sends every early stop here, and a bullet says what stands.
   const step8 = flat(read(SKILL).split("## 8. Stop and tell the person")[1]);
   assert.ok(step8.includes("or when an earlier step sends you here"), "the stop condition");
-  assert.ok(step8.includes("**Stopped early, not ready.** The work folder holds the draft `revision` last reported as standing"), "the early-stop bullet");
   // Minors: the snapshot used in place of `<round>/snapshot`, the offer of a declined type.
-  assert.ok(skill.includes("use it wherever this round's snapshot is named (`<round>/snapshot` and `<kept-snapshot>`)"));
   assert.ok(skill.includes("offer it, once, unless their request already declined it"));
+});
+
+test("fix round 2 of Task 33: step 8 keys on the last revision output, routing sentences only route, and a declined type is not offered again", () => {
+  const text = read(SKILL);
+  const [before, step8raw] = text.split("## 8. Stop and tell the person");
+  const step8 = flat(step8raw);
+  // Three outcomes, from the last revision output only.
+  for (const phrase of [
+    "What you tell the person rests on the last `revision` output only:",
+    "- **Ready**: it printed `ready`.",
+    "- **Not ready**: it printed `missing:` lines; list them as below.",
+    "- **Not known**: it printed neither (it exited 2, or a line says readiness is not known): say that whether the draft is ready is not known, and quote the line that says why.",
+    "Add in one clause why you stopped (round 3 reached, only new evidence would help, the folder changed, three records already saved).",
+    "Say what stands by quoting that output's `the draft that stands is ...` line; if it has none, say plainly that the work folder holds a draft no Evaluator assessed as it is now.",
+    "never call an edited draft evaluated",
+    "**Rejected twice.** The work folder holds a revision no Evaluator assessed."
+  ]) assert.ok(step8.includes(phrase), phrase);
+  for (const gone of ["Round 3, not ready", "Stopped early", "reported as standing"]) assert.ok(!step8.includes(gone), `step 8 no longer says ${gone}`);
+  // The quoted line exists in the command: every answer names the draft that stands.
+  assert.ok(read("bin/a4e.mjs").includes("the draft that stands is the one in the work folder, as --after evaluated it"));
+  // Outside step 8, a routing sentence routes and gives at most the reason: nothing on what to say about readiness.
+  const body = flat(before);
+  for (const said of [/whether the draft is ready is not known/, /out of date/, /stop at step 8/, /say that whether/]) assert.doesNotMatch(body, said);
+  for (const route of [
+    "run `revision` with `--after` only on the latest record and go to step 8 (three records already saved).",
+    "if three are saved, go to step 8 (three records already saved).",
+    "(after round 3, go to step 8)",
+    "When that discard came in round 3, go to step 8 instead.",
+    "If it prints `ready`, if this was round 3, or if every `missing` item needs new evidence (a run, an artifact, a source), which another round cannot fix, go to step 8."
+  ]) assert.ok(body.includes(route), route);
+  // snapshot-2 stands in for this round's snapshot only.
+  assert.ok(body.includes("It replaces `<round>/snapshot`, this round's own snapshot, and becomes `<kept-snapshot>` only if this round becomes `<kept>`; this round's `revision` still takes the kept round's snapshot"));
+  // The declined-offer exception in type-advice.md, as in SKILL.md step 2.
+  assert.ok(flat(read(ADVICE)).includes("When their request already declined that type, do not offer it again and ask nothing: go on to `work init`."));
 });

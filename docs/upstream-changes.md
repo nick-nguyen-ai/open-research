@@ -731,3 +731,14 @@ Three rules govern this file:
 1. Copy the files, including the `.gitignore` negation, or the fixtures' work folders are not committed.
 2. Run `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check`.
 **Check:** `npm test` passes; `npm run eval -- write` is owed.
+
+## 2026-12-03 - Write skill: step 8 keys on the last revision output; revision always names the draft that stands
+**What and why:** Task 33 fix round 2. Step 8 told the person "not ready" for stops where readiness was not known, and quoted a draft that stands where `revision` named none. No change under `standard/`, so no release.
+- **`a4e revision`**: every answer that exits 0 has one `the draft that stands is ...` line. New lines: `--after` only prints `the draft that stands is the one in the work folder, as --after evaluated it` before the readiness line; the evidence-changed answer prints `the draft that stands is the one in the work folder, not compared with the kept round` between its two lines. Keep and discard lines are unchanged. Exported as `AFTER_ONLY_STANDS` and `EVIDENCE_STANDS`.
+- **Write skill**: step 8 is keyed on the last `revision` output (ready, `missing:` lines, or neither: readiness not known), quotes its stands line, adds the reason for stopping in one clause, and restores the kept draft when the draft was edited after that output. Routing sentences in steps 5 and 6 only say "go to step 8". `type-advice.md` does not offer an available type again when the request already declined it.
+**Contracts affected:** `revision` stdout gains one line in the `--after`-only and evidence-changed answers.
+**Files:** `toolkit/plugins/a4e/{bin/a4e.mjs,skills/write/SKILL.md,skills/write/references/type-advice.md,test/write-lib.test.js,test/write-skill.test.js}`
+**Porting steps:**
+1. Copy the files.
+2. A caller that parses `revision` output by line position skips lines starting `the draft that stands is `.
+**Check:** `npm test` passes.

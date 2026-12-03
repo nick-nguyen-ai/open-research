@@ -129,12 +129,13 @@ usage:
                                   read evaluation records saved with --save: with --before, say
                                   whether the revision is kept ("keep: ..." or "discard: ...");
                                   on discard, restore the draft files from --snapshot (the
-                                  snapshot that holds the draft --before evaluated) and say which
-                                  draft stands; then whether the draft is ready ("ready" or "not
-                                  ready" and one "missing: ..." line per item). When files outside
-                                  the draft differ between --before and --after, it prints
-                                  "evidence changed since the kept round: ..." and one "next: ..."
-                                  line instead, and touches nothing. Each record must
+                                  snapshot that holds the draft --before evaluated); every answer
+                                  says which draft stands ("the draft that stands is ..."); then
+                                  whether the draft is ready ("ready" or "not ready" and one
+                                  "missing: ..." line per item). When files outside the draft
+                                  differ between --before and --after, it prints "evidence changed
+                                  since the kept round: ...", the draft that stands and one
+                                  "next: ..." line instead, and touches nothing. Each record must
                                   name this work folder, its type and the plugin's standard
                                   (version and hash), --after must be of the folder as it is
                                   now (its fingerprint), and an Evaluator record must answer
@@ -621,14 +622,17 @@ async function workCopy(verb, args, { stdout, stderr }, usage) {
 // (bindRecord). The must-pass ids and the type's configuration come from the standard, never from the caller. With
 // --before, the snapshot must hold the draft --before evaluated (the hashes of its draft files), and:
 // - when the evidence (everything but the draft files) differs between --before and the folder now, the two rounds
-//   cannot be compared: it prints "evidence changed since the kept round: ..." and one "next: ..." line, and keeps,
-//   discards and restores nothing;
+//   cannot be compared: it prints "evidence changed since the kept round: ...", the draft that stands and one
+//   "next: ..." line, and keeps, discards and restores nothing;
 // - otherwise "keep: <reason>" or "discard: <reason>"; a discard restores --snapshot's draft files itself.
 // Then "ready" or "not ready: <n> item(s) missing" and one "missing: <id> (<kind>): <fix>" line per item. Exit 0 for
 // any answer, 1 for a refusal, 2 for usage errors and records that are not of this draft and standard; every exit 1
 // or 2 names the next step.
 export const EVIDENCE_CHANGED = "evidence changed since the kept round: files outside the draft (runs, results, figures, other evidence) differ between --before and --after, so the revision is not compared with the kept round; nothing was kept, discarded or restored";
 export const EVIDENCE_NEXT = "next: start again with --after as the kept round, since it is an evaluation of the folder as it is now: snapshot the work folder to a new folder with work snapshot --to, then run revision with --work-dir and --after only";
+// Every answer that exits 0 names the draft that stands, so the skill can quote it at any stop.
+export const AFTER_ONLY_STANDS = "the draft that stands is the one in the work folder, as --after evaluated it";
+export const EVIDENCE_STANDS = "the draft that stands is the one in the work folder, not compared with the kept round";
 const START_AGAIN = "evaluate the work folder as it is now with --save, snapshot it to a new folder with work snapshot --to, then run revision with --work-dir and --after <that record> only";
 async function revision(args, { stdout, stderr }) {
   const usage = "usage: a4e revision --work-dir <dir> --after <file> [--before <file> --snapshot <folder>]";
@@ -662,6 +666,7 @@ async function revision(args, { stdout, stderr }) {
     const print = () => stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
     let readiness;
     if (values["--before"] === undefined) {
+      lines.push(AFTER_ONLY_STANDS);
       readiness = ready(after, typeCfg);
     } else {
       const before = readEvaluation(resolve(values["--before"]), "--before");
@@ -675,7 +680,7 @@ async function revision(args, { stdout, stderr }) {
       }
       // Everything but the draft files must be what --before evaluated, or the two rounds are not comparable.
       if (before.rest !== contentNow.rest) {
-        lines.push(EVIDENCE_CHANGED, EVIDENCE_NEXT);
+        lines.push(EVIDENCE_CHANGED, EVIDENCE_STANDS, EVIDENCE_NEXT);
         print();
         return 0;
       }

@@ -226,7 +226,7 @@ test("a4e revision prints keep or discard, which draft stands and whether it is 
   // A first round has no keep decision.
   const fresh = await noteWork();
   const first = await a4e(["revision", "--work-dir", fresh.dir, "--after", record(fresh.dir, join(fresh.project, "r.json"), evaluated({ score: 1 }))]);
-  assert.equal(first.stdout, "ready\n");
+  assert.equal(first.stdout, "the draft that stands is the one in the work folder, as --after evaluated it\nready\n");
 });
 
 test("a4e revision is bound to the draft: other contribution, other type, stale fingerprint, other standard, missing fields and uncovered checks are refused with their cause", async () => {
@@ -285,7 +285,7 @@ test("evaluate prepare --save on a draft with no type in its frontmatter writes 
   assert.ok(saved.scriptFailures.length > 0, "the missing type is itself a script failure the record carries");
   const decision = await a4e(["revision", "--work-dir", dir, "--after", file]);
   assert.equal(decision.code, 0, decision.stderr);
-  assert.match(decision.stdout, /^not ready: /);
+  assert.match(decision.stdout, /^the draft that stands is the one in the work folder, as --after evaluated it\nnot ready: /);
   // A folder with neither a type nor an a4e.yaml: --save is refused with the true cause, before prepare runs.
   const bare = join(temp(), ID);
   cpSync(VALID_NOTE, bare, { recursive: true });
@@ -784,4 +784,29 @@ test("a discard after which the folder is not the one --before evaluated says so
   assert.match(r.stdout, /^discard: C-S3 passed before and fails now\nrestored \d draft file\(s\)[^\n]*\nthe draft that stands is the one before the revision[^\n]*\nthe folder changed while revision ran, so whether the restored draft is ready is not known\nnext: evaluate the work folder as it is now with --save, snapshot it to a new folder with work snapshot --to, then run revision with --work-dir and --after <that record> only\n$/);
   assert.doesNotMatch(r.stdout, /^(ready|not ready)/m);
   assert.ok(readFileSync(join(dir, "index.md")).equals(kept), "the kept draft is back");
+});
+
+test("every answer of a4e revision that exits 0 has one line naming the draft that stands (fix round 2 of Task 33)", async () => {
+  const { project, dir } = await noteWork();
+  const rounds = join(project, "rounds");
+  mkdirSync(rounds);
+  // --after only: the draft in the work folder, as that record evaluated it.
+  assert.equal((await a4e(["work", "snapshot", dir, "--to", join(rounds, "s1")])).code, 0);
+  const r1 = record(dir, join(rounds, "r1.json"), evaluated({ failing: ["N8"] }));
+  const only = await a4e(["revision", "--work-dir", dir, "--after", r1]);
+  assert.equal(only.code, 0, only.stderr);
+  assert.equal(only.stdout, "the draft that stands is the one in the work folder, as --after evaluated it\nnot ready: 1 item(s) missing\nmissing: N8 (check): N8 fix\n");
+  // Evidence changed: nothing restored; the draft in the work folder stands, not compared with the kept round.
+  mkdirSync(join(dir, "evidence"), { recursive: true });
+  writeFileSync(join(dir, "evidence", "extra-log.txt"), "a log added later\n");
+  const r2 = record(dir, join(rounds, "r2.json"), evaluated({ failing: ["N8"] }));
+  const changed = await a4e(["revision", "--work-dir", dir, "--before", r1, "--snapshot", join(rounds, "s1"), "--after", r2]);
+  assert.equal(changed.code, 0, changed.stderr);
+  const lines = changed.stdout.trimEnd().split("\n");
+  assert.equal(lines.length, 3, changed.stdout);
+  assert.match(lines[0], /^evidence changed since the kept round: /);
+  assert.equal(lines[1], "the draft that stands is the one in the work folder, not compared with the kept round");
+  assert.match(lines[2], /^next: /);
+  // Keep, discard and the folder-changed discard already name it (pinned above); each answer names it once.
+  for (const out of [only.stdout, changed.stdout]) assert.equal(out.match(/^the draft that stands is /gm).length, 1);
 });

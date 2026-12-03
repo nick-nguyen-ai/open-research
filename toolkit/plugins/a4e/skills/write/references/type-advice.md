@@ -32,7 +32,7 @@ Never agree to a type to please the person, and never refuse to draft because th
 
 ## When the type is not available
 
-When the type that fits best is not available in this version, check before you stop whether the evidence also supports an available type, by the same boundary questions. If it does, say so once and offer it: "Your before and after measurement also supports a Note on its main finding, which this version offers, and a Note can be upgraded later." The person decides. If they keep the type that is not available, `work init` prints the standard's message (SKILL.md step 2): show that line, do not write your own wording of it, and stop.
+When the type that fits best is not available in this version, check before you stop whether the evidence also supports an available type, by the same boundary questions. If it does, say so once and offer it: "Your before and after measurement also supports a Note on its main finding, which this version offers, and a Note can be upgraded later." The person decides. When their request already declined that type, do not offer it again and ask nothing: go on to `work init`. If they keep the type that is not available, `work init` prints the standard's message (SKILL.md step 2): show that line, do not write your own wording of it, and stop.
 
 ## Upgrade paths
 
