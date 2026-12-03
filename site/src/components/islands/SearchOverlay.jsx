@@ -21,7 +21,7 @@ export default function SearchOverlay() {
         const n = Object.values(entry.languages ?? {}).reduce((sum, l) => sum + (l.page_count ?? 0), 0);
         setIndexed(n);
       })
-      .catch(() => {}); // dev server: entry json only exists after a full build — omit the count line
+      .catch(() => {}); // dev server: entry json only exists after a full build - omit the count line
     try {
       const pf = await import(/* @vite-ignore */ "/pagefind/pagefind.js");
       await pf.init();
@@ -99,7 +99,7 @@ export default function SearchOverlay() {
           <button className="kbd" type="button" onClick={() => setOpen(false)}>esc</button>
         </div>
         {status === "unavailable" && (
-          <p className="smsg">Search index not built — run <code>npm run build -w site</code> and serve <code>dist/</code>.</p>
+          <p className="smsg">Search index not built - run <code>npm run build -w site</code> and serve <code>dist/</code>.</p>
         )}
         <div id="sh-listbox" role="listbox" ref={listRef}>
           {results.map((r, i) => (

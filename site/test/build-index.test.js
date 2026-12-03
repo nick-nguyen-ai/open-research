@@ -25,7 +25,7 @@ test("chunk ids are unique: an H2 '## Summary' gets -2 next to the frontmatter #
   const corpus = chunkContent(loadContent(root));
   const ids = corpus.map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length);
-  // reranker-demo's body opens with "## Summary" — it must not collide with
+  // reranker-demo's body opens with "## Summary" - it must not collide with
   // the frontmatter summary chunk.
   assert.ok(ids.includes("reranker-demo#summary"));
   assert.ok(ids.includes("reranker-demo#summary-2"));

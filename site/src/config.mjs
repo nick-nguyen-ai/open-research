@@ -5,7 +5,7 @@
 // Path resolution note (deviation from the brief's literal `import.meta.url`-relative
 // snippet): Astro/Vite inlines this module's code into a page-rendering chunk under
 // site/dist/chunks/ during `astro build`, so import.meta.url points at the chunk's
-// emitted location, not this source file's location — "../../platform.config.json"
+// emitted location, not this source file's location - "../../platform.config.json"
 // then resolves to site/platform.config.json (ENOENT), breaking `npm run build -w site`.
 // process.cwd() is bundler-proof here because both `node --test` and `astro build` are
 // always invoked with cwd = site/ (see repo constraints), so the repo root is always

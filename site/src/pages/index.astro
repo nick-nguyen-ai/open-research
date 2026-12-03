@@ -17,7 +17,7 @@ const proof = featured ?? cards[0] ?? null;
 const latest = cards.filter((c) => c.replications > 0 && c.slug !== featured?.slug).slice(0, 3);
 
 // The evidence specimen is real: heading-aware-chunking's live records,
-// including the partial — the honesty is the pitch.
+// including the partial - the honesty is the pitch.
 const ev = evidence["heading-aware-chunking"] ?? { replications: [], adoptions: [] };
 const OUTCOME = { replicated: "Verified", partial: "Partial", failed: "Failed", active: "Active", trialing: "Trialing" };
 const specimen = [
@@ -97,10 +97,10 @@ const steps = [
       <div class="rv lsec-head"><span class="caps" style="color: var(--oxblood)">The culture</span></div>
       <div class="proofgrid">
         <div class="proofcopy">
-          <h2 class="rv font-display lsec-title">Proof, not promises —<br /><em>including the proofs that failed.</em></h2>
+          <h2 class="rv font-display lsec-title">Proof, not promises:<br /><em>including the proofs that failed.</em></h2>
           <p class="rv pc">Replications earn as much standing as authorship, and negative results stay published.
             When our own rerun of heading-aware chunking came back at parity, it went up as
-            <b>partial</b> — the recall gain didn't transfer, the 66% smaller index did.
+            <b>partial</b> - the recall gain didn't transfer, the 66% smaller index did.
             That page is still live. That's the point.</p>
           <a class="rv step-link caps" href="/contributions/heading-aware-chunking">See its evidence panel →</a>
         </div>
@@ -126,7 +126,7 @@ const steps = [
       <div class="tkgrid">
         <div>
           <h2 class="rv font-display lsec-title">The whole loop runs from <em>Claude Code.</em></h2>
-          <p class="rv pc">Five instruction-only skills — no API keys, no provider lock-in. Read a paper properly,
+          <p class="rv pc">Five instruction-only skills - no API keys, no provider lock-in. Read a paper properly,
             turn a rerun into a replication record, get an advisory review, publish as a pull request.</p>
           <a class="rv step-link caps" href="/toolkit">See it in action →</a>
         </div>
@@ -147,7 +147,7 @@ const steps = [
         <div>
           <h2 class="rv font-display lsec-title">Verifying earns like <em>authoring.</em></h2>
           <p class="rv pc">Rank is weighted to what other teams confirmed: independent replications, adoption in
-            real pipelines, measured deltas. Same-team replications score zero — the rules are non-gameable
+            real pipelines, measured deltas. Same-team replications score zero - the rules are non-gameable
             and public.</p>
           <a class="rv step-link caps" href="/arena">See the full boards →</a>
         </div>

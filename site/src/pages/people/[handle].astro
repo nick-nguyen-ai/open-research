@@ -10,7 +10,7 @@ export function getStaticPaths() {
 }
 const { p } = Astro.props;
 ---
-<Base title={`${p.name} · OpenResearch`} description={`${p.name} — contributor profile`}>
+<Base title={`${p.name} · OpenResearch`} description={`${p.name}, contributor profile`}>
   <main class="max-w-[1080px] mx-auto px-6 pt-8">
     <Masthead active="arena" />
 
@@ -58,7 +58,7 @@ const { p } = Astro.props;
         {p.received.map((e) => (
           <a class="prow" href={`/contributions/${e.slug}`}>
             <span class="who"><span class={e.kind === "adoption" ? "seal" : "stamp"}>{e.kind}</span> {e.title}</span>
-            <span class="meta">{e.by} — {e.note}</span>
+            <span class="meta">{e.by} - {e.note}</span>
           </a>
         ))}
       </section>

@@ -15,7 +15,7 @@ const empty = digest.contributions.length === 0 && digest.replications.length ==
         The last seven days on the record.
       </h1>
       <p style="color: var(--slate); margin: 0;">
-        Window {fmtDate(digest.window.start, "full")} — {fmtDate(digest.window.end, "full")}. Built on demand; the weekly
+        Window {fmtDate(digest.window.start, "full")} to {fmtDate(digest.window.end, "full")}. Built on demand; the weekly
         cadence is the CI cron's job when deployed.
       </p>
     </section>

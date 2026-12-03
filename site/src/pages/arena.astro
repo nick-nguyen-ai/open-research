@@ -65,7 +65,7 @@ const rankClass = (i) => (i < 3 ? "rank top" : "rank");
           <div class="row">
             <span class={rankClass(i)}>{i + 1}</span>
             <span class="who">{r.team}</span>
-            <span class="team">{r.division ?? "—"} · {r.members.length} member{r.members.length === 1 ? "" : "s"}</span>
+            <span class="team">{r.division ?? "-"} · {r.members.length} member{r.members.length === 1 ? "" : "s"}</span>
             <span class="num score">{r.score}</span>
           </div>
         ))}
@@ -90,11 +90,11 @@ const rankClass = (i) => (i < 3 ? "rank top" : "rank");
       <p class="sl">Transparency is the anti-gaming device. Points per person:</p>
       <ul class="sl">
         <li><b>+10</b> - you published a contribution (any type).</li>
-        <li><b>+15</b> — another team replicated your contribution (the strongest signal).</li>
-        <li><b>+12</b> — you replicated another team's contribution (reviewing earns like authoring).</li>
-        <li><b>+8</b> — a team adopted your contribution (active or trialing); <b>+4</b> more if they recorded a measured impact.</li>
-        <li><b>+3</b> — someone endorsed your contribution.</li>
-        <li><b>0</b> — same-team replications, and retired adoptions (non-gameable rules).</li>
+        <li><b>+15</b>: another team replicated your contribution (the strongest signal).</li>
+        <li><b>+12</b>: you replicated another team's contribution (reviewing earns like authoring).</li>
+        <li><b>+8</b>: a team adopted your contribution (active or trialing); <b>+4</b> more if they recorded a measured impact.</li>
+        <li><b>+3</b>: someone endorsed your contribution.</li>
+        <li><b>0</b>: same-team replications, and retired adoptions (non-gameable rules).</li>
       </ul>
       <p class="sl">Team scores sum member points attributed while on that team; divisions roll up team scores.
         Ties break by replication count, then alphabetically. Weights are tunable; the inputs are frozen.</p>
@@ -131,7 +131,7 @@ const rankClass = (i) => (i < 3 ? "rank top" : "rank");
   #tab-individuals:checked ~ .board[data-board="individuals"],
   #tab-teams:checked ~ .board[data-board="teams"],
   #tab-divisions:checked ~ .board[data-board="divisions"] { display: block; }
-  .tablab:focus-visible { outline: 2px solid var(--oxblood); outline-offset: 2px; } /* inert: labels aren't focusable, radio is visually hidden — kept as documentation of intent */
+  .tablab:focus-visible { outline: 2px solid var(--oxblood); outline-offset: 2px; } /* inert: labels aren't focusable, radio is visually hidden - kept as documentation of intent */
   #tab-individuals:focus-visible ~ label[for="tab-individuals"],
   #tab-teams:focus-visible ~ label[for="tab-teams"],
   #tab-divisions:focus-visible ~ label[for="tab-divisions"] { outline: 2px solid var(--oxblood); outline-offset: 2px; }

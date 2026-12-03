@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { deriveArena, buildScoreModel } from "../scripts/derive.mjs";
 
-// Minimal content builder — mirrors the loader's shape.
+// Minimal content builder - mirrors the loader's shape.
 function contrib(id, authors, { lifecycle = "published", title = id, type = "note" } = {}) {
   return { dirName: id, dir: `/x/${id}`, file: `/x/${id}/index.md`,
     frontmatter: { id, title, type, lifecycle, authors }, body: "", raw: "" };

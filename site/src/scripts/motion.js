@@ -95,7 +95,7 @@ document.addEventListener("click", async (e) => {
       const prev = copy.textContent;
       copy.textContent = "Copied";
       setTimeout(() => { copy.textContent = prev; }, 1500);
-    } catch { /* clipboard unavailable (http/no permission) — leave button as-is */ }
+    } catch { /* clipboard unavailable (http/no permission) - leave button as-is */ }
   }
 });
 
