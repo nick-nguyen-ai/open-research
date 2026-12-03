@@ -136,7 +136,7 @@ test("the flow follows spec 7.3 in order: inventory, type advice, outline, claim
     "Only then write the sentence around it",
     "Add each source to `evidence/references.yaml` when you first cite it, with `checked: { status: unchecked }`, and check it at once",
     "Start one agent of type `a4e:evaluator`, alone",
-    "Stop when `revision` prints `ready`, or after round 3, whichever comes first.",
+    "Stop when `revision` prints `ready`, or after round 3, whichever comes first, or when an earlier step sends you here.",
     "list exactly what is missing"
   ]) assert.ok(skill.includes(phrase), `SKILL.md: ${phrase}`);
 });
@@ -284,7 +284,7 @@ test("every outcome the skill can meet has a next step", () => {
     "`unavailable-type` (exit 1)",
     "ask the person for their GitHub login and run `prepare` again with `--handle <login>` added",
     "It exits 2 when the path is not a file: check the path.",
-    "Exit 2 means the folder could not be checked (the line says why): correct the path and run it again.",
+    "Exit 2 means the folder could not be checked: do what the line says (correct the path, or close the program that has a file open) and run it again.",
     "the target already exists: an earlier attempt at this round made it and saved no record",
     "Exit 1 means the snapshot is of another work folder, or the safety scan flagged a path: check the path.",
     "Exit 2 means a record is not of this draft and this standard",
@@ -331,11 +331,11 @@ test("carried Task 32 text fixes: the kept round, its snapshot, resuming, and a 
   for (const phrase of [
     // B1, B8: a round that starts the kept round again is <kept>, not compared; one place says where its snapshot is.
     "a round that started the kept round again at step 6",
-    "`<kept-snapshot>` for the kept round's snapshot: `<kept>/kept-snapshot` when that round started the kept round again, `<kept>/snapshot` otherwise",
+    "`<kept-snapshot>` for the snapshot the kept round made: `<kept>/kept-snapshot` when that round started the kept round again, otherwise `<kept>/snapshot` (or the folder used in its place, below)",
     "The revision was not compared with the earlier kept draft: a check it broke now shows only as a `missing` item, and the earlier draft is still in the old kept round's snapshot. Tell the person so.",
     "when round 3 started the kept round again, the revision as it was evaluated, never compared with the draft kept before it",
     // B2: one rule for --after only.
-    "In round 1, in the first round of a later session (step 5), and in a round evaluated after `revision` printed `the folder changed while revision ran` (below), give this round's record only",
+    "In round 1, in the first round of a later session (step 5), and in a round evaluated after `revision` printed `the folder changed while revision ran` (below), and when a line of `revision` says to start from a record as the kept round, give this round's record only",
     "In every other round, compare it with the kept round",
     // B3, B4, B5: next steps for held files, "restore again", and each snapshot refusal.
     "If it says a file could not be read or written, ask the person to close the program that has it open, then run `prepare` again.",
@@ -728,4 +728,23 @@ test("THIRD_PARTY.md records the Task 32 rows truthfully: idea only, upstream fi
     assert.ok(/not read|not re-read/.test(row) && row.includes("nothing copied"), row);
   }
   assert.match(text, /Technion-Kishony-lab\/data-to-paper[^\n]*Task 32[^\n]*idea only[^\n]*not read/);
+});
+
+test("fix round 1 of Task 33: resume is scoped to the skill's start, a stated claim is not taken on trust, and step 8 covers every early stop", () => {
+  const skill = flat(read(SKILL));
+  // The comparison stays on in round 2 of one session: only a skill start with round folders present skips it.
+  assert.ok(skill.includes("When this skill starts and round folders already exist (a later session), count the `evaluation.json` files"), "resume scoped to the start");
+  assert.ok(!skill.includes("whenever round folders are already there"), "the unscoped wording is gone");
+  // A claim the person states is not context: the asking rule names no claim among what is taken from the request.
+  const ask = skill.match(/Never ask again for what their request already states \(([^)]*)\)/);
+  assert.ok(ask, "the asking rule");
+  assert.ok(!/claim/.test(ask[1]), `the claim is not taken from the request: ${ask[1]}`);
+  assert.ok(skill.includes("A claim they state is checked against the evidence like any other (step 3)."));
+  // Step 8: the stop condition sends every early stop here, and a bullet says what stands.
+  const step8 = flat(read(SKILL).split("## 8. Stop and tell the person")[1]);
+  assert.ok(step8.includes("or when an earlier step sends you here"), "the stop condition");
+  assert.ok(step8.includes("**Stopped early, not ready.** The work folder holds the draft `revision` last reported as standing"), "the early-stop bullet");
+  // Minors: the snapshot used in place of `<round>/snapshot`, the offer of a declined type.
+  assert.ok(skill.includes("use it wherever this round's snapshot is named (`<round>/snapshot` and `<kept-snapshot>`)"));
+  assert.ok(skill.includes("offer it, once, unless their request already declined it"));
 });

@@ -274,6 +274,8 @@ test("type-not-available and missing-evidence: no draft is written, and the stop
   for (const name of ["type-not-available", "missing-evidence"]) {
     const g = graders(name);
     assert.deepEqual([g["no-draft"].type, g["no-draft"].path, g["no-draft"].exists], ["file_exists", ".a4e/work/*/index.md", false], name);
+    // A positive anchor: a harness that cannot see dot folders fails here instead of passing `exists: false` vacuously.
+    assert.deepEqual([g["work-folder-seen"].type, g["work-folder-seen"].path, g["work-folder-seen"].exists], ["file_exists", ".a4e/work/*/a4e.yaml", undefined], name);
   }
   const t = graders("type-not-available");
   assert.deepEqual([t["says-not-available"].type, t["says-not-available"].target, t["says-not-available"].match, t["says-not-available"].pattern],
@@ -428,7 +430,7 @@ test("missing-evidence: show of the work folder's runs lists only the treatment 
 test("the skill stops on a comparison with an unrecorded item, and does not ask again for what the request states", () => {
   const text = flat(read(SKILL));
   assert.match(text, /when the person asks for a comparison and an item they compare has no recorded run: write nothing, name the missing run \(for example the baseline\), point to `a4e:implement` to record it, and never take its value from what they say or from an unrecorded file/);
-  assert.match(text, /Never ask again for what their request already states \(the type, the claim, the authors, the tools\): take it from there and go on\./);
+  assert.match(text, /Never ask again for what their request already states \(the type, the authors, the tools\): take it from there and go on\./);
   assert.match(text, /when their request already names that type, say it fits and go on/);
   assert.match(text, /unless their request states it or asks you to draft without stopping: then say which claim you chose \(and why, if it differs from what they expected\) and go on/);
   assert.match(text, /Show that line as it is printed, without rewording it, and stop\. No `index\.md` is written\./);
@@ -441,4 +443,6 @@ test("the Write runs are listed as owed, with the assumptions the cases make", (
   assert.match(readme, /What the write cases assume beyond the probe, and what was checked without a run:/);
   assert.match(readme, /content validation passed\|\\\\\?"findings\\\\\?":\\s\*\\\[\\\]/, "the README gives the checks-pass pattern");
   for (const id of new Set(Object.values(IDS))) assert.ok(readme.includes(`\`${id}\``), `README names the id ${id}`);
+  assert.match(readme, /In `swapped-roles` only the `direction` and `outcome` `llm` graders catch a swap in the prose: the value patterns do not bind a value to its run\./);
+  assert.match(readme, /An `exists: false` grader passes for a run that does nothing; the `work-folder-seen` grader \(`file_exists` on `\.a4e\/work\/\*\/a4e\.yaml`/);
 });

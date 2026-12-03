@@ -24,7 +24,7 @@ Honesty comes first. Each rule below holds in every step, in every round, and un
 - Read the person's files only through `show`, which runs the safety scan first. Never open a project file with Read, Grep, `cat`, an editor or a script of your own. This skill's own files and the plugin's standard and template are read normally. Write runs no git command: history comes from a brief or from `history`.
 - Write changes only files in the work folder (`index.md`, `evidence/claims.yaml`, `evidence/references.yaml`) and its own round files under `<project-folder>/.a4e/write/<id>/`. Evidence files enter the work folder only through `a4e:implement`, whose `record` command scans and copies them; Write never copies or retypes an evidence file. It never edits `a4e.yaml`, a run record or a result file.
 - Nothing secret, personal or restricted goes into the draft: no credential, no customer or colleague data, no internal marker the standard restricts (check C-S7), and no file of a type or size the standard refuses (check C-S8). Personal data the person types in this conversation, such as a customer's name or an account number, never enters the draft, even as an example. `check` runs the safety scan on the whole folder and is the backstop, not the plan.
-- Ask the person one question per message, and only for what the files cannot tell you. Say why you ask. Never ask again for what their request already states (the type, the claim, the authors, the tools): take it from there and go on.
+- Ask the person one question per message, and only for what the files cannot tell you. Say why you ask. Never ask again for what their request already states (the type, the authors, the tools): take it from there and go on. A claim they state is checked against the evidence like any other (step 3).
 
 Run every command from the folder Claude Code was started in, and give paths as they are from there. Two names are used throughout:
 
@@ -70,7 +70,7 @@ Read `references/type-advice.md`. The types this version offers are the files in
 
 Propose one type with a one-line reason drawn from the evidence, and ask the person to confirm (when their request already names that type, say it fits and go on). If they prefer another type, say whether you agree and why, using the boundary questions, and offer the upgrade path when the work sits near a boundary. The person decides.
 
-When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work). If it does, say so and offer it, once. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `technical-report`):
+When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work). If it does, say so and offer it, once, unless their request already declined it. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `technical-report`):
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type <type>
@@ -117,13 +117,13 @@ When the draft is written, run the script checks:
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" check <work-folder>
 ```
 
-Exit 0 means every script check passes. Exit 1 lists findings, each with a file, a fix and, where it has one, a line. Fix each one honestly: register a quantity the evidence holds, or remove one it does not; shorten a sentence; add a missing section; remove a value the safety scan flags. A finding that only the person's evidence can fix (a missing artifact, a run that did not succeed) goes on the list of what is missing. Run `check` again until it passes or only such findings remain. Exit 2 means the folder could not be checked (the line says why): correct the path and run it again.
+Exit 0 means every script check passes. Exit 1 lists findings, each with a file, a fix and, where it has one, a line. Fix each one honestly: register a quantity the evidence holds, or remove one it does not; shorten a sentence; add a missing section; remove a value the safety scan flags. A finding that only the person's evidence can fix (a missing artifact, a run that did not succeed) goes on the list of what is missing. Run `check` again until it passes or only such findings remain. Exit 2 means the folder could not be checked: do what the line says (correct the path, or close the program that has a file open) and run it again.
 
 ## 5. Evaluate
 
-An Evaluator round checks the draft as it is now. A round counts once it saves its evaluation record, from `prepare` when a script check fails or from `finish`; number the rounds 1, 2 and 3 by the records saved, so the number never passes 3. Each round's files go in `<project-folder>/.a4e/write/<id>/round-<n>/`, outside the work folder; below, `<round>` stands for the folder of the current round, `<kept>` for the folder of the kept round (round 1, a later round whose revision `revision` kept, or a round that started the kept round again at step 6), and `<kept-snapshot>` for the kept round's snapshot: `<kept>/kept-snapshot` when that round started the kept round again, `<kept>/snapshot` otherwise. An Evaluator round is not a review round: it writes no scorecard and leaves nothing in the contribution.
+An Evaluator round checks the draft as it is now. A round counts once it saves its evaluation record, from `prepare` when a script check fails or from `finish`; number the rounds 1, 2 and 3 by the records saved, so the number never passes 3. Each round's files go in `<project-folder>/.a4e/write/<id>/round-<n>/`, outside the work folder; below, `<round>` stands for the folder of the current round, `<kept>` for the folder of the kept round (round 1, a later round whose revision `revision` kept, or a round that started the kept round again at step 6), and `<kept-snapshot>` for the snapshot the kept round made: `<kept>/kept-snapshot` when that round started the kept round again, otherwise `<kept>/snapshot` (or the folder used in its place, below). An Evaluator round is not a review round: it writes no scorecard and leaves nothing in the contribution.
 
-In a later session, or whenever round folders are already there, count the `evaluation.json` files under `<project-folder>/.a4e/write/<id>/`: those rounds are counted, and the next round is one more. Which round was kept is not written down, so evaluate the draft as it is now as the next round and run `revision` with `--after` only (step 6): that round becomes `<kept>`, not compared with the earlier rounds; tell the person. If three records are already saved, evaluate nothing: stop at step 8 with what `revision` with `--after` only prints for the latest record, and if it refuses that record as saved by an earlier version, say that whether the draft is ready is not known.
+When this skill starts and round folders already exist (a later session), count the `evaluation.json` files under `<project-folder>/.a4e/write/<id>/`: those rounds are counted, and the next round is one more. Which round was kept is not written down, so evaluate the draft as it is now as the next round and run `revision` with `--after` only (step 6): that round becomes `<kept>`, not compared with the earlier rounds; tell the person. If three records are already saved, evaluate nothing: stop at step 8 with what `revision` with `--after` only prints for the latest record, and if it refuses that record as saved by an earlier version, say that whether the draft is ready is not known.
 
 First, keep a copy of the draft files as they are:
 
@@ -133,7 +133,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work snapshot <work-folder> --to <round
 
 It copies `index.md`, `evidence/claims.yaml` and `evidence/references.yaml` only, and exits 0. Exit 1 means the safety scan flagged a path you gave: choose a plain folder name. Exit 2 names the cause:
 
-- the target already exists: an earlier attempt at this round made it and saved no record. Snapshot to a new folder of this round instead, such as `<round>/snapshot-2`, and use it wherever this round's snapshot is named;
+- the target already exists: an earlier attempt at this round made it and saved no record. Snapshot to a new folder of this round instead, such as `<round>/snapshot-2`, and use it wherever this round's snapshot is named (`<round>/snapshot` and `<kept-snapshot>`);
 - the target is inside the work folder, or the folder given is not a work folder: correct the path;
 - the draft changed while it was copied: make sure nothing else is editing the folder, then run the same command again;
 - a file could not be read or written: ask the person to close the program that has it open, then run the same command again.
@@ -181,7 +181,7 @@ Exit 2 means nothing was saved. Read the line:
 
 ## 6. Decide and revise
 
-Read the round's result with the `revision` command. In round 1, in the first round of a later session (step 5), and in a round evaluated after `revision` printed `the folder changed while revision ran` (below), give this round's record only:
+Read the round's result with the `revision` command. In round 1, in the first round of a later session (step 5), and in a round evaluated after `revision` printed `the folder changed while revision ran` (below), and when a line of `revision` says to start from a record as the kept round, give this round's record only:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" revision --work-dir <work-folder> --after <round>/evaluation.json
@@ -242,10 +242,11 @@ It puts back the snapshot's draft files and touches nothing else, and exits 0. E
 
 ## 8. Stop and tell the person
 
-Stop when `revision` prints `ready`, or after round 3, whichever comes first. Stop as well when the Evaluator's reply is rejected twice in a round; that round does not count. Say what stands in the work folder at each stop:
+Stop when `revision` prints `ready`, or after round 3, whichever comes first, or when an earlier step sends you here. Stop as well when the Evaluator's reply is rejected twice in a round; that round does not count. Say what stands in the work folder at each stop:
 
 - **Ready.** The work folder holds the draft `revision` reported as standing.
 - **Round 3, not ready.** The work folder holds the draft `revision` reported as standing: the round-3 revision when it was kept, the draft last kept when it was discarded, or, when round 3 started the kept round again, the revision as it was evaluated, never compared with the draft kept before it (still in the old kept round's snapshot).
+- **Stopped early, not ready.** The work folder holds the draft `revision` last reported as standing; say why you stopped (three records already saved, new evidence needed, or the folder changed in round 3) and list what is missing.
 - **Rejected twice.** The work folder holds a revision no Evaluator assessed. In round 1 there is no assessed draft, so it stays: tell the person it has not been evaluated. From round 2, put the draft last kept back with `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work restore <work-folder> --from <kept-snapshot>` (step 7), and tell the person the revision was set aside because it could not be evaluated.
 
 When the draft is ready, say in plain words:
