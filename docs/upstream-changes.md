@@ -742,3 +742,15 @@ Three rules govern this file:
 1. Copy the files.
 2. A caller that parses `revision` output by line position skips lines starting `the draft that stands is `.
 **Check:** `npm test` passes.
+
+## 2026-12-03 - Carried review fixes from Task 33
+**What and why:** review fixes carried into Task 34. No change under `standard/`, so no release.
+- **`a4e revision`**: after a discard whose restore ran, when the folder then differs from the one `--before` evaluated, the stands line is now `the draft that stands is the one in the work folder now, which changed after the draft before the revision (--before) was put back; no evaluation covers it` (exported as `RESTORED_CHANGED_STANDS`), in place of the line saying the draft before the revision is back. The folder-changed and `next:` lines are unchanged.
+- **Write skill, step 8**: "Not known" also covers a stop with no `revision` output (the Evaluator's reply rejected twice in round 1), and quotes a reason line only when there is one. When three records are already saved, a refusal's advice to evaluate again is not passed on: a new evaluation is past the limit of three for this draft, and the person can take the draft to `a4e:review` or improve it themselves.
+- **Correction to the entry "Write skill evaluation set"**: the asking rule lists the type, the authors and the tools, not the claim. A claim the person states is checked against the evidence like any other (fix round 1 of Task 33). This file is append-only, so the earlier entry stays as written.
+**Contracts affected:** `revision` stdout in the discard-then-folder-changed answer.
+**Files:** `docs/upstream-changes.md`, `toolkit/plugins/a4e/{bin/a4e.mjs,skills/write/SKILL.md,test/write-lib.test.js,test/write-skill.test.js}`
+**Porting steps:**
+1. Copy the files.
+2. A caller matching the old stands line in that answer matches `RESTORED_CHANGED_STANDS`.
+**Check:** `npm test` passes.

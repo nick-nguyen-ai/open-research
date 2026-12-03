@@ -246,7 +246,7 @@ Stop when `revision` prints `ready`, after round 3, or when an earlier step send
 
 - **Ready**: it printed `ready`.
 - **Not ready**: it printed `missing:` lines; list them as below.
-- **Not known**: it printed neither (it exited 2, or a line says readiness is not known): say that whether the draft is ready is not known, and quote the line that says why.
+- **Not known**: it printed neither (it exited 2, or a line says readiness is not known), or no `revision` ran (the Evaluator's reply was rejected twice in round 1): say that whether the draft is ready is not known, and quote the line that says why, if there is one. When three records are already saved, a new evaluation is past the limit of three for this draft, so quote the reason but never a line's advice to evaluate again, and say the person can take the draft as it is to `a4e:review`, or improve it themselves.
 
 Add in one clause why you stopped (round 3 reached, only new evidence would help, the folder changed, three records already saved). Say what stands by quoting that output's `the draft that stands is ...` line; if it has none, say plainly that the work folder holds a draft no Evaluator assessed as it is now. If the draft was edited after that output (for example a revision made before a stop at `prepare`), put the draft last kept back with `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work restore <work-folder> --from <kept-snapshot>` (step 7) and say so; never call an edited draft evaluated.
 

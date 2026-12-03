@@ -633,6 +633,7 @@ export const EVIDENCE_NEXT = "next: start again with --after as the kept round, 
 // Every answer that exits 0 names the draft that stands, so the skill can quote it at any stop.
 export const AFTER_ONLY_STANDS = "the draft that stands is the one in the work folder, as --after evaluated it";
 export const EVIDENCE_STANDS = "the draft that stands is the one in the work folder, not compared with the kept round";
+export const RESTORED_CHANGED_STANDS = "the draft that stands is the one in the work folder now, which changed after the draft before the revision (--before) was put back; no evaluation covers it";
 const START_AGAIN = "evaluate the work folder as it is now with --save, snapshot it to a new folder with work snapshot --to, then run revision with --work-dir and --after <that record> only";
 async function revision(args, { stdout, stderr }) {
   const usage = "usage: a4e revision --work-dir <dir> --after <file> [--before <file> --snapshot <folder>]";
@@ -702,14 +703,15 @@ async function revision(args, { stdout, stderr }) {
           }
           throw new WriteError(`${stillIn}: ${err.message}; fix that and run the same revision command again`);
         }
-        lines.push("the draft that stands is the one before the revision (--before), now back in the work folder");
         // The restored draft is what --before evaluated and the evidence was the same, so the folder is the one
-        // --before evaluated, unless something changed it while the command ran.
+        // --before evaluated, unless something changed it while the command ran. Then the stands line claims only
+        // what is known: the draft was put back, and the folder changed after that.
         if (fingerprintOrNull(checks, dir) !== before.fingerprint) {
-          lines.push("the folder changed while revision ran, so whether the restored draft is ready is not known", `next: ${START_AGAIN}`);
+          lines.push(RESTORED_CHANGED_STANDS, "the folder changed while revision ran, so whether the restored draft is ready is not known", `next: ${START_AGAIN}`);
           print();
           return 0;
         }
+        lines.push("the draft that stands is the one before the revision (--before), now back in the work folder");
         readiness = ready(before, typeCfg);
       }
     }

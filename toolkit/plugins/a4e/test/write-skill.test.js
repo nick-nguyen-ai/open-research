@@ -755,7 +755,7 @@ test("fix round 2 of Task 33: step 8 keys on the last revision output, routing s
     "What you tell the person rests on the last `revision` output only:",
     "- **Ready**: it printed `ready`.",
     "- **Not ready**: it printed `missing:` lines; list them as below.",
-    "- **Not known**: it printed neither (it exited 2, or a line says readiness is not known): say that whether the draft is ready is not known, and quote the line that says why.",
+    "- **Not known**: it printed neither (it exited 2, or a line says readiness is not known), or no `revision` ran (the Evaluator's reply was rejected twice in round 1): say that whether the draft is ready is not known, and quote the line that says why, if there is one.",
     "Add in one clause why you stopped (round 3 reached, only new evidence would help, the folder changed, three records already saved).",
     "Say what stands by quoting that output's `the draft that stands is ...` line; if it has none, say plainly that the work folder holds a draft no Evaluator assessed as it is now.",
     "never call an edited draft evaluated",
@@ -778,4 +778,14 @@ test("fix round 2 of Task 33: step 8 keys on the last revision output, routing s
   assert.ok(body.includes("It replaces `<round>/snapshot`, this round's own snapshot, and becomes `<kept-snapshot>` only if this round becomes `<kept>`; this round's `revision` still takes the kept round's snapshot"));
   // The declined-offer exception in type-advice.md, as in SKILL.md step 2.
   assert.ok(flat(read(ADVICE)).includes("When their request already declined that type, do not offer it again and ask nothing: go on to `work init`."));
+});
+
+test("carried Task 33 fixes: past three records a refusal's advice to evaluate again is not passed on, and the folder-changed discard claims no restored draft", () => {
+  const step8 = flat(read(SKILL).split("## 8. Stop and tell the person")[1]);
+  // A refusal of the latest of three records names "evaluate the work folder again": the skill will not take it.
+  assert.ok(read("lib/write.mjs").includes("evaluate the work folder again with --save"), "the refusal line exists");
+  assert.ok(step8.includes("When three records are already saved, a new evaluation is past the limit of three for this draft, so quote the reason but never a line's advice to evaluate again, and say the person can take the draft as it is to `a4e:review`, or improve it themselves."));
+  // The stands line after a discard in a folder that changed is the command's own, weaker one.
+  const bin = read("bin/a4e.mjs");
+  assert.ok(bin.includes("the draft that stands is the one in the work folder now, which changed after the draft before the revision (--before) was put back; no evaluation covers it"));
 });

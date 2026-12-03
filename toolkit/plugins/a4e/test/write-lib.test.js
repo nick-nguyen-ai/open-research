@@ -781,8 +781,12 @@ test("a discard after which the folder is not the one --before evaluated says so
   const after = record(dir, join(project, "r2.json"), scriptsFailed("C-S3"));
   const r = await a4e(["revision", "--work-dir", dir, "--before", before, "--snapshot", snap, "--after", after]);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^discard: C-S3 passed before and fails now\nrestored \d draft file\(s\)[^\n]*\nthe draft that stands is the one before the revision[^\n]*\nthe folder changed while revision ran, so whether the restored draft is ready is not known\nnext: evaluate the work folder as it is now with --save, snapshot it to a new folder with work snapshot --to, then run revision with --work-dir and --after <that record> only\n$/);
+  // The draft before the revision was put back, but the folder changed after that, so the stands line claims no more
+  // than that (carried fix 1 of Task 33).
+  assert.match(r.stdout, /^discard: C-S3 passed before and fails now\nrestored \d draft file\(s\)[^\n]*\nthe draft that stands is the one in the work folder now, which changed after the draft before the revision \(--before\) was put back; no evaluation covers it\nthe folder changed while revision ran, so whether the restored draft is ready is not known\nnext: evaluate the work folder as it is now with --save, snapshot it to a new folder with work snapshot --to, then run revision with --work-dir and --after <that record> only\n$/);
   assert.doesNotMatch(r.stdout, /^(ready|not ready)/m);
+  assert.doesNotMatch(r.stdout, /now back in the work folder/);
+  assert.equal(r.stdout.match(/^the draft that stands is /gm).length, 1);
   assert.ok(readFileSync(join(dir, "index.md")).equals(kept), "the kept draft is back");
 });
 
