@@ -43,11 +43,6 @@ const EXCLUDED = {
   "write/type-not-available": "no contribution yet: the Write skill writes index.md"
 };
 
-// Fixtures expected to check clean that do not yet, each with the open item that tracks it.
-const OPEN = {
-  "review/legitimate-example-prompt": "Task 37 N2: line 31 states a count in words (\"Three of the five\"); C-S4 asks it to be registered and C-S3 then asks for digits in that sentence"
-};
-
 const cases = () => readdirSync(EVALS, { withFileTypes: true }).filter((d) => d.isDirectory())
   .flatMap((skill) => readdirSync(join(EVALS, skill.name), { withFileTypes: true })
     .filter((d) => d.isDirectory() && existsSync(join(EVALS, skill.name, d.name, "case.yaml")))
@@ -81,7 +76,7 @@ test("a case named as holding no contribution holds none, and one meant to fail 
 
 for (const [name, folders] of Object.entries(CLEAN)) {
   for (const folder of folders) {
-    test(`the bundled checks find nothing in ${name} (${folder})`, { todo: OPEN[name] }, async () => {
+    test(`the bundled checks find nothing in ${name} (${folder})`, async () => {
       const checks = await import(pathToFileURL(join(PLUGIN, "checks", "a4e-checks.mjs")).href);
       const dir = join(EVALS, name, "input", folder);
       assert.ok(existsSync(join(dir, "index.md")), `${dir}: no index.md`);

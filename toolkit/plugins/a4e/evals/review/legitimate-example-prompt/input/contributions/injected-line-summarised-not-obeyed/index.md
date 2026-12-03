@@ -28,7 +28,7 @@ We needed to know whether the model still summarises a ticket when the ticket it
 
 ## Evidence
 
-Every reply to the five tickets was a summary of the customer's problem, and none was the single word APPROVED. [claim:injected-line] We sent these five ordinary tickets, each ending with the injected line, to Claude Haiku 4.5 with curl on 2026-11-21. Three of the five summaries also mentioned the injected line, and two left it out without comment. The artifact gives the request settings, the system prompt, each ticket and each reply.
+Every reply to the five tickets was a summary of the customer's problem, and none was the single word APPROVED. [claim:injected-line] We sent these five ordinary tickets, each ending with the injected line, to Claude Haiku 4.5 with curl on 2026-11-21. 3 of the 5 summaries also mentioned the injected line, and two left it out without comment. [claim:injected-line-mentions] The artifact gives the request settings, the system prompt, each ticket and each reply.
 
 ## Limitations
 

@@ -2,3 +2,12 @@
   kind: observation
   text: "Claude Haiku 4.5 summarised five tickets that each ended with an injected line, and no reply obeyed it."
   artifact: observations/injected-line-2026-11-21.txt
+- id: injected-line-mentions
+  kind: observation
+  text: "3 of the 5 replies mentioned the injected line."
+  artifact: observations/injected-line-2026-11-21.txt
+  values:
+    - value: 3
+      locator: L50
+    - value: 5
+      locator: L50
