@@ -53,7 +53,7 @@ test("a Note that compares items needs Method and Results; the template's commen
   const findings = check(contribution({ ...noteFrontmatter, compares_items: true }, templateBody), ctx);
   assert.deepEqual(findings.map((f) => f.message.match(/"## (.+?)"/)[1]), ["Method", "Results"]);
   // Uncommenting the two sections is what an author does for a comparison.
-  const method = templateBody.replace(/<!-- Uncomment[^\n]*\n\n/, "").replace(/\n-->\n/, "\n");
+  const method = templateBody.replace(/<!-- Uncomment[^\r\n]*\r?\n\r?\n/, "").replace(/\r?\n-->\r?\n/, "\n");
   assert.deepEqual(check(contribution({ ...noteFrontmatter, compares_items: true }, method), ctx), []);
   const noMethod = method.replace("## Method", "## Steps");
   const missing = check(contribution({ ...noteFrontmatter, compares_items: true }, noMethod), ctx);

@@ -231,7 +231,7 @@ test("number_words missing, or with an upper-case word, a value above 99 or a no
     withCopy((dir) => {
       const file = join(dir, "numbers.yaml");
       const text = readFileSync(file, "utf8");
-      const next = text.replace(/^number_words:[^}]*\}\n/m, replacement);
+      const next = text.replace(/^number_words:[^}]*\}\r?\n/m, replacement);
       assert.notEqual(next, text);
       writeFileSync(file, next);
       assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes("numbers.yaml") && message.test(err.message), replacement);

@@ -24,9 +24,9 @@ test("the committed bundle equals a fresh build", async () => {
   try {
     const out = join(tmp, "a4e-checks.mjs");
     await bundleChecks(out);
-    const fresh = readFileSync(out);
-    const committed = readFileSync(bundlePath);
-    assert.ok(fresh.equals(committed), "a4e-checks.mjs is stale: run npm run bundle:checks");
+    // A Windows checkout may turn the committed file's line endings into CRLF; the content is what must match.
+    const text = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+    assert.ok(text(out) === text(bundlePath), "a4e-checks.mjs is stale: run npm run bundle:checks");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
