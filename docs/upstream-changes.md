@@ -812,3 +812,12 @@ Three rules govern this file:
 1. Copy the files and run `npm install`.
 2. A page you added that shows search excerpts uses `excerptParts`, never `innerHTML`.
 **Check:** `npm test -w site` passes, including the fixture build.
+
+## 2026-12-03 - Carried review fixes from Task 35
+**What and why:** two site fixes from the Task 35 review. No change under `standard/`, so no release.
+- **Home counter**: the statline's count is in the HTML and is no longer counted up from 0 by `site/src/scripts/motion.js`, so a reader with JavaScript on never sees it flash backwards. The `data-count-to` attribute is gone.
+- **`safeHref`** (`site/src/lib/render.mjs`): for the `/_astro/` check only escapes of ASCII characters are decoded, so a link whose path holds a malformed `%` escape (`https://example.org/100%`) stays a link. A link into `/_astro/` is still refused, malformed escape or not.
+**Contracts affected:** `safeHref` accepts a safe http(s) link with a malformed `%` escape (it returned null before).
+**Files:** `site/src/{lib/render.mjs,scripts/motion.js,pages/index.astro}`, `site/test/{render.test.js,home-counter.test.js}`, `docs/upstream-changes.md`
+**Porting steps:** copy the files.
+**Check:** `npm test -w site` passes.

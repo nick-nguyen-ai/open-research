@@ -36,11 +36,17 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 // could link to it; a link into /_astro/ is refused wherever it points.
 const BUILD_ASSETS = "/_astro/";
 
+// Each %XX escape of an ASCII character decoded once; every other escape, valid or malformed, is left as written.
+const decodeAsciiEscapes = (path) =>
+  path.replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+
 // The URL if a reader's browser would open it as http:, https: or a path on this site; otherwise null.
 // A scheme must be http: or https: followed by //; `https:host` is refused, because on an http page a browser
 // reads it as another host. A protocol-relative URL (//host, /\host, \\host) is refused: it names another host
 // without a scheme. A link into the build assets (/_astro/) is refused, also when its path enters /_astro/ only
 // once decoded and normalised (/x/..%2F_astro/y), as a server that decodes before it normalises would read it.
+// Only escapes of ASCII characters are decoded for that check, so a malformed escape (/100%) keeps a safe link:
+// no other character can spell /_astro/.
 export function safeHref(url) {
   if (typeof url !== "string") return null;
   const cleaned = browserForm(url);
@@ -48,11 +54,11 @@ export function safeHref(url) {
   let parsed;
   try {
     parsed = new URL(cleaned, BASE);
-    const decoded = decodeURIComponent(parsed.pathname).replace(/\\/g, "/");
-    if (posix.normalize(decoded).toLowerCase().startsWith(BUILD_ASSETS)) return null;
   } catch {
     return null;
   }
+  const decoded = decodeAsciiEscapes(parsed.pathname).replace(/\\/g, "/");
+  if (posix.normalize(decoded).toLowerCase().startsWith(BUILD_ASSETS)) return null;
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   if (SCHEME.test(cleaned)) return /^https?:[/\\]{2}/i.test(cleaned) ? cleaned : null;
   return parsed.origin === BASE.origin ? cleaned : null;

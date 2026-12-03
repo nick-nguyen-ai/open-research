@@ -84,6 +84,18 @@ test("safeHref refuses a link to the site's build assets (/_astro/), however it 
   }
 });
 
+test("safeHref keeps a safe link whose path holds a malformed % escape", () => {
+  for (const url of ["https://example.org/100%", "https://example.org/a%zz/b", "/notes/50%", "https://example.org/%E0%A4%A"]) {
+    assert.equal(safeHref(url), url, url);
+  }
+});
+
+test("safeHref still refuses /_astro/ when the path also holds a malformed % escape", () => {
+  for (const url of ["/_astro/x%", "/x/..%2F_astro/y%", "/%5Fastro/%zz", "https://example.org/x/..%2F_astro/%E0%A4%A"]) {
+    assert.equal(safeHref(url), null, url);
+  }
+});
+
 test("safeImageSrc refuses encoded or backslash separators, .. segments and absolute paths", () => {
   for (const src of ["evidence/..%5C..%5Csecret.png", "evidence/..%2F..%2Fsecret.png", "evidence/%2e%2e/%2e%2e/secret.png",
     "evidence%2Fchart.png", "evidence\\chart.png", "evidence/%255C/chart.png", "D:/Project/secret.png", "C:\\secret.png",
