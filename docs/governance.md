@@ -22,7 +22,7 @@ The platform is built in stages. Each stage makes one more type available, with 
 
 | Stage | What it brings |
 |---|---|
-| 1 | The Note, from the first draft to a merged pull request. CI with its result comment and automatic merge. This document and the pilot note. |
+| 1 | The Note, from the first draft to a merged pull request. CI with its result comment, and automatic merge switched on at the end of the stage. This document and the pilot note. |
 | 2 | The Tutorial, with a minimal live run wrapper. |
 | 3 | The Technical report, two reviewers, rulings, appeals, discrepancies, verifications, updates and calibration. |
 | 4 | The Paper, three reviewers and independent runs by editors. |
@@ -38,9 +38,10 @@ The words used here follow `GLOSSARY.md`. A check is a single yes-or-no question
 - Scorecards are never edited or deleted once on main [here: the scorecard rule in CI, Stage 1].
 - Verifications, discrepancies and rulings are added, never edited, except an author's response to a verification [here: records checks, Stage 3].
 - The rules are public, and every ruling gives its reason [here: the ruling schema, Stage 3].
+- Every ruling is published on the site [here: the site, Stage 5].
 - Recognition follows contribution, verification and editing, and is derived from merged content, never entered by hand [here: star derivation, Stage 5].
 
-Until Stage 3, the owner records each decision, with its reason, as a comment on the pull request. Until Stage 5, no stars are shown; they are derived later from the merged history, so nothing earned is lost.
+Until Stage 3, the owner records each decision, with its reason, as a comment on the pull request. Until Stage 5, rulings are read in their pull requests, and no stars are shown. Stars are derived later from the merged history, so nothing earned is lost.
 
 ## The four types and their boundaries
 
@@ -58,7 +59,7 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 - A Tutorial shows how to use an existing tool, with steps that were run [process].
 - A Technical report describes a system built from existing tools, with measurements before and after [process].
 - A Paper introduces something new, or is a systematic survey [process].
-- Splitting one piece of work into several Notes to collect stars is misconduct (see "Misconduct and sanctions") [process].
+- Splitting one piece of work into several Notes to collect stars is misconduct (see "Misconduct and sanctions") [call] [process].
 - A type is available only when its standard and machinery are released, and until then every skill refuses it [here: C-S1 and every skill, Stage 1].
 
 ## Evidence requirements
@@ -67,23 +68,28 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 - A result value names a successful run whose outputs list the file, with a matching hash [here: C-S3, Stage 1].
 - A Note meets the minimum evidence of its type: an artifact, and the versions of the tools it used [here: N3.s, Stage 1].
 - The reviewer decides whether the artifact is enough to reproduce the observation [here: N3.r and the Review skill, Stage 1].
-- Each other type meets the minimum evidence of its own template, checked from the stage that makes it available [here: the type's script checks, Stage 2].
+- A Tutorial meets the minimum evidence of its template [here: the Tutorial's script checks, Stage 2].
+- A Technical report meets the minimum evidence of its template [here: the Technical report's script checks, Stage 3].
+- A Paper meets the minimum evidence of its template [here: the Paper's script checks, Stage 4].
+- For every type, the reviewer half of the minimum evidence is checked by the reviewers [here: the Review skill, Stage 1].
 - A reference to restricted data gives its name, version, access route and classification [here: C-S7, Stage 1].
 - Restricted data is never copied into a contribution, and C-S7 catches a copy only in part [process].
 - A run record separates what was observed from what the author supplied [here: the run record schema, Stage 1].
 - Past work is labelled as recorded after the fact, and unknown facts are written as unknown, never invented [here: the Implement skill, Stage 1].
 - Only allowed file types are published, and every submitted file is scanned [here: C-S8 and C-S7, Stage 1].
 
-Until Stage 2, only the Note is available, so no other type's evidence needs checking.
+Until Stage 2, only the Note is available. Until Stage 3, Technical reports are not available. Until Stage 4, Papers are not available.
 
 ## The review system and what decides publication
 
 - Reviewers are fresh, read-only LLM subagents on one pinned model, working on a sandbox copy [here: the Review skill and the reviewer agent, Stage 1].
 - Reviewers run locally, and CI makes no model calls (ADR 0002) [here: CI, Stage 1].
-- A script combines the reviewers' answers by the rules in the combining table below [here: the combine function, Stage 1].
+- A script combines the reviewers' answers by the rules in the combining table below [here: the combine function, Stages 1, 3 and 4].
 - A pull request that passes every check and touches only automatically mergeable paths merges automatically [here: CI, Stage 1].
 - Any other pull request waits for an editor or the owner to merge it [here: CI, Stage 1].
 - Required status checks, branch protection and code-owner approval protect the standard, the checks and the governance files [deployment].
+
+Until the end of Stage 1, automatic merge is not switched on. Every pull request waits, and the owner merges it by hand after CI passes.
 
 ### What decides publication
 
@@ -91,11 +97,13 @@ A version is published when all of these hold.
 
 1. Every script check passes [here: CI, Stage 1].
 2. Every must-pass reviewer check passes in the effective decision [here: the scorecard rule in CI, Stage 1].
-3. For a Paper or a Technical report, Soundness and Evidence score at least 3, and Clarity and Usefulness at least 2 [here: CI, Stage 3].
-4. For a Tutorial or a Note, the dimension scores are published but do not block [here: the scorecard rule in CI, Stage 1].
-5. For each role, the latest round decides, on the current content; an earlier pass never rescues a later failure [here: the scorecard rule, Stage 1].
-6. A Paper also needs a passing independent round on the same content, by an editor who is not an author [call] [here: CI, Stage 4].
-7. An editor's active ruling of pass on a failed item counts as a pass for that item [here: CI, Stage 3].
+3. A Paper or Technical report needs Soundness and Evidence of at least 3 in the effective decision [here: CI, Stage 3].
+4. It also needs Clarity and Usefulness of at least 2 in the effective decision [here: CI, Stage 3].
+5. For a Tutorial or a Note, the dimension scores are published but do not block [here: the scorecard rule in CI, Stage 1].
+6. For each role, the latest round decides, on the current content; an earlier pass never rescues a later failure [here: the scorecard rule, Stage 1].
+7. A Paper's latest independent round must pass, on the same content as its latest author round [call] [here: CI, Stage 4].
+8. The independent round's editor is not an author, and their membership covers its date [call] [here: CI, Stage 4].
+9. An editor's active ruling of pass on a failed item counts as a pass for that item [here: CI, Stage 3].
 
 Until Stage 3, the available types have one reviewer and no dimension minimums, and the owner decides appeals in the pull request. Until Stage 4, Papers are not available.
 
@@ -167,8 +175,11 @@ Until Stage 3, there are no ruling records: the effective decision is the origin
 - Reminders and the tracking of overdue cases are built by the deployment [deployment].
 - Every ruling is public and gives a reason of 30 to 2000 characters [here: the ruling schema, Stage 3].
 - Every ruling names its editor and date, and is bound to one scorecard and item, or is a misconduct ruling [here: records checks, Stage 3].
-- Only one ruling is active for each binding, and a later ruling replaces an earlier one only by naming it [here: records checks, Stage 3].
-- An author may ask once, within 10 working days, for a different editor to reconsider a ruling, which then replaces it [call] [process].
+- Only one ruling is active for each binding [here: records checks, Stage 3].
+- A later ruling replaces an earlier one only by naming it, backward in time and without cycles [here: records checks, Stage 3].
+- An author may ask once, within 10 working days, for a different editor to reconsider a ruling [call] [process].
+- A reconsideration replaces the original ruling by naming it [here: records checks, Stage 3].
+- A safety scan finding cannot be appealed: the author removes what it found [process].
 - A split between two reviewers on a must-pass check needs a ruling before the contribution can pass [here: CI, Stage 3].
 - In Stages 1 and 2, an author who believes a check failed wrongly comments on the pull request and tags the owner [process].
 - In Stages 1 and 2, the owner decides the appeal and records the decision, with its reason, in the pull request [process].
@@ -181,7 +192,8 @@ Until Stage 3, rulings are comments on the pull request, and the route in `docs/
 - A disagreement on a must-pass check is filed as a numbered discrepancy record with every re-run reviewer's answer, and never edited [here: records checks, Stage 3].
 - A re-run under a different standard version is a new-standard reassessment, not a discrepancy [here: records checks, Stage 3].
 - A new-standard reassessment earns no discrepancy star [here: star derivation, Stage 5].
-- An editor rules on each discrepancy within 5 working days, saying whether it is confirmed [process].
+- An editor rules on each discrepancy within 5 working days [process].
+- A discrepancy ruling says whether the discrepancy is confirmed [here: the ruling schema, Stage 3].
 - A confirmed discrepancy that fails a must-pass check removes the contribution's badge [here: status derivation, Stage 5].
 - The reporter of a discrepancy must not be an author of the contribution [here: records checks, Stage 3].
 
@@ -190,6 +202,7 @@ Until Stage 3, there are no discrepancy records: a reader who disagrees with a p
 ## Verification and the Verified status
 
 - A verifier is a non-author who re-runs a contribution's evidence, applies it to their own work, or follows its steps [here: records checks, Stage 3].
+- A verifier records the outcome: confirmed, partly confirmed or not confirmed [here: records checks, Stage 3].
 - A verification records the fingerprint of the version it checked and is never overwritten [here: records checks, Stage 3].
 - A person's later verification of the same contribution is a new numbered file [here: records checks, Stage 3].
 - Verified means Reviewed, with at least one confirmed verification of the current version from someone other than its authors [here: status derivation, Stage 5].
@@ -204,6 +217,7 @@ Until Stage 3, verifications are not recorded. Until Stage 5, the site shows no 
 ## Versions and updates
 
 - A version is the exact content at one fingerprint, and scorecards belong to one version [here: the fingerprint and the scorecard rule, Stage 1].
+- Verifications also belong to one version [here: records checks, Stage 3].
 - An update needs a passing scorecard for the new content under the current standard [here: the scorecard rule in CI, Stage 1].
 - An update of a Paper also needs a new independent run [here: CI, Stage 4].
 - A new version replaces the old one on the site, and git keeps the history [here: the site build, Stage 5].
@@ -230,8 +244,9 @@ An editor earns 1 star per case: a contribution, version and item, whatever the 
 - An update earns no new author stars [here: star derivation, Stage 5].
 - Author credit comes from the publication event: the first merge of the contribution's folder in git history [here: star derivation, Stage 5].
 - History: a verification's stars use the type recorded in that verification, so later changes do not alter credit already earned [here: star derivation, Stage 5].
+- Records are never overwritten, so star history does not shift [here: star derivation, Stage 5].
 - De-duplication of editing: one star per case, to the editor of the case's latest active ruling [here: star derivation, Stage 5].
-- De-duplication of discrepancies: one star per confirmed case, to the reporter of the earliest confirmed discrepancy on it [here: star derivation, Stage 5].
+- De-duplication of discrepancies: one star per confirmed case (contribution, fingerprint, check), to the reporter of the earliest confirmed discrepancy on it [here: star derivation, Stage 5].
 - De-duplication of authoring: one award per contribution per author [here: star derivation, Stage 5].
 - A misconduct ruling with the sanction remove-stars removes the authoring stars of that contribution [here: star derivation, Stage 5].
 - **Open decision 1, verifying several versions.** Recommendation, awaiting the owner: stars once per contribution per person, while later verifications still count for status. This is provisional: star derivation follows it until the owner decides [here: star derivation, Stage 5].
@@ -245,23 +260,27 @@ Until Stage 5, stars are not shown. They are derived later from the merged histo
 - Editors do the independent run for Papers [here: CI, Stage 4].
 - The owner appoints a founding group of 3 to 5 editors, and the full group is needed before general launch [process].
 - A second founding editor is appointed before the first Paper is submitted [process].
-- The pilot says how many editors it has [process].
+- The pilot runs with two editors and says so [process].
 - Anyone with 20 stars is eligible to become an editor, and the existing editors confirm the appointment [process].
+- Each person's star total is shown on the site [here: the site, Stage 5].
 - Each editor is listed in `content/governance/editors.yaml` with a start date, and an end date after leaving [here: records checks, Stage 3].
 - An entry in the editors file is never deleted, so earlier rulings stay valid [here: records checks, Stage 3].
 - A ruling is valid only when its date falls inside its editor's membership [here: records checks, Stage 3].
+- An independent run is valid only when its date falls inside its editor's membership [here: the scorecard rule, Stage 4].
 - An editor never rules on a contribution they authored [here: CI, Stage 3].
 - An editor never does the independent run for a contribution they authored [here: CI, Stage 4].
 - An editor stands aside from a contribution they verified or filed a discrepancy on [call] [process].
 - Changes to the editors file are merged by an editor or the owner, never automatically [here: the automatic-merge path list in CI, Stage 1].
+- Code-owner approval for the editors file is built by the deployment [deployment].
 
-The pilot has one founding editor, the repository owner (GitHub handle nick-nguyen-ai). The second founding editor is not yet appointed, and must be before the first Paper. Until then, an appeal on the owner's own contribution has no editor free of a conflict. Until Stage 3, the editors file does not exist, and this document names the editors. Until Stage 4, Papers are not available.
+The pilot does not meet the two-editor rule yet. It has one founding editor today, the repository owner (GitHub handle nick-nguyen-ai). The second founding editor is due before the first Paper. Until then, an appeal on the owner's own contribution has no editor free of a conflict. Until Stage 3, the editors file does not exist, and this document names the editors. Until Stage 4, Papers are not available. Until Stage 5, star totals are not shown, and the owner appoints editors directly. Until the end of Stage 1, automatic merge is not switched on, so the owner merges every pull request by hand.
 
 ## Misconduct and sanctions
 
 An editor may remove the stars of a contribution for misconduct. Repeated cases go to the owner. Each of these is misconduct:
 
-- Editing a scorecard by hand, or deleting a failed round once it is on main [here: the scorecard rule in CI, Stage 1].
+- Editing or deleting a scorecard once it is on main [here: the scorecard rule in CI, Stage 1].
+- Editing a scorecard by hand before submission, which the recomputed decision catches only when the edit is inconsistent [process].
 - Deleting failed rounds before submission [process].
 - Running reviewers on a model other than the pinned one while recording the pinned one [process].
 - Splitting one piece of work into several Notes to collect stars [call] [process].
@@ -273,7 +292,7 @@ Sanctions:
 - A misconduct ruling is a ruling on the whole contribution, with the sanction remove-stars [here: the ruling schema, Stage 3].
 - A second confirmed case for the same person goes to the owner, who may suspend their publishing for a stated period [call] [process].
 - Suspending a person's publishing is enforced by the deployment [deployment].
-- Content found to hold fabricated evidence keeps its record and loses its badge, through a ruling that fails the affected check [here: status derivation, Stage 5].
+- Content with fabricated evidence keeps its record and loses its badge, through a ruling that fails the affected must-pass check [here: status derivation, Stage 5].
 
 Until Stage 3, the owner records a misconduct decision in the pull request. Until Stage 5, no badges are shown.
 
@@ -284,24 +303,25 @@ Until Stage 3, the owner records a misconduct decision in the pull request. Unti
 - From the first calibration report on, a final release names its committed calibration report [here: the release test, Stage 3].
 - A candidate standard is calibrated from a copy in calibration mode, never by editing the plugin in place [here: calibration mode, Stage 3].
 - A pull request that changes the standard is merged by an editor or the owner, never automatically [here: the automatic-merge path list in CI, Stage 1].
-- A pull request that also edits the CI workflow is not bound by that list, so protected workflows are for the deployment [deployment].
+- A pull request that edits the CI workflow can escape that list, so the deployment protects its workflows from such changes [deployment].
 - Authors update their plugin to the released version [process].
 - A scorecard made with an older standard is refused for a changed contribution, with a message to update [here: the scorecard rule in CI, Stage 1].
 
-Until Stage 3, releases ship without a calibration report, and the pilot label says so.
+Until Stage 3, releases ship without a calibration report, and the pilot label says so. Until the end of Stage 1, no release carries that pilot label, and automatic merge is not switched on.
 
 ## Published work when the standard changes or a failure is confirmed
 
 - A published contribution keeps the scorecard it was published with, and a later standard does not un-publish it [here: CI, Stage 1].
-- CI applies the current standard only to changed contributions [here: CI, Stage 1].
+- CI applies the current standard only to changed contributions [here: CI, Stage 3].
 - The safety, file, record schema and scorecard immutability checks apply to every contribution on every pull request [here: CI, Stage 1].
-- A later confirmed must-pass failure leaves the contribution visible, removes its badge and shows the ruling [here: status derivation, Stage 5].
-- This lasts until an update passes review, or the contribution is superseded [here: status derivation, Stage 5].
+- A must-pass failure is confirmed by a fail ruling on a published scorecard, or by a confirmed discrepancy [here: records checks, Stage 3].
+- A confirmed must-pass failure removes the badge and shows the ruling, until an update passes review or it is superseded [here: status derivation, Stage 5].
+- A contribution with a confirmed must-pass failure stays visible [here: status derivation, Stage 5].
 - Reviewer disagreement alone, or a discrepancy not yet ruled on, changes nothing [here: status derivation, Stage 5].
 - A confirmed issue on an advisory check keeps the badge and shows the ruling [here: status derivation, Stage 5].
-- For a Paper, the badge needs both the author role and the independent role to still pass [here: status derivation, Stage 5].
+- For a Paper, the badge needs both the author role and the independent role to still pass in the effective decision [here: status derivation, Stage 5].
 
-Until Stage 5, no badges are shown.
+Until Stage 3, every rule runs on every contribution. So a new release can fail an unchanged published contribution in an unrelated pull request, and the owner decides such a case. Until Stage 5, no badges are shown.
 
 ## Honest limits
 
@@ -313,7 +333,7 @@ Reviewers cannot re-run code on restricted data. Evidence that is consistent but
 
 CI cannot prove which model ran a review, or that no rounds were discarded before submission (ADR 0002).
 
-Reviewer checks are calibrated on a small, growing set, so early answers will sometimes be wrong. That is why appeals exist, and why the first release is a pilot.
+Reviewer checks are not yet calibrated. From Stage 3 they are calibrated on a small, growing set, so early answers will sometimes be wrong. That is why appeals exist, and why the first release is a pilot.
 
 The safety scan and the file allow-list catch common mistakes. They are not data-loss prevention, and they do not inspect what an image shows.
 
@@ -376,6 +396,6 @@ The Evaluator inside the Write skill is an aid for the author, not a publication
 
 The safety scan does not flag a key glued to the letters before it.
 
-The code version of a recorded run is inferred from the git history, or written as unknown. It is never observed.
+The code version of a recorded run is inferred from the git history, or written as unknown. A version the person states is recorded as supplied. Neither is observed.
 
 Reference checking has not yet been tried against the live registries.

@@ -787,5 +787,5 @@ test("carried Task 33 fixes: past three records a refusal's advice to evaluate a
   assert.ok(step8.includes("When three records are already saved, a new evaluation is past the limit of three for this draft, so quote the reason but never a line's advice to evaluate again, and say the person can take the draft as it is to `a4e:review`, or improve it themselves."));
   // The stands line after a discard in a folder that changed is the command's own, weaker one.
   const bin = read("bin/a4e.mjs");
-  assert.ok(bin.includes("the draft that stands is the one in the work folder now, which changed after the draft before the revision (--before) was put back; no evaluation covers it"));
+  assert.ok(bin.includes("the draft that stands is the one in the work folder now, which differs from what --before evaluated although the draft before the revision (--before) was put back; no evaluation covers it"));
 });

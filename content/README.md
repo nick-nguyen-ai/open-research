@@ -10,10 +10,10 @@ The site in `site/` renders this directory; run `npm run site:build` at the repo
 | Path | What lives here |
 |------|-----------------|
 | `schemas/` | JSON Schemas: **the public API**. Site, skills, and MCP are thin clients over these contracts. |
-| `contributions/<id>/index.md` | One contribution per directory; frontmatter `id` must equal the directory name. Replication bundle under `bundle/`. |
+| `contributions/<id>/index.md` | One contribution per directory; frontmatter `id` must equal the directory name. Evidence under `evidence/`, review rounds under `reviews/`. |
 | `benchmarks/` | Shared benchmark registry entries (YAML). |
 | `watchlist/` | Papers the community is watching, claiming or has tested (YAML). |
-| `validator/` | The validation CLI used by both CI and the publish skill. |
+| `validator/` | The validation CLI used by CI and, as the committed checks bundle, by the a4e plugin. |
 
 ## Validating locally
 

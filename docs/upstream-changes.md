@@ -768,3 +768,17 @@ Three rules govern this file:
 1. Copy the files and rebuild the bundle with `npm run bundle:checks`.
 2. In your copy, name your own editors in `docs/governance.md` and `docs/pilot-note.md`, and enforce every `[deployment]` rule as `docs/internal-integration.md` describes.
 **Check:** `npm test` passes, including `governance-doc.test.js`.
+
+## 2026-12-03 - Governance framework: review fixes
+**What and why:** Task 34 fix round 1. The governance document now tells the truth at this commit and keeps every spec 9 rule. No change under `standard/`, so no release.
+- **`docs/governance.md`**: labels that claimed more than the code enforces are corrected (combining: Stages 1, 3 and 4; CI scope: Stage 3, with "Until Stage 3, every rule runs on every contribution"); "Until the end of Stage 1" sentences say automatic merge is not switched on and no release carries the pilot label; reviewer checks are not yet calibrated (from Stage 3); dropped spec clauses restored (independent-run membership, "backward in time and without cycles", what confirms a must-pass failure, "in the effective decision", the reviewer half of minimum evidence, later-stage parts of split rules); "The pilot runs with two editors and says so" kept verbatim, with the shortfall stated; scorecard editing split into on main (checked) and before submission (process); safety findings cannot be appealed (spec 7.5).
+- **`docs/pilot-note.md`**: reviewer checks are not calibrated yet.
+- **Test**: `[here: ...]` names are checked against the standard's check ids and a list of components; each `[call]` sits on a named rule the spec marks; "Until Stage n," sentences must have content; rules about automatic merge need an "Until the end of Stage 1" sentence; the em dash test uses the escape.
+- **`a4e revision`**: `RESTORED_CHANGED_STANDS` now says the folder differs from what `--before` evaluated, not when it changed.
+- **`content/README.md`**: the layout names `evidence/` and `reviews/` and the plugin's checks bundle.
+**Contracts affected:** the text of `RESTORED_CHANGED_STANDS`.
+**Files:** `docs/governance.md`, `docs/pilot-note.md`, `content/README.md`, `content/validator/test/governance-doc.test.js`, `toolkit/plugins/a4e/{bin/a4e.mjs,test/write-lib.test.js,test/write-skill.test.js}`
+**Porting steps:**
+1. Copy the files.
+2. A caller matching the old stands line matches `RESTORED_CHANGED_STANDS`.
+**Check:** `npm test` passes.

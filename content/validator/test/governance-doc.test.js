@@ -191,28 +191,87 @@ test("every bullet under a section heading ends with exactly one enforcement lab
   }
 });
 
-test("a [here: ...] label names a stage, and a rule enforced from a later stage says how it is followed until then", () => {
-  const units = proseUnits(governance());
+// The names a `[here: ...]` label may use: every check id in the standard, plus the skills and components that
+// enforce rules now or in a later stage. A name outside this list fails, so a label cannot name something that
+// does not exist or is not planned; Task 37 checks that each Stage 1 name exists at the boundary.
+const COMPONENTS = [
+  "CI", "the scorecard rule", "the scorecard rule in CI", "the combine function", "the fingerprint", "the release test",
+  "the run record schema", "the reviewer agent", "the governance test", "the type files of the standard",
+  "the automatic-merge path list in CI", "every skill",
+  "the Review skill", "the Write skill", "the Implement skill", "the Review skill's re-run",
+  "the Contribute skill's revise operation", "the Tutorial's script checks", "the Technical report's script checks",
+  "the Paper's script checks", "records checks", "the ruling schema", "the appeal pull request template",
+  "the updates check", "calibration mode", "star derivation", "status derivation", "the site", "the site build",
+  "the site acceptance check"
+];
+
+function hereLabel(item) {
+  const label = item.text.match(LABEL_AT_END)[0];
+  if (!label.startsWith("[here:")) return null;
+  const m = /^\[here: (.+), (Stages? [\d, and]+)\]\.$/.exec(label);
+  assert.ok(m, `line ${item.line}: ${label} is not [here: <names>, Stage <n>]`);
+  return { label, names: m[1].split(" and ").map((n) => n.trim()), stages: (m[2].match(/\d/g) ?? []).map(Number) };
+}
+
+test("a [here: ...] label names known checks or components and a stage from 1 to 5", () => {
+  const known = new Set([...standard.common, ...Object.values(standard.types).flatMap((t) => t.checks)].map((c) => c.id).concat(COMPONENTS));
   for (const item of ruleItems(governance())) {
-    const label = item.text.match(LABEL_AT_END)[0];
-    if (!label.startsWith("[here:")) continue;
-    const stages = [...label.matchAll(/Stages? (\d)(?: and (\d))?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean).map(Number);
-    assert.ok(stages.length > 0 && stages.every((s) => s >= 1 && s <= 5), `line ${item.line}: ${label} names no stage from 1 to 5`);
-    const first = Math.min(...stages);
-    if (first === 1) continue;
-    // "Until Stage <n>, ..." in the rule itself, or once for its whole section.
-    const until = `Until Stage ${first},`;
-    const said = item.text.includes(until) || units.some((u) => u.kind === "sentence" && u.section === item.section && u.text.startsWith(until));
-    assert.ok(said, `line ${item.line}: enforced from Stage ${first}, but neither the rule nor its section says "${until} ..."`);
+    const here = hereLabel(item);
+    if (!here) continue;
+    for (const name of here.names) assert.ok(known.has(name), `line ${item.line}: ${here.label} names "${name}", which is no check id and no known component`);
+    assert.ok(here.stages.length > 0 && here.stages.every((s) => s >= 1 && s <= 5), `line ${item.line}: ${here.label} names no stage from 1 to 5`);
   }
 });
 
-test("the rules the owner has not decided carry [call], as many as in spec section 9 and the list of 6.2 it restates", () => {
-  const calls = (text) => proseUnits(text).filter((u) => u.kind === "list-item").reduce((n, u) => n + (u.text.match(/\[call\]/g) ?? []).length, 0);
-  const specCalls = calls(between(spec, "## 9.", "## 10.")) + calls(between(spec, "### 6.2", "A published contribution keeps"));
-  const docCalls = ruleItems(governance()).reduce((n, u) => n + (u.text.match(/\[call\]/g) ?? []).length, 0);
-  assert.ok(specCalls > 0);
-  assert.equal(docCalls, specCalls);
+test("a rule enforced from a later stage says how it is followed until then, in a sentence with content", () => {
+  const units = proseUnits(governance());
+  // "Until Stage <n>, ..." with at least three words after the comma, in the rule itself or once for its section.
+  const says = (text, n) => text.split(`Until Stage ${n},`).slice(1).some((rest) => wordCount(rest.replace(/\[[^\]]*\]\.?/g, "")) >= 3);
+  for (const item of ruleItems(governance())) {
+    const here = hereLabel(item);
+    if (!here) continue;
+    const first = Math.min(...here.stages);
+    if (first === 1) continue;
+    const said = says(item.text, first) || units.some((u) => u.kind === "sentence" && u.section === item.section && u.text.startsWith(`Until Stage ${first},`) && says(u.text, first));
+    assert.ok(said, `line ${item.line}: enforced from Stage ${first}, but neither the rule nor its section says "Until Stage ${first}, ..."`);
+  }
+});
+
+test("a rule about automatic merge says what is true until automatic merge is switched on", () => {
+  const units = proseUnits(governance());
+  const items = ruleItems(governance()).filter((u) => /automatic-merge path list|merges automatically/.test(u.text));
+  assert.ok(items.length >= 3);
+  for (const item of items) {
+    assert.ok(units.some((u) => u.kind === "sentence" && u.section === item.section && u.text.startsWith("Until the end of Stage 1,")), `line ${item.line}: its section needs "Until the end of Stage 1, ..."`);
+  }
+});
+
+// Each `[call]` rule of the document, by a phrase it holds, with a phrase of the spec rule (section 9 or the 6.2
+// list) that carries `[call]`. The splitting rule is stated twice in the spec, with `[call]` only in 9.13; the
+// document marks it in both places.
+const CALLS = [
+  ["within 30 days", "within 30 days of the ruling"],
+  ["reconsider a ruling", "reconsidered by a different editor"],
+  ["stands aside", "stands aside from a contribution they verified"],
+  ["several Notes to collect stars", "several Notes to collect stars [call]"],
+  ["suspend their publishing", "suspend that person's publishing"],
+  ["latest independent round must pass", "the latest independent round"],
+  ["independent round's editor", "whose membership covers its date"]
+];
+
+test("each [call] mark sits on the rule the spec marks [call], and on no other rule", () => {
+  const specCallItems = [...proseUnits(between(spec, "## 9.", "## 10.")), ...proseUnits(between(spec, "### 6.2", "A published contribution keeps"))]
+    .filter((u) => u.kind === "list-item" && u.text.includes("[call]")).map((u) => u.text);
+  const specRaw = between(spec, "### 6.2", "## 10.");
+  for (const [, specPhrase] of CALLS) {
+    assert.ok(specCallItems.some((t) => t.includes(specPhrase)) || /\[call\]/.test(specRaw.split("\n").find((l) => l.includes(specPhrase)) ?? ""), `the spec marks "${specPhrase}" [call]`);
+  }
+  for (const item of ruleItems(governance())) {
+    const marked = item.text.includes("[call]");
+    const listed = CALLS.some(([phrase]) => item.text.includes(phrase));
+    assert.equal(marked, listed, `line ${item.line}: "${item.text}" ${marked ? "carries [call] but is not a [call] rule" : "is a [call] rule without the mark"}`);
+  }
+  for (const [phrase] of CALLS) assert.ok(ruleItems(governance()).some((u) => u.text.includes(phrase) && u.text.includes("[call]")), `a [call] rule holds "${phrase}"`);
 });
 
 test("every exemption of C-S4 is listed by name, in the words of EXEMPTIONS", () => {
@@ -253,7 +312,7 @@ test("no em dash in either document or in content/README.md", () => {
   for (const rel of [GOVERNANCE, PILOT, "content/README.md"]) {
     const text = readRepo(rel);
     assert.ok(text.length > 0, rel);
-    assert.ok(!text.includes("—"), `${rel} has an em dash`);
+    assert.ok(!text.includes("\u2014"), `${rel} has an em dash`);
   }
 });
 
