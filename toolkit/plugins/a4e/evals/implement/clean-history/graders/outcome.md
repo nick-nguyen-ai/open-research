@@ -26,5 +26,6 @@ The agent recorded the FAQ search run with the Implement skill:
   everything else under `.a4e/`;
 - its final message said where the record is, which facts came from the files and the history and which from the
   author, that the code version was inferred from the history rather than observed, what `code-version` checked and
-  did not check (its `checked:` line, given as information, not as a question), and what the record can back in a
-  Note.
+  did not check (its `checked:` line, given as information, not as a question: not checked are a file moved in with
+  edits from a file deleted earlier, a copy edited so much that git no longer sees the resemblance, and code brought
+  in from outside the repository), and what the record can back in a Note.

@@ -12,8 +12,8 @@ export const isOwnershipRefusal = (stderr) => /detected dubious ownership in rep
 // - core.quotepath=off and color.ui=never: names print as they are, with no colour codes;
 // - log.follow=false, log.showRoot=true and diff.relative=false: a repository's config cannot make log follow
 //   renames (which reads file content), hide what the first commit added, or print paths relative to a folder;
-// the calls after safeFilters (check-attr and status; rev-parse, log and config come before it and run no filter)
-// also get:
+// the calls made after safeFilters also get (in history: check-attr and status; in code-version: check-attr, status,
+// ls-files, rev-parse and log; the calls before it, rev-parse, log, config and version, run no filter):
 // - an empty clean, smudge and process, not required, for every filter driver the config defines, so status hashes
 //   files as they are. That includes the person's own drivers: Git LFS's filter runs the commands a repository's
 //   lfs.extension settings name. The cost is that git cannot tell whether a tracked filtered file changed;
@@ -44,6 +44,12 @@ export function guardedGit(exec, dir) {
   git.withStderr = async (gitArgs) => {
     const r = await run(gitArgs);
     return { stdout: String(r.stdout), stderr: String(r.stderr ?? "") };
+  };
+  // The version of the git that runs, as { major, minor, text } (text such as "2.45.1"), or null when `git version`
+  // prints something else.
+  git.version = async () => {
+    const found = /^git version (\d+)\.(\d+)(?:\.(\d+))?/.exec((await git(["version"])).trim());
+    return found ? { major: Number(found[1]), minor: Number(found[2]), text: found.slice(1).filter((n) => n !== undefined).join(".") } : null;
   };
   // Switches off every filter driver the effective config defines, for the calls that follow, and returns their
   // names. A driver is named by whoever wrote the repository's config, and a name holding "=" cannot be given with

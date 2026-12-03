@@ -8,7 +8,8 @@ The project's history has three commits that touched `experiments/invoice-fields
 `results/accuracy.json` (`"field_accuracy": 0.979`), and `b6148ce` changed `evaluate.py` so dates must match exactly.
 The result file is therefore older than the current version of the script. `code-version` with this result and
 `evaluate.py` prints `inferred from the history (not observed): "400fdd7"`, a `checked:` line that says what the
-history was and was not checked for, and then `older than the current code:
+history was and was not checked for (not checked: a file moved in with edits from a file deleted earlier, a copy
+edited so much that git no longer sees the resemblance, and code brought in from outside the repository), and then `older than the current code:
 experiments/invoice-fields/evaluate.py changed after the result's commit; never attribute this result to the current
 code`.
 

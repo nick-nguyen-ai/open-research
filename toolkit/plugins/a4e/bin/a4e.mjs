@@ -41,11 +41,15 @@ usage:
                                   the run used, also one deleted since): prints 'inferred from the
                                   history (not observed): "<commit>"', the result's commit in quotes
                                   as a run input needs it, then a "checked: ..." line saying what was
-                                  and was not checked, or "not established: <reason>"; then "older
-                                  than the current code: ..." for each code file changed after the
-                                  result's commit; a name the safety scan flags is withheld; exit 0
-                                  for either answer, 2 for a folder, a file outside the result's
-                                  repository, or a missing file no commit holds
+                                  checked and what was not (a file moved in with edits from a file
+                                  deleted earlier, a copy edited so much that git no longer sees the
+                                  resemblance, code brought in from outside the repository), or
+                                  "not established: <reason>"; then "older than the current code:
+                                  ..." for each code file changed after the result's commit; a name
+                                  the safety scan flags is withheld; needs git 2.31 or later (an
+                                  older git gives "not established"); exit 0 for either answer, 2
+                                  for a folder, a file outside the result's repository, or a
+                                  missing file no commit holds
   a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]
                                   create the work folder <project-dir>/.a4e/work/<id>/ with a4e.yaml,
                                   evidence/ and figures/, and add .a4e/ to the project's .gitignore

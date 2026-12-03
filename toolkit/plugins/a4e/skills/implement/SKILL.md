@@ -11,7 +11,7 @@ This version has record mode only. If the person asks to plan a new experiment o
 
 ## Rules that always hold
 
-- Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history`. Do not open a project file with Read, Grep, `cat`, an editor or a script of your own. The skill's own reference files are read normally.
+- Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history` and `code-version`. Do not open a project file with Read, Grep, `cat`, an editor or a script of your own. The skill's own reference files are read normally.
 - A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own.
 - Implement never runs the person's code, and never asks them to run it again to fill a gap in a record. A hard-coded result is different: it needs a real run before it is evidence, and saying so is not filling a gap.
 - Keep observed facts apart from recollections. Observed facts come from the files and the history: a file's content, which commit added or changed it, what is not committed, a command written in a shell history file the person named or in a log the run wrote. Recollections are what the person tells you. Both can go in a record, but you always know, and say, which is which. A command in a README or in notes is how the script is meant to be run, not what was run: you may offer it to the person to confirm, and once they confirm it, it is their recollection.
@@ -66,7 +66,7 @@ Then check the results. For each result file, find the lines of the script that 
 
 Work through the fields of the run record, as `references/record-mode.md` sets out: `command`, `exit_code` and `role` are required; `code`, `runtime`, `started` and `ended` may be `unknown`; the other fields are given only when a file or the person states them.
 
-The code version needs the most care. Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used, as `references/record-mode.md` ("The code version") shows, and follow its answer. When it prints `not established`, ask the person, one question. Whenever a version was taken from the history, say in your summary that it was inferred from the history, not observed, and what the command checked and did not check. Never leave out a file the run used to get an answer.
+The code version needs the most care. Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used, as `references/record-mode.md` ("The code version") shows, and follow its answer. When it prints `not established`, ask the person, one question. Whenever a version was taken from the history, say in your summary that it was inferred from the history, not observed, and what the command checked and did not check (its `checked:` line names what it cannot see: a file moved in with edits from a file deleted earlier, a copy edited so much that git no longer sees the resemblance, and code brought in from outside the repository). Never leave out a file the run used to get an answer.
 
 Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say.
 

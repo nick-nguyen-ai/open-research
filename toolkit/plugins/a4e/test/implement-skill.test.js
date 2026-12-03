@@ -123,7 +123,7 @@ test("the skill runs no git itself: history, show, work init and record in the a
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <project-folder>/.a4e/work/<id> --id <run-id> --from'
   ]) assert.ok(skill.includes(command), `SKILL.md: ${command}`);
   assert.ok(read(GUIDE).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" code-version --result'), "record-mode.md: code-version");
-  assert.ok(skill.includes("Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history`."));
+  assert.ok(skill.includes("Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history` and `code-version`."));
   assert.ok(skill.includes("A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own."));
   assert.ok(skill.includes("`state not known`"), "filtered files");
   assert.ok(skill.includes("the repository has no commits yet"), "a repository with no commits");
@@ -368,10 +368,22 @@ test("record-mode.md gives the code version to the code-version command, in a sh
     "For a code version, only `code-version` decides.",
     "It is followed by a `checked:` line",
     "Also tell the person what was checked and what was not, as that line says; this needs no question.",
-    "Never leave out a file the run used to get an answer"
+    "Never leave out a file the run used to get an answer",
+    // Task 31 chore: what the command reads, several outputs, no code file named, and the two exit 2 cases.
+    "and compares committed content only to find moves and copies",
+    "a copy edited so much that git no longer sees the resemblance, and code brought in from outside the repository",
+    "When a run wrote several output files, run `code-version` once for each output",
+    "If any output is not established, or the outputs give different commits, the code version of the run is not established: ask the person one question.",
+    "If the person cannot name any code file the run used, the code version is not established: ask them one question; if they do not know, write `code: unknown`.",
+    "If you typed a name wrong, correct it and run the command again.",
+    "If a file the run used no longer exists and was never committed, or you cannot name or find it (it lies in another repository, say), treat the code version as not established and ask the person."
   ]) assert.ok(flatSection.includes(phrase), `record-mode.md: ${phrase}`);
-  assert.doesNotMatch(flatSection, /Correct it and run the command again/, "exit 2 is never answered by dropping a file");
-  assert.ok(section.split(/\s+/).length < 520, `the section stays short (${section.split(/\s+/).length} words)`);
+  assert.doesNotMatch(flatSection, /never their content/, "the command compares committed content to find copies");
+  // Correcting a name is only for a name typed wrong; a file the run used is never dropped to get an answer.
+  assert.doesNotMatch(flatSection, /Exit 2 means a file name is wrong/, "exit 2 has two cases, told apart");
+  // 520 words until the Task 31 chore added several outputs, no code file named, the two exit 2 cases and the cases
+  // the command does not check.
+  assert.ok(section.split(/\s+/).length < 680, `the section stays short (${section.split(/\s+/).length} words)`);
   const skill = flat(read(SKILL));
   assert.ok(skill.includes("Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used"), "SKILL.md: principle and pointer");
   assert.ok(skill.includes("When it prints `not established`, ask the person, one question."), "SKILL.md: ask");

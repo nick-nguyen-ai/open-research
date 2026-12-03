@@ -8,6 +8,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, s
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { decideCodeVersion } from "../lib/code-version.mjs";
+import { defaultExec } from "../lib/config.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const hasGit = spawnSync("git", ["--version"]).status === 0;
@@ -65,7 +67,7 @@ function scratch() {
 }
 
 // The line after an inferred commit, which says what was checked and what could not be.
-const CHECKED = "checked: every code file has one committed version up to the result's commit, and git finds no move or copy into any named file; not checked: a file moved in with edits from a file deleted in an earlier commit\n";
+const CHECKED = "checked: every code file has one committed version up to the result's commit, and git finds no move or copy into any code file and no exact move or copy into the result; not checked: a file moved in with edits from a file deleted in an earlier commit, a copy edited so much that git no longer sees the resemblance, and code brought in from outside the repository\n";
 const inferred = (hash) => `inferred from the history (not observed): "${hash}"\n${CHECKED}`;
 const notEstablished = (reason) => `not established: ${reason}\n`;
 const olderThan = (name) => `older than the current code: ${name} changed after the result's commit; never attribute this result to the current code\n`;
@@ -599,3 +601,57 @@ test("code-version runs no fsmonitor, filter or hook the repository configures, 
   spawnSync("git", ["status", "--porcelain"], { cwd: s.repo, encoding: "utf8", env: gitEnv(s.home) });
   assert.deepEqual(readdirSync(markers).sort(), ["clean", "fsmonitor", "hook", "process"], "plain git status does fire each trap");
 }));
+
+// Task 31 chore: the 50% copy check is for named code files only. A treatment result that resembles the baseline
+// result is the ordinary case and says nothing about which code wrote it.
+const scores = (accuracy) => `{\n  "dataset": "faq",\n  "metric": "accuracy",\n  "questions": 200,\n  "split": "test",\n  "accuracy": ${accuracy}\n}\n`;
+
+test("C1 a baseline and a treatment result with the same keys, written by one unchanged script and each committed after it: the treatment result is inferred", { skip }, () => withRepo((s) => {
+  s.write(CODE, "the one script\n");
+  s.commit("code");
+  s.write("exp/results/baseline.json", scores(0.81));
+  s.commit("baseline result");
+  s.write("exp/results/treatment.json", scores(0.86));
+  const treatment = s.commit("treatment result");
+  const r = s.cv(["--result", "exp/results/treatment.json", "--code", CODE]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out, inferred(treatment));
+  // git itself sees the resemblance: the old check flagged exactly this.
+  assert.match(s.git(["log", "-1", "-M50%", "-C50%", "--find-copies-harder", "--name-status", "--format="]), /^C\d+\texp\/results\/baseline\.json\texp\/results\/treatment\.json$/m);
+}));
+
+test("C1b a result with the same content as an earlier result is still not established by the exact copy check", { skip }, () => withRepo((s) => {
+  s.write(CODE, "the one script\n");
+  s.commit("code");
+  s.write("exp/results/baseline.json", scores(0.81));
+  s.commit("baseline result");
+  s.write("exp/results/treatment.json", scores(0.81));
+  s.commit("treatment result");
+  assert.equal(s.cv(["--result", "exp/results/treatment.json", "--code", CODE]).out,
+    notEstablished("exp/results/treatment.json was renamed, moved, copied or deleted in its history"));
+}));
+
+// git older than 2.31 has no --diff-merges=first-parent: the answer names the version needed, not a git failure.
+test("C2 git older than 2.31: not established, naming the git version required", { skip }, async () => {
+  const s = scratch();
+  try {
+    s.write(CODE, "v1\n");
+    s.write(RESULT, "{}\n");
+    s.commit("code and result");
+    const realGit = (cmd, gitArgs, options = {}) => defaultExec(cmd, gitArgs, { ...options, env: { ...options.env, ...gitEnv(s.home) } });
+    const calls = [];
+    const exec = (cmd, gitArgs, options) => {
+      calls.push(gitArgs);
+      if (gitArgs.at(-1) === "version") return Promise.resolve({ stdout: "git version 2.30.2\n", stderr: "" });
+      return realGit(cmd, gitArgs, options);
+    };
+    const named = { result: join(s.repo, RESULT), code: [join(s.repo, CODE)] };
+    const answer = await decideCodeVersion({ ...named, exec });
+    assert.deepEqual(answer, { commit: null, reason: "git 2.31 or later is needed to read the history, and this git is 2.30.2", olderThan: [] });
+    assert.equal(calls.filter((a) => a.at(-1) === "version").length, 1, "the version is asked once");
+    assert.ok(!calls.some((a) => a.includes("--diff-merges=first-parent")), "no history is read with an option this git lacks");
+    assert.equal((await decideCodeVersion({ ...named, exec: realGit })).reason, null, "this machine's git is new enough");
+  } finally {
+    s.cleanup();
+  }
+});

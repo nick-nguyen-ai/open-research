@@ -11,18 +11,27 @@
 // - the result's commit, the newest commit that added or changed the result, holds the result as it is now;
 // - every named file's history up to the result's commit shows only adds and changes of a regular file (no rename,
 //   copy, delete, type change, symbolic link or submodule), no merge changes it, and its first add is not a
-//   detectable move or copy: that commit deletes no file, git's similarity detection over that commit finds no file
-//   it was moved or copied from, the same content was not in the repository before, and no file of the same name
-//   was deleted before;
+//   detectable move or copy: that commit deletes no file, the same content was not in the repository before, no file
+//   of the same name was deleted before, and, for a code file, git's similarity detection over that commit finds no
+//   file it was moved or copied from;
 // - every code file has exactly one committed version up to and including the result's commit.
 // A code file may be gone from disk: it is decided from its history like any other, and its deletion after the
 // result's commit is a change after it. The inferred commit is the result's commit. A code file changed after it (a
 // later commit, a deletion or an uncommitted change) is reported, so the result is never attributed to the current
 // code.
 //
+// The result is not put through the similarity check: a treatment result that shares its keys with a baseline
+// result is the ordinary case, and resemblance between two results says nothing about which code wrote them. The
+// exact checks (rename, copy, delete and mode in its history, a first add with deletes, the same content before, the
+// same name deleted before) still apply to it.
+//
 // What cannot be seen: a file moved in with edits after its old copy was deleted in an earlier commit, under another
-// name. Comparing an added file with every file deleted earlier in the history has no bounded git query, so the
-// inferred answer says this was not checked (CHECKED_LIMIT).
+// name (comparing an added file with every file deleted earlier in the history has no bounded git query); a copy
+// edited so much that git's similarity detection no longer sees the resemblance; and code brought in from outside
+// the repository. The inferred answer says these were not checked (CHECKED_LIMIT).
+//
+// git 2.31 or later is needed (--diff-merges=first-parent); with an older git the answer is not established and
+// names the version needed.
 //
 // Every git call goes through guardedGit. log is bounded by the named files' paths, never by a commit count. The
 // history logs compare object ids only (-M100% -C100%); only the similarity check at a first add reads file content
@@ -36,17 +45,20 @@ import { guardedGit, isOwnershipRefusal, quoteName } from "./git.mjs";
 // result's repository.
 export class CodeVersionError extends Error {}
 
-// What an inferred answer was checked for, and the one case it could not check. The CLI prints it after the commit.
-export const CHECKED_LIMIT = "checked: every code file has one committed version up to the result's commit, and git finds no move or copy into any named file; not checked: a file moved in with edits from a file deleted in an earlier commit";
+// What an inferred answer was checked for, and the cases it could not check. The CLI prints it after the commit.
+export const CHECKED_LIMIT = "checked: every code file has one committed version up to the result's commit, and git finds no move or copy into any code file and no exact move or copy into the result; not checked: a file moved in with edits from a file deleted in an earlier commit, a copy edited so much that git no longer sees the resemblance, and code brought in from outside the repository";
+
+// The oldest git that reads the history this way: --diff-merges=first-parent came in git 2.31.
+export const GIT_MIN_VERSION = [2, 31];
 
 const MARK = "\x1e";
 const LOG_OPTIONS = ["--no-show-signature", "--no-ext-diff", "--no-textconv", "--full-history", "--topo-order", "--full-diff",
   "-M100%", "-C100%", "--find-copies-harder", "--diff-merges=first-parent", "-z", "--raw", `--format=${MARK}%H %h %P`];
-// Similarity at a first add: git's default threshold, 50%, at which git itself calls a file a rename or a copy. A
-// lower one would also flag a new result file that merely shares its layout with an older one (two JSON files of
-// scores), which is the ordinary case; 50% still flags an edited copy that keeps half its lines. The limit is fixed
-// here, so a repository's diff.renameLimit cannot switch the detection off; above it git warns and the answer is not
-// established. 5000 bounds the work to 5000 x 5000 file pairs.
+// Similarity at a code file's first add: git's default threshold, 50%, at which git itself calls a file a rename or a
+// copy; it flags an edited copy that keeps about half its lines. It is not applied to the result: two result files
+// of scores with the same keys pass 50% easily (see the header). The limit is fixed here, so a repository's
+// diff.renameLimit cannot switch the detection off; above it git warns and the answer is not established. 5000
+// bounds the work to 5000 x 5000 file pairs.
 const SIMILAR_OPTIONS = ["--no-show-signature", "--no-ext-diff", "--no-textconv", "-M50%", "-C50%", "--find-copies-harder", "-l5000",
   "-z", "--raw", `--format=${MARK}%H %h %P`];
 const REGULAR_MODES = new Set(["100644", "100755", "000000"]);
@@ -84,6 +96,7 @@ const REASONS = {
   partial: () => "the repository is a partial clone, so parts of its history may be missing",
   grafts: () => "the repository has a grafts file (info/grafts), which changes what its history shows",
   gitFailed: () => "git could not read the repository's history",
+  oldGit: (found) => `git ${GIT_MIN_VERSION.join(".")} or later is needed to read the history, and this git is ${found}`,
   unsafeFilter: () => "the repository's settings name a file filter that cannot be switched off safely",
   symlinkOnDisk: (name) => `${name} is a symbolic link, so the history of the file it points to is not read`,
   filtered: (name) => `${name} is stored through a filter such as Git LFS, so its state cannot be known`,
@@ -185,6 +198,11 @@ export async function decideCodeVersion({ result, code, exec, label = quoteName 
     for (const [i, f] of codeFiles.entries()) {
       if (f.missing && (await git(["log", "-1", "--no-show-signature", "--format=%H", "HEAD", "--", literal(codeNames[i])])).trim() === "") throw neverCommitted(f);
     }
+    // Asked once: an older git cannot read the history with --diff-merges=first-parent, and would read as a failure.
+    const version = await git.version();
+    if (version === null) return answer(REASONS.gitFailed());
+    const [major, minor] = GIT_MIN_VERSION;
+    if (version.major < major || (version.major === major && version.minor < minor)) return answer(REASONS.oldGit(version.text));
     if ((await git(["rev-parse", "--is-shallow-repository"])).trim() !== "false") return answer(REASONS.shallow());
     try {
       await git(["config", "-z", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor|remote\\..*\\.partialclonefilter)$"]);
@@ -258,15 +276,17 @@ export async function decideCodeVersion({ result, code, exec, label = quoteName 
     const fail = (reason) => answer(reason, olderThan);
     if ((await blob(resultCommit.hash, resultName)) !== (await blob("HEAD", resultName))) return fail(REASONS.notAsNow(resultLabel));
 
-    // A first add is not a detectable move or copy in from elsewhere.
-    const moveReason = async (entries, path) => {
+    // A first add is not a detectable move or copy in from elsewhere. Only a code file gets the similarity check.
+    const moveReason = async (entries, path, { similarity }) => {
       const added = entries.at(-1);
       if (added.status !== "A") return REASONS.unseen();
       if (added.commit.entries.some((e) => e.status === "D")) return REASONS.addedWithDeletes(label(path));
-      const { stdout, stderr } = await git.withStderr(["log", "-1", ...SIMILAR_OPTIONS, added.commit.hash]);
-      if (/too many files/.test(stderr)) return REASONS.tooManyFiles(label(path));
-      const similar = parseLog(stdout)[0]?.entries ?? [];
-      if (similar.some((e) => /^[RC]/.test(e.status) && e.paths[1] === path)) return REASONS.likelyCopy(label(path));
+      if (similarity) {
+        const { stdout, stderr } = await git.withStderr(["log", "-1", ...SIMILAR_OPTIONS, added.commit.hash]);
+        if (/too many files/.test(stderr)) return REASONS.tooManyFiles(label(path));
+        const similar = parseLog(stdout)[0]?.entries ?? [];
+        if (similar.some((e) => /^[RC]/.test(e.status) && e.paths[1] === path)) return REASONS.likelyCopy(label(path));
+      }
       const object = await blob(added.commit.hash, path);
       const seen = (await git(["log", "--no-show-signature", "--format=%H", `--find-object=${object}`, added.commit.hash])).split("\n").filter(Boolean);
       if (seen.some((hash) => hash !== added.commit.hash)) return REASONS.sameContent(label(path));
@@ -276,7 +296,7 @@ export async function decideCodeVersion({ result, code, exec, label = quoteName 
       if (deleted.some((name) => name.split("/").pop() === base)) return REASONS.sameName(label(base), label(path));
       return null;
     };
-    const resultMove = await moveReason(resultEntries, resultName);
+    const resultMove = await moveReason(resultEntries, resultName, { similarity: false });
     if (resultMove) return fail(resultMove);
 
     // A code file is judged on its history up to the result's commit; what came after is only reported (olderThan).
@@ -286,7 +306,7 @@ export async function decideCodeVersion({ result, code, exec, label = quoteName 
       if (reason) return fail(reason);
       if (entries.length === 0) return fail(REASONS.noVersion(label(path)));
       if (entries.length > 1) return fail(REASONS.versions(label(path), entries.length));
-      const move = await moveReason(entries, path);
+      const move = await moveReason(entries, path, { similarity: true });
       if (move) return fail(move);
     }
     return { commit: resultCommit.short, reason: null, olderThan };
