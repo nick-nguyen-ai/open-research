@@ -388,7 +388,7 @@ C-S4 does not count the following. Each name is the exemption's name in the chec
 
 As of 2026-12-03, no skill has been run by a model under evaluation.
 
-The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. The evaluation runs for Review, Read, Implement and Write are owed, and need Linux, macOS or WSL.
+The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. The evaluation runs for Review, Read, Implement, Write and Contribute are owed, and need Linux, macOS or WSL. The final Stage 1 release shipped without them.
 
 Until they run, how the skills behave when a model follows them is checked only by reading and by tests on their text and commands. Whether the reviewer's sandbox isolation holds in practice is therefore not observed.
 

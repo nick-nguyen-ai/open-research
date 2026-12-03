@@ -874,3 +874,12 @@ Three rules govern this file:
 3. Make every committed fixture scorecard again (a scorecard is bound to the standard's hash), and rebuild the evaluation scaffolds (`node toolkit/plugins/a4e/evals/build-scaffold.mjs`).
 4. Run `npm run validate` on your content: a count written in words now needs registering, best rewritten in digits.
 **Check:** `npm test` passes; "Seven of ten runs failed." gives one C-S4 finding and "One of the reasons is cost." none.
+
+## 2026-12-03 - Stage 1 boundary: final release 2026.12.7
+**What and why:** the last release of Stage 1, marked `final: true`, so a pull request from this branch into main passes the release test with `A4E_RELEASE_CHECK=final`. The standard's files are those of `2026.12.6`; only the version changes. Every `[here: ..., Stage 1]` label in `docs/governance.md` was checked against the repository and names something that exists. The skill evaluation runs (Review, Read, Implement, Write, Contribute) could not run on the build machine and are still owed; the governance document and `evals/README.md` say so. Automatic merge is not switched on by this entry.
+**Contracts affected:** release `2026.12.7` (`final: true`, `version.json`, `releases.json`, `plugin.json`, the plugin `package.json`, `mcp/server.mjs`, `toolkit/README.md`, `package-lock.json`, `record-mode.md`); the three fixture scorecards made again for the new standard hash.
+**Files:** `toolkit/plugins/a4e/standard/{version.json,releases.json}`, `toolkit/plugins/a4e/{.claude-plugin/plugin.json,package.json,mcp/server.mjs,skills/implement/references/record-mode.md,evals/README.md}`, `toolkit/plugins/a4e/evals/contribute/*/input/.a4e/work/temperature-zero-reruns-differ/reviews/round-01.json`, `toolkit/plugins/a4e/evals/contribute/*/setup.sh`, `site/test/fixtures/note-v1/contributions/prefix-cache-wait/reviews/round-01.json`, `content/validator/src/standard.js`, `content/validator/test/{runner,standard}.test.js`, `site/test/{toolkit-scaffold,cycle2-counts}.test.js`, `toolkit/README.md`, `package-lock.json`, `docs/governance.md`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Take `2026.12.6` first. Then set the new release entry's `standardHash` with `final: true`, bump every version literal together and make the fixture scorecards again.
+2. Run the owed skill evaluations on Linux, macOS or WSL before you rely on the skills' behaviour.
+**Check:** `npm test` passes; `A4E_RELEASE_CHECK=final node --test toolkit/plugins/a4e/test/standard.test.js` passes.

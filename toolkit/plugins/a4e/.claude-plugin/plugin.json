@@ -1,6 +1,6 @@
 {
   "name": "a4e",
-  "version": "2026.12.6",
+  "version": "2026.12.7",
   "description": "A4E contributor toolkit: read, implement, write, review and contribute applied-AI research from inside Claude Code.",
   "author": { "name": "A4E" }
 }
