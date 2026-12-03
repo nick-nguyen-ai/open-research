@@ -847,3 +847,10 @@ Three rules govern this file:
 1. Copy the files.
 2. On a GitHub Enterprise host, set `GH_HOST` (as gh itself reads it) so the origin check compares against that host; on another code host, replace `repositoryOf` as well as the two gh calls.
 **Check:** `npm test` passes, including the probes G2, G4, G7 and O1 in `toolkit/plugins/a4e/test/submit.test.js`.
+
+## 2026-12-03 - Contribute: every origin address is checked
+**What and why:** Task 36 fix round 1, second commit. The entry above checks the first address `git remote get-url` prints. `git push origin` sends to every `pushurl` (else every `url`), so a second `pushurl` or `url` naming another repository passed the check. `submit` now reads `git remote get-url --all origin` and `git remote get-url --push --all origin` and requires every line to name `platform_repo` (or, with `platform_repo` null, to be a local folder); the check again before the push compares both full lists.
+**Contracts affected:** the origin check in `lib/submit.mjs`.
+**Files:** `toolkit/plugins/a4e/{lib/submit.mjs,skills/contribute/references/pull-request.md,test/submit.test.js}`, `docs/internal-integration.md`, `docs/upstream-changes.md`
+**Porting steps:** copy the files.
+**Check:** `npm test` passes, including the O1 variants "a second pushurl" and "a second url" in `toolkit/plugins/a4e/test/submit.test.js`.

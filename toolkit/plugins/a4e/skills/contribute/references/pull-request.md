@@ -8,7 +8,7 @@ Each step runs only when the one before it succeeded.
 
 1. No symbolic link in the work folder, then the safety scan of every file that will be submitted, scorecards included. Nothing else runs before it, not even the lookup of the person's handle.
 2. The work folder must have no pull request recorded in `a4e.yaml`, and `a4e.yaml` and `index.md` must name the same id.
-3. Where the clone's origin goes, then push access. When the plugin names the platform repository, both the address origin fetches from and the one it pushes to must be that repository. When the plugin names the platform repository, gh is asked whether the person can push to it. A local test platform, whose origin is a folder on this machine, skips this step.
+3. Where the clone's origin goes, then push access. When the plugin names the platform repository, every address origin fetches from and pushes to must be that repository. When the plugin names the platform repository, gh is asked whether the person can push to it. A local test platform, whose origin is a folder on this machine, skips this step.
 4. The platform clone must have no uncommitted changes, and no branch `contribute/<id>` left by an earlier submission.
 5. Fresh main from the platform repository (a fetch). The contribution must not be on main, and the branch `contribute/<id>` must not exist there.
 6. The branch `contribute/<id>` is created from the fresh main, before any file is copied.

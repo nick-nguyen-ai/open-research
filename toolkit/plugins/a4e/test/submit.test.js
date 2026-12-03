@@ -93,11 +93,14 @@ function stubExec(p, { failGit = () => null, gh = {} } = {}) {
       calls.push({ cmd, args: plain, dir: args[1] });
       let harness = [];
       if (transfer) {
-        const url = spawnSync("git", ["-C", args[1], "remote", "get-url", "--push", "origin"], { encoding: "utf8", env: { ...cleanEnv(), ...p.gitEnv } }).stdout.trim();
+        const urls = spawnSync("git", ["-C", args[1], "remote", "get-url", "--push", "--all", "origin"], { encoding: "utf8", env: { ...cleanEnv(), ...p.gitEnv } })
+          .stdout.split(/\r?\n/).filter(Boolean);
         // The platform repository's address stands for the local origin: the harness (not the clone's config, which a4e
         // checks) sends the transfer there, so nothing reaches the network.
-        if (url === PLATFORM_URL) harness = ["-c", `url.${p.origin.replaceAll("\\", "/")}.insteadOf=${PLATFORM_URL}`];
-        else assert.ok(inside(p.root, url), `${plain[0]} reaches a local folder only: ${url}`);
+        for (const url of urls) {
+          if (url === PLATFORM_URL) harness = ["-c", `url.${p.origin.replaceAll("\\", "/")}.insteadOf=${PLATFORM_URL}`];
+          else assert.ok(inside(p.root, url), `${plain[0]} reaches a local folder only: ${url}`);
+        }
         assert.equal(options.env?.GIT_ALLOW_PROTOCOL, TRANSFER_PROTOCOLS, `${plain[0]} is a transfer call`);
       } else {
         assert.equal(options.env?.GIT_ALLOW_PROTOCOL, "none", `${plain[0]} reaches no other repository`);
@@ -584,7 +587,13 @@ test("O1: with platform_repo set, an origin that pushes anywhere else is refused
       writeFileSync(extra, `[remote "origin"]\n\tpushurl = ${other.replaceAll("\\", "/")}\n`);
       p.git(["config", `includeIf.gitdir:${p.clone.replaceAll("\\", "/")}/.path`, extra.replaceAll("\\", "/")]);
     },
-    "another repository": (p) => p.git(["remote", "set-url", "origin", "https://github.com/someone-else/eval-platform.git"])
+    "another repository": (p) => p.git(["remote", "set-url", "origin", "https://github.com/someone-else/eval-platform.git"]),
+    // git push sends to every pushurl (else every url); get-url without --all shows only the first.
+    "a second pushurl": (p, other) => {
+      p.git(["config", "remote.origin.pushurl", PLATFORM_URL]);
+      p.git(["config", "--add", "remote.origin.pushurl", other]);
+    },
+    "a second url": (p, other) => p.git(["config", "--add", "remote.origin.url", other])
   };
   for (const [name, configure] of Object.entries(configs)) {
     const p = platform();

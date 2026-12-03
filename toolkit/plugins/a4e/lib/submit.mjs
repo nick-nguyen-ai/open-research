@@ -7,7 +7,8 @@
 //   no symbolic link in the work folder, then the safety scan of the scan inventory, scorecards included (N43: nothing
 //   leaves the machine after a hit); a4e.yaml and index.md name the same id;
 //   the clone's origin: with platform_repo set, both the address origin fetches from and the one it pushes to
-//   (`git remote get-url` with and without --push, so pushurl, insteadOf, pushInsteadOf and included files all count)
+//   (every line of `git remote get-url --all` with and without --push, so each pushurl and url, insteadOf,
+//   pushInsteadOf and included files all count)
 //   must name platform_repo; with platform_repo null, both must be local folders (tests and evaluations);
 //   push access (gh api repos/<platform_repo> --jq .permissions.push), skipped only in that local case;
 //   the clone is clean; git fetch origin main; the id is not on origin/main and no branch contribute/<id> exists here
@@ -196,12 +197,17 @@ export async function planCreate({ workDir, platformDir, handle = null, exec = d
   };
 }
 
-// The addresses origin fetches from and pushes to, as git resolves them now (pushurl, insteadOf, pushInsteadOf and
-// included files applied), or null when origin has none.
+// Every address origin fetches from and pushes to, as git resolves them now (pushurl, insteadOf, pushInsteadOf and
+// included files applied), or null when origin has none. --all: a push goes to every pushurl (else every url), not
+// only the first that get-url prints.
 async function originUrls(git) {
   try {
-    const urls = [(await git(["remote", "get-url", "origin"])).trim(), (await git(["remote", "get-url", "--push", "origin"])).trim()];
-    return urls.every((u) => u !== "") ? urls : null;
+    const lines = async (args) => (await git(args)).split(/\r?\n/).map((u) => u.trim()).filter((u) => u !== "");
+    const fetch = await lines(["remote", "get-url", "--all", "origin"]);
+    const push = await lines(["remote", "get-url", "--push", "--all", "origin"]);
+    if (fetch.length === 0 || push.length === 0) return null;
+    // `key` tells the two lists apart, for the check again before the push.
+    return Object.assign([...fetch, ...push], { key: JSON.stringify([fetch, push]) });
   } catch {
     return null;
   }
@@ -345,7 +351,7 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
     commit = (await step("reading the new commit", () => git(["rev-parse", "HEAD"]))).trim();
     // On the new branch an includeIf onbranch setting may apply: origin must still go where it was checked to go.
     const now = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: { platform_repo: repo } }));
-    if (now.urls.join("\n") !== origin.urls.join("\n")) {
+    if (now.urls.key !== origin.urls.key) {
       throw new SubmitRefusal(`the platform clone's origin points somewhere else on the branch ${branch} than on ${previous} (a setting that applies to that branch only); remove that setting from the platform clone's git configuration, then submit again`);
     }
     // One explicit refspec: a push refmap, push.followTags or a submodule setting in the clone's config cannot change
