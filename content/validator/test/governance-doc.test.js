@@ -333,3 +333,16 @@ test("the pilot note gives an author what they meet in the pilot, and where the 
   assert.ok(readRepo("content/README.md").includes("docs/governance.md"), "content/README.md points to the governance document");
   assert.ok(!readRepo("content/README.md").includes("until\ndocs/governance.md exists") && !/until\s+docs\/governance\.md\s+exists/.test(readRepo("content/README.md")));
 });
+
+// The automatic-merge test above checks the sentence anywhere in the document; this one ties it to the section
+// that holds the merge rules. It reads the committed path list, so it holds with automatic merge on or off.
+test("the sentence that says whether automatic merge is on stands in the section of the merge rules", () => {
+  const committed = JSON.parse(readRepo("toolkit/plugins/a4e/checks/auto-merge-paths.json"));
+  const text = governance();
+  const units = proseUnits(text);
+  const items = ruleItems(text).filter((u) => /automatic-merge path list|merges automatically/.test(u.text));
+  assert.ok(items.length >= 3);
+  const opening = committed.allow.length > 0 ? "Automatic merge is switched on for the paths listed in" : "Until the end of Stage 1,";
+  assert.ok(units.some((u) => u.kind === "sentence" && u.section === items[0].section && u.text.startsWith(opening)),
+    `the section "${items[0].section}" needs a sentence that starts "${opening}"`);
+});
