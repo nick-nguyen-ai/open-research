@@ -24,7 +24,7 @@ Honesty comes first. Each rule below holds in every step, in every round, and un
 - Read the person's files only through `show`, which runs the safety scan first. Never open a project file with Read, Grep, `cat`, an editor or a script of your own. This skill's own files and the plugin's standard and template are read normally. Write runs no git command: history comes from a brief or from `history`.
 - Write changes only files in the work folder (`index.md`, `evidence/claims.yaml`, `evidence/references.yaml`) and its own round files under `<project-folder>/.a4e/write/<id>/`. Evidence files enter the work folder only through `a4e:implement`, whose `record` command scans and copies them; Write never copies or retypes an evidence file. It never edits `a4e.yaml`, a run record or a result file.
 - Nothing secret, personal or restricted goes into the draft: no credential, no customer or colleague data, no internal marker the standard restricts (check C-S7), and no file of a type or size the standard refuses (check C-S8). Personal data the person types in this conversation, such as a customer's name or an account number, never enters the draft, even as an example. `check` runs the safety scan on the whole folder and is the backstop, not the plan.
-- Ask the person one question per message, and only for what the files cannot tell you. Say why you ask.
+- Ask the person one question per message, and only for what the files cannot tell you. Say why you ask. Never ask again for what their request already states (the type, the claim, the authors, the tools): take it from there and go on.
 
 Run every command from the folder Claude Code was started in, and give paths as they are from there. Two names are used throughout:
 
@@ -62,13 +62,13 @@ Then tell the person, in a short list:
   - a commit named in a run record is never an observed fact: Implement inferred it from the history or took it from the person. Wherever the draft names it, say which ("inferred from the history", or "as the author recorded it"); when Implement reported the result as older than the current code, never attribute the result to the current code;
   - a missing artifact, missing tool versions, a source without an identifier.
 
-If the evidence cannot support even one claim (no artifact and no recorded run), stop here: say what is missing and point to `a4e:implement` to record the run or the artifact, or `a4e:read` to take stock of the project. A result file that is not recorded yet is recorded through `a4e:implement` before it is used.
+If the evidence cannot support even one claim (no artifact and no recorded run), stop here: say what is missing and point to `a4e:implement` to record the run or the artifact, or `a4e:read` to take stock of the project. The same holds when the person asks for a comparison and an item they compare has no recorded run: write nothing, name the missing run (for example the baseline), point to `a4e:implement` to record it, and never take its value from what they say or from an unrecorded file. You may offer, once, the Note the recorded runs alone support. A result file that is not recorded yet is recorded through `a4e:implement` before it is used.
 
 ## 2. Type advice
 
 Read `references/type-advice.md`. The types this version offers are the files in `${CLAUDE_PLUGIN_ROOT}/standard/types/`: list them with Glob, and treat each file's name (without `.yaml`) as an available type. Never assume the list.
 
-Propose one type with a one-line reason drawn from the evidence, and ask the person to confirm. If they prefer another type, say whether you agree and why, using the boundary questions, and offer the upgrade path when the work sits near a boundary. The person decides.
+Propose one type with a one-line reason drawn from the evidence, and ask the person to confirm (when their request already names that type, say it fits and go on). If they prefer another type, say whether you agree and why, using the boundary questions, and offer the upgrade path when the work sits near a boundary. The person decides.
 
 When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work). If it does, say so and offer it, once. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `technical-report`):
 
@@ -86,7 +86,7 @@ The command first scans the id (a finding exits 1 naming only its kind), then ch
 
 Make the outline from the type's template, `${CLAUDE_PLUGIN_ROOT}/standard/templates/<type>.md`, read normally. Keep its frontmatter keys and section headings exactly, and keep each section to the length its italic instruction gives (the Summary two to three sentences, the Context three or fewer). For a Note that compares two or more items on one measure, set `compares_items: true` and keep the Method and Results sections. Fill the frontmatter from the evidence and the person: `id` equals the work folder's name; `authors` holds each author's name and GitHub handle (ask if you do not know them); `tools` lists every tool and model with its exact version, or `tools_not_applicable` gives the reason no version applies; `created` and `updated` are today's date.
 
-Show the person the outline in a few lines: the claim you will put in the title, and what goes in each section, each pointing at an evidence item from step 1. Ask whether the claim says what they mean. The title is the claim itself, 15 words or fewer.
+Show the person the outline in a few lines: the claim you will put in the title, and what goes in each section, each pointing at an evidence item from step 1. Ask whether the claim says what they mean, unless their request states it or asks you to draft without stopping: then say which claim you chose (and why, if it differs from what they expected) and go on. The title is the claim itself, 15 words or fewer.
 
 ## 4. Draft, claims first
 

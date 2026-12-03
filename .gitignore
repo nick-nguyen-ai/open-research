@@ -15,3 +15,5 @@ site/public/qa-index.json
 # a4e plugin local state
 toolkit/plugins/a4e/evals/results/
 .a4e/
+# Skill evaluation fixtures: a case's input/ may hold a work folder (.a4e/work/<id>/) as the Implement skill leaves it.
+!toolkit/plugins/a4e/evals/*/*/input/.a4e/

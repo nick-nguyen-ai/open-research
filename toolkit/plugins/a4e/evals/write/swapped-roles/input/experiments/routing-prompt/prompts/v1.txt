@@ -1,0 +1,1 @@
+Route the support ticket to exactly one queue: billing, shipping, returns or account. Reply with the queue name only.

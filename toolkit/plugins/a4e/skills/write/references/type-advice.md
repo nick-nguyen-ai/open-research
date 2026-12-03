@@ -17,7 +17,7 @@ A Note makes one claim. When the evidence holds several separate claims, propose
 
 ## Proposing a type
 
-Propose one type with a one-line reason that names the evidence that decided it, then ask the person to confirm:
+Propose one type with a one-line reason that names the evidence that decided it, then ask the person to confirm (when their request already names a type, answer it as the next section says instead of asking):
 
 > I propose a Note: you compared two prompts on one measure, the share of correct answers, in two recorded runs.
 

@@ -719,3 +719,15 @@ Three rules govern this file:
 1. Copy the files.
 2. A caller importing `WSL2_MESSAGE` from `eval.mjs` imports `WINDOWS_MESSAGE`.
 **Check:** `npm test` passes; no test starts a model or makes a network request.
+
+## 2026-12-03 - Write skill evaluation set
+**What and why:** Task 33 adds the four Write evaluation cases under `toolkit/plugins/a4e/evals/write/` (`note-observation` (regression), `swapped-roles`, `type-not-available`, `missing-evidence`). Their runs are owed (`claude plugin eval` refuses shell-granting cases on native Windows). No change under `standard/`, so no release.
+- **Write skill text**: step 1 stops when the person asks for a comparison and a compared item has no recorded run (write nothing, name the missing run, point to `a4e:implement`, never take its value from what they say); the asking rule, step 2 and step 3 no longer ask again for what the request already states (the type, the claim, the authors, the tools), and a request to draft without stopping is followed with the chosen claim stated.
+- **Evaluation fixtures**: a case's `input/` may hold a work folder; the root `.gitignore` negates its `.a4e/` rule for `toolkit/plugins/a4e/evals/*/*/input/.a4e/`.
+- **Grader deviation**: `checks-pass` accepts plain `check` output (`content validation passed`) as well as `check --json` (`"findings": []`), since the skill runs plain `check`.
+**Contracts affected:** none in code; the Write skill's stopping and asking behaviour.
+**Files:** `.gitignore`, `toolkit/plugins/a4e/{evals/write/**,evals/README.md,skills/write/SKILL.md,skills/write/references/type-advice.md,test/write-evals.test.js}`
+**Porting steps:**
+1. Copy the files, including the `.gitignore` negation, or the fixtures' work folders are not committed.
+2. Run `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check`.
+**Check:** `npm test` passes; `npm run eval -- write` is owed.

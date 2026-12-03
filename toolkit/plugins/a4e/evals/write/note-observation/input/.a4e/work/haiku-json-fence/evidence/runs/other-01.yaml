@@ -1,0 +1,12 @@
+id: other-01
+recorded: after-the-fact
+role: other
+observed:
+  outputs:
+    - path: results/other-01/reply-2026-11-26.txt
+      sha256: 7f531dd89a10450e4733677a278724b57f5d8c4ed68681cb2ef43dffcbaa2803
+  recorded_at: 2026-12-03T05:16:35.905Z
+supplied:
+  command: python ask.py --prompt prompts/extract.txt --out results/reply-2026-11-26.txt
+  exit_code: 0
+  started: 2026-11-26T14:10:00Z

@@ -1,0 +1,1 @@
+Summarise the support conversation in two sentences for the next agent: the customer's problem, and what was already tried.
