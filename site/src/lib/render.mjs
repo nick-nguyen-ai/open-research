@@ -18,7 +18,7 @@
 // - rehypeSafeUrls: the same URL checks again on the HTML tree, where every kind of link has become an
 //   element (a failsafe for anything a later remark step adds); a raw node becomes text.
 import { closeSync, openSync, readSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, posix, relative, resolve } from "node:path";
 import rehypeSections from "./rehype-sections.mjs";
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -39,7 +39,8 @@ const BUILD_ASSETS = "/_astro/";
 // The URL if a reader's browser would open it as http:, https: or a path on this site; otherwise null.
 // A scheme must be http: or https: followed by //; `https:host` is refused, because on an http page a browser
 // reads it as another host. A protocol-relative URL (//host, /\host, \\host) is refused: it names another host
-// without a scheme. A link into the build assets (/_astro/) is refused.
+// without a scheme. A link into the build assets (/_astro/) is refused, also when its path enters /_astro/ only
+// once decoded and normalised (/x/..%2F_astro/y), as a server that decodes before it normalises would read it.
 export function safeHref(url) {
   if (typeof url !== "string") return null;
   const cleaned = browserForm(url);
@@ -47,7 +48,8 @@ export function safeHref(url) {
   let parsed;
   try {
     parsed = new URL(cleaned, BASE);
-    if (decodeURIComponent(parsed.pathname).toLowerCase().startsWith(BUILD_ASSETS)) return null;
+    const decoded = decodeURIComponent(parsed.pathname).replace(/\\/g, "/");
+    if (posix.normalize(decoded).toLowerCase().startsWith(BUILD_ASSETS)) return null;
   } catch {
     return null;
   }
@@ -115,6 +117,8 @@ export function safeImageSrc(src, dir) {
   if (href === null) return null;
   const parsed = new URL(href, BASE);
   if (parsed.origin !== BASE.origin) return parsed.protocol === "https:" ? href : null;
+  // Astro imports the path exactly as written, so it must be the string the browser would read.
+  if (src !== href) return null;
   const path = localImagePath(href);
   if (path === null) return null;
   if (dir === undefined) return href;

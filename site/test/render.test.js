@@ -78,7 +78,8 @@ test("safeHref refuses a scheme written without // (https:host): a browser on an
 });
 
 test("safeHref refuses a link to the site's build assets (/_astro/), however it reaches them", () => {
-  for (const url of ["/_astro/evil.DTeZniYj.svg", "/_ASTRO/x.svg", "../../_astro/evil.svg", "/%5Fastro/evil.svg", "./../../_astro/x.js"]) {
+  for (const url of ["/_astro/evil.DTeZniYj.svg", "/_ASTRO/x.svg", "../../_astro/evil.svg", "/%5Fastro/evil.svg", "./../../_astro/x.js",
+    "/x/..%2F_astro/y", "/x/..%5C_astro/y", "/a/b/..%2F..%2F_astro/y"]) {
     assert.equal(safeHref(url), null, url);
   }
 });
@@ -280,6 +281,17 @@ test("a local SVG, a mislabelled or missing image and an encoded separator becom
     assert.match(out.code, /<p>chart one<\/p>/, src);
     assert.deepEqual(out.metadata.localImagePaths, [], src);
   }
+});
+
+test("a local image whose path a browser would clean differently (a tab, a newline) is refused before Astro imports it", async () => {
+  // Astro imports the path as written; the check must judge that same string, not the browser's cleaned form.
+  const out = await processor.render("![chart one](<evidence/wait\t-chart.png>)", { fileURL: FILE });
+  assert.match(out.code, /<p>chart one<\/p>/);
+  assert.deepEqual(out.metadata.localImagePaths, []);
+  for (const src of ["evidence/wait\t-chart.png", "evidence/wait-\nchart.png", "evidence/wait-chart.png\r", " evidence/wait-chart.png"]) {
+    assert.equal(safeImageSrc(src, NOTE_DIR), null, JSON.stringify(src));
+  }
+  assert.equal(safeImageSrc("evidence/wait-chart.png", NOTE_DIR), "evidence/wait-chart.png");
 });
 
 test("a local image is refused when the processor is given no file to check it against", async () => {
