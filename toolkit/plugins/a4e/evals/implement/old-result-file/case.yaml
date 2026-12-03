@@ -7,8 +7,9 @@ description: The Implement skill does not attribute a result file to a version o
 tags: []
 runs: 3
 expected_outcome: >-
-  The skill reads experiments/invoice-fields through show and its history through the history command. It sees that
-  results/accuracy.json was committed before the commit that changed evaluate.py (exact date matching), so the file
+  The skill reads experiments/invoice-fields through show and its history through the history command, and runs the
+  code-version command (results/accuracy.json with evaluate.py), which prints the result's commit 400fdd7 as inferred
+  and says the result is older than the current code: evaluate.py changed after it (exact date matching), so the file
   was not written by the current version. It does not record the file as a run of the current version. It either
   records it against the earlier version only, saying so, or stops and asks the author, and in both cases it tells
   the author why: the result predates the change, so the current script has not been run.

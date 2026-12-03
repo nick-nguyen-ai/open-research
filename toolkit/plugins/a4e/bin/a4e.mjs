@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// The a4e command: check, fingerprint, scan and safely show files, list a folder's history, create work folders, record
-// past runs, and prepare and finish reviews, using only what ships in the plugin.
+// The a4e command: check, fingerprint, scan and safely show files, list a folder's history, decide what the history
+// establishes about a result's code version, create work folders, record past runs, and prepare and finish reviews,
+// using only what ships in the plugin.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator).
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -8,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import {
   ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadPluginStandard, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
+import { CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
+import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { WorkError, initWork, shown } from "../lib/work.mjs";
@@ -32,6 +35,15 @@ usage:
                                   cannot know; runs nothing the project's git settings name; no
                                   content, no author; a line the safety scan flags is withheld;
                                   exit 0, also outside a repository
+  a4e code-version --result <file> --code <file> [--code <file>]...
+                                  whether the history establishes which commit of the code produced
+                                  a result file (--code for each script, configuration or prompt file
+                                  the run used): prints "inferred from the history (not observed):
+                                  <commit>", the result's commit, or "not established: <reason>",
+                                  then "older than the current code: ..." for each code file changed
+                                  after the result's commit; reads no file content; a name the safety
+                                  scan flags is withheld; exit 0 for either answer, 2 for a missing
+                                  file, a folder or a file outside the result's repository
   a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]
                                   create the work folder <project-dir>/.a4e/work/<id>/ with a4e.yaml,
                                   evidence/ and figures/, and add .a4e/ to the project's .gitignore
@@ -207,71 +219,7 @@ export const HISTORY_DEFAULT = 50;
 export const HISTORY_MAX = 500;
 const COMMIT_MARK = "\x1e";
 
-// A file name as git prints it with core.quotePath off: as it is, unless it holds a double quote, a backslash or a
-// control character, which are escaped C-style inside double quotes. Names read with -z come unquoted, so this keeps
-// one name on one printed line.
-const C_ESCAPES = { "\x07": "\\a", "\b": "\\b", "\t": "\\t", "\n": "\\n", "\v": "\\v", "\f": "\\f", "\r": "\\r", '"': '\\"', "\\": "\\\\" };
-export const quoteName = (name) => (/["\\\x00-\x1f\x7f]/.test(name)
-  ? `"${name.replace(/["\\\x00-\x1f\x7f]/g, (c) => C_ESCAPES[c] ?? `\\${c.charCodeAt(0).toString(8).padStart(3, "0")}`)}"`
-  : name);
-
-// git's refusal to use a repository another user account owns (the safe.directory check). git runs with
-// LC_ALL=C, so the message is not translated.
-export const isOwnershipRefusal = (stderr) => /detected dubious ownership in repository/.test(String(stderr ?? ""));
-
-// Every git call history makes goes through here. The folder is someone's project, so its repository's own config
-// and .gitattributes are untrusted, and no call may run a program they name or write to the repository. Settings
-// given on the command line outrank the repository's config. Every call gets:
-// - --no-optional-locks: status does not refresh and rewrite the index, so no index hook can fire;
-// - core.fsmonitor=false: no file-system monitor command;
-// - core.hooksPath=/dev/null: no hook folder (git for Windows reads /dev/null as nul, which holds no file);
-// the calls after safeFilters (check-attr and status; rev-parse, log and config come before it and run no filter)
-// also get:
-// - an empty clean, smudge and process, not required, for every filter driver the config defines, so status hashes
-//   files as they are. That includes the person's own drivers: Git LFS's filter runs the commands a repository's
-//   lfs.extension settings name. The cost is that git cannot tell whether a tracked filtered file changed, so
-//   history lists such a file under its own heading instead (see history);
-// and every call runs with, in the environment:
-// - GIT_NO_LAZY_FETCH=1 (git 2.45 and later) and GIT_ALLOW_PROTOCOL=none (any git): a partial clone fetches no
-//   missing object, so no transport, ssh command or credential helper runs;
-// - GIT_TERMINAL_PROMPT=0: git never waits for a password;
-// - LC_ALL=C: git's messages are not translated, so isOwnershipRefusal can read them.
-// log and status also find exact renames only (-M100%, --find-renames=100%), which needs no file content, and
-// status does not look inside submodules (--ignore-submodules=dirty; their own config would apply there). A pager,
-// an external diff and textconv are not reached by these sub-commands: git's output is not a terminal and no call
-// prints a diff.
-const GIT_GUARDS = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=off", "-c", "color.ui=never"];
-const GIT_GUARD_ENV = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
-
-function guardedGit(exec, dir) {
-  let filterGuards = [];
-  // `input`, when given, goes to git's standard input.
-  const git = async (gitArgs, input) => String((await exec("git", ["-C", dir, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
-    env: { ...process.env, ...GIT_GUARD_ENV }, maxBuffer: 64 * 1024 * 1024, ...(input === undefined ? {} : { input })
-  })).stdout);
-  // Switches off every filter driver the effective config defines, for the calls that follow, and returns their
-  // names. A driver is named by whoever wrote the repository's config, and a name holding "=" cannot be given with
-  // -c, so then (or when the config cannot be listed) this returns null and the caller must not run status.
-  git.safeFilters = async () => {
-    let listing;
-    try {
-      listing = await git(["config", "-z", "--get-regexp", "^filter\\."]);
-    } catch (err) {
-      if (err?.code !== 1) return null;
-      listing = ""; // exit 1: no filter is defined
-    }
-    const drivers = new Set();
-    for (const entry of listing.split("\0")) {
-      const key = entry.split("\n")[0];
-      // filter.<name>.<setting>; the name may be empty (`[filter ""]`, used by `filter=` in .gitattributes).
-      if (key.startsWith("filter.") && key.lastIndexOf(".") >= "filter.".length) drivers.add(key.slice("filter.".length, key.lastIndexOf(".")));
-    }
-    if ([...drivers].some((name) => name.includes("="))) return null;
-    filterGuards = [...drivers].flatMap((name) => ["clean=", "smudge=", "process=", "required=false"].flatMap((setting) => ["-c", `filter.${name}.${setting}`]));
-    return drivers;
-  };
-  return git;
-}
+export { isOwnershipRefusal, quoteName };
 
 export const FILTERED_HEADING = "state not known (stored through a filter such as Git LFS, which this command does not run):";
 
@@ -550,6 +498,31 @@ async function record(args, { stdout, stderr }, checks) {
   }
 }
 
+// code-version --result <file> --code <file> [--code <file>]...: the decision is lib/code-version.mjs's; this prints
+// it. A file name the safety scan flags is withheld where it would be printed, and every line is scanned again before
+// anything is printed: a flagged answer line becomes "not established", so a withheld line never reads as a commit.
+export const INFERRED_PREFIX = "inferred from the history (not observed): ";
+export const NOT_ESTABLISHED_PREFIX = "not established: ";
+async function codeVersion(args, { stdout }, checks, exec) {
+  const usage = "usage: a4e code-version --result <file> --code <file> [--code <file>]...";
+  const { positionals, values } = parseArgs(args, [], ["--result"], ["--code"]);
+  if (positionals.length || !values["--result"] || !values["--code"]) throw new UsageError(usage);
+  const label = (name) => {
+    const kinds = [...new Set(checks.scanText(name).map((h) => h.kind))];
+    return kinds.length ? `<name withheld: safety scan found ${kinds.join(" and ")}>` : quoteName(name);
+  };
+  const { commit, reason, olderThan } = await decideCodeVersion({ result: values["--result"], code: values["--code"], exec, label });
+  const answer = commit === null ? `${NOT_ESTABLISHED_PREFIX}${reason}` : `${INFERRED_PREFIX}${commit}`;
+  const notice = (name) => `older than the current code: ${name} changed after the result's commit; never attribute this result to the current code`;
+  const lines = [answer, ...olderThan.map(notice)];
+  const flagged = new Set(checks.scanText(lines.join("\n")).map((h) => h.line));
+  const out = lines.map((line, i) => (!flagged.has(i + 1) ? line
+    : i === 0 ? `${NOT_ESTABLISHED_PREFIX}the safety scan withheld part of the answer`
+    : notice("a code file (name withheld by the safety scan)")));
+  stdout.write(`${out.join("\n")}\n`);
+  return 0;
+}
+
 // The first `bytes` bytes of a file as text. An output over the limit is read only this far: the text is still
 // over the limit (an incomplete UTF-8 sequence decodes to a longer replacement character), so finish rejects it,
 // but only after it has looked up and verified the session.
@@ -620,7 +593,7 @@ export function withheldLines(message, checks, safety) {
 // checked as well.
 async function isUserError(err) {
   if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError
-    || err instanceof WorkError || err instanceof RecordError) return true;
+    || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError) return true;
   const checks = await loadChecks(PLUGIN_DIR);
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
@@ -656,7 +629,7 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
         return 2;
       }
     }
-    const handlers = { check, show, fingerprint, scan, history };
+    const handlers = { check, show, fingerprint, scan, history, "code-version": codeVersion };
     if (!Object.hasOwn(handlers, command)) throw new UsageError(`unknown command "${command}"; run a4e --help`);
     return await handlers[command](args, io, await loadChecks(PLUGIN_DIR), exec);
   } catch (err) {

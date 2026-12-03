@@ -1,6 +1,6 @@
 # Recording past work
 
-Practical detail for the Implement skill in record mode: which facts can be observed and which only remembered, how to read the history for a code version, how to check a result for hard-coded values, what the `record` command accepts and refuses, and what a record with `unknown` in it can still support. The rules themselves are in `SKILL.md`.
+Practical detail for the Implement skill in record mode: which facts can be observed and which only remembered, how to get a code version with the `code-version` command, how to check a result for hard-coded values, what the `record` command accepts and refuses, and what a record with `unknown` in it can still support. `SKILL.md` states the principles; this file says how to follow them.
 
 ## Observed facts and recollections
 
@@ -11,7 +11,7 @@ An observed fact is something you can point at: a line a file holds (read throug
 | `command` | the shell history file the person named, or a log the run wrote, shows the command that wrote the result, and nothing contradicts it | ask (you may offer a README's command for them to confirm); if they do not know, `unknown` |
 | `exit_code` | rarely: a log the run wrote that states its exit code | ask; if they do not know, `unknown` |
 | `role` | the person says it (baseline, treatment or other) | ask; it has no `unknown` |
-| `code` | never observed: in the two cases below it is inferred from the history, and reported as inferred; `dirty` always comes from the person | ask; if they do not know, `unknown` |
+| `code` | never observed: when `code-version` prints a commit, it is inferred from the history and reported as inferred; `dirty` always comes from the person | ask; if they do not know, `unknown` |
 | `runtime`, `started`, `ended` | a file the run wrote states them | `unknown`; do not ask unless the person offers them |
 | `seeds`, `settings`, `models`, `data`, `hardware` | a file the run used or wrote states them, or the person says them | leave the field out |
 | `synthetic` | the person declares that the data is synthetic and names its generator | leave it out |
@@ -21,44 +21,35 @@ A commit's date is when the commit was made, not when the run started or ended: 
 
 When the person's statement and a file disagree (they say exit code 0 and the run's log shows a traceback), do not record. Tell them what the file shows, with its locator, and ask.
 
-## The code version from the history
+## The code version
 
 `code` is either `unknown` or a mapping of three fields:
 
 ```yaml
 code:
   repository: faq-project   # the last part of the top level `history` prints, never an address
-  commit: "1087433"         # the short hash as `history` prints it, always in quotes
+  commit: "1087433"         # the commit `code-version` printed, always in quotes
   dirty: false
 ```
 
-Write the commit in quotes: a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses.
+Never decide the code version yourself from the history. Run:
 
-A code version taken from the history is a third kind of fact, neither observed nor recalled: it is inferred. This section is the whole rule; `SKILL.md` only points here. Apply it in order.
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" code-version --result <result file> --code <file> [--code <file>]...
+```
 
-1. Find the result's commit: the commit that last added or changed the result file, in the `history` list. If the result is not committed, or has uncommitted changes (listed under `not committed`, for example as ` M`), there is no result's commit for the file as it now is: ask the person which version produced it.
-2. **Infer the version, with no question, in two cases only.**
-   - Each file the run used (the script, and each configuration or prompt file it reads) has exactly one committed version up to and including the result's commit. Apply this test for each file the run used, not to the set as a whole. A commit that adds the code for the first time together with the result counts (a rename or a move does not: see the cases below). The code version is then the result's commit.
-   - The result's commit subject names the version: a commit hash, or words such as "results of the code in this commit". A commit subject links a result to a version only when it names the version. The code version is then the commit the subject names, or the result's commit when the subject names that commit.
+Give the result file, and one `--code` for every file of code the run used: the script, and each configuration or prompt file it reads. The command reads the whole history of those files, never their content, and prints one answer:
 
-   A subject that only names the script links the result to the script, not to a version, and settles nothing. For example, "Results of the first evaluation run (python evaluate.py)" names only the script, so it decides nothing: the first case decides that history, because `evaluate.py` has one committed version up to the result's commit.
-3. **Otherwise ask the person, one question**: which version of the code produced the result. If they do not know, write `code: unknown`.
-4. **In your summary**, say that a code version taken in step 2 was inferred from the history, not observed: the history shows when files were committed, not which code ran.
+- `inferred from the history (not observed): <commit>`: record that commit as the code version. Write it in quotes: a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses. In your summary, always say that the code version was inferred from the history, not observed.
+- `not established: <reason>`: the history cannot show which version produced the result. Ask the person one question: which version of the code produced it, and tell them the reason. If they do not know, write `code: unknown`.
 
-After the steps, the cases below say what to do in each situation:
+After either answer it may print `older than the current code: <file> changed after the result's commit; ...`. The result was not produced by the current code: never record it against the current version, and never tell the person it was. If they asked about the current version, tell them what the command found, and ask whether to record the result as a run of the earlier version.
 
-- The code was modified in the result's commit: the result may come from the code before or after that change. Ask, unless the subject names the version (step 2); a subject that names the script does not.
-- One file the run used has two or more committed versions up to and including the result's commit, even if the others have one: commit order does not show which one ran. Ask, unless the subject names the version (step 2). A result changed after it was added is anchored on its last change: in the order code v1, result added, code v2, result changed, the code has two versions up to the result's commit, so ask.
-- A rename or a move is not a first add. `history` on one folder shows a file moved in from another folder as `A`, so before you count the first `A` of a code file as a first add, find that commit in `history` of the repository's top level: an `R` for the file, or a `D` of a file with the same name in that commit, means it was moved. Then run `history` on the old folder (the `R` or `D` line names it; otherwise ask the person to name it) and apply this rule to the versions in both folders together: the move adds no version of the code and is not the result's commit when it moved the result too. If the old folder cannot be named, ask.
-- The code changed after the result's commit (in a later commit, or with uncommitted changes) while the result is committed and has no uncommitted changes: the result is older than the current code and was not produced by it. Never record it against the current version. Step 2 may still give its earlier version; when the person asked about the current version, tell them what you found and ask whether to record the result as a run of the earlier version.
-- The result is not committed, or has uncommitted changes: step 1 applies, so ask. It may come from the current code, committed or not, so never call it older than the current version.
-- The result or a code file is listed under `state not known` (stored through a filter such as Git LFS, routine after a clone): the history cannot show whether it changed. Ask the person which version produced it, and write `code: unknown` only if they do not know.
-- `history` printed `not committed: not listed`: it could not show what is uncommitted. Ask first whether the code had changes that were not committed when the run was made (`dirty`); then whether the result file has changed since its commit. If the person confirms the result file is unchanged since its commit, apply this rule as for a listed history. If they do not know, ask which version produced the result; if they do not know that either, write `code: unknown`.
-- `dirty` is a different fact: whether the code had changes that were not committed when the run was made. The history cannot show that, so `dirty` comes from the person. Use what they said (for example "nothing had changed since my last commit" is `dirty: false`); if they did not say, ask. If they do not know, the code version as a whole is `code: unknown`, because `code` needs all three fields.
-- The code lies outside the folder you ran `history` on: run `history` on its folder too, and apply the same rule to it.
-- There is no history (no repository, no commits, or git could not read it): ask; if the person does not know, write `code: unknown`.
+`dirty` is a different fact: whether the code had changes that were not committed when the run was made. The history cannot show that, so `dirty` comes from the person. Use what they said (for example "nothing had changed since my last commit" is `dirty: false`); if they did not say, ask. If they do not know, the code version as a whole is `code: unknown`, because `code` needs all three fields.
 
-Two files, two results or two versions are related only when evidence links them: a commit, a commit subject that says so ("rerun with the fixed seed"), a configuration both name, or the person's statement. A later commit or a name like `final` or `v2` is not evidence. For a code version, the rule above decides.
+Exit 2 means a file name is wrong: a file that does not exist, a folder, or a file outside the result's repository. Correct it and run the command again. If a code file the run used really lies in another repository, this history cannot settle the version: ask the person, as for `not established`. A name printed as `<name withheld: ...>` is one the safety scan flagged; do not try to recover it.
+
+Two files, two results or two versions are related only when evidence links them: a commit, a commit message that says so ("rerun with the fixed seed"), a configuration both name, or the person's statement. A later commit or a name like `final` or `v2` is not evidence. For a code version, only `code-version` decides.
 
 ## Checking for hard-coded results
 

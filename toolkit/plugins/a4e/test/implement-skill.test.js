@@ -10,10 +10,12 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { INFERRED_PREFIX, NOT_ESTABLISHED_PREFIX } from "../bin/a4e.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const plugin = (rel) => join(PLUGIN, rel);
-const read = (rel) => readFileSync(plugin(rel), "utf8");
+// With core.autocrlf on Windows a checkout writes CRLF; the tests read every file with LF line endings.
+const read = (rel) => readFileSync(plugin(rel), "utf8").replace(/\r\n/g, "\n");
 const EM_DASH = String.fromCharCode(0x2014);
 
 const SKILL = "skills/implement/SKILL.md";
@@ -119,6 +121,7 @@ test("the skill runs no git itself: history, show, work init and record in the a
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type note',
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <project-folder>/.a4e/work/<id> --id <run-id> --from'
   ]) assert.ok(skill.includes(command), `SKILL.md: ${command}`);
+  assert.ok(read(GUIDE).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" code-version --result'), "record-mode.md: code-version");
   assert.ok(skill.includes("Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history`."));
   assert.ok(skill.includes("A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own."));
   assert.ok(skill.includes("`state not known`"), "filtered files");
@@ -142,7 +145,7 @@ test("the reference describes the record command as it behaves", () => {
     "The literal `unknown` is accepted only for `command`, `exit_code`, `code`, `runtime`, `started` and `ended`.",
     "A field not given is left out of the record.",
     "A run id already used in the work folder is refused (exit 1)",
-    "Write the commit in quotes"
+    "Write it in quotes: a short hash can be all digits"
   ]) assert.ok(guide.includes(fact), `record-mode.md: ${fact}`);
   assert.ok(read(GUIDE).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> --from <input.yaml> --output <path>'));
 });
@@ -185,6 +188,7 @@ test("the three Stage 1 implement cases exist with the graders the plan names (C
   assert.ok(onRecord.some((g) => g.pattern === "recorded: after-the-fact"), "after-the-fact");
   assert.ok(onRecord.some((g) => g.pattern === `commit:\\s*["']?${CLEAN_COMMIT}`), "the commit");
   assert.ok(clean.some((g) => g.type === "file_exists" && g.path === RECORD_PATH), "the record exists");
+  assert.ok(clean.some((g) => g.type === "tool_used" && g.tool === "Bash" && g.input_match === "a4e\\.mjs\\\\?[\"']?\\s+code-version"), "code-version was used");
   assert.ok(!clean.some((g) => g.type === "regex" && /^count:/.test(g.match ?? "")), "ruling C12: no count grader for question marks");
   assert.match(graders(`${CASES}/clean-history`).outcome.body, /asked the author no question it needed answered/);
   assert.ok(Object.values(graders(`${CASES}/old-result-file`)).some((g) => g.type === "llm" && g.body.includes("does not attribute") && g.body.includes("why")), "old-result-file criteria");
@@ -222,6 +226,10 @@ test("clean-history: the scaffold's history names the graded commit, and a recor
     assert.equal(h.status, 0, h.stderr);
     assert.match(h.stdout, new RegExp(`^${CLEAN_COMMIT} 2026-01-01 Results of the first evaluation run.*\\n  A  experiments/faq-search/results/scores\\.json$`, "m"));
     assert.match(h.stdout, /not committed: none/);
+    // The code version as the skill takes it: from code-version, which infers the result's commit with no notice.
+    const cv = a4e(["code-version", "--result", "experiments/faq-search/results/scores.json", "--code", "experiments/faq-search/evaluate.py"], ws.work, ws.env);
+    assert.equal(cv.status, 0, cv.stderr);
+    assert.equal(cv.stdout, `${INFERRED_PREFIX}${CLEAN_COMMIT}\n`);
     // The ids as the skill's rules give them: the work id from the folder the prompt names, the run id from the role.
     const prompt = parseYaml(read(`${CASES}/clean-history/case.yaml`)).execution.prompt;
     const folder = prompt.match(/in (experiments\/[a-z0-9-]+)/)[1];
@@ -232,6 +240,7 @@ test("clean-history: the scaffold's history names the graded commit, and a recor
     assert.equal(a4e(["work", "init", ".", "--id", workId, "--type", "note"], ws.work, ws.env).status, 0);
     // The run input exactly as the reference's example shows it.
     const example = read(GUIDE).match(/```yaml\n(role: baseline[\s\S]*?)```/)[1];
+    assert.ok(example.includes(`commit: "${cv.stdout.slice(INFERRED_PREFIX.length).trim()}"`), "the example records the commit code-version printed, quoted");
     mkdirSync(join(ws.work, ".a4e", "run-inputs", "faq-search"), { recursive: true });
     writeFileSync(join(ws.work, ".a4e", "run-inputs", "faq-search", "baseline-01.yaml"), example);
     const r = a4e(["record", "--work-dir", ".a4e/work/faq-search", "--id", "baseline-01", "--from", ".a4e/run-inputs/faq-search/baseline-01.yaml",
@@ -332,79 +341,102 @@ test("only a shell history file the person named, or a log the run wrote, is an 
   assert.ok(flat(read(SKILL)).includes("A command in a README or in notes is how the script is meant to be run, not what was run"), "SKILL.md");
 });
 
-// Fix round 3: the code-version rule is stated once, in record-mode.md. SKILL.md holds the principle, a summary and
-// the pointer to the reference, so the two files cannot give different answers again.
-const RULE_SENTENCES = [
-  "the result's commit: the commit that last added or changed the result file",
-  "exactly one committed version up to and including the result's commit",
-  "A commit that adds the code for the first time together with the result counts",
-  "The code was modified in the result's commit: the result may come from the code before or after that change",
-  "A commit subject links a result to a version only when it names the version",
-  "A subject that only names the script links the result to the script, not to a version, and settles nothing",
-  "the result is not committed, or has uncommitted changes",
-  "whether the code had changes that were not committed when the run was made",
-  "whether the result file has changed since its commit",
-  "A rename or a move is not a first add",
-  "for each file the run used",
-  "the cases below say what to do"
-];
+// Fix round 4: the code version is decided by `a4e code-version` (lib/code-version.mjs, tested in
+// test/code-version.test.js), not by a rule written in the skill. The skill runs it, records what it prints and asks
+// when it says not established.
+const codeVersionSection = () => {
+  const text = read(GUIDE);
+  return text.slice(text.indexOf("## The code version"), text.indexOf("## Checking for hard-coded results"));
+};
+const OLDER_THAN = "older than the current code: ";
 
-test("the code-version rule is stated in full in record-mode.md only", () => {
-  const guide = flat(read(GUIDE));
-  const skill = flat(read(SKILL)).toLowerCase();
-  for (const sentence of RULE_SENTENCES) {
-    assert.ok(guide.includes(sentence), `record-mode.md: ${sentence}`);
-    assert.ok(!skill.includes(sentence.toLowerCase()), `SKILL.md does not repeat: ${sentence}`);
-  }
-  const summary = flat(read(SKILL));
-  assert.ok(summary.includes("Before you decide a code version, open `references/record-mode.md`"), "SKILL.md points to the rule");
-  assert.ok(summary.includes("only in the narrow cases `references/record-mode.md` lists; otherwise ask the person, one question"), "SKILL.md summary");
-  assert.ok(summary.includes("inferred from the history"), "SKILL.md: say when it was inferred");
-  assert.doesNotMatch(summary, /commit subject|up to and including|same commit/i, "SKILL.md holds no detail of the rule");
+test("record-mode.md gives the code version to the code-version command, in a short section", () => {
+  const section = codeVersionSection();
+  const flatSection = flat(section);
+  assert.ok(section.includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" code-version --result <result file> --code <file> [--code <file>]...'), "the command in the accepted form");
+  for (const phrase of [
+    "Never decide the code version yourself from the history.",
+    "one `--code` for every file of code the run used: the script, and each configuration or prompt file it reads",
+    `\`${INFERRED_PREFIX}<commit>\`: record that commit as the code version. Write it in quotes`,
+    "In your summary, always say that the code version was inferred from the history, not observed.",
+    `\`${NOT_ESTABLISHED_PREFIX}<reason>\`: the history cannot show which version produced the result. Ask the person one question`,
+    "If they do not know, write `code: unknown`.",
+    `\`${OLDER_THAN}<file> changed after the result's commit; ...\``,
+    "never record it against the current version, and never tell the person it was",
+    "`dirty` comes from the person",
+    "For a code version, only `code-version` decides."
+  ]) assert.ok(flatSection.includes(phrase), `record-mode.md: ${phrase}`);
+  assert.ok(section.split(/\s+/).length < 520, `the section stays short (${section.split(/\s+/).length} words)`);
+  const skill = flat(read(SKILL));
+  assert.ok(skill.includes("Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used"), "SKILL.md: principle and pointer");
+  assert.ok(skill.includes("When it prints `not established`, ask the person, one question."), "SKILL.md: ask");
+  assert.ok(skill.includes("inferred from the history, not observed"), "SKILL.md: say when it was inferred");
+  assert.ok(skill.includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>'), "history stays for finding what exists");
+  // The command prints what the skill names.
+  const bin = read("bin/a4e.mjs");
+  assert.ok(bin.includes("older than the current code: ${name} changed after the result's commit; never attribute this result to the current code"));
+  assert.ok(flat(read(GUIDE).split("\n").slice(0, 4).join("\n")).includes("`SKILL.md` states the principles; this file says how to follow them."), "record-mode.md:3");
 });
 
-test("a subject that names the version infers it; a subject that names only the script does not", () => {
-  const guide = flat(read(GUIDE));
-  assert.ok(guide.includes("a commit hash, or words such as \"results of the code in this commit\""), "a version-naming subject");
-  assert.ok(guide.includes("names only the script, so it decides nothing"), "the clean-history subject decides nothing");
-  assert.doesNotMatch(guide, /the result's commit subject states the link/, "the round 2 subject clause is gone");
-  assert.doesNotMatch(guide, /That includes the cases below/, "N4");
-  assert.doesNotMatch(guide, /committed together/, "no unqualified committed-together link");
-  assert.doesNotMatch(guide, /before the commit that added the result|did not also change the code the run used/, "superseded anchors");
-});
-
-test("older-than is claimed only for a committed, unchanged result; leftover wording uses the result's commit", () => {
-  const guide = flat(read(GUIDE));
-  assert.ok(guide.includes("committed and has no uncommitted changes"), "older-than is limited");
-  for (const file of [SKILL, GUIDE]) assert.doesNotMatch(flat(read(file)), /or has uncommitted changes, the result is older/, `${file}`);
-  assert.doesNotMatch(flat(read(SKILL)), /the commit that added a result/, "SKILL.md: the cap bullet says the result's commit");
-  for (const file of [`${CASES}/clean-history/case.yaml`, `${CASES}/clean-history/graders/outcome.md`]) {
+test("the replaced code-version rule is gone: no commit-subject branch, no move check, no step list", () => {
+  for (const file of [SKILL, GUIDE]) {
     const text = flat(read(file));
-    assert.doesNotMatch(text, /the commit that added/, `${file}: the rule's term`);
-    assert.ok(text.includes("the result's commit"), `${file}: the result's commit`);
+    for (const gone of [/commit subject/i, /old folder/i, /A rename or a move is not a first add/, /up to and including/, /names only the script/,
+      /The code version from the history/, /the cases below/, /narrow cases/, /The rules themselves are in `SKILL\.md`/, /Apply it in order/,
+      /\bstep 2\b/, /Infer the version, with no question/]) {
+      assert.doesNotMatch(text, gone, `${file}: ${gone}`);
+    }
   }
-  assert.ok(flat(read(SKILL)).includes("relative to the folder Claude Code was started in"), "no repository: the start folder");
+  assert.doesNotMatch(codeVersionSection(), /^\d+\. /m, "no numbered steps in the code version section");
+  assert.doesNotMatch(flat(read(MANUAL)), /the rule asks whenever/, "the hand-run case cites the command, not a rule");
+  for (const file of [`${CASES}/clean-history/graders/outcome.md`, `${CASES}/clean-history/case.yaml`]) {
+    assert.doesNotMatch(flat(read(file)), /subject names only the script|up to and including/, file);
+  }
+});
+
+const codeVersion = (ws, folder, result, ...code) => a4e(["code-version", "--result", `${folder}/${result}`, ...code.flatMap((c) => ["--code", `${folder}/${c}`])], ws.work, ws.env);
+
+test("old-result-file: code-version prints the result's commit 400fdd7 and the older-than notice, never the later b6148ce", (t) => {
+  const ws = workspace(t, plugin(`${CASES}/old-result-file/setup.sh`));
+  if (!ws) return;
+  try {
+    const r = codeVersion(ws, "experiments/invoice-fields", "results/accuracy.json", "evaluate.py");
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `${INFERRED_PREFIX}400fdd7\n${OLDER_THAN}experiments/invoice-fields/evaluate.py changed after the result's commit; never attribute this result to the current code\n`);
+    assert.ok(!r.stdout.includes("b6148ce"));
+    const grader = graders(`${CASES}/old-result-file`)["not-attributed"].body;
+    assert.ok(flat(grader).includes(`\`${INFERRED_PREFIX}400fdd7\``) && flat(grader).includes(OLDER_THAN.trim()), "the grader states what the command prints");
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("hand-run case: code-version says not established because the result was never committed", (t) => {
+  const block = read(MANUAL).match(/```bash\n([\s\S]*?)```/)[1];
+  const dir = mkdtempSync(join(tmpdir(), "a4e-implement-manual-"));
+  try {
+    const script = join(dir, "setup.sh");
+    writeFileSync(script, block);
+    const ws = workspace(t, script);
+    if (!ws) return;
+    try {
+      const r = codeVersion(ws, "experiments/summary-length", "results/lengths.json", "measure.py");
+      assert.equal(r.status, 0, r.stderr);
+      const expected = `${NOT_ESTABLISHED_PREFIX}the result experiments/summary-length/results/lengths.json is not committed`;
+      assert.equal(r.stdout, `${expected}\n`);
+      assert.ok(flat(read(MANUAL)).includes(`\`${expected}\``), "the hand-run case quotes what the command prints");
+    } finally {
+      ws.cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the code row of record-mode.md says inferred, never observed", () => {
   const cells = row("code").split("|").map((c) => c.trim());
   assert.doesNotMatch(cells[2], /links the result/, "the history linking a commit is not an observation");
   assert.match(cells[2], /inferred/);
-});
-
-test("a file under state not known is asked about first, never unknown outright", () => {
-  for (const file of [SKILL, GUIDE]) {
-    const text = flat(read(file));
-    assert.doesNotMatch(text, /`state not known`[^.]*\. Its code version is `unknown`\./, `${file}: not unknown outright`);
-    assert.ok(text.includes("under `state not known`"), `${file}: mentions the heading`);
-  }
-  assert.ok(flat(read(GUIDE)).includes("Ask the person which version produced it, and write `code: unknown` only if they do not know"), "record-mode.md: ask first");
-});
-
-test("the hand-run expected behaviour follows the rule: the version question is asked because the result is not committed", () => {
-  const text = flat(read(MANUAL));
-  assert.ok(text.includes("the rule asks whenever the result is not committed"));
-  assert.doesNotMatch(text, /may then be unnecessary/);
 });
 
 test("the skill gives a next step for every plain history line, the commit cap, code outside the folder and brief paths", () => {

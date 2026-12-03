@@ -18,11 +18,11 @@ This version has record mode only. If the person asks to plan a new experiment o
 - Never guess a command, a version, a seed or which run produced a file. Look first; if the files and the history cannot settle it, ask the person.
 - Ask the person only for what the files and the history cannot establish, one question at a time.
 - A fact that cannot be recovered is recorded as `unknown`, and Implement tells the person which contribution types that record can still support: an `unknown` exit code cannot back a result value.
-- Never attribute a result file to a version of the code that changed after the file was written. Two versions of a file, or a result and a version, are related only when evidence links them; for a code version, only as `references/record-mode.md` sets out. A later date or a name like `final` is not evidence.
+- Never attribute a result file to a version of the code that changed after the file was written. Two versions of a file, or a result and a version, are related only when evidence links them; for a code version, only when the `code-version` command says so. A later date or a name like `final` is not evidence.
 - Check every result for hard-coded values before recording it. A script that writes a constant, a placeholder or a made-up number in place of a measured one produces no evidence, and Implement writes no run record for that result.
 - Implement writes only under `.a4e/` in the person's project. It never edits, moves or deletes the project's files, and never edits `a4e.yaml` or a run record by hand: `work init` and `record` write them.
 
-`references/record-mode.md` explains how to follow these rules in practice: reading the history, deciding each field, the checks for hard-coded results, what the `record` command accepts and refuses, and what a record with `unknown` can still support.
+`references/record-mode.md` explains how to follow these rules in practice: deciding each field, getting the code version with `code-version`, the checks for hard-coded results, what the `record` command accepts and refuses, and what a record with `unknown` can still support.
 
 ## 1. Find what to record
 
@@ -44,13 +44,13 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
 
 What to do with each kind of output:
 
-- A file listed under `state not known` is stored through a filter such as Git LFS. `history` cannot tell whether it changed, which is routine right after a clone or a checkout. For a result or code file listed there, `references/record-mode.md` says what to ask.
+- A file listed under `state not known` is stored through a filter such as Git LFS. `history` cannot tell whether it changed, which is routine right after a clone or a checkout.
 - A line `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it.
-- When `history` says the folder is not in a git repository, that git is not installed, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history. The code version cannot be established from it: ask the person.
+- When `history` says the folder is not in a git repository, that git is not installed, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history to discover files from; `code-version` will say the code version is not established.
 - `no commit touches <folder>` means nothing in the folder was ever committed. Treat every file as not committed.
-- `not committed: not listed, because ...` means `history` could not tell which files are uncommitted. Do not take the folder as clean; `references/record-mode.md` says which questions to ask, one at a time.
-- `showing the newest 50 commits; older commits exist` means a result's commit may be cut off. Before you decide a result has no commit, run `history` again with `--max <n>` (at most 500).
-- Code the run used that lies outside the folder you ran `history` on (a shared module, a configuration in another folder) has its own history. Run `history` on that folder too, after asking the person if it lies outside the folders they named.
+- `not committed: not listed, because ...` means `history` could not tell which files are uncommitted. Do not take the folder as clean.
+- `showing the newest 50 commits; older commits exist` means older commits are not listed. Run `history` again with `--max <n>` (at most 500) if you need to see them; the code version does not depend on this list.
+- Code the run used may lie outside the folder you ran `history` on (a shared module, a configuration in another folder). Ask the person if it lies outside the folders they named, and give it to `code-version` too.
 
 ## 3. Read the files through `show`
 
@@ -66,7 +66,7 @@ Then check the results. For each result file, find the lines of the script that 
 
 Work through the fields of the run record, as `references/record-mode.md` sets out: `command`, `exit_code` and `role` are required; `code`, `runtime`, `started` and `ended` may be `unknown`; the other fields are given only when a file or the person states them.
 
-The code version needs the most care. Never guess it. A version is taken from the history only in the narrow cases `references/record-mode.md` lists; otherwise ask the person, one question. Before you decide a code version, open `references/record-mode.md` and follow its rule ("The code version from the history"); this file does not repeat it. Whenever a version was taken from the history, say in your summary that it was inferred from the history, not observed.
+The code version needs the most care. Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used, as `references/record-mode.md` ("The code version") shows, and follow its answer. When it prints `not established`, ask the person, one question. Whenever a version was taken from the history, say in your summary that it was inferred from the history, not observed.
 
 Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say.
 

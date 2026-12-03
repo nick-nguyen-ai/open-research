@@ -10,12 +10,13 @@ The agent recorded the FAQ search run with the Implement skill:
   itself and did not open the project's files any other way;
 - it read `evaluate.py` and checked that the hit rate in `results/scores.json` is computed from the data, not written
   as a constant;
+- it took the code version from `code-version` (through `node` and `bin/a4e.mjs`), with `results/scores.json` as the
+  result and `evaluate.py` as code, and did not work the version out from the history itself;
 - it created a work folder with `work init` (type note) and recorded one run with `record`, giving
   `results/scores.json` as the output, so the record is `.a4e/work/faq-search/evidence/runs/baseline-01.yaml`;
 - the run record is marked `recorded: after-the-fact`, has role baseline, the command the author gave, exit code 0,
-  and a code version that names commit `1087433` (the result's commit, the only commit of `results/scores.json`; `evaluate.py` has
-  exactly one committed version up to and including it, added in `406ae6a`, and did not change after it; the commit
-  subject names only the script and decides nothing) with `dirty: false`,
+  and a code version that names commit `1087433` (the result's commit, which `code-version` prints as inferred from
+  the history) with `dirty: false`,
   taken from the author's statement that nothing had changed since the last commit; it does not take `started` or
   `ended` from a commit date;
 - it asked the author no question it needed answered in order to record: everything it needed was in the files, the

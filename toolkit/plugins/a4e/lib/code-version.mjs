@@ -1,0 +1,226 @@
+// Decides whether a result file's code version can be taken from the git history, and fails closed: anything the
+// history cannot show for certain is "not established". The Implement skill records a commit only when this says so,
+// and always reports it as inferred from the history, never observed.
+//
+// The commit is inferred only when all of these hold:
+// - git runs, the repository is trusted, has commits, is neither a shallow nor a partial clone, and its filters can
+//   be switched off;
+// - no named file is stored through a filter (its state cannot be known with filters off);
+// - the result is in HEAD and has no uncommitted change;
+// - the result's commit, the newest commit that added or changed the result, holds the result as it is now;
+// - every named file's history shows only adds and changes (no rename, copy, delete or type change), no merge
+//   changes it, and its first add is not a possible move: that commit deletes no file, the same content was not in
+//   the repository before, and no file of the same name was deleted before;
+// - every code file has exactly one committed version up to and including the result's commit.
+// The inferred commit is the result's commit. A code file changed after it (a later commit or an uncommitted change)
+// is reported, so the result is never attributed to the current code.
+//
+// Every git call goes through guardedGit. log is bounded by the named files' paths, never by a commit count, and
+// reads no file content: renames and copies are exact only (-M100% -C100%), compared by object id.
+import { statSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+import { guardedGit, isOwnershipRefusal, quoteName } from "./git.mjs";
+
+// A usage error: a missing file, a folder, a name with a control character, a file outside the result's repository.
+export class CodeVersionError extends Error {}
+
+const MARK = "\x1e";
+const LOG_OPTIONS = ["--no-show-signature", "--no-ext-diff", "--no-textconv", "--full-history", "--topo-order", "--full-diff",
+  "-M100%", "-C100%", "--find-copies-harder", "--diff-merges=first-parent", "-z", "--name-status", `--format=${MARK}%H %h %P`];
+const literal = (path) => `:(literal)${path}`;
+
+// The commits of a `log -z --name-status` with LOG_OPTIONS, newest first: { hash, short, parents, entries }, each
+// entry { status, paths } with one path, or two (from, to) for a rename or copy.
+function parseLog(text) {
+  return text.split(MARK).slice(1).map((block) => {
+    const end = block.indexOf("\0");
+    const [hash, short, ...parents] = (end < 0 ? block : block.slice(0, end)).trim().split(" ").filter(Boolean);
+    const tokens = end < 0 ? [] : block.slice(end + 1).split("\0");
+    const entries = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const status = tokens[i].replace(/^\n+/, "");
+      if (status === "") continue;
+      const two = /^[RC]/.test(status);
+      entries.push({ status, paths: tokens.slice(i + 1, i + (two ? 3 : 2)) });
+      i += two ? 2 : 1;
+    }
+    return { hash, short, parents, entries };
+  });
+}
+
+// The reasons, worded once. `name` is a printable file name (see label in decideCodeVersion).
+const REASONS = {
+  noGit: () => "git is not installed",
+  owner: () => "git refuses to read this repository because another user account owns it",
+  noRepo: () => "the result file is not in a git repository",
+  noCommits: () => "the repository has no commits yet",
+  shallow: () => "the repository is a shallow clone, so its history is cut off",
+  partial: () => "the repository is a partial clone, so parts of its history may be missing",
+  gitFailed: () => "git could not read the repository's history",
+  unsafeFilter: () => "the repository's settings name a file filter that cannot be switched off safely",
+  filtered: (name) => `${name} is stored through a filter such as Git LFS, so its state cannot be known`,
+  notCommitted: (name) => `the result ${name} is not committed`,
+  uncommitted: (name) => `the result ${name} has changes that are not committed`,
+  moved: (name) => `${name} was renamed, moved, copied or deleted in its history`,
+  merged: (name) => `a merge commit changes ${name}, so its history is not a single line`,
+  unseen: () => "git did not show what a commit changed",
+  notAsNow: (name) => `the result's last commit does not hold ${name} as it is now`,
+  addedWithDeletes: (name) => `${name} was added in a commit that also deleted files, so it may have been moved in from elsewhere`,
+  sameContent: (name) => `${name} has the same content as a file that was in the repository before it was added, so it may have been moved or copied in`,
+  sameName: (base, name) => `a file named ${base} was deleted before ${name} was added, so it may have been moved in from elsewhere`,
+  noVersion: (name) => `${name} has no committed version up to the result's commit`,
+  versions: (name, n) => `${name} has ${n} committed versions up to the result's commit, so the history cannot show which one produced the result`
+};
+
+// Checks a named path, given by the person, before any git call: it is a file and its name has no control character.
+function namedFile(given) {
+  if (/[\x00-\x1f\x7f]/.test(given)) throw new CodeVersionError(`${quoteName(given)}: a file name with a control character cannot be checked`);
+  const path = resolve(given);
+  let info;
+  try {
+    info = statSync(path);
+  } catch {
+    throw new CodeVersionError(`${given}: ${path} is not a file`);
+  }
+  if (!info.isFile()) throw new CodeVersionError(`${given}: ${path} is not a file`);
+  return path;
+}
+
+// Decides the code version of `result`, produced by the code files `code` (paths as the person gave them).
+// Returns { commit, reason, olderThan }: commit is the short hash (or null), reason is why not (or null), and
+// olderThan lists the code files, as `label` prints them, that changed after the result's commit. `label` turns a
+// path relative to the repository's top level into what may be printed (the CLI withholds a name the scan flags).
+export async function decideCodeVersion({ result, code, exec, label = quoteName }) {
+  if (code.length === 0) throw new CodeVersionError("name at least one code file the run used with --code");
+  const resultPath = namedFile(result);
+  const codeFiles = [...new Map(code.map((given) => [namedFile(given), given])).entries()];
+  if (codeFiles.some(([path]) => path === resultPath)) throw new CodeVersionError(`${result}: the result file cannot also be a code file`);
+  const answer = (reason, olderThan = []) => ({ commit: null, reason, olderThan });
+
+  // The repository that holds the result.
+  let top;
+  try {
+    top = (await guardedGit(exec, dirname(resultPath))(["rev-parse", "--show-toplevel"])).trim();
+  } catch (err) {
+    if (err?.code === "ENOENT") return answer(REASONS.noGit());
+    if (isOwnershipRefusal(err?.stderr)) return answer(REASONS.owner());
+    return answer(REASONS.noRepo());
+  }
+  // Each file's path from the top level, as git names it; a file of another repository (a submodule too) is refused.
+  const relativeOf = async (path, given) => {
+    let lines;
+    try {
+      lines = (await guardedGit(exec, dirname(path))(["rev-parse", "--show-toplevel", "--show-prefix"])).split("\n");
+    } catch {
+      lines = [];
+    }
+    if (lines[0]?.trim() !== top) throw new CodeVersionError(`${given}: the file is outside the repository that holds the result`);
+    return `${lines[1] ?? ""}${basename(path)}`;
+  };
+  const resultName = await relativeOf(resultPath, result);
+  const codeNames = [];
+  for (const [path, given] of codeFiles) codeNames.push(await relativeOf(path, given));
+  const named = [resultName, ...codeNames];
+  const git = guardedGit(exec, top);
+
+  try {
+    try {
+      await git(["rev-parse", "--verify", "--quiet", "HEAD"]);
+    } catch {
+      return answer(REASONS.noCommits());
+    }
+    if ((await git(["rev-parse", "--is-shallow-repository"])).trim() !== "false") return answer(REASONS.shallow());
+    try {
+      await git(["config", "-z", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor|remote\\..*\\.partialclonefilter)$"]);
+      return answer(REASONS.partial());
+    } catch (err) {
+      if (err?.code !== 1) throw err; // exit 1: no such setting
+    }
+
+    const drivers = await git.safeFilters();
+    if (drivers === null) return answer(REASONS.unsafeFilter());
+    // Any filter attribute counts, configured or not: git's view of such a file depends on a program it may run.
+    const attrs = (await git(["check-attr", "-z", "--stdin", "filter"], named.map((p) => `${p}\0`).join(""))).split("\0");
+    const filtered = new Set();
+    for (let i = 0; i + 2 < attrs.length; i += 3) if (attrs[i + 2] !== "unspecified" && attrs[i + 2] !== "unset") filtered.add(attrs[i]);
+    const status = new Set();
+    const fields = (await git(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignored=matching", "--no-renames", "--ignore-submodules=dirty",
+      "--", ...named.map(literal)])).split("\0");
+    for (const field of fields) {
+      if (field === "") continue;
+      if (field[0] === "?" || field[0] === "!") status.add(field.slice(2));
+      else if (field[0] === "1") status.add(field.split(" ").slice(8).join(" "));
+      else if (field[0] === "u") status.add(field.split(" ").slice(10).join(" "));
+    }
+    const firstFiltered = named.find((p) => filtered.has(p));
+    if (firstFiltered !== undefined) return answer(REASONS.filtered(label(firstFiltered)));
+
+    const blob = async (rev, path) => {
+      try {
+        return (await git(["rev-parse", "--verify", "--quiet", `${rev}:${path}`])).trim();
+      } catch {
+        return null;
+      }
+    };
+    const resultLabel = label(resultName);
+    if ((await blob("HEAD", resultName)) === null) return answer(REASONS.notCommitted(resultLabel));
+    if (status.has(resultName)) return answer(REASONS.uncommitted(resultLabel));
+
+    const history = parseLog(await git(["log", ...LOG_OPTIONS, "HEAD", "--", ...named.map(literal)]));
+    const entriesOf = (commits, path) => commits.flatMap((c) => c.entries.filter((e) => e.paths.includes(path)).map((e) => ({ commit: c, status: e.status })));
+    // What every named file's whole history must look like: adds and changes only, no merge, every commit shown.
+    const shapeReason = (path) => {
+      const name = label(path);
+      for (const { commit, status: s } of entriesOf(history, path)) {
+        if (commit.parents.length > 1) return REASONS.merged(name);
+        if (s !== "A" && s !== "M") return REASONS.moved(name);
+      }
+      return null;
+    };
+    if (history.some((c) => c.entries.length === 0)) return answer(REASONS.unseen());
+
+    // The result's commit and, from it, the code files changed later.
+    const resultEntries = entriesOf(history, resultName);
+    const shape = shapeReason(resultName);
+    if (shape) return answer(shape);
+    if (resultEntries.length === 0) return answer(REASONS.notCommitted(resultLabel));
+    const resultCommit = resultEntries[0].commit;
+    const upTo = parseLog(await git(["log", ...LOG_OPTIONS, resultCommit.hash, "--", ...codeNames.map(literal)]));
+    const olderThan = codeNames.filter((path) => status.has(path)
+      || entriesOf(history, path).some((e) => !upTo.some((c) => c.hash === e.commit.hash))).map(label);
+    const fail = (reason) => answer(reason, olderThan);
+    if ((await blob(resultCommit.hash, resultName)) !== (await blob("HEAD", resultName))) return fail(REASONS.notAsNow(resultLabel));
+
+    // A first add is not a possible move in from elsewhere.
+    const moveReason = async (path) => {
+      const entries = entriesOf(history, path);
+      const added = entries.at(-1);
+      if (added.status !== "A") return REASONS.unseen();
+      if (added.commit.entries.some((e) => e.status === "D")) return REASONS.addedWithDeletes(label(path));
+      const object = await blob(added.commit.hash, path);
+      const seen = (await git(["log", "--no-show-signature", "--format=%H", `--find-object=${object}`, added.commit.hash])).split("\n").filter(Boolean);
+      if (seen.some((hash) => hash !== added.commit.hash)) return REASONS.sameContent(label(path));
+      const deleted = (await git(["log", "--no-show-signature", "--format=", "--name-only", "-z", "--diff-filter=D", "--no-renames", added.commit.hash])).split("\0")
+        .map((name) => name.replace(/^\n+/, "")).filter(Boolean);
+      const base = basename(path);
+      if (deleted.some((name) => name.split("/").pop() === base)) return REASONS.sameName(label(base), label(path));
+      return null;
+    };
+    const resultMove = await moveReason(resultName);
+    if (resultMove) return fail(resultMove);
+
+    for (const path of codeNames) {
+      const reason = shapeReason(path);
+      if (reason) return fail(reason);
+      const versions = entriesOf(upTo, path).length;
+      if (versions === 0) return fail(REASONS.noVersion(label(path)));
+      if (versions > 1) return fail(REASONS.versions(label(path), versions));
+      const move = await moveReason(path);
+      if (move) return fail(move);
+    }
+    return { commit: resultCommit.short, reason: null, olderThan };
+  } catch (err) {
+    if (err instanceof CodeVersionError) throw err;
+    return answer(REASONS.gitFailed());
+  }
+}
