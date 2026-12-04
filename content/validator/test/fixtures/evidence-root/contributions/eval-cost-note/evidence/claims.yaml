@@ -1,0 +1,12 @@
+- id: cost-drop
+  kind: result
+  text: "Cost per case fell from 0.42 to 0.17 dollars"
+  values:
+    - { value: 0.42, unit: "USD", run: eval-01, file: results/eval-01/scores.json, pointer: /before }
+    - { value: 0.17, unit: "USD", run: eval-01, file: results/eval-01/scores.json, pointer: /after }
+  rounding: 2
+- id: prior-cache
+  kind: citation
+  text: "Prefix caching reduces repeated work"
+  refs: [vaswani2017]
+  locator: "Section 3"

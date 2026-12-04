@@ -1,0 +1,4 @@
+- id: nightly-log
+  kind: observation
+  text: Nightly logs show lower cost with identical scores.
+  artifact: nightly-log.txt

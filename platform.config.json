@@ -1,9 +1,8 @@
 {
-  "name": "OpenResearch",
+  "name": "A4E",
   "host": "github.com",
   "repo": null,
   "site": { "baseUrl": null },
-  "judge": { "ci": false },
   "mcp": { "enabled": false },
   "discussions": { "enabled": false }
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fmtDate, readTime, tierLabel, firstSentence, slugifyHeading } from "../src/lib/format.mjs";
+import { fmtDate, readTime, typeLabel, authorLabel, firstSentence, slugifyHeading } from "../src/lib/format.mjs";
 
 test("fmtDate long and short from string and Date", () => {
   assert.equal(fmtDate("2026-07-13", "long"), "July 2026");
@@ -14,12 +14,16 @@ test("readTime floors at 1 minute, 220 wpm", () => {
   assert.equal(readTime("word ".repeat(900)), "4 min read");
 });
 
-test("tierLabel maps all five tiers", () => {
-  assert.equal(tierLabel("finding"), "Finding");
-  assert.equal(tierLabel("technical-report"), "Technical report");
-  assert.equal(tierLabel("research-paper"), "Research paper");
-  assert.equal(tierLabel("tutorial"), "Tutorial");
-  assert.equal(tierLabel("note"), "Note");
+test("typeLabel maps all four types", () => {
+  assert.equal(typeLabel("technical-report"), "Technical report");
+  assert.equal(typeLabel("paper"), "Paper");
+  assert.equal(typeLabel("tutorial"), "Tutorial");
+  assert.equal(typeLabel("note"), "Note");
+});
+
+test("authorLabel omits the parentheses for an author without a team", () => {
+  assert.equal(authorLabel({ name: "Ann", team: "Payments" }), "Ann (Payments)");
+  assert.equal(authorLabel({ name: "Ann", handle: "ann" }), "Ann");
 });
 
 test("firstSentence stops at first terminator, caps at 200 chars", () => {

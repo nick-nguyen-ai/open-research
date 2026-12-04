@@ -5,11 +5,11 @@ import { getValidator, formatErrors } from "../src/schemas.js";
 const valid = {
   id: "prompt-cache-evals",
   title: "Prompt caching cut our eval suite cost by 60%",
-  tier: "finding",
-  authors: [{ name: "Nick", team: "Model Validation" }],
+  type: "note",
+  authors: [{ name: "Nick", handle: "nick-l", team: "Model Validation" }],
   category: "evals",
   tags: ["caching", "cost"],
-  status: "published",
+  lifecycle: "published",
   created: "2026-07-13",
   updated: "2026-07-13"
 };
@@ -18,8 +18,8 @@ test("accepts valid contribution frontmatter", () => {
   assert.equal(getValidator("contribution")(valid), true);
 });
 
-test("rejects unknown tier", () => {
-  assert.equal(getValidator("contribution")({ ...valid, tier: "paper" }), false);
+test("rejects unknown type", () => {
+  assert.equal(getValidator("contribution")({ ...valid, type: "finding" }), false);
 });
 
 test("rejects missing required field", () => {
@@ -29,9 +29,9 @@ test("rejects missing required field", () => {
   assert.match(formatErrors(v.errors), /title/);
 });
 
-test("rejects author without team", () => {
+test("rejects author without handle", () => {
   assert.equal(
-    getValidator("contribution")({ ...valid, authors: [{ name: "Nick" }] }),
+    getValidator("contribution")({ ...valid, authors: [{ name: "Nick", team: "Model Validation" }] }),
     false
   );
 });
@@ -40,15 +40,7 @@ test("throws for unknown schema name", () => {
   assert.throws(() => getValidator("nope"), /No schema/);
 });
 
-test("contribution with result and result_detail validates", () => {
+test("contribution with result and result_detail no longer validates", () => {
   const validate = getValidator("contribution");
-  const ok = validate({
-    id: "with-result", title: "A finding with a headline result",
-    tier: "finding", authors: [{ name: "N", team: "T" }],
-    category: "evals", tags: ["caching"], status: "published",
-    created: "2026-07-13", updated: "2026-07-13",
-    result: "−60% cost per run",
-    result_detail: "$18.40 → $7.30 · 30 nightly runs · scores unchanged"
-  });
-  assert.equal(ok, true, JSON.stringify(validate.errors));
+  assert.equal(validate({ ...valid, result: "-60% cost per run", result_detail: "$18.40 to $7.30" }), false);
 });

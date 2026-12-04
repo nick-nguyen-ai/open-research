@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { getValidator } from "../src/schemas.js";
 import { loadContent } from "../src/load.js";
 import { runValidation } from "../src/runner.js";
+import { STANDARD_DIR } from "./standard-dir.js";
 
 const root = fileURLToPath(new URL("./fixtures/watchlist-root/", import.meta.url));
 
@@ -37,13 +38,13 @@ test("loader exposes content.watchlist additively; frozen keys intact", () => {
   const content = loadContent(root);
   assert.ok(Array.isArray(content.watchlist));
   assert.equal(content.watchlist.length, 2);
-  for (const k of ["contributions", "replications", "endorsements", "benchmarks", "adoptions", "errors"]) {
+  for (const k of ["contributions", "benchmarks", "errors"]) {
     assert.ok(k in content, `content.${k} must still exist`);
   }
 });
 
 test("crossref flags a watchlist entry whose resulting_contribution is unknown", () => {
-  const findings = runValidation(root);
+  const findings = runValidation(root, { standardDir: STANDARD_DIR });
   const ghost = findings.find((f) => f.rule === "crossref" && /no-such-contribution/.test(f.message));
   assert.ok(ghost, "expected a crossref finding for the ghost resulting_contribution");
 });

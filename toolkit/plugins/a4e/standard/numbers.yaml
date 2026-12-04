@@ -1,0 +1,55 @@
+# The lists C-S4 uses to tell a measured number from an exempt one (spec 5.3). A new entry is a
+# standard release, added with a test in both directions.
+# A number followed by one of these units is measured: `240 ms`, `3 GB`, and `240ms` with no space.
+# The units and written forms in `unit_forms` below count too, so `5 percent` and `4 sec` are measured.
+# Points are percentage points, a unit: `8 points`, `3 percentage points`, `2 pp`.
+units: [ms, s, secs, seconds, min, minutes, h, hours, GB, MB, tokens, points, point, percentage points, percentage point, pp]
+# These nouns only tell a count from a year: an integer from 1900 to 2100 is read as a year unless
+# a unit or one of these nouns follows it (`2024 samples` is a measured count). They make no other
+# integer measured: `2 files` stays exempt, and `12 files` is measured as an integer above 10.
+count_nouns: [correct, samples, rows, records, documents, predictions, tokens, examples, users, requests, items, cases, runs, steps, epochs, files, lines, errors, failures]
+# A number followed by one of these words is a multiplier, and measured, only when one of the
+# comparison words follows: `3 times faster`, `3 times as many`, `3 times the baseline` are measured;
+# `we repeated the run 3 times` is not. `2x` and `2×` are multipliers too.
+multiplier_words: [times]
+comparison_words: [faster, slower, more, less, fewer, larger, smaller, higher, lower, better, worse, cheaper, quicker, longer, shorter, as, the, that, its, their, our]
+# A number directly after one of these symbols is measured: `$0.40`, `US$5`.
+currency_symbols: ["$", "US$", "€", "£", "¥"]
+# A numeral directly after one of these labels is exempt: `section 3`, `port 8080`. So is a position
+# after one, unless a unit or count noun follows it: `page 2 of 10` is exempt, `step 7 of 10 requests` is not.
+labels: [section, figure, table, step, equation, appendix, page, line, port, status, round]
+# A numeral directly after one of these names is a version and exempt: `Python 3.12`, `GPT-4`,
+# `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`. The names in a contribution's own frontmatter
+# `tools` list count too.
+names: [Python, GPT, CIFAR, ISO, TLS, HTTP]
+# A numeral joined by a hyphen to one of these suffixes is an identifier and exempt: `128-bit`.
+suffixes: [bit]
+# In calendar order. A number directly before a month name is read as part of a date, and its
+# finding suggests an ISO date (`20 November 2026` becomes `2026-11-20`).
+months: [January, February, March, April, May, June, July, August, September, October, November, December]
+# Numbers written as words, each with its value. A word is read as a quantity in two places only:
+# before a unit or count noun (`ten runs`, `three seconds`, `zero errors`), and in `<n> of <n>` or
+# `<n> out of <n>` (`seven of ten`, `three out of the 5`), where both numbers must be registered,
+# as in a fraction; the same phrase in digits (`7 of 10`) is a fraction too. `one` before a unit or
+# count noun is wording, not read (`one second`), as is `point` or `points` after a word
+# (`two points stand out`). `one of <n>` with the word `one` is an idiom (`one of six queues`): only
+# its total is read, as it would be alone; `one out of ten` is read. `one of the reasons`, `a one-off` and `from nine to two`
+# are not read. A tens word and a units word joined by a hyphen are one number (`twenty-one`).
+# Larger numbers in words (`two hundred`) are not read.
+number_words: { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
+  nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 }
+# Every cell in a table column headed by one of these is exempt.
+exempt_columns: [Year, Date]
+# Everything in a `##` section with one of these titles is exempt. References holds sources with
+# their years, volumes and identifiers, which are bibliographic data, not measured results.
+exempt_sections: [Prerequisites, Tested on, References]
+# How a registered value may be written in the text (spec 5.3 rule 6). Each unit lists the forms it
+# is accepted in, with {n} standing for the number; a form is added to the literal ones (`{n}%` for
+# %, `{n} <unit>` and `{n}<unit>` for any other unit). A unit with no entry here is accepted only
+# in its literal forms. Adding a unit or a form is a standard release.
+unit_forms:
+  "%": ["{n} %", "{n} percent"]
+  USD: ["${n}", "US${n}", "{n} dollars"]
+  s: ["{n} sec", "{n} second", "{n} seconds"]
+  ms: ["{n} millisecond", "{n} milliseconds"]

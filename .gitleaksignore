@@ -1,0 +1,2 @@
+# A deliberately fake AWS-shaped access key in a validator test (content/validator/test/cli.test.js), in a commit already pushed in the bootstrap pull request. History is not rewritten; the file now builds the string by concatenation.
+8c2dc3424d9c3805e918e1f57dd8070fdf3615e7:content/validator/test/cli.test.js:aws-access-token:47

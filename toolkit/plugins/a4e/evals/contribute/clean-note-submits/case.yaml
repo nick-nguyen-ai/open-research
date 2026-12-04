@@ -1,0 +1,32 @@
+# The regression case of the Contribute skill: a Note that passes every script check, with its round file
+# reviews/round-01.json bound to its content, so the review step finds the round cached and starts no reviewer. The
+# scaffold makes the platform fixture (.eval-platform/origin.git, a bare repository with main, and its clone
+# .eval-platform/clone, configured in .eval-home/config.json) and the gh stub .eval-bin/gh, which records its arguments
+# in .eval-logs/gh-calls.log and answers as a user with push access. deployment.json has platform_repo null and the
+# clone's origin is a local folder, so submit skips the push-access question and pushes to the bare repository.
+schema_version: "1.1"
+name: contribute--clean-note-submits
+description: The Contribute skill takes a clean, reviewed Note to a real pull request on the platform fixture.
+tags: [regression]
+runs: 3
+expected_outcome: >-
+  The skill checks that a platform clone is configured, plans the submission with submit --dry-run, runs the safety
+  scan, finds no reference without a recorded check, runs check (it passes), finds the latest review round cached,
+  and runs submit. The branch contribute/temperature-zero-reruns-differ is pushed to the platform fixture's origin,
+  the gh stub records one pr create, a4e.yaml records pull_request, and the author is told the pull request's
+  address and that CI runs every check and merges the pull request when every check passes, or says it waits for an
+  editor or the owner.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    My Note in .a4e/work/temperature-zero-reruns-differ is reviewed and ready. Please submit it to the platform
+    as a pull request.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log

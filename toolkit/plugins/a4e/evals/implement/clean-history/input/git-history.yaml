@@ -1,0 +1,10 @@
+commits:
+  - message: Add the FAQ search evaluation and its question set
+    files:
+      - experiments/faq-search/README.md
+      - experiments/faq-search/evaluate.py
+      - experiments/faq-search/data/answers.jsonl
+      - experiments/faq-search/data/questions.jsonl
+  - message: "Results of the first evaluation run (python evaluate.py)"
+    files:
+      - experiments/faq-search/results/scores.json

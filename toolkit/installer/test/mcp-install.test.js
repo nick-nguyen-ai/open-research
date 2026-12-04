@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { doctor, enableMcp, main } from "../bin/openresearch.mjs";
 
 const cfgPath = join("/repo", "platform.config.json");
-const mcpServer = join("/repo", "toolkit", "plugins", "openresearch", "mcp", "server.mjs");
-const mcpJson = join("/repo", "toolkit", "plugins", "openresearch", ".mcp.json");
+const mcpServer = join("/repo", "toolkit", "plugins", "a4e", "mcp", "server.mjs");
+const mcpJson = join("/repo", "toolkit", "plugins", "a4e", ".mcp.json");
 
 test("doctor reports an mcp server check (ok when server + .mcp.json exist)", () => {
   const present = (p) => p === mcpServer || p === mcpJson;

@@ -1,13 +1,17 @@
-const TIER_LABELS = {
-  finding: "Finding",
+const TYPE_LABELS = {
+  paper: "Paper",
   "technical-report": "Technical report",
-  "research-paper": "Research paper",
   tutorial: "Tutorial",
   note: "Note"
 };
 
-export function tierLabel(tier) {
-  return TIER_LABELS[tier] ?? tier;
+// "Name (team)", or just "Name" for an author without a team.
+export function authorLabel(a) {
+  return a.team ? `${a.name} (${a.team})` : a.name;
+}
+
+export function typeLabel(type) {
+  return TYPE_LABELS[type] ?? type;
 }
 
 // en-GB, not en-AU: on this Node/ICU (CLDR) build, en-AU's "short" month style

@@ -1,0 +1,1 @@
+Extract the invoice number and the total from the e-mail. Reply with raw JSON only: no Markdown, no code fence, no other text. Use the keys invoice_number and total.

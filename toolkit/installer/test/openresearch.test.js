@@ -25,14 +25,14 @@ test("planInit plans marketplace-add then install", () => {
   const plan = planInit("/repo/toolkit");
   assert.deepEqual(plan, [
     ["claude", "plugin", "marketplace", "add", "/repo/toolkit"],
-    ["claude", "plugin", "install", "openresearch@openresearch"]
+    ["claude", "plugin", "install", "a4e@a4e"]
   ]);
 });
 
 test("planUpdate plans update+install; --version must match plugin.json", () => {
   assert.deepEqual(planUpdate("/repo/toolkit", { version: null, pluginVersion: "0.4.0" }), [
-    ["claude", "plugin", "marketplace", "update", "openresearch"],
-    ["claude", "plugin", "install", "openresearch@openresearch"]
+    ["claude", "plugin", "marketplace", "update", "a4e"],
+    ["claude", "plugin", "install", "a4e@a4e"]
   ]);
   assert.deepEqual(planUpdate("/repo/toolkit", { version: "0.4.0", pluginVersion: "0.4.0" }).length, 2);
   assert.throws(
@@ -66,7 +66,7 @@ test("resolveExecutable returns the full path, probing Windows extensions", () =
 });
 
 // main() injection for hermetic tests: env plus an opts bag
-// { log, cwd, exists, read, spawn } — no real fs, PATH, or child processes.
+// { log, cwd, exists, read, spawn } - no real fs, PATH, or child processes.
 test("main init --dry-run prints the [dry-run] command plan and spawns nothing", () => {
   const lines = [];
   let spawned = 0;
@@ -82,7 +82,7 @@ test("main init --dry-run prints the [dry-run] command plan and spawns nothing",
   assert.equal(spawned, 0);
   assert.deepEqual(lines, [
     `[dry-run] claude plugin marketplace add ${join("/repo", "toolkit")}`,
-    "[dry-run] claude plugin install openresearch@openresearch"
+    "[dry-run] claude plugin install a4e@a4e"
   ]);
   assert.equal(plan.length, 2);
 });
@@ -102,9 +102,9 @@ test("main init with claude missing prints all manual commands, spawns nothing, 
   assert.equal(rc, 0);
   assert.equal(spawned, 0);
   assert.deepEqual(lines, [
-    "claude CLI not found — run these manually once it is installed:",
+    "claude CLI not found - run these manually once it is installed:",
     `claude plugin marketplace add ${join("/repo", "toolkit")}`,
-    "claude plugin install openresearch@openresearch"
+    "claude plugin install a4e@a4e"
   ]);
 });
 

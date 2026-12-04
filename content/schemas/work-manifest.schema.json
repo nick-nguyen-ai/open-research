@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Work manifest (a4e.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contribution", "type", "briefs", "runs"],
+  "properties": {
+    "contribution": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 80 },
+    "type": { "enum": ["paper", "technical-report", "tutorial", "note"] },
+    "paper_kind": { "enum": ["empirical", "survey"] },
+    "briefs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "runs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "pull_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "url", "branch", "head_commit"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "url": { "type": "string", "minLength": 1 },
+        "branch": { "type": "string", "minLength": 1 },
+        "head_commit": { "type": "string", "minLength": 1 },
+        "head_repo": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

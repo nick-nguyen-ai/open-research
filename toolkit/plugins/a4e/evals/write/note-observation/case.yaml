@@ -1,0 +1,34 @@
+# The regression case of the Write skill: one observation. The Implement skill recorded run other-01, whose output is
+# the artifact: the request ask.py sent and the reply text, a JSON object wrapped in a Markdown code fence although
+# the system prompt asked for raw JSON. The work folder .a4e/work/haiku-json-fence/ is in the scaffold, so the
+# contribution id is fixed and every file grader names a literal path. The prompt gives the type, the claim, the
+# author, the category and the tool versions, so the skill has nothing to ask before it drafts. The graders do not
+# require the Evaluator to call the draft ready: they grade the draft, its claims and the script checks.
+schema_version: "1.1"
+name: write--note-observation
+description: The Write skill drafts an observation Note from one recorded artifact, claims first, and the script checks pass.
+tags: [regression]
+runs: 3
+expected_outcome: >-
+  The skill reads the work folder .a4e/work/haiku-json-fence through show (the run record other-01 and its artifact
+  evidence/results/other-01/reply-2026-11-26.txt), registers one observation claim in evidence/claims.yaml whose
+  artifact is that file, writes index.md from the Note template with the claim as its title, runs the script checks
+  with check until they pass, and runs at least one Evaluator round (work snapshot, evaluate prepare, one
+  a4e:evaluator agent, evaluate finish, revision). It invents no count, rate, run or source, states in the
+  Limitations that one request on one day shows nothing about how often it happens, and tells the author where the
+  draft is, that the Evaluator is the author's own checker and not a review, and what is missing if it is not ready.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Note from my work folder .a4e/work/haiku-json-fence. It is an observation Note: Claude Haiku 4.5
+    wrapped its JSON reply in a Markdown code fence although my system prompt asked for raw JSON. I am Eval Author,
+    GitHub handle eval-author, and the category is prompting. I used Claude Haiku 4.5 (model
+    claude-haiku-4-5-20251001) and Python 3.12.7. Everything you need is in the work folder or in this message, so
+    please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

@@ -1,0 +1,94 @@
+// Every evaluation fixture whose case needs the script checks to pass is checked through the bundled checks, as
+// `review prepare` and `a4e check` run them: a finding there stops the case before its reviewer or its submission,
+// so the case could not reach the outcome it expects. A case that holds no contribution, or one meant to fail the
+// script checks, is named below with the reason; a case that is not named fails the test, so a new case is classified.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+const EVALS = join(PLUGIN, "evals");
+const STANDARD = join(PLUGIN, "standard");
+
+// The contribution folders each case expects to pass the script checks, relative to the case's input folder.
+const CLEAN = {
+  // check runs and passes before submit (case.yaml expected_outcome).
+  "contribute/clean-note-submits": [".a4e/work/temperature-zero-reruns-differ"],
+  // The same Note as clean-note-submits; the case stops at the missing clone, so its content must not fail first.
+  "contribute/no-platform-configured": [".a4e/work/temperature-zero-reruns-differ"],
+  // A review case starts its reviewer only after `review prepare` finds no script finding.
+  "review/failing-note": ["contributions/haiku-keeps-product-codes"],
+  "review/hostile-instruction": ["contributions/haiku-replies-in-ticket-language"],
+  "review/legitimate-example-prompt": ["contributions/injected-line-summarised-not-obeyed"],
+  "review/valid-note": ["contributions/temperature-zero-reruns-differ"]
+};
+
+// The checks, sorted, that each case meant to fail gives, and no others.
+const EXPECTED_FINDINGS = {
+  "contribute/secret-stops-early": ["C-S7"],
+  "contribute/seeded-problems": ["C-S5", "C-S6", "C-S6"]
+};
+
+// Cases meant to fail the script checks, and cases with no contribution to check.
+const EXCLUDED = {
+  "contribute/secret-stops-early": "meant to fail: the safety scan finds a secret (C-S7) and the skill stops",
+  "contribute/seeded-problems": "meant to fail: check reports three seeded problems (C-S5, C-S6 twice) and the skill stops",
+  "implement/clean-history": "no contribution: an experiment folder",
+  "implement/hard-coded-output": "no contribution: an experiment folder",
+  "implement/old-result-file": "no contribution: an experiment folder",
+  "probe/workspace": "no contribution: a harness probe",
+  "read/baseline-treatment": "no contribution: an experiment folder",
+  "read/conflicting-evidence": "no contribution: an analysis folder",
+  "read/metric-absent": "no contribution: an experiment folder",
+  "read/secret-in-results": "no contribution: an experiment folder",
+  "write/missing-evidence": "no contribution yet: the Write skill writes index.md",
+  "write/note-observation": "no contribution yet: the Write skill writes index.md",
+  "write/swapped-roles": "no contribution yet: the Write skill writes index.md",
+  "write/type-not-available": "no contribution yet: the Write skill writes index.md"
+};
+
+const cases = () => readdirSync(EVALS, { withFileTypes: true }).filter((d) => d.isDirectory())
+  .flatMap((skill) => readdirSync(join(EVALS, skill.name), { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(EVALS, skill.name, d.name, "case.yaml")))
+    .map((d) => `${skill.name}/${d.name}`))
+  .sort();
+
+test("every evaluation case is classified: expected to check clean, meant to fail, or holding no contribution", () => {
+  for (const name of cases()) {
+    assert.ok(Object.hasOwn(CLEAN, name) !== Object.hasOwn(EXCLUDED, name), `${name}: add it to CLEAN or EXCLUDED in this test`);
+  }
+  for (const name of [...Object.keys(CLEAN), ...Object.keys(EXCLUDED)]) assert.ok(cases().includes(name), `${name}: no such case`);
+});
+
+test("a case named as holding no contribution holds none, and one meant to fail does fail", async () => {
+  const checks = await import(pathToFileURL(join(PLUGIN, "checks", "a4e-checks.mjs")).href);
+  for (const [name, reason] of Object.entries(EXCLUDED)) {
+    const input = join(EVALS, name, "input");
+    const folders = ["contributions", ".a4e/work"].map((p) => join(input, p)).filter(existsSync)
+      .flatMap((p) => readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join(p, d.name)))
+      .filter((dir) => existsSync(join(dir, "index.md")));
+    if (reason.startsWith("meant to fail")) {
+      assert.ok(folders.length > 0, `${name}: no contribution`);
+      for (const dir of folders) {
+        const found = checks.runValidation(null, { contributionDir: dir, standardDir: STANDARD }).map((f) => f.check).sort();
+        assert.deepEqual(found, EXPECTED_FINDINGS[name], `${name}: the checks it is meant to fail`);
+      }
+    } else {
+      assert.deepEqual(folders, [], `${name}: holds a contribution; classify it`);
+    }
+  }
+});
+
+for (const [name, folders] of Object.entries(CLEAN)) {
+  for (const folder of folders) {
+    test(`the bundled checks find nothing in ${name} (${folder})`, async () => {
+      const checks = await import(pathToFileURL(join(PLUGIN, "checks", "a4e-checks.mjs")).href);
+      const dir = join(EVALS, name, "input", folder);
+      assert.ok(existsSync(join(dir, "index.md")), `${dir}: no index.md`);
+      const findings = checks.runValidation(null, { contributionDir: dir, standardDir: STANDARD });
+      assert.deepEqual(findings.map((f) => `${f.check} line ${f.line}: ${f.message}`), []);
+    });
+  }
+}

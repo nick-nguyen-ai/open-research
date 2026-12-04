@@ -1,20 +1,10 @@
 #!/usr/bin/env node
-import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runValidation } from "../src/runner.js";
+import { main } from "../src/cli.js";
 
-const defaultRoot = fileURLToPath(new URL("../..", import.meta.url)); // content/
-const root = resolve(process.argv[2] ?? defaultRoot);
+// The repository's own plugin standard, unless --standard names another.
+const standardDir = fileURLToPath(new URL("../../../toolkit/plugins/a4e/standard", import.meta.url));
+const argv = process.argv.slice(2);
+if (!argv.some((a) => a === "--standard" || a.startsWith("--standard="))) argv.unshift("--standard", standardDir);
 
-const findings = runValidation(root);
-
-if (findings.length === 0) {
-  console.log(`✓ content validation passed (${root})`);
-  process.exit(0);
-}
-
-for (const f of findings) {
-  console.error(`${relative(process.cwd(), f.file)}  [${f.rule}]  ${f.message}`);
-}
-console.error(`\n✗ ${findings.length} problem(s) found`);
-process.exit(1);
+process.exitCode = await main(argv, { stdout: process.stdout, stderr: process.stderr });

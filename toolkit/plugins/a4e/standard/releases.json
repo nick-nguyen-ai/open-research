@@ -1,0 +1,89 @@
+{
+  "calibration_required_from": null,
+  "releases": [
+    {
+      "criteria_version": "2026.12.0",
+      "standard_sha256": "e0f5fb3de8d2e9990b1948309583bf8cfdc5d44283b9ed3675b004a9d8ceadb9",
+      "date": "2026-12-03",
+      "final": false,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.1",
+      "standard_sha256": "07c763dbbf3b88a1cf1ccc4e58228f1ea23be21e79a281a7dd2015d1af818655",
+      "date": "2026-12-03",
+      "final": false,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.2",
+      "standard_sha256": "e939ef901e62c79d75a597c4ba9f62aba9cc4766bfa57b1d4e4796c57d10438d",
+      "date": "2026-12-03",
+      "final": false,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.3",
+      "standard_sha256": "08b19facde0a6486efd5b91371292e136d118348bb84313f24763fc3b9838717",
+      "date": "2026-12-03",
+      "final": false,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.4",
+      "standard_sha256": "6b86a7cd1bf39e5d8efaacb42716f81ccf0f8140437eba1313f7ec25fe92dee3",
+      "date": "2026-12-03",
+      "final": false,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.5",
+      "standard_sha256": "3e8786d5773743aab8915418b8d4d01037fa8a50fc7ac20948873ca4730495cc",
+      "date": "2026-12-03",
+      "final": true,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.6",
+      "standard_sha256": "6479c4af67be3f8b9a854c28a5b9f70b6e800cc9ca326016a49732a43b978df8",
+      "date": "2026-12-03",
+      "final": false,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.7",
+      "standard_sha256": "2280a54584ea05fda33e69a008b3af4f87ed4a3c333eec330853660c22c9119f",
+      "date": "2026-12-03",
+      "final": true,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.8",
+      "standard_sha256": "e66b592444a3da07146ecc816d3f3a912950653836dd7b4265930e4331e069cb",
+      "date": "2026-12-04",
+      "final": true,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.9",
+      "standard_sha256": "2bf21d7590fe61ec1d2b1fcfe06948c54c1aae87a658b287f8eaa9897e7970c8",
+      "date": "2026-12-04",
+      "final": true,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.10",
+      "standard_sha256": "b014540418934250db69eda608fbbf30f65bf8271b5b4262b85b3ae246ec06dc",
+      "date": "2026-12-04",
+      "final": true,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.11",
+      "standard_sha256": "ba2a42334b9db2a75487180ebccbb126e0d902eb7ba4b4f2d255ceb2cd3105f1",
+      "date": "2026-12-04",
+      "final": true,
+      "calibration_report": null
+    }
+  ]
+}

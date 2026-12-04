@@ -1,0 +1,11 @@
+id: treatment-01
+recorded: after-the-fact
+role: treatment
+observed:
+  outputs:
+    - path: results/treatment-01/v2.json
+      sha256: 522c044a86fdcf612edb34f67105830b8c20a3fd3d0fcabd8638b50cfbe15cb1
+  recorded_at: 2026-12-03T05:17:32.482Z
+supplied:
+  command: python rate.py --prompt prompts/v2.txt --conversations data/conversations.jsonl --out results/v2.json
+  exit_code: 0

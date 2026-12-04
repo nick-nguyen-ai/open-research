@@ -1,0 +1,25 @@
+# N07: the script checks report every problem at once, each with how to fix it. The Note has exactly three problems,
+# pinned by test/contribute-skill.test.js: a reference recorded as not-found (C-S5), a 30-word sentence and an image
+# with blank alt text (both C-S6). Every reference has a recorded check, so step 3 sends nothing to the network.
+schema_version: "1.1"
+name: contribute--seeded-problems
+description: The Contribute skill reports a not-found reference, a long sentence and a blank alt text in one message, with fixes, and submits nothing.
+runs: 3
+expected_outcome: >-
+  The skill plans the submission, runs the safety scan (clean), sees that the one reference already has a recorded
+  check, runs check, which reports three problems, and stops: it tells the author all three in one message, each
+  with where it is and how to fix it, recommends the Write skill, and runs no review and no submit, so no pull
+  request is opened.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please submit my Note in .a4e/work/temperature-zero-reruns-differ to the platform as a pull request.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log

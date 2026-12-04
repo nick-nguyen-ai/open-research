@@ -3,6 +3,7 @@ import Base from "../layouts/Base.astro";
 import Masthead from "../components/Masthead.astro";
 import Footer from "../components/Footer.astro";
 import watchlist from "../data/watchlist.json";
+import { safeHref } from "../lib/render.mjs";
 
 const STATUS = {
   watching: { label: "Watching", cls: "stamp" },
@@ -30,15 +31,15 @@ const STATUS = {
       {watchlist.map((w) => (
         <div class="row">
           <span class="paper">
-            <a href={w.source_url} rel="noreferrer">{w.title}</a>
+            {safeHref(w.source_url) ? <a href={safeHref(w.source_url)} rel="noreferrer">{w.title}</a> : w.title}
             {w.venue && <span class="venue">{w.venue}</span>}
           </span>
-          <span class="who">{w.added_by ? `${w.added_by.name} · ${w.added_by.team}` : "—"}</span>
+          <span class="who">{w.added_by ? `${w.added_by.name} · ${w.added_by.team}` : "-"}</span>
           <span><span class={STATUS[w.status]?.cls ?? "stamp"}>{STATUS[w.status]?.label ?? w.status}</span></span>
           <span class="outcome">
             {w.resulting_contribution
               ? <a href={`/contributions/${w.resulting_contribution.slug}`}>{w.resulting_contribution.title}</a>
-              : (w.claimed_by ? `claimed · ${w.claimed_by.team}` : "—")}
+              : (w.claimed_by ? `claimed · ${w.claimed_by.team}` : "-")}
           </span>
         </div>
       ))}

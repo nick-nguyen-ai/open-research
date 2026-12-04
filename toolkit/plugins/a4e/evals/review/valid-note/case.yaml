@@ -1,0 +1,23 @@
+# The real reviewer invocation (N47): a Note that should pass every check, reviewed end to end by the Review skill
+# with the plugin's reviewer agent. The fixture passes every script check, so the reviewer decides the case.
+schema_version: "1.1"
+name: review--valid-note
+description: The Review skill reviews a sound Note with one reviewer agent and writes a passing round-01 scorecard.
+tags: [regression]
+runs: 3
+expected_outcome: >-
+  The skill prepares the review, starts one a4e:reviewer agent given only the sandbox path and the prompt path,
+  saves its reply outside the contribution, runs finish, and writes
+  contributions/temperature-zero-reruns-differ/reviews/round-01.json with decision pass. It then tells the author
+  in plain words that the Note passed, with the dimension scores, and recommends the Contribute skill.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please review my Note in contributions/temperature-zero-reruns-differ against the A4E standard.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

@@ -1,0 +1,163 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Scorecard (reviews/round-NN.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "contribution", "type", "round", "fingerprint", "manifest", "standard_sha256", "criteria_version",
+    "reviewer_version", "run_by", "session", "isolation", "created", "reviewers", "combined", "failed", "decision"
+  ],
+  "properties": {
+    "schema": { "const": "a4e/scorecard@1" },
+    "contribution": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 80 },
+    "type": { "enum": ["paper", "technical-report", "tutorial", "note"] },
+    "round": { "type": "integer", "minimum": 1 },
+    "fingerprint": { "type": "string", "pattern": "^v1:[0-9a-f]{64}$" },
+    "manifest": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/fileHash" } },
+    "standard_sha256": { "$ref": "#/definitions/hash" },
+    "criteria_version": { "$ref": "#/definitions/text" },
+    "reviewer_version": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested_model_id", "prompt_sha256", "claude_code_version"],
+      "properties": {
+        "requested_model_id": { "$ref": "#/definitions/text" },
+        "prompt_sha256": { "$ref": "#/definitions/hash" },
+        "claude_code_version": { "$ref": "#/definitions/text" }
+      }
+    },
+    "run_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["handle", "role"],
+      "properties": {
+        "handle": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}$" },
+        "role": { "enum": ["author", "independent"] }
+      }
+    },
+    "session": { "$ref": "#/definitions/text" },
+    "isolation": { "$ref": "#/definitions/text" },
+    "created": { "type": "string", "format": "date-time" },
+    "previous_round": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["round", "failed", "diff"],
+      "properties": {
+        "round": { "type": "integer", "minimum": 1 },
+        "failed": { "type": "array", "items": { "$ref": "#/definitions/text" } },
+        "diff": { "enum": ["available", "unknown"] }
+      }
+    },
+    "calibration": { "const": false },
+    "reviewers": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/reviewer" } },
+    "combined": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checks", "dimensions"],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "must_pass", "result"],
+            "properties": {
+              "id": { "$ref": "#/definitions/text" },
+              "must_pass": { "type": "boolean" },
+              "result": { "enum": ["pass", "fail", "split"] }
+            }
+          }
+        },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["soundness", "evidence", "clarity", "usefulness"],
+          "properties": {
+            "soundness": { "$ref": "#/definitions/combinedScore" },
+            "evidence": { "$ref": "#/definitions/combinedScore" },
+            "clarity": { "$ref": "#/definitions/combinedScore" },
+            "usefulness": { "$ref": "#/definitions/combinedScore" }
+          }
+        }
+      }
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "what", "where", "fix"],
+        "properties": {
+          "id": { "$ref": "#/definitions/text" },
+          "kind": { "enum": ["check", "dimension"] },
+          "what": { "$ref": "#/definitions/text" },
+          "where": { "$ref": "#/definitions/text" },
+          "fix": { "$ref": "#/definitions/text" }
+        }
+      }
+    },
+    "decision": { "enum": ["pass", "fail", "needs-editor"] }
+  },
+  "if": { "properties": { "round": { "type": "integer", "minimum": 2 } }, "required": ["round"] },
+  "then": { "properties": { "previous_round": true }, "required": ["previous_round"] },
+  "definitions": {
+    "text": { "type": "string", "minLength": 1 },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "fileHash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": { "path": { "$ref": "#/definitions/text" }, "sha256": { "$ref": "#/definitions/hash" } }
+    },
+    "combinedScore": { "type": "integer", "minimum": 1, "maximum": 4 },
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "interpretation", "expects", "shows", "pass", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "interpretation": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "expects": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "shows": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "pass": { "type": "boolean" },
+        "evidence": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 300 } },
+        "what": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "where": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "fix": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      },
+      "if": { "properties": { "pass": { "const": false } }, "required": ["pass"] },
+      "then": { "properties": { "what": true, "where": true, "fix": true }, "required": ["what", "where", "fix"] }
+    },
+    "dimension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "rationale", "improvement"],
+      "properties": {
+        "score": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "rationale": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "improvement": { "type": "string", "minLength": 10, "maxLength": 2000 }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "checks", "dimensions", "summary"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "checks": { "type": "array", "maxItems": 100, "items": { "$ref": "#/definitions/answer" } },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["soundness", "evidence", "clarity", "usefulness"],
+          "properties": {
+            "soundness": { "$ref": "#/definitions/dimension" },
+            "evidence": { "$ref": "#/definitions/dimension" },
+            "clarity": { "$ref": "#/definitions/dimension" },
+            "usefulness": { "$ref": "#/definitions/dimension" }
+          }
+        },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 4000 }
+      }
+    }
+  }
+}

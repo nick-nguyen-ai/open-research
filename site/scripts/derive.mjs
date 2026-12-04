@@ -1,28 +1,29 @@
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { loadContent } from "@openresearch/validator/load";
 import { firstSentence, slugifyName } from "../src/lib/format.mjs";
+import { contentRoot as defaultContentRoot, siteDataDir } from "../src/lib/site-paths.mjs";
 
 function gitRev(file) {
   try {
-    const out = execFileSync("git", ["log", "-1", "--format=%h", "--", file], { encoding: "utf8" }).trim();
+    const out = execFileSync("git", ["log", "-1", "--format=%h", "--", file], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     return out || null;
   } catch {
-    return null; // no git history available (e.g. tarball checkout) — citation omits the revision
+    return null; // no git history available (e.g. tarball checkout) - citation omits the revision
   }
 }
 
 // Last 5 non-merge commits touching a directory: {rev, date, subject}. Empty when
-// git history is unavailable (tarball / shallow clone) — same graceful degradation as gitRev.
+// git history is unavailable (tarball / shallow clone) - same graceful degradation as gitRev.
 // The \x1f (unit separator) delimiter cannot appear in commit subjects, so parsing is safe.
 function gitLog(dir) {
   try {
     const out = execFileSync(
       "git",
       ["log", "-n", "5", "--no-merges", "--date=short", "--format=%h%x1f%ad%x1f%s", "--", dir],
-      { encoding: "utf8" }
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
     );
     return out.split("\n").filter(Boolean).map((line) => {
       const [rev, date, subject] = line.split("\x1f");
@@ -63,14 +64,16 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
   const content = loadContent(contentRoot);
   if (content.errors.length > 0) {
     const lines = content.errors.map((e) => `${e.file} · ${e.rule} · ${e.message}`);
-    throw new Error(`derive: content has errors — run npm run validate\n${lines.join("\n")}`);
+    throw new Error(`derive: content has errors - run npm run validate\n${lines.join("\n")}`);
   }
 
-  const published = content.contributions.filter((c) => c.frontmatter.status === "published");
-  const reps = content.replications.map((r) => r.data);
-  const endos = content.endorsements.map((e) => e.data);
-  const adopts = content.adoptions.map((a) => a.data);
-  const revws = (content.reviews ?? []).map((r) => r.data);
+  const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
+  // The replication, endorsement, adoption and review records are retired; the verification
+  // records that replace them arrive in Stage 5. Until then these stay empty so the page data keeps its shape.
+  const reps = [];
+  const endos = [];
+  const adopts = [];
+  const revws = [];
 
   // Review status ladder: human review outranks machine review outranks none.
   const reviewStatusOf = (id) => {
@@ -87,21 +90,19 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
     return {
       slug: c.dirName,
       title: fm.title,
-      tier: fm.tier,
+      type: fm.type,
       category: fm.category,
       tags: fm.tags,
       date: fm.updated,
       summary: summaryOf(c),
       replications: verified.length,
       teams: new Set(verified.map((r) => r.replicator.team)).size,
-      result: fm.result ?? null,
       authors: fm.authors.map((a) => a.name),
       reviewStatus: reviewStatusOf(fm.id)
     };
   }).sort((a, b) => b.date.localeCompare(a.date));
 
-  const publishedIds = new Set(published.map((c) => c.frontmatter.id));
-  const verifiedAll = reps.filter((r) => r.outcome === "replicated" && publishedIds.has(r.contribution_id));
+  const verifiedAll = reps;
 
   const stats = {
     contributions: published.length,
@@ -110,7 +111,7 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
   };
 
   const filters = {
-    tiers: countSorted(cards.map((c) => c.tier)),
+    types: countSorted(cards.map((c) => c.type)),
     categories: countSorted(cards.map((c) => c.category)),
     tags: countSorted(cards.flatMap((c) => c.tags))
   };
@@ -160,9 +161,31 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
   return { stats, cards, filters, evidence };
 }
 
+// The skill roster is read from the plugin's own skills folder, so it cannot drift from what ships.
+// A SKILL.md with no body after its frontmatter, or whose description says it is not yet available,
+// is a stub and is reported as not yet available.
+function readSkillRoster(skillsDir) {
+  if (!existsSync(skillsDir)) return [];
+  return readdirSync(skillsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(skillsDir, d.name, "SKILL.md")))
+    .map((d) => {
+      const text = readFileSync(join(skillsDir, d.name, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
+      const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+      if (!m) throw new Error(`derive: ${d.name}/SKILL.md has no frontmatter`);
+      const field = (key) => {
+        const kv = m[1].match(new RegExp(String.raw`^${key}:\s*(.*)$`, "m"));
+        return kv ? kv[1].trim().replace(/^"(.*)"$/, "$1") : "";
+      };
+      const stub = !m[2].trim() || /not yet available/i.test(field("description"));
+      return { name: field("name") || d.name, purpose: field("description"), shipsIn: stub ? "not yet available" : null };
+    })
+    .sort((x, y) => x.name.localeCompare(y.name));
+}
+
 export function deriveToolkit(toolkitDir, { repo = null, host = "github.com" } = {}) {
-  const mkPath = join(toolkitDir, "marketplace.json");
-  const plPath = join(toolkitDir, "plugins", "openresearch", ".claude-plugin", "plugin.json");
+  const mkPath = join(toolkitDir, ".claude-plugin", "marketplace.json");
+  const plDir = join(toolkitDir, "plugins", "a4e");
+  const plPath = join(plDir, ".claude-plugin", "plugin.json");
   if (!existsSync(mkPath)) throw new Error(`derive: missing ${mkPath}`);
   if (!existsSync(plPath)) throw new Error(`derive: missing ${plPath}`);
 
@@ -170,19 +193,18 @@ export function deriveToolkit(toolkitDir, { repo = null, host = "github.com" } =
   try {
     marketplace = JSON.parse(readFileSync(mkPath, "utf8"));
   } catch (err) {
-    throw new Error(`derive: malformed ${mkPath} — ${err.message}`);
+    throw new Error(`derive: malformed ${mkPath} - ${err.message}`);
   }
   try {
     plugin = JSON.parse(readFileSync(plPath, "utf8"));
   } catch (err) {
-    throw new Error(`derive: malformed ${plPath} — ${err.message}`);
+    throw new Error(`derive: malformed ${plPath} - ${err.message}`);
   }
 
   const entry = (marketplace.plugins ?? []).find((p) => p.name === plugin.name);
   if (!entry) throw new Error(`derive: marketplace.json has no plugin named "${plugin.name}"`);
-  if (!Array.isArray(entry.skills)) {
-    throw new Error(`derive: plugin "${plugin.name}" has no skills[] in marketplace.json`);
-  }
+  const skills = readSkillRoster(join(plDir, "skills"));
+  if (skills.length === 0) throw new Error(`derive: plugin "${plugin.name}" has no skills in ${join(plDir, "skills")}`);
 
   const marketplaceAdd = repo
     ? `claude plugin marketplace add https://${host}/${repo}`
@@ -193,33 +215,23 @@ export function deriveToolkit(toolkitDir, { repo = null, host = "github.com" } =
     version: plugin.version,
     description: plugin.description ?? entry.description ?? "",
     source: entry.source,
-    skills: entry.skills.map((s) => ({ name: s.name, purpose: s.purpose, shipsIn: s.shipsIn ?? null })),
+    skills,
     install: { init: "npx openresearch init", marketplaceAdd }
   };
 }
 
-// ---- Arena scoring (Cycle 3, CP-C). Point values are contract; see the plan's Global Constraints. ----
-const POINTS = {
-  authored: 10,
-  replicationReceived: 15,
-  replicationPerformed: 12,
-  adoption: 8,
-  adoptionImpactBonus: 4,
-  endorsement: 3,
-  reviewPerformed: 5
-};
+// ---- Arena scoring. Only authoring scores until Stage 5 rebuilds scoring from verification records. ----
+const POINTS = { authored: 10 };
 
 // Builds the full scored model (individuals with detail + counts, teams, divisions), sorted.
 // Exported so derivePeople reuses the exact same scoring. Fails loud on loader errors.
 export function buildScoreModel(content) {
   if (content.errors && content.errors.length > 0) {
     const lines = content.errors.map((e) => `${e.file} · ${e.rule} · ${e.message}`);
-    throw new Error(`buildScoreModel: content has errors — run npm run validate\n${lines.join("\n")}`);
+    throw new Error(`buildScoreModel: content has errors - run npm run validate\n${lines.join("\n")}`);
   }
 
-  const published = content.contributions.filter((c) => c.frontmatter.status === "published");
-  const byId = new Map(published.map((c) => [c.frontmatter.id, c]));
-
+  const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
   const people = new Map(); // name -> detail
   const teams = new Map();  // team -> { team, division, score, members:Set, repCount }
 
@@ -240,9 +252,10 @@ export function buildScoreModel(content) {
   // Credit points to a person AND to the team they were on at event time.
   const credit = (name, team, division, points, repDelta = 0) => {
     const p = person(name);
-    if (p.team === null) { p.team = team; p.division = division ?? null; } // home team = first crediting event
+    if (p.team === null && team != null) { p.team = team; p.division = division ?? null; } // home team = first crediting event
     p.score += points;
     p.repCount += repDelta;
+    if (team == null) return; // team is optional on an author; no team, no team score
     const tm = teamOf(team);
     tm.score += points;
     tm.repCount += repDelta;
@@ -250,14 +263,13 @@ export function buildScoreModel(content) {
     if (division != null && tm.division == null) tm.division = division;
   };
 
-  // Deterministic processing order: authored (by id), then replications, adoptions, endorsements (by file).
+  // Deterministic processing order: authored, by id. Scoring from records is retired; Stage 5 rebuilds it.
   const sortedPub = [...published].sort((a, b) => a.frontmatter.id.localeCompare(b.frontmatter.id));
-  const byFile = (arr) => [...arr].sort((x, y) => x.file.localeCompare(y.file));
 
   // 1. Authored
   for (const c of sortedPub) {
     const fm = c.frontmatter;
-    const card = { slug: c.dirName, title: fm.title, tier: fm.tier, result: fm.result ?? null };
+    const card = { slug: c.dirName, title: fm.title, type: fm.type };
     for (const a of fm.authors) {
       credit(a.name, a.team, a.division, POINTS.authored);
       const p = person(a.name);
@@ -266,82 +278,10 @@ export function buildScoreModel(content) {
     }
   }
 
-  // 2. Replications (only outcome=replicated, cross-team score)
-  for (const r of byFile(content.replications)) {
-    const rec = r.data;
-    const c = byId.get(rec.contribution_id);
-    if (!c) continue;
-    if (rec.outcome !== "replicated") continue;
-    const authorTeams = new Set(c.frontmatter.authors.map((a) => a.team));
-    if (authorTeams.has(rec.replicator.team)) continue; // self-team → 0 both sides
-    const benchmark = rec.benchmark_id ?? "own workflow";
-    for (const a of c.frontmatter.authors) {
-      credit(a.name, a.team, a.division, POINTS.replicationReceived, 1);
-      person(a.name).breakdown.replicationsReceived += 1;
-    }
-    credit(rec.replicator.name, rec.replicator.team, rec.replicator.division, POINTS.replicationPerformed, 1);
-    const rp = person(rec.replicator.name);
-    rp.breakdown.replicationsPerformed += 1;
-    rp.replicationsPerformed.push({
-      slug: c.dirName, title: c.frontmatter.title, team: rec.replicator.team,
-      outcome: rec.outcome, delta: rec.measured_delta ?? null, benchmark, date: rec.date
-    });
-  }
-
-  // 3. Adoptions (first-class records)
-  for (const a of byFile(content.adoptions)) {
-    const rec = a.data;
-    const c = byId.get(rec.contribution_id);
-    if (!c) continue;
-    if (rec.status === "retired") continue; // scores 0, not counted
-    const pts = POINTS.adoption + (rec.impact ? POINTS.adoptionImpactBonus : 0);
-    for (const au of c.frontmatter.authors) {
-      credit(au.name, au.team, au.division, pts);
-      const p = person(au.name);
-      p.breakdown.adoptions += 1;
-      p.received.push({
-        kind: "adoption", slug: c.dirName, title: c.frontmatter.title,
-        by: `${rec.adopter.name} · ${rec.adopter.team}`,
-        note: rec.impact ? rec.impact : `${rec.pipeline} · ${rec.status}`, date: rec.date
-      });
-    }
-  }
-
-  // 4. Endorsements (type endorsement = 3; type adoption = 8, counts as adoption)
-  for (const e of byFile(content.endorsements)) {
-    const rec = e.data;
-    const c = byId.get(rec.contribution_id);
-    if (!c) continue;
-    const isAdoption = rec.type === "adoption";
-    const pts = isAdoption ? POINTS.adoption : POINTS.endorsement;
-    for (const au of c.frontmatter.authors) {
-      credit(au.name, au.team, au.division, pts);
-      const p = person(au.name);
-      if (isAdoption) p.breakdown.adoptions += 1; else p.breakdown.endorsements += 1;
-      p.received.push({
-        kind: isAdoption ? "adoption" : "endorsement", slug: c.dirName, title: c.frontmatter.title,
-        by: `${rec.by.name} · ${rec.by.team}`, note: rec.statement, date: rec.date
-      });
-    }
-  }
-
-  // 5. Reviews (human only — the machine referee is staff, not faculty; self-review scores 0)
-  for (const rv of byFile(content.reviews ?? [])) {
-    const rec = rv.data;
-    if (rec.reviewer.kind !== "human") continue;
-    const c = byId.get(rec.contribution_id);
-    if (!c) continue;
-    if (c.frontmatter.authors.some((a) => a.name === rec.reviewer.name)) continue;
-    credit(rec.reviewer.name, rec.reviewer.team, rec.reviewer.division, POINTS.reviewPerformed);
-    const p = person(rec.reviewer.name);
-    p.breakdown.reviewsPerformed += 1;
-    p.reviewsPerformed.push({ slug: c.dirName, title: c.frontmatter.title, date: rec.date });
-  }
-
   const byScore = (keyName) => (a, b) =>
     b.score - a.score || b.repCount - a.repCount || a[keyName].localeCompare(b[keyName]);
 
-  // Individuals — sort, then assign collision-safe handles.
+  // Individuals - sort, then assign collision-safe handles.
   const individuals = [...people.values()].sort(byScore("name"));
   const seen = new Set();
   for (const ind of individuals) {
@@ -358,7 +298,7 @@ export function buildScoreModel(content) {
     members: [...t.members].sort((x, y) => x.localeCompare(y))
   })).sort(byScore("team"));
 
-  // Divisions — exclude teams with no division.
+  // Divisions - exclude teams with no division.
   const divMap = new Map();
   for (const t of teamList) {
     if (t.division == null) continue;
@@ -431,17 +371,13 @@ export function deriveWatchlist(content) {
 
 // ---- Benchmark registry (Cycle 4, CP-D). Additive derive output. ----
 export function deriveBenchmarks(content) {
-  const published = content.contributions.filter((c) => c.frontmatter.status === "published");
-  const publishedIds = new Set(published.map((c) => c.frontmatter.id));
+  const published = content.contributions.filter((c) => c.frontmatter.lifecycle === "published");
   return content.benchmarks.map((b) => {
     const bm = b.data;
     const contributions = published
       .filter((c) => (c.frontmatter.benchmarks ?? []).includes(bm.id))
       .map((c) => ({ slug: c.dirName, title: c.frontmatter.title }));
-    const replications = content.replications
-      .map((r) => r.data)
-      .filter((r) => r.benchmark_id === bm.id && publishedIds.has(r.contribution_id))
-      .map((r) => ({ slug: r.contribution_id, team: r.replicator.team, outcome: r.outcome, delta: r.measured_delta ?? null, date: r.date }));
+    const replications = []; // replication records are retired; Stage 5 rebuilds this join
     return {
       id: bm.id,
       owner: { name: bm.owner.name, team: bm.owner.team },
@@ -455,9 +391,10 @@ export function deriveBenchmarks(content) {
 }
 
 // CLI: node scripts/derive.mjs [contentRoot] [outDir]
+// The content root defaults to A4E_CONTENT_ROOT, else content/; the output folder to A4E_SITE_DATA, else src/data.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const contentRoot = process.argv[2] ?? fileURLToPath(new URL("../../content", import.meta.url));
-  const outDir = process.argv[3] ?? fileURLToPath(new URL("../src/data", import.meta.url));
+  const contentRoot = process.argv[2] ?? defaultContentRoot();
+  const outDir = process.argv[3] ?? siteDataDir();
   try {
     const { stats, cards, filters, evidence } = derive(contentRoot);
     mkdirSync(outDir, { recursive: true });

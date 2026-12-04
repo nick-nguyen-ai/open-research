@@ -1,43 +1,103 @@
 name: validate
 
-on:
-  pull_request:
-  push:
-    branches: [main]
+# main's checks judge the pull request's content; see docs/internal-integration.md section 1.
+# Every action is pinned to a full commit SHA, resolved from the tag in the comment beside it.
+
+on: { pull_request: {}, push: { branches: [main] } }
+permissions: { contents: read }
+concurrency:
+  group: a4e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  validate:
+  gate:
     runs-on: ubuntu-latest
+    outputs: { exit: "${{ steps.check.outputs.exit }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
-      - run: npm test --workspaces
-      - run: npm run validate
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { path: pr, fetch-depth: 0 }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: main, path: trusted }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 20 }
+      - id: check
+        run: |
+          git -C pr fetch origin main
+          git -C pr diff --no-renames --name-only origin/main...HEAD > changed.txt
+          if [ ! -f trusted/toolkit/plugins/a4e/checks/validate.mjs ]; then
+            echo "main has no a4e checks yet (bootstrap)"; echo "exit=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          args="--root pr/content --base-root trusted/content --json --report report.md"
+          [ "${{ github.event_name }}" = "pull_request" ] && args="$args --changed-files changed.txt"
+          set +e; node trusted/toolkit/plugins/a4e/checks/validate.mjs $args > result.json; code=$?; set -e
+          echo "exit=$code" >> "$GITHUB_OUTPUT"; exit $code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: gate, path: "result.json\nreport.md\nchanged.txt", if-no-files-found: ignore }
+
+  pr-tests:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    env:
+      # Main's latest standard release must be final (spec 6.1); the release test checks it here only.
+      A4E_RELEASE_CHECK: ${{ (github.ref == 'refs/heads/main' || github.base_ref == 'main') && 'final' || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 20 }
+      - run: npm ci && npm test
 
   secrets-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   site-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: npm
       - run: npm ci
       - run: npm run build -w site
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: site, path: site/dist }
+
+  link-check:
+    needs: site-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 20 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: site, path: site/dist }
       - run: node site/scripts/check-links.mjs site/dist
+
+  report:
+    if: always() && github.event_name == 'pull_request'
+    needs: [gate, pr-tests, secrets-scan, site-build, link-check]
+    runs-on: ubuntu-latest
+    permissions: { contents: write, pull-requests: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: main, path: trusted }
+      # The bootstrap run (main without the checks) uploads a gate artifact that holds only changed.txt.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
+        with: { name: gate }
+      - run: |
+          if [ ! -f trusted/toolkit/plugins/a4e/checks/ci-result.mjs ]; then
+            echo "main has no a4e checks yet (bootstrap)"; exit 0; fi
+          node trusted/toolkit/plugins/a4e/checks/ci-result.mjs --pr "${{ github.event.pull_request.number }}" --jobs '${{ toJSON(needs) }}' --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" --head-sha "${{ github.event.pull_request.head.sha }}"
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

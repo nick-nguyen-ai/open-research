@@ -1,0 +1,14 @@
+{
+  "name": "a4e",
+  "owner": {
+    "name": "OpenResearch",
+    "url": "https://example.internal/a4e"
+  },
+  "plugins": [
+    {
+      "name": "a4e",
+      "source": "./plugins/a4e",
+      "description": "Fixture toolkit."
+    }
+  ]
+}

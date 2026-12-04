@@ -1,13 +1,15 @@
 ---
 id: beta-draft
-title: A draft that must not surface
-tier: note
+title: A superseded note that must not surface
+type: note
 authors:
   - name: Wei
+    handle: wei
     team: Model Validation
 category: evals
 tags: [drift]
-status: draft
+lifecycle: superseded
+superseded_by: newer-note
 created: "2026-07-01"
 updated: "2026-07-01"
 ---

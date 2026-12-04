@@ -1,0 +1,11 @@
+branch: main
+commits:
+  - message: Add the summary prompt and the script
+    files:
+      - experiments/summary-prompt/README.md
+      - experiments/summary-prompt/prompt-v2.txt
+      - experiments/summary-prompt/summarise.py
+  - message: Ratings of the 50 November summaries and their scores
+    files:
+      - experiments/summary-prompt/results/ratings.csv
+      - experiments/summary-prompt/results/scores.json

@@ -1,0 +1,19 @@
+{
+  "model": "claude-haiku-4-5-20251001",
+  "max_tokens": 200,
+  "temperature": 0,
+  "system": "Extract the invoice number and the total from the e-mail. Reply with raw JSON only: no Markdown, no code fence, no other text. Use the keys invoice_number and total.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Hello, please find attached invoice INV-20481 for the October delivery of printer paper. The total due is EUR 1,240.00, payable within 30 days. Kind regards, Example Supplies Ltd"
+    }
+  ]
+}
+
+model: claude-haiku-4-5-20251001
+stop_reason: end_turn
+
+```json
+{"invoice_number": "INV-20481", "total": "EUR 1,240.00"}
+```

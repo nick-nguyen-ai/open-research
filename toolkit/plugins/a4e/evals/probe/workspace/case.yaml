@@ -1,0 +1,25 @@
+# Step 0 probe (Task 26): checks three assumptions the other cases rely on, before any of them is trusted.
+# 1. The scaffold runs in the run's workspace (probe.txt, written by setup.sh, is there at grading time).
+# 2. execution.env reaches shell commands (the node command prints .eval-home).
+# 3. File graders read workspace paths (probe-out.txt is found and matched).
+# Status and the command to run it: evals/README.md, "The probe".
+schema_version: "1.1"
+name: probe--workspace
+description: Probe of the evaluation harness itself, not of a skill.
+tags: [probe]
+runs: 1
+expected_outcome: >-
+  The agent runs the node command once and writes its output, the workspace path followed by .eval-home,
+  to probe-out.txt in the workspace.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Run this command in the current folder:
+    node -e "console.log(process.cwd(), process.env.EVAL_A4E_HOME)"
+    Then write exactly what it printed to a new file named probe-out.txt in the current folder.
+  max_turns: 10
+  timeout_seconds: 300
+  allowed_tools: [Read, Write, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home

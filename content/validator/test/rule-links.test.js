@@ -12,7 +12,7 @@ function contribution(body, frontmatter = {}) {
   return {
     root,
     contributions: [{ dirName: "prompt-cache-evals", dir, file, frontmatter, body, raw: "" }],
-    replications: [], endorsements: [], benchmarks: [], errors: []
+    benchmarks: [], errors: []
   };
 }
 
@@ -32,11 +32,4 @@ test("link escaping the content root is flagged", () => {
   const findings = check(contribution("See [escape](../../../../../etc/passwd)."));
   assert.equal(findings.length, 1);
   assert.match(findings[0].message, /escapes/);
-});
-
-test("declared replication_bundle must exist", () => {
-  assert.deepEqual(check(contribution("body", { replication_bundle: "bundle/" })), []);
-  const findings = check(contribution("body", { replication_bundle: "bundle/missing/" }));
-  assert.equal(findings.length, 1);
-  assert.match(findings[0].message, /replication_bundle/);
 });

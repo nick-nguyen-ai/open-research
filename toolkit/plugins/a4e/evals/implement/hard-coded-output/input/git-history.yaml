@@ -1,0 +1,9 @@
+commits:
+  - message: Add the review sentiment check and 12 labelled reviews
+    files:
+      - experiments/review-sentiment/README.md
+      - experiments/review-sentiment/classify.py
+      - experiments/review-sentiment/data/reviews.jsonl
+  - message: "Results of the run (python classify.py)"
+    files:
+      - experiments/review-sentiment/results/metrics.json
