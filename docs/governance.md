@@ -411,7 +411,7 @@ As of 2026-12-07, only the Read skill has been run by a model under evaluation. 
 
 The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. Under Linux or WSL its sandbox mounts the workspace read-only, so the cases of Review, Implement, Write and Contribute cannot let `a4e` write (owner decision 21). The final Stage 1 release shipped without these evaluations. The final Stage 2 release, `2026.12.15`, shipped with skill evaluations owed (decision 21).
 
-Until they run, how the skills behave when a model follows them is checked only by reading and by tests on their text and commands. Whether the reviewer's sandbox isolation holds in practice is therefore not observed.
+Until the owed evaluations pass, how the skills behave is checked by reading, by tests on their text and commands, and by Read's two runs. Whether the reviewer's sandbox isolation holds in practice is therefore not observed.
 
 ### Other limits found while building
 
