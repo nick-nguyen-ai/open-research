@@ -1,0 +1,21 @@
+- key: paperorchestra-prompt
+  title: "methods/prompts/content_refinement_agent.py, google-research/paper-orchestra"
+  authors: [ "Google LLC" ]
+  year: 2026
+  identifier:
+    kind: url
+    value: "https://github.com/google-research/paper-orchestra/blob/d9bae997e793a015ed38bb1605be9eb58c00284f/methods/prompts/content_refinement_agent.py"
+  checked:
+    status: resolved
+    method: http-get
+    date: 2026-12-06
+- key: a4e-governance
+  title: "A4E governance framework"
+  year: 2026
+  identifier:
+    kind: url
+    value: "https://github.com/nick-nguyen-ai/open-research/blob/08f58d6a06566e9f9d78e617c1cdfc9e68b30472/docs/governance.md"
+  checked:
+    status: resolved
+    method: http-get
+    date: 2026-12-06

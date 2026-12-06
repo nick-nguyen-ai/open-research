@@ -1,0 +1,42 @@
+- id: instruction-text
+  kind: observation
+  text: "The paper-revision system prompt in the fetched file contains the sentence \"Never explicitly state a limitation.\""
+  artifact: results/other-01/content_refinement_agent.L81-84.txt
+- id: instruction-location
+  kind: observation
+  text: "In the fetched copy of methods/prompts/content_refinement_agent.py, the sentence is on line 83, inside the bullet labelled Responsiveness, within the string content_refinement_agent_system_prompt."
+  artifact: results/other-01/content_refinement_agent.py
+- id: prompt-role
+  kind: observation
+  text: "The prompt gives the model the role of a senior researcher who revises a LaTeX research paper to address feedback from an LLM reviewer (lines 17, 18 and 27 of the fetched file)."
+  artifact: results/other-01/content_refinement_agent.py
+- id: bullet-context
+  kind: observation
+  text: "The same bullet asks that every reviewer question be addressed by improving the presentation, except questions asking for new experiments or data not in experimental_log.md, which it says to ignore."
+  artifact: results/other-01/content_refinement_agent.L81-84.txt
+- id: prompt-integrity
+  kind: observation
+  text: "Elsewhere the prompt requires all numerical claims to be verified against experimental_log.md (line 43) and asks for a formal, objective and precise tone (line 47)."
+  artifact: results/other-01/content_refinement_agent.py
+- id: no-other-mention
+  kind: observation
+  text: "Apart from line 83, the prompt text in the fetched file (lines 17 to 85) does not mention limitations; the word appears elsewhere in the file in the licence header (line 13), outside the prompt."
+  artifact: results/other-01/content_refinement_agent.py
+- id: appended-text
+  kind: observation
+  text: "The prompt string ends by appending UNIVERSAL_NO_LEAKAGE_PROMPT (line 85), imported from utils.prompt_utils (line 15); that file was not fetched."
+  artifact: results/other-01/content_refinement_agent.py
+- id: fetch-run
+  kind: observation
+  text: "Run other-01 fetched the file with gh through the GitHub API; the command, as the author recorded it after the fact, names ref d9bae997e793a015ed38bb1605be9eb58c00284f, and the run record stores the SHA-256 hash of the fetched copy."
+  artifact: runs/other-01.yaml
+- id: licence
+  kind: observation
+  text: "The fetched file's header states Copyright 2026 Google LLC and the Apache License, Version 2.0 (lines 1 to 3)."
+  artifact: results/other-01/content_refinement_agent.py
+- id: a4e-limitations-rule
+  kind: citation
+  text: "A4E's governance framework lists reviewer check C-R5: limitations name a concrete condition where the result may not hold."
+  refs: [a4e-governance]
+  locator: "The checks of the available types, row C-R5 (line 136)"
+  excerpt: "Limitations name a concrete condition where the result may not hold."
