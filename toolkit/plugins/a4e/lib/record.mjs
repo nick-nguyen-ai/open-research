@@ -21,6 +21,8 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import { HOME_KIND, valueHoldsHome } from "./home.mjs";
 import { isWindowsDeviceName, readWork, shown, updateWork, yamlText } from "./work.mjs";
 
 // A run-record problem the person can fix (a malformed request or input): the a4e command exits 2. A refusal of a
@@ -37,8 +39,11 @@ export class RunExistsError extends RecordError {
 export class SafetyError extends RecordError {
   refusal = true;
   constructor(hits) {
+    const home = hits.some((h) => h.kind === HOME_KIND)
+      ? "the path of your home folder names you: have the command print paths relative to the folder it runs in (an error message often holds one), or give such a path relative to that folder; "
+      : "";
     super(`not recorded, the safety scan found:\n${hits.map((h) => `  ${h.path}: ${h.kind}${h.line == null ? "" : ` on line ${h.line}`}`).join("\n")}\n`
-      + "remove the value (and revoke it, if it is a real secret), then record again; nothing was copied");
+      + `${home}remove the value (and revoke it, if it is a real secret), then record again; nothing was copied`);
     this.hits = hits;
   }
 }
@@ -110,7 +115,10 @@ function originalPath(workDir, abs) {
 export const scanValue = (checks, safety, label, value) => checks.scanText(typeof value === "string" ? value : yamlText(value), safety)
   .map((h) => ({ path: label, kind: h.kind, line: null }));
 
-function checkInput(input, checks, safety) {
+// Hits for the home folder's path in one value (every string it holds, keys too), by label only.
+const homeHits = (label, value, home, platform) => (valueHoldsHome(value, home, platform) ? [{ path: label, kind: HOME_KIND, line: null }] : []);
+
+function checkInput(input, checks, safety, home, platform) {
   if (input === null || typeof input !== "object" || Array.isArray(input)) throw new RecordError("the run input must be a mapping of fields (command, exit_code, role, ...)");
   const keys = inputKeys(checks);
   const unknown = Object.keys(input).filter((k) => !keys.includes(k));
@@ -131,6 +139,9 @@ function checkInput(input, checks, safety) {
   }
   const hits = Object.entries(input).flatMap(([field, value]) => scanValue(checks, safety, `run input field ${field}`, value));
   if (hits.length) throw new SafetyError(hits);
+  // Every field goes into the record as given: the home folder's path in one would name the author (ruling N1).
+  const inHome = Object.entries(input).flatMap(([field, value]) => homeHits(`run input field ${field}`, value, home, platform));
+  if (inHome.length) throw new SafetyError(inHome);
 }
 
 // Removes what an interrupted record left: a staging folder (.<id>.partial-<hex>) in evidence/results/ and a
@@ -181,12 +192,19 @@ export function readCapped(abs, cap) {
 // other file is scanned as UTF-8 text, with line numbers.
 export function scanOutput(bytes, name, label, checks, safety) {
   const type = IMAGE_TYPE[extension(name)];
-  if (type === undefined) return checks.scanText(bytes.toString("utf8"), safety).map((h) => ({ path: label, kind: h.kind, line: h.line }));
-  if (!checks.imageHeaderMatches(name.toLowerCase(), bytes)) {
+  if (type !== undefined && !checks.imageHeaderMatches(name.toLowerCase(), bytes)) {
     throw new RecordError(`${label} is not a ${type} image, so it cannot be recorded under a ${extension(name)} name; give it a name that matches its content`);
   }
+  const { text, numbered } = outputText(bytes, name);
+  return checks.scanText(text, safety).map((h) => ({ path: label, kind: h.kind, line: numbered ? h.line : null }));
+}
+
+// The text of an output as the scan reads it (scanOutput): for an image, its runs of printable ASCII characters, one
+// per line and not numbered as the file's lines; for any other file, its UTF-8 text, line by line.
+export function outputText(bytes, name) {
+  if (IMAGE_TYPE[extension(name)] === undefined) return { text: bytes.toString("utf8"), numbered: true };
   const runs = bytes.toString("latin1").match(new RegExp(`[\\x20-\\x7e\\t]{${IMAGE_TEXT_RUN},}`, "g")) ?? [];
-  return checks.scanText(runs.join("\n"), safety).map((h) => ({ path: label, kind: h.kind, line: null }));
+  return { text: runs.join("\n"), numbered: false };
 }
 
 // The run id names a folder and a file and appears in messages, so it is scanned before any of that and before any
@@ -412,12 +430,14 @@ export function writeRun({ workDir, id, files, makeRecord, checks, safety, nextI
 }
 
 // recordAfterTheFact({ workDir, id, input, outputs: [{ from, name?, derivedFrom?: { from, method } }], checks,
-// safety?, now? }) -> the run record written. `checks` is the plugin's bundle; `safety` is the standard's safety
-// configuration (its restricted-data markers), so the scan here finds what C-S7 would.
-export async function recordAfterTheFact({ workDir, id, input, outputs, checks, safety, now = new Date() }) {
+// safety?, now?, home?, platform? }) -> the run record written. `checks` is the plugin's bundle; `safety` is the
+// standard's safety configuration (its restricted-data markers), so the scan here finds what C-S7 would. `home` and
+// `platform` (tests) are the home folder whose path no field of the run input and no method may hold, and the system
+// its forms follow. The outputs' content is not checked for that path (only a live run's is).
+export async function recordAfterTheFact({ workDir, id, input, outputs, checks, safety, now = new Date(), home = homedir(), platform = process.platform }) {
   claimRunId(workDir, id, checks, safety);
 
-  checkInput(input, checks, safety);
+  checkInput(input, checks, safety, home, platform);
   const synthetic = input.synthetic !== undefined;
   if (!Array.isArray(outputs)) throw new RecordError("outputs must be a list");
   if (outputs.length === 0 && input.exit_code === 0) throw new RecordError("a run with exit code 0 needs at least one output; name the files it wrote");
@@ -441,7 +461,8 @@ export async function recordAfterTheFact({ workDir, id, input, outputs, checks, 
       const method = output.derivedFrom.method;
       if (typeof method !== "string" || method.trim() === "") throw new RecordError(`the summary ${label} needs the method that produced it from its original`);
       derived = { abs: original, method, path: originalPath(workDir, original) };
-      const hits = [...scanValue(checks, safety, `the method of output ${i + 1}`, method), ...scanValue(checks, safety, `the original's path of output ${i + 1}`, derived.path)];
+      const hits = [...scanValue(checks, safety, `the method of output ${i + 1}`, method), ...scanValue(checks, safety, `the original's path of output ${i + 1}`, derived.path),
+        ...homeHits(`the method of output ${i + 1}`, method, home, platform)];
       if (hits.length) throw new SafetyError(hits);
     }
     planned.push({ label, abs, name, derived, size: statSync(abs).size });

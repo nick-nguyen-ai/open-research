@@ -274,7 +274,7 @@ test("the branch is created from origin/main before any file is copied", { skip 
     const calls = seen.map((c) => c.call);
     const fetch = calls.indexOf("fetch --no-recurse-submodules origin main");
     const create = calls.indexOf(`switch -c ${BRANCH} origin/main`);
-    const add = calls.indexOf(`add -- content/contributions/${ID}`);
+    const add = calls.indexOf(`add --force -- content/contributions/${ID}`);
     assert.ok(fetch >= 0 && create > fetch, `fetch, then the branch: ${calls.join(" | ")}`);
     assert.equal(seen[create].copied, false, "nothing is copied when the branch is created");
     assert.ok(add > create && seen[add].copied, "the copy is staged after it is made");
@@ -292,6 +292,60 @@ test("the copied folder's fingerprint equals the work folder's", { skip }, async
     p.git(["switch", "-q", BRANCH]);
     assert.equal(fingerprint(join(p.clone, "content", "contributions", ID)), fingerprint(p.workDir));
     assert.equal(p.git(["rev-parse", "HEAD"]).trim(), result.commit);
+  } finally {
+    p.cleanup();
+  }
+});
+
+// The fixture's one file that an ignore rule can match without changing the contribution (its scorecard is bound to
+// the content): a folder rule as the platform's `dist/`, and a name pattern as its `*.log`.
+const OBSERVATION = "evidence/observations/reruns-2026-11-20.txt";
+function ignoreOnMain(p, rules) {
+  writeFileSync(join(p.clone, ".gitignore"), rules);
+  p.git(["add", ".gitignore"]);
+  p.git(["commit", "-q", "-m", "ignore rules"]);
+  p.git(["push", "-q", "origin", "main"]);
+  assert.equal(spawnSync("git", ["check-ignore", "-q", `content/contributions/${ID}/${OBSERVATION}`], { cwd: p.clone, env: { ...cleanEnv(), ...p.gitEnv } }).status, 0,
+    `the rule ${rules.trim()} matches the contribution's file`);
+}
+
+test("I1: a contribution file the platform's ignore rules match (a folder rule like dist/, a pattern like *.log) is committed all the same", { skip }, async () => {
+  for (const rules of ["node_modules/\nobservations/\n", "*.log\n*.txt\n"]) {
+    const p = platform();
+    try {
+      ignoreOnMain(p, rules);
+      const s = stubExec(p);
+      const plan = await planCreate({ workDir: p.workDir, platformDir: p.clone, exec: s.exec, deployment: LOCAL });
+      const result = await submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: LOCAL });
+      const tree = p.git(["ls-tree", "-r", "--name-only", result.commit, "--", `content/contributions/${ID}`], p.origin).split("\n").filter(Boolean);
+      assert.ok(tree.includes(`content/contributions/${ID}/${OBSERVATION}`), `${rules.trim()}: ${tree.join(", ")}`);
+      assert.deepEqual(tree, plan.files.map((f) => `content/contributions/${ID}/${f}`).sort(), "the commit holds exactly the files planned");
+      assert.equal(p.git(["status", "--porcelain", "--untracked-files=all"]), "");
+    } finally {
+      p.cleanup();
+    }
+  }
+});
+
+test("I1: when the staged files differ from the files copied, nothing is committed or pushed, the files are named, exit 1", { skip }, async () => {
+  const p = platform();
+  try {
+    ignoreOnMain(p, "*.txt\n");
+    const s = stubExec(p);
+    // A git that leaves the ignored file out (as `git add` without --force does): the comparison is the guard.
+    const leaky = { calls: s.calls, exec: (cmd, args, options) => s.exec(cmd, cmd === "git" && args.includes("add") ? args.filter((a) => a !== "--force") : args, options) };
+    const r = await cli(p, ["submit", p.workDir, "--handle", "eval-author"], leaky);
+    assert.equal(r.code, 1, r.err);
+    assert.match(r.err, new RegExp(`not committed: git staged without ${OBSERVATION.replaceAll(".", "\\.")}, so the pull request would not hold the contribution`));
+    assert.match(r.err, new RegExp(`nothing was pushed: the branch ${BRANCH} was deleted and the platform clone is back on main`));
+    assert.ok(!s.gitCalls().some((c) => /^(commit|push)/.test(c)), s.gitCalls().join(" | "));
+    assert.equal(s.ghCalls().filter((c) => c.args[0] === "pr").length, 0);
+    assert.equal(p.git(["ls-remote", "--heads", "origin", BRANCH]), "");
+    assert.equal(p.git(["branch", "--list", BRANCH]), "");
+    assert.equal(p.git(["symbolic-ref", "--short", "HEAD"]).trim(), "main");
+    assert.equal(p.git(["status", "--porcelain", "--untracked-files=all"]), "");
+    assert.ok(!existsSync(join(p.clone, "content")), "the copy is gone");
+    assert.equal(readWork(p.workDir).pull_request, undefined);
   } finally {
     p.cleanup();
   }

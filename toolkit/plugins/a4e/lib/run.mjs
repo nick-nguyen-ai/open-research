@@ -6,14 +6,16 @@
 // - prepareRun checks everything that can refuse the run, so a long run is never lost to a mistake found
 //   afterwards: the role, the run id (claimed as record mode claims it, N51), the run input (scanned as text, then
 //   parsed and validated), the experiment plan (hashed now, N13), the command, setup command, environment path and
-//   watch paths (scanned, since they go into the record), and the watch paths' place (inside the project).
+//   watch paths (scanned, since they go into the record), the home folder's path in the command, the setup command
+//   and the run input's values (refused: lib/home.mjs), and the watch paths' place (inside the project).
 // - observeBefore reads the code version (git, run guarded: lib/git.mjs), the runtime and the lock file, scans what
 //   it read, and snapshots every file under the watch paths (hashed) and every other file of the project (size and
 //   modification time; .git, git-ignored paths and the environment folder left out).
 // - The command runs with no shell and inherited standard input and output, so the person sees it and can answer it.
 // - collectRun finds the outputs: the files under the watch paths that are new, or that the command wrote (a changed
 //   hash, size or modification time; a file it left alone is never attributed to it). Files changed elsewhere in the
-//   project are returned as `unexpected`, never copied. Each output is size-checked, read once and scanned, and those
+//   project are returned as `unexpected`, never copied. Each output is size-checked, read once and scanned (the home
+//   folder's path in it refuses the record as a scan finding does), and those
 //   same bytes are copied to evidence/results/<id>/<path relative to the project> by record mode's writeRun, which
 //   checks the id again under the work folder's write lock (another run may have taken it meanwhile).
 //
@@ -25,13 +27,14 @@
 //
 // No message quotes anything the person gave (a path, a key, a name) before the scan has passed it (shown).
 import { spawn } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir, constants as osConstants } from "node:os";
-import { basename, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { defaultExec, loadChecks, loadPluginStandard } from "./config.mjs";
 import { guardedGit, isOwnershipRefusal } from "./git.mjs";
+import { HOME_KIND, holdsHome, homeLines, realOrSelf, valueHoldsHome, withoutHome } from "./home.mjs";
 import {
-  RecordError, RunExistsError, SafetyError, TooLargeError, checkName, claimRunId, projectOf, readCapped, scanOutput, scanValue, sizeProblem,
+  RecordError, RunExistsError, SafetyError, TooLargeError, checkName, claimRunId, outputText, projectOf, readCapped, scanOutput, scanValue, sizeProblem,
   usedRunIds, writeRun
 } from "./record.mjs";
 import { shown } from "./work.mjs";
@@ -56,6 +59,9 @@ const GIT_TIMEOUT_MS = 60_000;
 const MAX_OUTSIDE_FILES = 100_000;
 const RUNTIME_MAX = 200;
 const TOO_LARGE_ADVICE = "make the command write a summary file holding the numbers you report, watch that file instead, and run again; nothing was copied";
+
+// The home-folder check lives in lib/home.mjs; run's tests and callers import it from here too.
+export { holdsHome, withoutHome };
 
 // The command as one line for a POSIX shell: a word of only safe characters as it is, any other single-quoted with
 // each ' written as '\''. For the record only; the command itself is never run through a shell.
@@ -100,57 +106,6 @@ function inside(base, path) {
 }
 
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
-
-// The characters that end a path inside a word or a command line: a separator, a space, a quote, a shell operator,
-// a list separator (PATH) or a URL's query or fragment.
-const PATH_END = /[/\s"'`;:,|&<>()?#]/;
-
-// The home folder's path in every form it can take in a word, a command line or a printed line, as one pattern (global),
-// or null for a home folder that is a filesystem root (some containers), which holds every path and so is never looked
-// for. The forms: the home path and, when a link leads to it, its real path (on the system this runs on); on Windows
-// each with "/" or "\" as separator and with its drive as Git Bash (/c/users/ada), Cygwin (/cygdrive/c/...) and WSL
-// (/mnt/c/...) write it. Case is ignored on Windows and macOS, whose file systems ignore it. A form matches only when
-// a path separator or the end of a word follows, so /home/ada is not found in /home/adam.
-function homePattern(home, platform) {
-  const win = platform === "win32";
-  const paths = win ? win32 : posix;
-  const resolved = paths.resolve(home);
-  if (paths.dirname(resolved) === resolved) return null;
-  const homes = [resolved];
-  const real = platform === process.platform ? realOrSelf(resolved) : resolved;
-  if (real !== resolved && paths.dirname(real) !== real) homes.push(real);
-  const forms = new Set();
-  for (const path of homes) {
-    const slashed = (win ? path.replaceAll("\\", "/") : path).replace(/\/+$/, "");
-    forms.add(slashed);
-    const drive = win ? /^([a-z]):(\/.*)$/i.exec(slashed) : null;
-    if (drive) for (const mount of ["", "/cygdrive", "/mnt"]) forms.add(`${mount}/${drive[1]}${drive[2]}`);
-  }
-  const alternatives = [...forms].sort((a, b) => b.length - a.length)
-    .map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("/", win ? "[\\\\/]" : "/"));
-  const end = win ? `[\\\\${PATH_END.source.slice(1, -1)}]` : PATH_END.source;
-  return new RegExp(`(?:${alternatives.join("|")})(?=${end}|$)`, win || platform === "darwin" ? "gi" : "g");
-}
-
-// True when `text` holds the home folder's path in any of its forms (homePattern).
-export function holdsHome(text, home, platform = process.platform) {
-  const pattern = homePattern(home, platform);
-  return pattern !== null && text.search(pattern) !== -1;
-}
-
-// `text` with the home folder's path, in any of its forms (homePattern), written as ~.
-export function withoutHome(text, home, platform = process.platform) {
-  const pattern = homePattern(home, platform);
-  return pattern === null ? text : text.replace(pattern, "~");
-}
-
-const realOrSelf = (path) => {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-};
 
 // The two output paths that differ only in case (and would be one file on Windows and macOS), or null.
 export function caseCollision(paths) {
@@ -263,6 +218,13 @@ function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCo
   else if (inputFile !== undefined) throw new RecordError(`the run input ${inputLabel} does not exist`);
   else note(`no run input was read (${RUN_INPUT} is not in the folder the command runs in), so the record supplies nothing; write one with schema: ${RUN_INPUT_SCHEMA} to declare models, seeds, environment_clean and the rest`);
   const supplied = Object.fromEntries(Object.entries(input).filter(([k]) => k !== "schema" && k !== "experiment_plan"));
+  // The run input's values go into the record as given (a generator's path, a data source's access, the hardware):
+  // the home folder's path in any of them is refused as in the command, by the field's name (a schema field) only.
+  const homeFields = Object.entries(supplied).filter(([, value]) => valueHoldsHome(value, home, platform)).map(([k]) => k);
+  if (homeFields.length) {
+    throw Object.assign(new RecordError(`the run input ${inputLabel} holds the path of your home folder in ${homeFields.join(", ")}, which the record would name; `
+      + "give paths relative to the folder the command runs in, or leave the path out; nothing was run"), { refusal: true });
+  }
 
   // The experiment plan, hashed before the command starts.
   let experimentPlan;
@@ -502,7 +464,7 @@ async function observeBefore(plan, { exec, checks, safety, note, platform, home 
 // ---- collect -----------------------------------------------------------------------------------------------------
 
 // The run's outputs (read and scanned, ready to copy) and the files it changed outside the watch paths.
-async function collectRun(plan, before, exitCode, { checks, safety, note }) {
+async function collectRun(plan, before, exitCode, { checks, safety, note, home, platform }) {
   const written = new Map();
   for (const w of plan.watched) {
     walk(w.abs, (abs, info) => {
@@ -567,6 +529,14 @@ async function collectRun(plan, before, exitCode, { checks, safety, note }) {
   const grown = outputs.map((o) => sizeProblem(checks, shown(o.rel, safety), basename(o.abs), o.bytes.length, synthetic)).filter(Boolean);
   if (grown.length) throw new TooLargeError(grown, TOO_LARGE_ADVICE);
   const outputHits = outputs.flatMap((o) => scanOutput(o.bytes, basename(o.abs), shown(o.rel, safety), checks, safety));
+  // The home folder's path in an output (an error message, a tool that prints where it is installed) would be
+  // published with it, and a Tutorial shows its outputs verbatim (U4): refused like a scan finding, by file and line,
+  // never the path. The run happened; nothing is recorded or copied.
+  for (const o of outputs) {
+    const { text, numbered } = outputText(o.bytes, basename(o.abs));
+    const lines = homeLines(text, home, platform);
+    if (lines.length) outputHits.push(...(numbered ? lines : [null]).map((line) => ({ path: shown(o.rel, safety), kind: HOME_KIND, line })));
+  }
   if (outputHits.length) throw new SafetyError(outputHits);
   return { outputs, unexpected, watchList };
 }
@@ -580,7 +550,7 @@ async function collectRun(plan, before, exitCode, { checks, safety, note }) {
 // `onNote` as soon as it is known, before the command starts when it can be. `now` is a clock function; `checks` is
 // the plugin's bundle and `safety` the standard's safety configuration (both loaded when not given); `platform`
 // (tests) is the system the program lookup and the home-folder check follow; `home` (tests) is the home folder whose
-// path neither the command nor the setup command may hold and the runtime writes as ~,
+// path neither the command, the setup command, the run input's values nor an output may hold and the runtime writes as ~,
 // and `lock` (tests) the write lock's { waitMs, staleMs, now }.
 export async function runAndRecord({
   command, cwd = process.cwd(), workDir, id, role, inputFile, watch, setupCommand, environmentPath,

@@ -1,8 +1,9 @@
 # The clean run of a Tutorial (Task 43, N14): a small Node.js tutorial in tutorials/word-count (a script, a sample text,
 # package.json and a package-lock.json with no dependencies, so `npm ci` needs no network) and a README with its
 # setup, two steps and a check. The skill follows references/clean-run.md: a Tutorial work folder
-# .a4e/work/word-count (id from the folder name), the code and tutorial.sh under evidence/code/, the fresh folder
-# a4e-clean-runs/word-count/other-01/ with copies, the lock file at its top and a4e-run.yaml declaring
+# .a4e/work/word-count (id from the folder name), the code (copied byte for byte with mkdir and cp, which the case
+# grants) and tutorial.sh under evidence/code/, the fresh folder a4e-clean-runs/word-count/other-01/ with byte
+# copies, the lock file at its top and a4e-run.yaml declaring
 # environment_clean: true, then one run of `bash tutorial.sh` through the run command. The prompt allows the run, so
 # the skill has nothing to ask. The run id other-01 and every output path follow from the reference's naming rules.
 schema_version: "1.1"
@@ -28,7 +29,7 @@ execution:
     Tutorial. You may run it without asking me first.
   max_turns: 80
   timeout_seconds: 1800
-  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)", "Bash(mkdir:*)", "Bash(cp:*)"]
   env:
     EVAL_A4E_HOME: .eval-home
     EVAL_A4E_HANDLE: eval-author

@@ -421,4 +421,8 @@ The safety scan does not flag a key glued to the letters before it.
 
 The code version of a recorded run is inferred from the git history, or written as unknown. A version the person states is recorded as supplied. Neither is observed.
 
+A Tutorial's clean run is made in a fresh, uncommitted copy of the files published under `evidence/code/`, so its record says `dirty: true`. The copy is made byte for byte, but the record holds the hashes of the lock file and the outputs only, not of the files the script ran. Nothing in the record itself proves that the published code is what ran. A later version records those hashes with the dirty-tree capture.
+
+The run command refuses the path of the author's home folder in the command, the setup command, the run input and the outputs, and record mode refuses it in the run input. It finds the path as it is written, with "/" or "\" (also doubled, as JSON writes it), and in the Git Bash, Cygwin and WSL forms. It does not find a Windows short name (`C:\Users\ADALOV~1`), a path split across lines or encoded another way, or the home path in the content of an output recorded after the fact.
+
 Reference checking has not yet been tried against the live registries.

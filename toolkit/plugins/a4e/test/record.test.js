@@ -455,6 +455,51 @@ test("a secret in the run input is reported by field, with no line of a file tha
   }
 });
 
+test("I2: the home folder's path in a field of the run input or in a summary's method is refused by field, never the path; nothing is written", async () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    const original = file("out/a/full.json", "[1]\n");
+    const home = root;
+    for (const [inp, outputs, label] of [
+      [input({ command: `python ${join(root, "eval.py")}` }), [{ from: scores }], "run input field command"],
+      [input({ synthetic: { generator: join(root, "scripts", "make.py") } }), [{ from: scores }], "run input field synthetic"],
+      [input(), [{ from: scores, derivedFrom: { from: original, method: `head -1 ${join(root, "out", "a", "full.json")}` } }], "the method of output 1"]
+    ]) {
+      await assert.rejects(record(workDir, "base-01", inp, outputs, { home }), (err) => {
+        assert.ok(err instanceof SafetyError && err.refusal === true, String(err));
+        assert.deepEqual(err.hits, [{ path: label, kind: "the path of your home folder", line: null }]);
+        assert.ok(!err.message.includes(root), "the path is never printed");
+        assert.match(err.message, /relative to the folder it runs in/);
+        return true;
+      });
+    }
+    assert.deepEqual(listing(join(workDir, "evidence", "results")), []);
+    assert.deepEqual(listing(join(workDir, "evidence", "runs")), []);
+    // A relative path, and a home folder elsewhere, are recorded.
+    const written = await record(workDir, "base-01", input({ command: "python scripts/eval.py" }), [{ from: scores }], { home: join(root, "elsewhere") });
+    assert.equal(written.supplied.command, "python scripts/eval.py");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("I2: a4e record exits 1 when the --from input holds the home folder's path, and names the field only", () => {
+  const { root, workDir, file } = project();
+  try {
+    const scores = file("out/a/scores.json", "1\n");
+    const from = file("input.yaml", `command: python ${join(root, "eval.py").replaceAll("\\", "/")}\nexit_code: 0\nrole: baseline\n`);
+    const env = { ...process.env, HOME: root, USERPROFILE: root };
+    const out = spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), "record", "--work-dir", workDir, "--id", "base-01", "--from", from, "--output", scores], { cwd: root, encoding: "utf8", env });
+    assert.equal(out.status, 1, out.stderr);
+    assert.match(out.stderr, /run input field command: the path of your home folder/);
+    assert.ok(!out.stderr.includes(root.replaceAll("\\", "/")) && !out.stderr.includes(root));
+    assert.deepEqual(readWork(workDir).runs, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("unknown is allowed only for command, exit_code, code, runtime, started and ended; an empty optional field says to remove it", async () => {
   const { root, workDir, file } = project();
   try {

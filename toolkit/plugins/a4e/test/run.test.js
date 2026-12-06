@@ -949,6 +949,9 @@ test("holdsHome finds the home folder's path anywhere in a word or a command lin
     assert.equal(holdsHome(text, win, "win32"), true, text);
   }
   for (const text of ["C:\\Users\\Adam\\x", "D:\\Users\\Ada\\x", "eval.py"]) assert.equal(holdsHome(text, win, "win32"), false, text);
+  // I2: JSON, YAML in double quotes and many languages write each "\" doubled.
+  for (const text of ['{"cwd": "C:\\\\Users\\\\Ada\\\\proj"}', '"C:\\\\Users\\\\Ada"', "C:\\\\Users\\\\Ada\\\\x"]) assert.equal(holdsHome(text, win, "win32"), true, text);
+  assert.equal(holdsHome('{"cwd": "C:\\\\Users\\\\Adam\\\\proj"}', win, "win32"), false, "a doubled separator still needs the whole folder name");
 
   assert.equal(holdsHome("/home/ada/x", "/", "linux"), false, "a home folder that is the filesystem root is never looked for");
   assert.equal(holdsHome("C:\\x\\y", "C:\\", "win32"), false);
@@ -1001,6 +1004,76 @@ test("a4e run: a script path inside the home folder exits 1 and runs nothing", (
     assert.match(out.stderr, /word 2 of the command holds the path of your home folder/);
     assert.equal(existsSync(join(p.root, "ran.txt")), false, "the script did not run");
     assert.deepEqual(readWork(p.workDir).runs, []);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("I2: a run input value holding the home folder's path is refused before anything runs, by field, never the path", async () => {
+  const p = project();
+  try {
+    const home = p.root;
+    const generator = join(p.root, "scripts", "make.py");
+    for (const [text, field] of [
+      [`schema: a4e/run-input@1\nhardware: one GPU, drivers in ${join(p.root, "drivers").replaceAll("\\", "/")}\n`, "hardware"],
+      // Written in double quotes, a Windows path has each separator doubled in the file; the value read has one.
+      [`schema: a4e/run-input@1\nsynthetic:\n  generator: ${JSON.stringify(generator)}\n`, "synthetic"],
+      [`schema: a4e/run-input@1\ndata:\n  - name: tickets\n    version: v1\n    classification: internal\n    access: ${join(p.root, "data").replaceAll("\\", "/")}\n`, "data"]
+    ]) {
+      p.file("a4e-run.yaml", text);
+      const exec = fakeExec({ git: REPO(p.root), onRun: () => p.file("out/a.json", "1\n") });
+      await assert.rejects(wrap(p, { home, exec }), (err) => err instanceof RecordError && err.refusal === true
+        && err.message.includes(`holds the path of your home folder in ${field},`) && /nothing was run/.test(err.message)
+        && !err.message.includes(p.root) && !err.message.includes(p.root.replaceAll("\\", "/")), text);
+      assert.equal(exec.calls.length, 0, "nothing runs, not even git");
+    }
+    assert.deepEqual(readWork(p.workDir).runs, []);
+    // A home folder elsewhere refuses nothing.
+    const fine = await wrap(p, { home: join(p.root, "elsewhere"), exec: fakeExec({ git: REPO(p.root), onRun: () => p.file("out/b.json", "2\n") }) });
+    assert.equal(fine.record.supplied.data[0].access, join(p.root, "data").replaceAll("\\", "/"));
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("I2: an output holding the home folder's path refuses the record like a scan finding: file and line named, never the path, nothing copied", async () => {
+  const p = project();
+  try {
+    const home = p.root;
+    const exec = fakeExec({ git: REPO(p.root), onRun: () => {
+      p.file("out/fine.txt", "ok\n");
+      p.file("out/trace.txt", `Traceback (most recent call last):\n  File "${join(p.root, ".venv", "lib", "x.py")}", line 3\nValueError: bad\n`);
+      // JSON writes a Windows path with each separator doubled; on Linux and macOS it is unchanged.
+      p.file("out/log.json", `${JSON.stringify({ cwd: join(p.root, "a4e-clean-runs") })}\n`);
+    } });
+    await assert.rejects(wrap(p, { home, exec, id: "treat-01" }), (err) => {
+      assert.ok(err instanceof SafetyError && err.refusal === true, String(err));
+      assert.deepEqual(err.hits.map((h) => [h.path, h.kind, h.line]), [["out/log.json", "the path of your home folder", 1], ["out/trace.txt", "the path of your home folder", 2]]);
+      assert.ok(!err.message.includes(p.root) && !err.message.includes(p.root.replaceAll("\\", "\\\\")));
+      assert.match(err.message, /have the command print paths relative to the folder it runs in/);
+      return true;
+    });
+    assert.equal(exec.ran().length, 1, "the command ran");
+    assert.deepEqual(listing(join(p.workDir, "evidence", "results")), []);
+    assert.deepEqual(listing(join(p.workDir, "evidence", "runs")), []);
+    assert.deepEqual(readWork(p.workDir).runs, []);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("I2: a4e run exits 1 when an output holds the home folder's path, naming the file and line only", () => {
+  const p = project();
+  try {
+    const script = p.file("where.mjs", "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('out', { recursive: true });\nwriteFileSync('out/where.txt', 'running in\\n' + process.cwd() + '\\n');\n");
+    const env = { ...process.env, HOME: p.root, USERPROFILE: p.root };
+    const out = spawnSync(process.execPath, [BIN, "run", "--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", "node", "where.mjs"], { cwd: p.root, encoding: "utf8", env });
+    assert.ok(existsSync(script));
+    assert.equal(out.status, 1, out.stderr);
+    assert.match(out.stderr, /out\/where\.txt: the path of your home folder on line 2/);
+    assert.ok(!out.stderr.includes(p.root));
+    assert.deepEqual(readWork(p.workDir).runs, []);
+    assert.deepEqual(listing(join(p.workDir, "evidence", "results")), []);
   } finally {
     rmSync(p.root, { recursive: true, force: true });
   }

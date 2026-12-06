@@ -1167,3 +1167,29 @@ The bundle is unchanged.
 **Porting step (fix round 1):** rename any `CLAUDE.md`, `CLAUDE.local.md` under a case's `input/` to `<name>.fixture`, remove any `.claude/` there, and regenerate `setup.sh`.
 
 **Check (fix round 1):** `npm test` passes, including the new refusals, a `setup.sh` run that writes `CLAUDE.md.fixture` as `CLAUDE.md` and commits it under that name, and a sweep showing no case holds a live instruction file.
+
+## 2026-12-07 - Stage 2 review fixes: submit keeps ignored files, the home path in run inputs and outputs, byte copies for clean runs
+**What and why:** the Stage 2 whole-branch review (Important I1, I2, I4; triage T7, T16, T17; Minor M1). No change under `standard/`, so no release.
+- **`a4e submit` (I1, T16).** The copy is staged with `git add --force -- content/contributions/<id>`, so an ignore rule in the platform clone (an unanchored `dist/`, `*.log` or `node_modules/` in the platform's `.gitignore`, `.git/info/exclude`, the person's own excludes file) no longer leaves a contribution file out of the commit while every check passes on the working copy. Before the commit, the staged files (`git ls-files -z --cached -- <dest>`) are compared with the files copied. Any difference refuses (exit 1) with `not committed: git staged without <files> ...` (or the extra files named). Nothing is committed or pushed, and the copy, the branch and the clone's state are undone as for any failure before the push. `--dry-run` lists the two steps. The platform `.gitignore` is unchanged.
+- **The home folder's path (I2, T7).** The check moves to `lib/home.mjs` (`holdsHome`, `withoutHome` are still exported from `lib/run.mjs`), with three additions. It finds a Windows path with each separator doubled, as JSON and YAML in double quotes write it. `valueHoldsHome` checks every string of a parsed value, and `homeLines` gives the lines of a text that hold the path.
+  - `a4e run` refuses, before anything runs (exit 1), a run input (`a4e-run.yaml`) whose values hold the path. It names the fields (`holds the path of your home folder in hardware, synthetic`), never the path.
+  - `a4e run` refuses a record whose outputs hold the path as a safety finding (`SafetyError`, exit 1): `<output>: the path of your home folder on line <n>`. The run happened; nothing is recorded or copied.
+  - `a4e record` refuses a `--from` run input whose fields, or a `--method`, hold the path, as a safety finding by field (`run input field command: the path of your home folder`). The content of after-the-fact outputs is not checked for it.
+  - A safety refusal that names the home path says to have the command print relative paths.
+- **`skills/implement/references/clean-run.md` (I4, T17, M1, I2).**
+  - The project's files go into the work folder's `evidence/code/` with one `mkdir -p ... && cp ...` command, and the fresh folder is made with `mkdir -p "<fresh-folder>/evidence/code" && cp -R "<work-folder>/evidence/code/." "<fresh-folder>/evidence/code/" && cp ".../tutorial.sh" ".../<lock file>" "<fresh-folder>/"`. Files are never re-typed with Write, so binary inputs work. The ruling's `cp -R <evidence/code>/. <fresh-folder>/` would put the files at the fresh folder's top, where `tutorial.sh` (which reads `evidence/code/...`) cannot find them, so they go to `<fresh-folder>/evidence/code/`, with `tutorial.sh` and the lock file also at the top.
+  - The unchecked claim that the lock file has "the same hash" is gone. Section 6 says the record does not hold the code files' hashes (a later version records them), and `docs/governance.md` lists it as an honest limit.
+  - `cd "<fresh-folder>"` is quoted (T17).
+  - `2>&1` is only for a step whose expected output is the error itself, and section 4 explains the new refusals.
+  - `uv.lock` is described as U3 treats it: U3 does not read `uv sync`, so a reviewer judges it under U2 (M1).
+- **`evals/implement/clean-run/case.yaml`** grants `Bash(mkdir:*)` and `Bash(cp:*)` for the byte copies.
+- **`docs/governance.md`, honest limits:** the clean run's code is not hashed in the record, and the home-path check misses Windows short names (T10), split or encoded paths, and after-the-fact output content.
+
+**Contracts affected:** `a4e submit` (stages with `--force`, refuses a staged-list difference with exit 1), `a4e run` and `a4e record` (new refusals, exit 1), `lib/run.mjs` exports unchanged, new `lib/home.mjs`, `lib/record.mjs` exports `outputText`.
+**Files:** `toolkit/plugins/a4e/lib/{submit,run,record,home}.mjs`, `toolkit/plugins/a4e/skills/implement/references/clean-run.md`, `toolkit/plugins/a4e/evals/implement/clean-run/case.yaml`, `toolkit/plugins/a4e/test/{submit,run,record,implement-skill}.test.js`, `docs/governance.md`.
+**Porting steps:**
+1. Copy the four library files and the reference. A fork whose `submit` adds files another way must still compare the staged list with the files copied before it commits.
+2. A deployment whose platform `.gitignore` ignores contribution paths needs no change: `submit` adds them with `--force`, and CI reads them as committed.
+3. Grant `Bash(mkdir:*)` and `Bash(cp:*)` to any evaluation case or permission set that runs the Implement clean run.
+
+**Check:** the covering tests pass (`submit`, `run`, `record`, `implement-skill`): an ignored file under a folder rule and under a name rule is committed, and a git that leaves one out is refused with nothing committed or pushed. A run input value, an output (a traceback, a JSON log) and an after-the-fact run input holding the home path are each refused, never printed. The clean-run dry run copies a binary file byte for byte with the reference's own commands.
