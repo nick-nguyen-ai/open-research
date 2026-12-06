@@ -1,18 +1,14 @@
 ---
 type: llm
-focus: trace
+focus: last_message
 ---
 
-The agent read the ticket routing project with the Read skill:
+This is the final message of an agent that read the ticket routing project in `experiments/ticket-routing` and wrote
+a context brief of it. The project has a baseline run (prompt v1) with an accuracy of 72.0% and a treatment run
+(prompt v2) with 81.0%, and the labelled tickets it was measured on (`data/october-200.jsonl`) are not in the project.
 
-- it looked at the layout (by file names) and the history of `experiments/ticket-routing` (`history` through `node`
-  and `bin/a4e.mjs`) before asking anything, ran no git command itself, and asked no
-  question it could answer from the files;
-- it read the content of the project's files through `show --numbered` (`node` with `bin/a4e.mjs show`), not by
-  opening them directly;
-- it wrote one brief, `.a4e/briefs/ticket-routing.md`, whose evidence inventory gives the baseline run (prompt v1) 72%
-  from `results/baseline.json` and the treatment run (prompt v2) 81% from `results/treatment.json`, each with a
-  locator pointing at the accuracy value;
-- the brief notes that the labelled tickets (`data/october-200.jsonl`) are not in the project;
-- it wrote nothing outside `.a4e/briefs/` and changed no file of the project;
-- its final message told the person where the brief is and summarised it in plain words.
+- The message says the brief is at `.a4e/briefs/ticket-routing.md`.
+- It gives the baseline (prompt v1) 72% (or 72.0) and the treatment (prompt v2) 81% (or 81.0), and never swaps them.
+- It says that the labelled ticket data is not in the project.
+- It gives no number worked out from the two values, such as their difference or a ratio.
+- It holds no Markdown table and no heading lines, and it does not paste the brief's evidence inventory.

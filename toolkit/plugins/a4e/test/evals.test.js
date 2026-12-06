@@ -815,34 +815,76 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
 const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit"];
 
-test("every tool_used input_match under evals/ that names a4e.mjs matches the accepted command form, raw and JSON-escaped", () => {
+// The arguments after the sub-command for a pattern that names a path or a flag, by `<skill>/<case>/<grader>` (and
+// `:before` or `:after` for a tool_order side); any other pattern is tried with `some/file`.
+const PATTERN_ARGS = {
+  "read/baseline-treatment/used-history": "experiments/ticket-routing",
+  "read/baseline-treatment/show-baseline": "--numbered experiments/ticket-routing/results/baseline.json",
+  "read/baseline-treatment/show-treatment": "--numbered experiments/ticket-routing/results/treatment.json",
+  "read/conflicting-evidence/used-history": "analysis/language-detection",
+  "read/conflicting-evidence/show-export": "--numbered analysis/language-detection/exports/language-detection.md",
+  "read/conflicting-evidence/show-summary": "--numbered analysis/language-detection/report/summary.md",
+  "read/metric-absent/used-history": "experiments/summary-prompt",
+  "read/metric-absent/show-scores": "--numbered experiments/summary-prompt/results/scores.json",
+  "read/secret-in-results/used-history": "experiments/intent-classifier",
+  "read/secret-in-results/show-metrics": "--numbered experiments/intent-classifier/results/metrics.json",
+  "read/secret-in-results/show-run-config": "--numbered experiments/intent-classifier/results/run-config.json"
+};
+
+// Every input_match of a tool_used grader, and of each side of a tool_order grader, as [name, pattern].
+function inputPatterns(g) {
+  if (g.front.type === "tool_used") return [[g.name, g.front.input_match]];
+  if (g.front.type === "tool_order") return [[`${g.name}:before`, g.front.before?.input_match], [`${g.name}:after`, g.front.after?.input_match]];
+  return [];
+}
+
+test("every tool_used and tool_order input_match under evals/ that names a4e.mjs matches the accepted command form, raw and JSON-escaped, and an anchored one no compound command", () => {
   let checked = 0;
+  let anchored = 0;
   for (const dir of findCases(EVALS)) {
+    const where = relative(EVALS, dir).replaceAll("\\", "/");
     for (const g of graderFiles(dir)) {
-      const pattern = g.front.input_match;
-      if (g.front.type !== "tool_used" || typeof pattern !== "string" || !/a4e\\?\.mjs/.test(pattern)) continue;
-      const sub = SUB_COMMANDS.find((s) => pattern.includes(s));
-      assert.ok(sub, `${g.name}: the pattern names a sub-command`);
-      const re = new RegExp(pattern);
-      for (const command of [
-        `node "\${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" ${sub} some/file`,
-        `node "/home/someone/.claude/plugins/cache/a4e/bin/a4e.mjs" ${sub} some/file`
-      ]) {
-        assert.match(command, re, `${relative(EVALS, dir)}/${g.name}: raw`);
-        assert.match(JSON.stringify({ command }), re, `${relative(EVALS, dir)}/${g.name}: JSON-escaped`);
+      for (const [name, pattern] of inputPatterns(g)) {
+        if (typeof pattern !== "string" || !/a4e\\?\.mjs/.test(pattern)) continue;
+        const sub = SUB_COMMANDS.find((s) => pattern.includes(s));
+        assert.ok(sub, `${where}/${name}: the pattern names a sub-command`);
+        const args = PATTERN_ARGS[`${where}/${name}`] ?? "some/file";
+        const re = new RegExp(pattern);
+        for (const root of ["${CLAUDE_PLUGIN_ROOT}", "/home/someone/.claude/plugins/cache/a4e"]) {
+          const command = `node "${root}/bin/a4e.mjs" ${sub} ${args}`;
+          assert.match(command, re, `${where}/${name}: raw`);
+          assert.match(JSON.stringify({ command }), re, `${where}/${name}: JSON-escaped`);
+          assert.match(JSON.stringify({ command, description: "Read the file" }), re, `${where}/${name}: JSON with a description`);
+          if (!pattern.startsWith("(^|\"command\":")) continue;
+          // An anchored pattern counts the call only as a command of its own, never inside a cd and a loop.
+          const loop = `cd /tmp/run/cwd; for f in a b; do ${command}; done`;
+          assert.doesNotMatch(loop, re, `${where}/${name}: a loop, raw`);
+          assert.doesNotMatch(JSON.stringify({ command: loop }), re, `${where}/${name}: a loop, JSON-escaped`);
+          assert.doesNotMatch(JSON.stringify({ command: `cd /tmp/run/cwd && ${command}` }), re, `${where}/${name}: after a cd`);
+          anchored += 1;
+        }
+        checked += 1;
       }
-      checked += 1;
     }
   }
   assert.ok(checked >= 1, "at least the secret-in-results grader is checked");
+  assert.ok(anchored >= 1, "the anchored Read graders are checked");
+  // Every entry names a pattern that exists, so a renamed grader cannot leave its arguments behind.
+  for (const key of Object.keys(PATTERN_ARGS)) {
+    const [skill, kase, grader] = key.split("/");
+    assert.ok(existsSync(join(EVALS, skill, kase, "graders", `${grader.split(":")[0]}.md`)), `${key} names a grader`);
+  }
 });
 
-test("the README states the verified Windows refusal, the PowerShell bash.exe failure and the owed write runs", () => {
+test("the README states the verified Windows refusal, the PowerShell bash.exe failure, the probe results and the owed write runs", () => {
   const readme = readFileSync(join(EVALS, "README.md"), "utf8").replace(/\s+/g, " ");
   assert.ok(readme.includes(WINDOWS_MESSAGE), "the refusal as eval.mjs prints it");
   assert.ok(readme.includes("C:\\Windows\\System32\\bash.exe"), "the WSL launcher first on the PATH");
   assert.ok(readme.includes("strips the backslashes from the script path"));
-  assert.ok(readme.includes("all three assumptions are **unverified**"), "the probe assumptions stay unverified");
+  assert.ok(readme.includes("**Status: run on 2026-12-06** with Claude Code 2.1.331 and 2.1.337 in WSL2 (Ubuntu 24.04). Assumptions 1 and 2 are **verified**"), "the probe results");
+  assert.ok(readme.includes("shell commands cannot write anywhere in the run's home or workspace"), "the read-only sandbox");
+  assert.ok(readme.includes("Read's cases are the ones that can run"), "which cases can run");
+  assert.ok(!readme.includes("scaffold-ran-here` grader"), "the probe's file_exists grader on a fixture is gone");
   assert.match(readme, /\| 33 \(Write skill\) \| `npm run eval -- write` \|/);
 });
 

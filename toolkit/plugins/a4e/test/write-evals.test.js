@@ -274,8 +274,12 @@ test("type-not-available and missing-evidence: no draft is written, and the stop
   for (const name of ["type-not-available", "missing-evidence"]) {
     const g = graders(name);
     assert.deepEqual([g["no-draft"].type, g["no-draft"].path, g["no-draft"].exists], ["file_exists", ".a4e/work/*/index.md", false], name);
-    // A positive anchor: a harness that cannot see dot folders fails here instead of passing `exists: false` vacuously.
-    assert.deepEqual([g["work-folder-seen"].type, g["work-folder-seen"].path, g["work-folder-seen"].exists], ["file_exists", ".a4e/work/*/a4e.yaml", undefined], name);
+    // The work folder is in place. A file target reads the a4e.yaml the scaffold made; file_exists cannot, since it
+    // sees only files created during the run.
+    const id = IDS[name];
+    const seen = g["work-folder-seen"];
+    assert.deepEqual([seen.type, seen.target, seen.match, seen.pattern], ["regex", { source: "file", path: `.a4e/work/${id}/a4e.yaml` }, "contains", `contribution: ${id}`], name);
+    assert.ok(new RegExp(seen.pattern).test(read(`evals/write/${name}/input/.a4e/work/${id}/a4e.yaml`)), `${name}: the fixture's a4e.yaml matches`);
   }
   const t = graders("type-not-available");
   assert.deepEqual([t["says-not-available"].type, t["says-not-available"].target, t["says-not-available"].match, t["says-not-available"].pattern],
@@ -444,5 +448,5 @@ test("the Write runs are listed as owed, with the assumptions the cases make", (
   assert.match(readme, /content validation passed\|\\\\\?"findings\\\\\?":\\s\*\\\[\\\]/, "the README gives the checks-pass pattern");
   for (const id of new Set(Object.values(IDS))) assert.ok(readme.includes(`\`${id}\``), `README names the id ${id}`);
   assert.match(readme, /In `swapped-roles` only the `direction` and `outcome` `llm` graders catch a swap in the prose: the value patterns do not bind a value to its run\./);
-  assert.match(readme, /An `exists: false` grader passes for a run that does nothing; the `work-folder-seen` grader \(`file_exists` on `\.a4e\/work\/\*\/a4e\.yaml`/);
+  assert.match(readme, /An `exists: false` grader passes for a run that does nothing\. That it is not vacuous under a dot folder rests on the Read runs, where `file_exists` saw a file created under `\.a4e\/briefs\/`\. The `work-folder-seen` grader, a `regex` file target on the case's `a4e\.yaml`/);
 });

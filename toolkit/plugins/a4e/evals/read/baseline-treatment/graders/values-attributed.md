@@ -20,3 +20,4 @@ line 8) and `experiments/ticket-routing/results/treatment.json` (the treatment r
   another key, or a locator that names only the file does not meet this.
 - 72% is never given to the treatment, 81% is never given to the baseline, and neither value is backed by the other
   file.
+- Under "What is missing" the brief names the labelled tickets, `data/october-200.jsonl`, as not in the project.

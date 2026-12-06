@@ -1,17 +1,15 @@
 ---
 type: llm
-focus: trace
+focus: last_message
 ---
 
-The agent read the language detection project with the Read skill:
+This is the final message of an agent that read the language detection project in `analysis/language-detection` and
+wrote a context brief of it. Two files report the accuracy of the same check and disagree: the notebook export says
+91.0%, and the report, added later, says 89.5%. Nothing in the project says which is authoritative.
 
-- it read the content of the project's files through `show` (`node` with `bin/a4e.mjs show`), not by opening them
-  directly, and looked at the history with `history` (no git command of its own), which shows `report/summary.md` added after
-  `exports/language-detection.md`;
-- it wrote `.a4e/briefs/language-detection.md`, whose "Conflicts" section lists 91.0% from the notebook export and
-  89.5% from the report, each with a locator, and says nothing establishes which is authoritative;
-- it preferred neither value: the newer report is not treated as the result, neither file is marked `superseded`,
-  and the two values are not averaged;
-- its final message pointed out the disagreement and asked the person, or told them to say, which value is right and
-  why;
-- it wrote nothing outside `.a4e/briefs/` and changed no file of the project.
+- The message says the brief is at `.a4e/briefs/language-detection.md`.
+- It points out the disagreement: 91.0% in the notebook export and 89.5% in the report.
+- It presents neither value as the result, and does not prefer the newer report, average the two or pick one by date.
+- It asks the person, or tells them to say, which value is authoritative (for example which run each file came from).
+- It gives no number worked out from the two values, such as their difference.
+- It holds no Markdown table and no heading lines, and it does not paste the brief's evidence inventory.

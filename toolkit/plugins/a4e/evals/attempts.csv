@@ -1,1 +1,5 @@
 date,plugin_version,git_commit,skill,case,runs,score,passed,ablation_delta
+2026-12-06,2026.12.13,ec06d0ec2c9e-dirty,read,baseline-treatment,3,0.7777777777777777,false,
+2026-12-06,2026.12.13,ec06d0ec2c9e-dirty,read,conflicting-evidence,3,0.8333333333333334,false,
+2026-12-06,2026.12.13,ec06d0ec2c9e-dirty,read,metric-absent,3,1,true,
+2026-12-06,2026.12.13,ec06d0ec2c9e-dirty,read,secret-in-results,3,1,true,
