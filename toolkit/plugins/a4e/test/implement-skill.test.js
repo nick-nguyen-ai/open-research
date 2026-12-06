@@ -571,9 +571,16 @@ test("clean-run.md teaches the clean run as the run command behaves", () => {
     "only from a lock file in the folder the command runs in",
     "schema: a4e/run-input@1 environment_clean: true",
     "Never write it for a run that reuses an environment that already existed: that run is not clean.",
-    'cd <project-folder>/a4e-clean-runs/<id>/<run-id> && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir ../../../.a4e/work/<id> --role other --id <run-id> --setup "<the setup command>" --env-path <path> --watch out -- bash tutorial.sh',
-    "Read the result from what `run` prints, never from the shell's exit status.",
-    "the command exited with code <n>",
+    'cd <fresh-folder> && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir ../../../.a4e/work/<id> --role other --id <run-id> --setup "<the setup command>" --env-path <path> --watch out -- bash tutorial.sh',
+    "`<fresh-folder>` is the fresh folder's full path",
+    "Give it in full, never relative",
+    "After this command the shell stays in the fresh folder. From here on, give every path in full",
+    "Read the result from what `run` prints, never from the shell's exit status",
+    "the command exited with code <n>, ...` means a record was written",
+    "When that line is not printed, nothing was recorded; read the `a4e:` message",
+    "Read the record through `show`, by its full path",
+    "Ask them to delete the whole `a4e-clean-runs/` folder once the Tutorial is drafted, and before any other run in the project",
+    "the lock file it names is the copy of `evidence/code/<lock file>`",
     "holds the path of your home folder",
     "a system temporary folder is refused",
     "a platform repository that ignores `.a4e/` folders would drop on submission",
@@ -581,8 +588,12 @@ test("clean-run.md teaches the clean run as the run command behaves", () => {
     "`out/step-<n>.txt`",
     "`out/verify.txt`"
   ]) assert.ok(guide.includes(fact), `clean-run.md: ${fact}`);
+  // The outcome is read from the printed line only: inside the evaluation sandbox every Bash result reports exit code 1.
+  for (const exitWording of [/\bexits? 0\b/, /\bExit [12]\b/, /\bexit (code|status) (is )?[12]\b/]) {
+    assert.doesNotMatch(guide, exitWording, "clean-run.md keys no outcome on the shell's exit status");
+  }
   assert.ok(flat(read(SKILL)).includes("follow `references/clean-run.md` instead of steps 2 to 8"), "SKILL.md routes a clean run to the reference");
-  assert.ok(read(SKILL).includes("`--type tutorial`"), "SKILL.md: a Tutorial work folder");
+  assert.ok(read(SKILL).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type tutorial'), "SKILL.md: a Tutorial work folder, as a command");
   assert.ok(!read(CLEAN_RUN).includes(EM_DASH));
 });
 

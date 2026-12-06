@@ -37,8 +37,16 @@
 // Executable bit: set for every file under .eval-bin/ and every file starting with "#!", never read from the
 // file system (Windows and WSL report modes differently).
 //
+// Instruction files: Claude Code loads a CLAUDE.md, a CLAUDE.local.md and a .claude/ folder as instructions and
+// settings for an agent that works in, or reads files under, the folder holding them, so this repository never holds
+// one under input/. A case that needs one in its workspace keeps it as <name>.fixture (CLAUDE.md.fixture,
+// CLAUDE.local.md.fixture), which no loader reads; setup.sh writes it under its own name in the same folder.
+// input/git-history.yaml names such a file by its path in input/ (with .fixture).
+//
 // Refused (ScaffoldError): a path holding a quote, a backslash, a control character or a `..` segment; a
-// symbolic link; a file named case.yaml or prompt.md inside input/ (claude plugin eval would load it as a case).
+// symbolic link; a file named case.yaml or prompt.md inside input/ (claude plugin eval would load it as a case); a
+// file named CLAUDE.md or CLAUDE.local.md, or a folder named .claude, anywhere inside input/, in any letter case
+// (the Windows and macOS file systems ignore case).
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,6 +64,16 @@ const EOF_MARK = "A4E_EOF"; // "_" is not a base64 character, so no data line ca
 const AUTHOR = "eval-author";
 const EMAIL = "eval-author@example.invalid";
 const BASE_TIME = Date.UTC(2026, 0, 1);
+// The instruction files a case keeps under input/ as <name>.fixture, and the name setup.sh writes each as.
+const INSTRUCTION_FIXTURES = new Map([["CLAUDE.md.fixture", "CLAUDE.md"], ["CLAUDE.local.md.fixture", "CLAUDE.local.md"]]);
+const INSTRUCTION_NAMES = new Set(["claude.md", "claude.local.md"]);
+
+// The path a fixture file is written to in the workspace: its path in input/, with an instruction fixture renamed.
+export function workspacePath(path) {
+  const parts = path.split("/");
+  const name = INSTRUCTION_FIXTURES.get(parts.at(-1));
+  return name === undefined ? path : [...parts.slice(0, -1), name].join("/");
+}
 
 export class ScaffoldError extends Error {
   constructor(message) {
@@ -103,9 +121,12 @@ function inputFiles(input, where) {
       const rel = relative(input, path).split("\\").join("/");
       checkPath(rel, where);
       if (lstatSync(path).isSymbolicLink()) throw new ScaffoldError(`${where}: ${rel} is a symbolic link; put the file itself in input/`);
-      if (e.isDirectory()) walk(path);
-      else if (e.isFile()) {
+      if (e.isDirectory()) {
+        if (e.name.toLowerCase() === ".claude") throw new ScaffoldError(`${where}: input/${rel}/ is a Claude Code settings folder, which would apply to agents working in this repository; remove it`);
+        walk(path);
+      } else if (e.isFile()) {
         if (e.name === "case.yaml" || e.name === "prompt.md") throw new ScaffoldError(`${where}: input/${rel} would be loaded by claude plugin eval as a case; rename it`);
+        if (INSTRUCTION_NAMES.has(e.name.toLowerCase())) throw new ScaffoldError(`${where}: input/${rel} would be loaded as instructions by agents working in this repository; keep it as ${rel}.fixture, which setup.sh writes as ${e.name}`);
         out.push(rel);
       } else throw new ScaffoldError(`${where}: ${rel} is not a regular file`);
     }
@@ -215,16 +236,17 @@ export function buildSetup(caseDir) {
     "set -euo pipefail",
     ""
   ];
-  const dirs = [...new Set(files.map((f) => f.split("/").slice(0, -1).join("/")).filter(Boolean))].sort(byCodePoint);
+  const dirs = [...new Set(files.map((f) => workspacePath(f).split("/").slice(0, -1).join("/")).filter(Boolean))].sort(byCodePoint);
   for (const d of dirs) lines.push(`mkdir -p -- ${quote(d)}`);
   const executables = [];
   const finalBytes = new Map();
-  // Writes `bytes` to the fixture path `f` (the redirect keeps an existing file's mode).
+  // Writes `bytes` to the workspace path of the fixture file `f` (the redirect keeps an existing file's mode).
   const emit = (f, bytes) => {
+    const to = quote(workspacePath(f));
     if (bytes.length === 0) {
-      lines.push(`: > ${quote(f)}`);
+      lines.push(`: > ${to}`);
     } else {
-      lines.push(`base64 -d > ${quote(f)} <<'${EOF_MARK}'`);
+      lines.push(`base64 -d > ${to} <<'${EOF_MARK}'`);
       lines.push(...(bytes.toString("base64").match(/.{1,76}/g)));
       lines.push(EOF_MARK);
     }
@@ -235,7 +257,7 @@ export function buildSetup(caseDir) {
     emit(f, bytes);
     if (isExecutable(f, bytes)) executables.push(f);
   }
-  if (executables.length > 0) lines.push(`chmod +x -- ${executables.map(quote).join(" ")}`);
+  if (executables.length > 0) lines.push(`chmod +x -- ${executables.map((f) => quote(workspacePath(f))).join(" ")}`);
   if (history) {
     lines.push(
       "",
@@ -261,7 +283,7 @@ export function buildSetup(caseDir) {
         }
       }
       const at = new Date(BASE_TIME + i * 60_000).toISOString().replace(".000Z", "Z");
-      lines.push(`git add -- ${c.files.map((e) => quote(e.path)).join(" ")}`);
+      lines.push(`git add -- ${c.files.map((e) => quote(workspacePath(e.path))).join(" ")}`);
       lines.push(`GIT_AUTHOR_DATE=${quote(at)} GIT_COMMITTER_DATE=${quote(at)} git commit -q --no-verify -m ${quote(c.message)}`);
     });
     for (const f of [...holdsEarlier].sort(byCodePoint)) emit(f, finalBytes.get(f));

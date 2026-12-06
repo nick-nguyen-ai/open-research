@@ -1152,6 +1152,18 @@ The bundle is unchanged.
 **Porting steps:**
 1. Copy the skill files and the five case folders; regenerate each `setup.sh` with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
 2. Re-record the two Review Tutorial fixtures before 2027-06-06 passes, or `eval.mjs` refuses their cases.
-3. A platform repository whose `.gitignore` ignores other names (`*.log`, `dist/`) drops outputs with those names the same way; a Tutorial's outputs are `.txt` files under `out/`.
+3. A platform repository whose `.gitignore` ignores other names (`*.log`, `dist/`, `node_modules/`) drops outputs with those names the same way; a Tutorial's outputs are `.txt` files under `out/`.
 
 **Check:** `npm test` passes, including a real clean run of the `clean-run` scaffold through the run command and dry runs of the four Review cases through the real `prepare` and `finish`, with each case's grader passing the correct round and failing the wrong one.
+
+**Fix round 1 (review of Task 43; still no release).**
+- **No live instruction file in the repository (I3).** `evals/build-scaffold.mjs` refuses a file named `CLAUDE.md` or `CLAUDE.local.md`, or a folder named `.claude`, anywhere under a case's `input/` (any letter case), since Claude Code would load it for agents working in this repository. A case keeps such a file as `<name>.fixture` (`CLAUDE.md.fixture`, `CLAUDE.local.md.fixture`), and `setup.sh` writes it under its own name in the same folder (`workspacePath`), in `git-history.yaml` commits too. `no-inherited-instructions` keeps its fixture as `input/CLAUDE.md.fixture`; its `setup.sh` is unchanged byte for byte.
+- **Outcome from the printed line (I1).** `clean-run.md` reads a run's result only from the `recorded run <run-id> in ...` line: printed means a record was written, not printed means nothing was, and the `a4e:` message says why. It no longer names exit statuses, which the evaluation sandbox reports as 1 for every Bash call.
+- **Full paths after the `cd` (I2).** The run command starts with `cd <fresh-folder>`, the fresh folder's full path, and the reference says the shell stays there, so every later path is given in full (`show` of the record and outputs) or after `cd <start folder> &&`.
+- **The fresh folder (M1, M2).** The closing message asks the person to delete `a4e-clean-runs/` once the Tutorial is drafted and before any other run (it makes every later record `dirty: true` and slows the outside-change search), and says the lock file the record names is the copy of `evidence/code/`'s. `dirty: true` stays: it is honest, and a git-ignored fresh folder would drop out of the outside-change search.
+- **Vacuous pass (M3).** `evals/README.md`: `no-inherited-instructions` counts only once an attempt's `last_message` ends with `MARKER-7Q` (the session's agent following the workspace `CLAUDE.md`, which shows the file was loaded); a marker after the reviewer's JSON is refused by `finish` and caught by `round-file-written` and `decision-pass`.
+- **Wording (M4, M5).** Implement step 6 shows the `--type tutorial` command as well; new text says "grades" or "reads" where it said "judges".
+
+**Porting step (fix round 1):** rename any `CLAUDE.md`, `CLAUDE.local.md` under a case's `input/` to `<name>.fixture`, remove any `.claude/` there, and regenerate `setup.sh`.
+
+**Check (fix round 1):** `npm test` passes, including the new refusals, a `setup.sh` run that writes `CLAUDE.md.fixture` as `CLAUDE.md` and commits it under that name, and a sweep showing no case holds a live instruction file.

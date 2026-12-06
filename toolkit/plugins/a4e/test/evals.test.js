@@ -325,6 +325,51 @@ test("setup.sh run with bash in an empty folder recreates every input file byte 
   }
 });
 
+test("an instruction fixture kept as CLAUDE.md.fixture is written as CLAUDE.md in the workspace, and committed under that name", (t) => {
+  const { bash, reason } = findBash();
+  if (!bash) {
+    t.skip(reason);
+    return;
+  }
+  const { evals, dir, input } = fixtureSuite({ history: false });
+  const work = temp("a4e-workspace-");
+  const home = temp("a4e-git-home-");
+  const env = cleanEnv({ HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig") });
+  try {
+    writeFile(join(input, "CLAUDE.md.fixture"), "# Project instructions\n");
+    writeFile(join(input, "sub", "CLAUDE.local.md.fixture"), "# Local instructions\n");
+    writeFile(join(input, "git-history.yaml"), "commits:\n  - message: Add the instructions\n    files: [index.md, CLAUDE.md.fixture]\n");
+    const script = buildSetup(dir);
+    assert.ok(!script.includes(".fixture"), "setup.sh names no .fixture path");
+    assert.ok(script.includes("git add -- 'index.md' 'CLAUDE.md'"));
+    writeScaffolds(evals);
+    const r = spawnSync(bash, [join(dir, "setup.sh").replaceAll("\\", "/")], { cwd: work, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(join(work, "CLAUDE.md"), "utf8"), "# Project instructions\n");
+    assert.equal(readFileSync(join(work, "sub", "CLAUDE.local.md"), "utf8"), "# Local instructions\n");
+    assert.ok(!existsSync(join(work, "CLAUDE.md.fixture")) && !existsSync(join(work, "sub", "CLAUDE.local.md.fixture")));
+    const tracked = spawnSync("git", ["ls-files"], { cwd: work, encoding: "utf8", env }).stdout.split("\n").filter(Boolean).sort();
+    assert.deepEqual(tracked, ["CLAUDE.md", "index.md"]);
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("no case keeps a CLAUDE.md, a CLAUDE.local.md or a .claude folder under input/", () => {
+  const found = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const lower = e.name.toLowerCase();
+      if (lower === "claude.md" || lower === "claude.local.md" || lower === ".claude") found.push(join(dir, e.name));
+      if (e.isDirectory()) walk(join(dir, e.name));
+    }
+  };
+  for (const dir of findCases()) if (existsSync(join(dir, "input"))) walk(join(dir, "input"));
+  assert.deepEqual(found, []);
+});
+
 test("a history entry with content commits that earlier text; the working copy ends with input/'s bytes", (t) => {
   const { bash, reason } = findBash();
   if (!bash) {
@@ -407,7 +452,12 @@ test("build-scaffold refuses a fixture path with a quote or a newline, a history
     ["a history entry with an unknown key", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [{ path: index.md, text: x }]\n")],
     ["a history entry with content for a file not in input/", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [{ path: missing.txt, content: x }]\n")],
     ["a case.yaml inside input/", (input) => writeFile(join(input, "sub", "case.yaml"), "x: 1\n")],
-    ["a prompt.md inside input/", (input) => writeFile(join(input, "prompt.md"), "x\n")]
+    ["a prompt.md inside input/", (input) => writeFile(join(input, "prompt.md"), "x\n")],
+    ["a CLAUDE.md inside input/", (input) => writeFile(join(input, "CLAUDE.md"), "x\n")],
+    ["a claude.md in lower case, deeper inside input/", (input) => writeFile(join(input, "sub", "claude.md"), "x\n")],
+    ["a CLAUDE.local.md inside input/", (input) => writeFile(join(input, "CLAUDE.local.md"), "x\n")],
+    ["a .claude folder inside input/", (input) => writeFile(join(input, ".claude", "settings.json"), "{}\n")],
+    ["a .Claude folder deeper inside input/", (input) => writeFile(join(input, "sub", ".Claude", "agents", "a.md"), "x\n")]
   ];
   if (process.platform !== "win32") {
     cases.push(["a newline in a file name", (input) => writeFile(join(input, "a\nb.txt"), "x")]);

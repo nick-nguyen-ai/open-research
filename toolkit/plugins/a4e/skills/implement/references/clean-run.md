@@ -65,15 +65,18 @@ Why this folder: `run` records only outputs inside the project (the folder that 
 Before the run, show the person `tutorial.sh` and the command, and run only when they say yes, unless their request already asks you to run it. Then run, from the fresh folder:
 
 ```bash
-cd <project-folder>/a4e-clean-runs/<id>/<run-id> && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir ../../../.a4e/work/<id> --role other --id <run-id> --setup "<the setup command>" --env-path <path> --watch out -- bash tutorial.sh
+cd <fresh-folder> && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir ../../../.a4e/work/<id> --role other --id <run-id> --setup "<the setup command>" --env-path <path> --watch out -- bash tutorial.sh
 ```
 
+- `<fresh-folder>` is the fresh folder's full path: the project folder's full path (the repository's top level that `history` prints, or the full path of the folder Claude Code was started in when there is no repository) followed by `/a4e-clean-runs/<id>/<run-id>`. Give it in full, never relative: the `cd` must find the folder wherever the shell is.
 - `--setup` is the script's line that makes the environment, exactly as the script has it (`python -m venv .venv`). It is recorded, not run: the script runs it.
 - `--env-path` is the folder that line makes, relative to the fresh folder (`.venv`, `evidence/code/node_modules`).
 - `--watch` names each folder the steps write to, one `--watch` each (`--watch out --watch build`).
 - `run` reads `a4e-run.yaml` from the fresh folder and writes the record into the work folder.
 
-Read the result from what `run` prints, never from the shell's exit status. When it writes a record it exits 0 whatever the script did, and prints `recorded run <run-id> in evidence/runs/<run-id>.yaml: the command exited with code <n>, ...`: `<n>` is how the script ended. Exit 1 or 2 means nothing was recorded; read the message:
+After this command the shell stays in the fresh folder. From here on, give every path in full (`show` takes a full path), or start the command with `cd <the folder Claude Code was started in> &&`; a relative path would be read from the fresh folder.
+
+Read the result from what `run` prints, never from the shell's exit status, which the tool that runs the command may not report truly. A line `recorded run <run-id> in evidence/runs/<run-id>.yaml: the command exited with code <n>, ...` means a record was written, whatever the script did: `<n>` is how the script ended. When that line is not printed, nothing was recorded; read the `a4e:` message:
 
 - "holds the path of your home folder": a command word or the setup command holds an absolute path in the home folder. The command is `bash tutorial.sh` and the script names files relative to its folder.
 - "is outside the project": a watch path or the environment path is not inside the project folder. Give them relative to the fresh folder.
@@ -84,16 +87,17 @@ Lines under "changed outside the watch paths and not copied" name files the step
 
 ## 5. Check the record
 
-Read `evidence/runs/<run-id>.yaml` in the work folder through `show` and check:
+Read the record through `show`, by its full path, `<project folder's full path>/.a4e/work/<id>/evidence/runs/<run-id>.yaml`, and check:
 
 - `recorded: live`, `observed.exit_code: 0` and `supplied.environment_clean: true`;
 - `observed.environment` names the setup command and the lock file (when it is missing, the fresh folder had no lock file at its top);
-- `observed.outputs` lists one file for each step that prints something and one for the verification, as `results/<run-id>/a4e-clean-runs/<id>/<run-id>/out/step-<n>.txt` and `.../out/verify.txt`. Read each through `show`: it holds what that step printed.
+- `observed.outputs` lists one file for each step that prints something and one for the verification, as `results/<run-id>/a4e-clean-runs/<id>/<run-id>/out/step-<n>.txt` and `.../out/verify.txt`, under the work folder's `evidence/`. Read each through `show`, by its full path: it holds what that step printed.
 
 A run whose exit code is not 0 keeps its record; never edit or delete a record. Tell the person which step failed (the last output written, and the error the script printed) and that the tutorial's code needs their fix. Once it is fixed, write the files again and run again with the next run id in a new fresh folder.
 
 ## 6. Tell the person
 
 - where the record is, its run id and that the script exited with code 0, and which output file holds each step's output;
-- that `a4e-clean-runs/<id>/<run-id>/` holds the run's environment and copies; it is not part of the contribution, they may delete it, and it should not be committed. While it is there, git sees new files in the project, so the record says the code had uncommitted changes (`dirty: true`). A Tutorial's code is the copy under `evidence/code/`, so this does not affect it;
+- that `a4e-clean-runs/<id>/<run-id>/` holds the run's environment and copies; it is not part of the contribution and should not be committed. Ask them to delete the whole `a4e-clean-runs/` folder once the Tutorial is drafted, and before any other run in the project: while it is there, git sees new files in the project, so every later run's record says the code had uncommitted changes (`dirty: true`), and its environment slows the run command's search for files changed outside the watch paths. This run's record says `dirty: true` for the same reason; a Tutorial's code is the copy under `evidence/code/`, so this does not affect it. Implement does not delete it: it never deletes files;
+- that the paths in the record name the fresh folder, which the contribution does not hold: the lock file it names is the copy of `evidence/code/<lock file>` (the same text, so the same hash), and each output was copied into the work folder's `evidence/results/<run-id>/`;
 - the next step: `a4e:write` drafts the Tutorial from this run, copying each output from its file.

@@ -82,11 +82,14 @@ When a required fact or the code version cannot be established, ask the person f
 
 ## 6. The work folder
 
-A record goes into a work folder, `.a4e/work/<id>/`, in the project folder: the repository's top level that `history` prints, or the folder Claude Code was started in when there is no repository. That is where the Read skill keeps its briefs too. If the person names one, or there is exactly one under `.a4e/work/`, use it. If there are several and they name none, ask which. If there is none, create one. The id is the name the person gives, or else the last part of the folder they named, in lower case with hyphens. The type is Note, or Tutorial (`--type tutorial`) for a tutorial's clean run:
+A record goes into a work folder, `.a4e/work/<id>/`, in the project folder: the repository's top level that `history` prints, or the folder Claude Code was started in when there is no repository. That is where the Read skill keeps its briefs too. If the person names one, or there is exactly one under `.a4e/work/`, use it. If there are several and they name none, ask which. If there is none, create one. The id is the name the person gives, or else the last part of the folder they named, in lower case with hyphens. The type is Note, or Tutorial for a tutorial's clean run:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type note
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type tutorial
 ```
+
+Run only the line for the type you need.
 
 Run every command from the folder Claude Code was started in, and give paths as they are from there: when that folder is the project folder, `<project-folder>` is `.`. `work init` prints the new folder and adds `.a4e/` to the project's `.gitignore` when the project is in a git repository and no entry for it is there yet. It does not say which of the two happened: in a git repository, tell the person that `.a4e/` is now listed in their `.gitignore`, so their commits leave it out. It exits 1 when the folder exists already or the type is not available, and prints why.
 
