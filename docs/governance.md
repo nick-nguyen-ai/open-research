@@ -307,7 +307,7 @@ Until Stage 3, the owner records a misconduct decision in the pull request. Unti
 - Authors update their plugin to the released version [process].
 - A scorecard made with an older standard is refused for a changed contribution, with a message to update [here: the scorecard rule in CI, Stage 1].
 
-Until Stage 3, releases ship without a calibration report, and the pilot label says so. Until the end of Stage 1, no release carries that pilot label.
+Until Stage 3, every release is a pilot release and ships without a calibration report. `releases.json` records that as `calibration_report: null`. This document and `docs/pilot-note.md` say that A4E is in its pilot.
 
 ## Published work when the standard changes or a failure is confirmed
 
