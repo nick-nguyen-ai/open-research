@@ -32,9 +32,13 @@ The owner asked the build to keep going until all four contribution types are vi
 20. **The WSL Docker folder.** The evaluation sandbox refuses a Docker credential folder with links inside it. At the owner's choice, the two links Docker Desktop made in `~/.docker` were replaced by plain copies, and the originals were kept in `~/.docker.orig-with-links`. Docker Desktop may put the links back when it restarts.
 21. **Which skill evaluations can run today.** Inside `claude plugin eval` (Claude Code 2.1.331 and 2.1.337 alike), shell commands cannot write in the run's workspace: the sandbox mounts it read-only, as the mount table seen from inside a run shows. Read's cases only read, so they are run. The cases of Implement, Write, Review and Contribute need `a4e` to write, so they stay owed until Claude Code changes. They are not worked around. Cost if wrong: four skills ship with no model-run evaluation.
 
+## The second editor
+
+22. **A second AI proxy stands in for the second editor.** The spec asks for a second human editor before the first Paper, and the plan also uses one for split rulings in the Technical report (Task 67) and the independent review run of the Paper (Task 77). On 2026-12-06 the owner said to use another proxy. It is a separate Opus subagent with its own brief. It is not the owner proxy and not a Review run, and it never sees their reasoning. Wherever an editor is named (`editors.yaml`, a ruling, a scorecard, the Paper's page), it is labelled as an AI model standing in by this decision, not as a person. No record may read as a human sign-off. Cost if wrong: the first Technical report and Paper have only one human reader, their author, so a bank reader who expects two human editors gets fewer. The label is what keeps that visible.
+
 ## Open questions for the owner
 
-- The first Paper needs a second human editor (spec section 9). The build cannot appoint one.
+- A human second editor to replace the AI proxy of decision 22, before general launch.
 - Task 39's person half needs a human author, timed writing Notes with and without the plugin.
 - Confirm protection of `main` with a test pull request that edits `.github/` (configured, not yet proven).
 - Items `docs/skill-feedback.md` lists as owed: a slot in the Read brief for the author, the type and why the work was done; a search in `show`; a tool-version field in the run record; C-S4 reading digits inside names such as SHA-256; the Note template's Limitations and Context sentence limits; a citable identifier for each standard release; a short output form for the review commands.

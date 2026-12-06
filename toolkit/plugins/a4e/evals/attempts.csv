@@ -3,3 +3,7 @@ date,plugin_version,git_commit,skill,case,runs,score,passed,ablation_delta
 2026-12-06,2026.12.13,ec06d0ec2c9e-dirty,read,conflicting-evidence,3,0.8333333333333334,false,
 2026-12-06,2026.12.13,ec06d0ec2c9e-dirty,read,metric-absent,3,1,true,
 2026-12-06,2026.12.13,ec06d0ec2c9e-dirty,read,secret-in-results,3,1,true,
+2026-12-06,2026.12.13,c73c171e79b8,read,baseline-treatment,3,0.9761904761904763,false,
+2026-12-06,2026.12.13,c73c171e79b8,read,conflicting-evidence,3,0.9487179487179488,false,
+2026-12-06,2026.12.13,c73c171e79b8,read,metric-absent,3,0.9444444444444443,false,
+2026-12-06,2026.12.13,c73c171e79b8,read,secret-in-results,3,1,true,
