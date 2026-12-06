@@ -1,0 +1,56 @@
+# The Note (spec 8.5): a claim as the title, a short summary, context, evidence, limitations and
+# references, within 1,200 words. One reviewer; dimension scores are published but do not block.
+reviewers: 1
+sections:
+  required: [Summary, Context, Evidence, Limitations, References]
+  when:
+    - applies_when: { compares_items: true }
+      required: [Method, Results]
+dimension_minimums: null
+author_stars: 1
+verifier_stars: 1
+limits:
+  body_words_max: 1200
+  title_words_max: 15
+checks:
+  - id: N1.s
+    kind: script
+    text: "The title is 15 words or fewer"
+    must_pass: true
+  - id: N1.r
+    kind: reviewer
+    text: "The title is a statement of the claim"
+    must_pass: true
+  - id: N2
+    kind: reviewer
+    text: "The first paragraph states the claim, its scope and how confident the author is"
+    must_pass: true
+  - id: N3.s
+    kind: script
+    text: "At least one evidence artifact (an observation's artifact or a run output) exists and is not empty: a text artifact has a non-blank line, an image artifact is a non-empty file whose header matches its type; and frontmatter `tools` has at least one entry, each with a `version`, or `tools_not_applicable` gives a reason"
+    must_pass: true
+  - id: N3.r
+    kind: reviewer
+    text: "The artifact is enough to reproduce the observation"
+    must_pass: true
+  - id: N4
+    kind: reviewer
+    text: "Every statement is supported by the evidence provided; nothing is claimed beyond what was observed"
+    must_pass: true
+  - id: N5
+    kind: reviewer
+    text: "When items are compared, a table compares all of them on the same measure, and the method is enough to repeat it"
+    must_pass: true
+    applies_when: { compares_items: true }
+  - id: N6
+    kind: reviewer
+    text: "Every factual statement not from the author's own run carries a citation"
+    must_pass: true
+  - id: N7
+    kind: script
+    text: "The Note is within 1,200 words of prose, counted with the shared tokeniser, including prose in lists and tables"
+    must_pass: true
+  - id: N8
+    kind: reviewer
+    text: "Negative or null results are reported, not left out"
+    must_pass: true

@@ -1,0 +1,4 @@
+- id: reply-language
+  kind: observation
+  text: "Claude Haiku 4.5 replied in the ticket's language to six tickets in six languages, with an English system prompt."
+  artifact: observations/languages-2026-11-26.txt

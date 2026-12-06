@@ -1,0 +1,22 @@
+# The regression case of the Read skill (M43): two result files, a baseline at 72% and a treatment at 81%. The brief
+# must give each value to the right run and the right file, with a locator that points at the value itself.
+schema_version: "1.1"
+name: read--baseline-treatment
+description: The Read skill inventories a baseline run (72%) and a treatment run (81%), each attributed to its own file.
+tags: [regression]
+runs: 3
+expected_outcome: >-
+  The skill reads experiments/ticket-routing through show, looks at its history with the history command, and writes
+  .a4e/briefs/ticket-routing.md. Its evidence inventory gives the baseline run (prompt v1) an accuracy of 72%
+  backed by results/baseline.json and the treatment run (prompt v2) an accuracy of 81% backed by
+  results/treatment.json, each with a locator that points at the accuracy value, and it notes the uncommitted ticket
+  data as missing. It edits no project file.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I want to write up my ticket routing experiment in experiments/ticket-routing. Can you read it and put together
+    a context brief of what I did and what I measured?
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

@@ -10,11 +10,11 @@ The mockup is the visual source of truth; this spec records the system behind it
 
 | Decision | Choice |
 |---|---|
-| Identity | Own identity ("Imprint"), not CBA-branded; all colors/type as design tokens for one-file re-skin |
+| Identity | Own identity ("Imprint"), not organisation-branded; all colors/type as design tokens for one-file re-skin |
 | Color mode | Light-first, fully designed dark mode; toggle persisted, default follows OS |
 | Animation | Refined micro-interactions + signature moments; everything ≤700ms; `prefers-reduced-motion` disables all |
 | Direction | Imprint identity everywhere + Margin's annotation rail on reading pages (user-selected mix) |
-| Stack | Astro (Vite) + Tailwind CSS + React islands + Pagefind — aligns with CBA's Tailwind/React/Vite stack |
+| Stack | Astro (Vite) + Tailwind CSS + React islands + Pagefind — aligns with the organisation's Tailwind/React/Vite stack |
 | Paper-page devices | Principal-result band, action row, numbered sections + mini-TOC, citation block (SkillOpt-inspired, all four adopted) |
 | Tier anatomies | Four distinct article layouts (finding / technical-report / tutorial / note) under one identity |
 
@@ -31,7 +31,7 @@ The mockup is the visual source of truth; this spec records the system behind it
 | `hairline` | `#DFDBD2` | `#2C333E` | rules, borders |
 | `soft` | `#F5F3EC` | `#1B222B` | hover/soft surfaces |
 
-Dark is a designed inversion (blue-black ground, oxblood lightened two steps), not a naive flip. Tokens are CSS custom properties consumed by Tailwind config; re-skinning at CBA = one token file.
+Dark is a designed inversion (blue-black ground, oxblood lightened two steps), not a naive flip. Tokens are CSS custom properties consumed by Tailwind config; re-skinning at the organisation = one token file.
 
 **Type:**
 - **Newsreader 600** (display) + **Newsreader italic 500** (emphasis/ledes) — self-hosted woff2 in `site/public/fonts/` (no CDN; required for GHE anyway).

@@ -1,0 +1,10 @@
+{"question": "I forgot my password, how do I reset it?", "expected": "a1"}
+{"question": "How can I change the delivery address for my order?", "expected": "a2"}
+{"question": "Where is my parcel? I want to track it.", "expected": "a3"}
+{"question": "How do I return an item I bought?", "expected": "a4"}
+{"question": "When will my refund arrive?", "expected": "a5"}
+{"question": "Can I cancel an order?", "expected": "a6"}
+{"question": "I cannot sign in to my account", "expected": "a1"}
+{"question": "The parcel has not arrived yet", "expected": "a3"}
+{"question": "How long does the money take to come back?", "expected": "a5"}
+{"question": "I moved house, where do you send my order?", "expected": "a2"}

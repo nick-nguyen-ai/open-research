@@ -1,0 +1,596 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Run record (evidence/runs/<run-id>.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "recorded",
+    "role",
+    "observed",
+    "supplied"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/definitions/name"
+    },
+    "recorded": {
+      "enum": [
+        "live",
+        "after-the-fact"
+      ]
+    },
+    "role": {
+      "enum": [
+        "baseline",
+        "treatment",
+        "other"
+      ]
+    },
+    "experiment_plan": {
+      "$ref": "#/definitions/fileHash"
+    },
+    "observed": {
+      "type": "object"
+    },
+    "supplied": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "recorded": {
+            "const": "live"
+          }
+        },
+        "required": [
+          "recorded"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed": {
+            "$ref": "#/definitions/liveObserved"
+          },
+          "supplied": {
+            "$ref": "#/definitions/liveSupplied"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "recorded": {
+            "const": "after-the-fact"
+          }
+        },
+        "required": [
+          "recorded"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed": {
+            "$ref": "#/definitions/afterObserved"
+          },
+          "supplied": {
+            "$ref": "#/definitions/afterSupplied"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "observed": {
+            "type": "object",
+            "properties": {
+              "exit_code": {
+                "const": 0
+              }
+            },
+            "required": [
+              "exit_code"
+            ]
+          }
+        },
+        "required": [
+          "observed"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed": {
+            "type": "object",
+            "properties": {
+              "outputs": {
+                "type": "array",
+                "minItems": 1
+              }
+            },
+            "required": [
+              "outputs"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "supplied": {
+            "type": "object",
+            "properties": {
+              "exit_code": {
+                "const": 0
+              }
+            },
+            "required": [
+              "exit_code"
+            ]
+          }
+        },
+        "required": [
+          "supplied"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed": {
+            "type": "object",
+            "properties": {
+              "outputs": {
+                "type": "array",
+                "minItems": 1
+              }
+            },
+            "required": [
+              "outputs"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "fileHash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/text"
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash"
+        }
+      }
+    },
+    "unknown": {
+      "const": "unknown"
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/text"
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash"
+        },
+        "derived_from": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256",
+            "size",
+            "method"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/definitions/text"
+            },
+            "sha256": {
+              "$ref": "#/definitions/hash"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "method": {
+              "$ref": "#/definitions/text"
+            }
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/output"
+      }
+    },
+    "code": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "commit",
+        "dirty"
+      ],
+      "properties": {
+        "repository": {
+          "$ref": "#/definitions/text"
+        },
+        "commit": {
+          "$ref": "#/definitions/text"
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "patch": {
+          "$ref": "#/definitions/text"
+        },
+        "patch_sha256": {
+          "$ref": "#/definitions/hash"
+        },
+        "untracked": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/fileHash"
+          }
+        },
+        "unrebuildable": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "dependencies": {
+        "patch": [
+          "patch_sha256"
+        ],
+        "patch_sha256": [
+          "patch"
+        ]
+      },
+      "if": {
+        "properties": {
+          "dirty": {
+            "const": true
+          }
+        },
+        "required": [
+          "dirty"
+        ]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {
+              "patch": true
+            },
+            "required": [
+              "patch"
+            ]
+          },
+          {
+            "properties": {
+              "unrebuildable": true
+            },
+            "required": [
+              "unrebuildable"
+            ]
+          }
+        ]
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "setup_command",
+        "path",
+        "lockfile"
+      ],
+      "properties": {
+        "setup_command": {
+          "$ref": "#/definitions/text"
+        },
+        "path": {
+          "$ref": "#/definitions/text"
+        },
+        "lockfile": {
+          "$ref": "#/definitions/fileHash"
+        }
+      }
+    },
+    "liveObserved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "code",
+        "runtime",
+        "started",
+        "ended",
+        "exit_code",
+        "outputs"
+      ],
+      "properties": {
+        "command": {
+          "$ref": "#/definitions/text"
+        },
+        "code": {
+          "$ref": "#/definitions/code"
+        },
+        "runtime": {
+          "$ref": "#/definitions/text"
+        },
+        "environment": {
+          "$ref": "#/definitions/environment"
+        },
+        "config": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/fileHash"
+          }
+        },
+        "started": {
+          "$ref": "#/definitions/time"
+        },
+        "ended": {
+          "$ref": "#/definitions/time"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "outputs": {
+          "$ref": "#/definitions/outputs"
+        }
+      }
+    },
+    "afterObserved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outputs",
+        "recorded_at"
+      ],
+      "properties": {
+        "outputs": {
+          "$ref": "#/definitions/outputs"
+        },
+        "recorded_at": {
+          "$ref": "#/definitions/time"
+        }
+      }
+    },
+    "liveSupplied": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "models": {
+          "$ref": "#/definitions/models"
+        },
+        "settings": {
+          "$ref": "#/definitions/settings"
+        },
+        "seeds": {
+          "$ref": "#/definitions/seeds"
+        },
+        "data": {
+          "$ref": "#/definitions/data"
+        },
+        "hardware": {
+          "$ref": "#/definitions/hardware"
+        },
+        "environment_clean": {
+          "$ref": "#/definitions/environmentClean"
+        },
+        "synthetic": {
+          "$ref": "#/definitions/synthetic"
+        },
+        "conversion": {
+          "$ref": "#/definitions/conversion"
+        }
+      }
+    },
+    "afterSupplied": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "exit_code"
+      ],
+      "properties": {
+        "command": {
+          "$ref": "#/definitions/text"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "$ref": "#/definitions/unknown"
+            }
+          ]
+        },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/code"
+            },
+            {
+              "$ref": "#/definitions/unknown"
+            }
+          ]
+        },
+        "runtime": {
+          "$ref": "#/definitions/text"
+        },
+        "started": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/time"
+            },
+            {
+              "$ref": "#/definitions/unknown"
+            }
+          ]
+        },
+        "ended": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/time"
+            },
+            {
+              "$ref": "#/definitions/unknown"
+            }
+          ]
+        },
+        "models": {
+          "$ref": "#/definitions/models"
+        },
+        "settings": {
+          "$ref": "#/definitions/settings"
+        },
+        "seeds": {
+          "$ref": "#/definitions/seeds"
+        },
+        "data": {
+          "$ref": "#/definitions/data"
+        },
+        "hardware": {
+          "$ref": "#/definitions/hardware"
+        },
+        "environment_clean": {
+          "$ref": "#/definitions/environmentClean"
+        },
+        "synthetic": {
+          "$ref": "#/definitions/synthetic"
+        },
+        "conversion": {
+          "$ref": "#/definitions/conversion"
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text"
+      }
+    },
+    "settings": {
+      "type": "object"
+    },
+    "seeds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version",
+          "access",
+          "classification"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/definitions/text"
+          },
+          "version": {
+            "$ref": "#/definitions/text"
+          },
+          "access": {
+            "$ref": "#/definitions/text"
+          },
+          "classification": {
+            "$ref": "#/definitions/text"
+          }
+        }
+      }
+    },
+    "hardware": {
+      "$ref": "#/definitions/text"
+    },
+    "environmentClean": {
+      "type": "boolean"
+    },
+    "synthetic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "generator"
+      ],
+      "properties": {
+        "generator": {
+          "$ref": "#/definitions/text"
+        },
+        "seed": {
+          "type": "integer"
+        }
+      }
+    },
+    "conversion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "original",
+        "original_sha256",
+        "method",
+        "lost"
+      ],
+      "properties": {
+        "original": {
+          "$ref": "#/definitions/text"
+        },
+        "original_sha256": {
+          "$ref": "#/definitions/hash"
+        },
+        "method": {
+          "$ref": "#/definitions/text"
+        },
+        "lost": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text"
+          }
+        }
+      }
+    }
+  }
+}

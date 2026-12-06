@@ -1,13 +1,17 @@
 ---
 id: prompt-cache-evals
 title: Prompt caching cut our eval suite cost by 60%
-tier: finding
+type: note
 authors:
   - name: Nick
+    handle: nick-l
     team: Model Validation
 category: evals
 tags: [caching, cost]
-status: published
+lifecycle: published
+tools:
+  - name: demo-eval-runner
+    version: 1.4.0
 created: 2026-07-13
 updated: 2026-07-13
 benchmarks: [internal-eval-suite]
@@ -15,20 +19,20 @@ benchmarks: [internal-eval-suite]
 
 ## Summary
 
-Enabling prompt caching on shared eval prefixes cut cost 60% with identical scores.
+Enabling prompt caching on shared eval prefixes cut cost by more than half with identical scores.
 
 ## Context
 
 Our nightly eval suite re-sends the same 4k-token system prompt for every case.
 
-## Technique
-
-Mark the shared prefix as cacheable; keep per-case content after the cache breakpoint.
-
 ## Evidence
 
-Cost per run dropped from $18.40 to $7.30 across 30 nightly runs. Scores unchanged.
+Cost per run fell by more than half across a month of nightly runs. Scores were unchanged. [claim:nightly-log]
 
-## How to replicate
+## Limitations
 
-Run the bundle against any suite with a shared prefix over 1k tokens.
+We measured one suite on one provider, so the saving may differ elsewhere.
+
+## References
+
+None.

@@ -1,0 +1,177 @@
+// The work folder and its manifest (spec M39). An author's draft lives in their own project at
+// .a4e/work/<id>/, laid out like a contribution (spec 5.2), with a4e.yaml beside it: the contribution id, the type
+// (and paper_kind), the source briefs, the run ids and, later, the pull request. a4e.yaml is outside every inventory
+// and is never copied into the platform; .a4e/ is kept out of the project's own commits through its .gitignore.
+// Every write validates the whole manifest against content/schemas/work-manifest.schema.json first, so a manifest
+// on disk is always valid.
+//
+// No message quotes a value the person gave (an id, a type, a path) before the safety scan has passed it: see shown.
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { getValidator, parseYaml, scanText, stringifyYaml, unavailableTypeMessage } from "../checks/a4e-checks.mjs";
+
+export const MANIFEST = "a4e.yaml";
+
+// A work folder or manifest problem the person can fix: the a4e command prints the message and exits 2. A
+// refusal of a well-formed request (`refusal` true: the id exists, the type is not available) exits 1.
+export class WorkError extends Error {}
+export class WorkExistsError extends WorkError {
+  refusal = true;
+}
+export class UnavailableTypeError extends WorkError {
+  refusal = true;
+}
+// The safety scan found something in a value the person gave (the id, the paper kind). `hits` is [{ path, kind }]:
+// what the value is and what was found, never the value.
+export class WorkSafetyError extends WorkError {
+  refusal = true;
+  constructor(hits) {
+    super(`not created, the safety scan found:\n${hits.map((h) => `  ${h.path}: ${h.kind}`).join("\n")}\n`
+      + "choose a value without it; nothing was created");
+    this.hits = hits;
+  }
+}
+
+// Refuses `value` when the safety scan finds anything in it, naming it by `label` and the kinds found.
+function refuseFlagged(label, value, safety) {
+  if (value === undefined) return;
+  const kinds = [...new Set(scanText(String(value), safety).map((h) => h.kind))];
+  if (kinds.length) throw new WorkSafetyError(kinds.map((kind) => ({ path: label, kind })));
+}
+
+// `value` as text for a message, or, when the safety scan finds anything in it, only what it found:
+// `<withheld: safety scan found secret>`. Every message that quotes something the person typed or a file holds
+// passes it through here first. `safety` is the standard's safety configuration (restricted-data markers).
+export function shown(value, safety) {
+  const text = String(value);
+  const kinds = [...new Set(scanText(text, safety).map((h) => h.kind))];
+  return kinds.length ? `<withheld: safety scan found ${kinds.join(" and ")}>` : text;
+}
+
+// A name Windows reserves for a device (con, prn, aux, nul, com0-9, lpt0-9), alone or before an extension: a
+// folder or file with that name cannot be checked out on Windows. Ids and output names are refused with it.
+export const isWindowsDeviceName = (name) => /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(String(name));
+
+const schemaProblems = (validate) => (validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ");
+
+function validManifest(manifest, where) {
+  const validate = getValidator("work-manifest");
+  if (!validate(manifest)) throw new WorkError(`${where}: the work manifest is not valid: ${schemaProblems(validate)}`);
+  return manifest;
+}
+
+// YAML written in one line per value (no folding), the same library the checks read with.
+export const yamlText = (value) => stringifyYaml(value, { lineWidth: 0 });
+
+// Writes through a temporary file renamed into place, so a manifest is never half written.
+function writeManifest(workDir, manifest) {
+  const file = join(workDir, MANIFEST);
+  const partial = `${file}.${randomBytes(6).toString("hex")}.partial`;
+  writeFileSync(partial, yamlText(manifest));
+  try {
+    renameSync(partial, file);
+  } catch (err) {
+    rmSync(partial, { force: true });
+    throw err;
+  }
+}
+
+// True when `dir` or a folder above it, up to and including `ceiling` when one is given, holds .git: a folder, or
+// a file as in a worktree or a submodule. No git runs: the project's own git settings are untrusted.
+function inGitRepository(dir, ceiling) {
+  const stop = ceiling === undefined ? null : resolve(ceiling);
+  for (let at = resolve(dir); ; at = dirname(at)) {
+    if (existsSync(join(at, ".git"))) return true;
+    if (at === stop || dirname(at) === at) return false;
+  }
+}
+
+// Lines that already ignore .a4e at the top of the folder. git ignores trailing spaces but not leading ones.
+const IGNORE_ENTRIES = new Set([".a4e", ".a4e/", "/.a4e", "/.a4e/"]);
+
+// Adds ".a4e/" to the project's own .gitignore unless an entry for it is there already. Keeps the file's line
+// endings and adds a missing final line ending first.
+function ignoreWorkFolders(projectDir) {
+  const file = join(projectDir, ".gitignore");
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (text.split("\n").some((line) => IGNORE_ENTRIES.has(line.trimEnd()))) return;
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const lead = text === "" || text.endsWith("\n") ? "" : eol;
+  writeFileSync(file, `${text}${lead}.a4e/${eol}`);
+}
+
+// Creates <projectDir>/.a4e/work/<id>/ with a4e.yaml, evidence/ and figures/, and returns its path. Refuses an id
+// that is not a contribution id or is a device name, a type the standard does not have, paper_kind on a type other
+// than paper, and an id whose folder exists. The folder is built under a temporary name beside it and renamed into
+// place, after the .gitignore entry, so a failure leaves nothing that blocks a retry. `gitCeiling` (tests) is the
+// highest folder searched for .git.
+export function initWork({ projectDir, id, type, paperKind, standard, gitCeiling }) {
+  const safety = standard?.safety;
+  // The id names a folder and goes into a4e.yaml, and the paper kind goes into a4e.yaml: both are scanned before
+  // any use and before any other check, so a flagged value is a refusal (exit 1, the kind only) whatever else is
+  // wrong, as in record. The project folder is the person's own and is only ever printed through shown.
+  refuseFlagged("the contribution id", id, safety);
+  refuseFlagged("the paper kind", paperKind, safety);
+  const project = resolve(String(projectDir));
+  let isFolder = false;
+  try {
+    isFolder = statSync(project).isDirectory();
+  } catch {
+    // reported below
+  }
+  if (!isFolder) throw new WorkError(`the project folder ${shown(project, safety)} is not a folder`);
+  if (typeof id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) || id.length > 80) {
+    throw new WorkError(`"${shown(id, safety)}" is not a contribution id: use lower-case letters, digits and single hyphens, at most 80 characters (for example "prompt-cache-notes")`);
+  }
+  if (isWindowsDeviceName(id)) throw new WorkError(`"${id}" is a Windows device name, which cannot be a folder name on Windows; choose another id`);
+  if (!Object.hasOwn(standard.types, type)) throw new UnavailableTypeError(unavailableTypeMessage(standard, shown(type, safety)));
+  if (paperKind !== undefined && type !== "paper") throw new WorkError(`paper_kind applies to a Paper only, not to type ${type}`);
+  const manifest = { contribution: id, type, ...(paperKind === undefined ? {} : { paper_kind: paperKind }), briefs: [], runs: [] };
+  validManifest(manifest, id);
+  const workDir = join(project, ".a4e", "work", id);
+  if (existsSync(workDir)) throw new WorkExistsError(`the work folder ${shown(workDir, safety)} already exists; choose another id or continue in that folder`);
+  mkdirSync(dirname(workDir), { recursive: true });
+  const stage = join(dirname(workDir), `.${id}.partial-${randomBytes(6).toString("hex")}`);
+  try {
+    mkdirSync(stage);
+    mkdirSync(join(stage, "evidence"));
+    mkdirSync(join(stage, "figures"));
+    writeManifest(stage, manifest);
+    if (inGitRepository(project, gitCeiling)) ignoreWorkFolders(project);
+    if (existsSync(workDir)) throw new WorkExistsError(`the work folder ${shown(workDir, safety)} already exists; choose another id or continue in that folder`);
+    renameSync(stage, workDir);
+  } catch (err) {
+    rmSync(stage, { recursive: true, force: true });
+    throw err;
+  }
+  return workDir;
+}
+
+// The manifest of a work folder, validated.
+export function readWork(workDir) {
+  const file = join(workDir, MANIFEST);
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    throw new WorkError(`${shown(resolve(workDir))} has no a4e.yaml; create the work folder with work init, or name the right folder`);
+  }
+  let manifest;
+  try {
+    manifest = parseYaml(text);
+  } catch (err) {
+    // The parser's message quotes the line it stopped at, so only its position is given.
+    const at = err?.linePos?.[0];
+    throw new WorkError(`${shown(file)} is not valid YAML${at ? ` (line ${at.line}, column ${at.col})` : ""}`);
+  }
+  return validManifest(manifest, shown(file));
+}
+
+// Sets the top-level fields in `patch` and writes the manifest, after validating the result. Returns it.
+export function updateWork(workDir, patch) {
+  const next = { ...readWork(workDir), ...patch };
+  validManifest(next, shown(join(workDir, MANIFEST)));
+  writeManifest(workDir, next);
+  return next;
+}

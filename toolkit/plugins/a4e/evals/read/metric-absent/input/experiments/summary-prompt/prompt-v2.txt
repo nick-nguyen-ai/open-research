@@ -1,0 +1,3 @@
+Summarise the support ticket below for the agent who will handle it.
+Write at most three sentences. State what the customer wants, what they have already tried, and any order or
+account details they give. Do not add anything the ticket does not say.

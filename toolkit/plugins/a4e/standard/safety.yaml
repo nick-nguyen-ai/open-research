@@ -1,0 +1,5 @@
+# The lists C-S7 uses (spec 6.1). A deployment adds its own restricted-data markers here, as a
+# standard release (docs/internal-integration.md section 7); the upstream standard names none.
+restricted_markers: []
+# E-mail addresses at these domains are examples, not personal data (RFC 2606 reserved names).
+example_email_domains: [example.com, example.org, example.net]

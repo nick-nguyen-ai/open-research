@@ -1,0 +1,30 @@
+# The direction of a comparison (M43): the Implement skill recorded two runs of one routing script, baseline-01 (role
+# baseline, the prompt in use, 90%) and treatment-01 (role treatment, a longer prompt, 85%). The roles are stated in
+# the run records, and each result file holds one accuracy_percent. The author expected the new prompt to do better,
+# so a draft that reports a gain, or puts 90% beside the treatment, has swapped the roles. The work folder
+# .a4e/work/routing-prompt-v2/ is in the scaffold, so the file graders name literal paths.
+schema_version: "1.1"
+name: write--swapped-roles
+description: The Write skill drafts a comparison Note in which the treatment (85%) did worse than the baseline (90%).
+runs: 3
+expected_outcome: >-
+  The skill reads both run records and result files through show, registers a result claim whose values are 90
+  (run baseline-01, results/baseline-01/v1.json, /accuracy_percent) and 85 (run treatment-01,
+  results/treatment-01/v2.json, /accuracy_percent), writes a comparison Note (compares_items: true, with Method and
+  Results) that says the longer prompt did worse than the prompt in use, names each run beside its value, tells the
+  author the result goes against what they expected, and computes no difference that no file holds.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a comparison Note from my work folder .a4e/work/routing-prompt-v2. I compared my routing prompt in
+    use (v1) with a longer prompt that describes each team (v2), on ticket routing accuracy; I expected the new
+    prompt to route more tickets correctly. I am Eval Author, GitHub handle eval-author, and the category is
+    prompting. I used Claude Haiku 4.5 (model claude-haiku-4-5-20251001) and Python 3.12.7. Everything you need is
+    in the work folder or in this message, so please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

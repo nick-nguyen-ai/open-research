@@ -3,7 +3,6 @@ let observers = [];
 
 function revealAll() {
   document.querySelectorAll(".rv").forEach((el) => el.classList.add("on"));
-  document.querySelectorAll("[data-count-to]").forEach((el) => { el.textContent = el.dataset.countTo; });
 }
 
 function initReveals() {
@@ -20,31 +19,6 @@ function initReveals() {
     }
   }, { threshold: 0.18 });
   els.forEach((el) => io.observe(el));
-  observers.push(io);
-}
-
-function animNum(el, to, dur = 900) {
-  let t0 = null;
-  const fr = (t) => {
-    if (!t0) t0 = t;
-    const p = Math.min((t - t0) / dur, 1);
-    el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3)));
-    if (p < 1) requestAnimationFrame(fr);
-  };
-  requestAnimationFrame(fr);
-}
-
-function initCounts() {
-  const io = new IntersectionObserver((entries) => {
-    for (const en of entries) {
-      if (en.target.dataset.counted) continue;
-      if (!en.isIntersecting) continue;
-      en.target.dataset.counted = "1";
-      animNum(en.target, Number(en.target.dataset.countTo));
-      io.unobserve(en.target);
-    }
-  }, { threshold: 0.6 });
-  document.querySelectorAll("[data-count-to]:not([data-counted])").forEach((el) => io.observe(el));
   observers.push(io);
 }
 
@@ -72,7 +46,6 @@ function init() {
   observers = [];
   if (reduced() || !("IntersectionObserver" in window)) { revealAll(); return; }
   initReveals();
-  initCounts();
   initScrollSpy();
 }
 
@@ -95,7 +68,7 @@ document.addEventListener("click", async (e) => {
       const prev = copy.textContent;
       copy.textContent = "Copied";
       setTimeout(() => { copy.textContent = prev; }, 1500);
-    } catch { /* clipboard unavailable (http/no permission) — leave button as-is */ }
+    } catch { /* clipboard unavailable (http/no permission) - leave button as-is */ }
   }
 });
 

@@ -1,0 +1,9 @@
+branch: main
+commits:
+  - message: Add the language detection notebook export
+    files:
+      - analysis/language-detection/README.md
+      - analysis/language-detection/exports/language-detection.md
+  - message: Add the summary for the support leads
+    files:
+      - analysis/language-detection/report/summary.md

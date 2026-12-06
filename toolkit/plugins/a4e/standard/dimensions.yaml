@@ -1,0 +1,31 @@
+# The four dimensions (spec 8.6). Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent);
+# each score carries a short rationale and one suggested improvement. The 3 anchors are the spec's.
+dimensions:
+  - id: soundness
+    question: "Are the claims and method correct?"
+    anchors:
+      1: "An error changes a main conclusion, or the method cannot answer the question"
+      2: "No error changes a main conclusion, but an error changes a secondary one, or the method fits the question only in part"
+      3: "No error that changes a conclusion; method fits the question"
+      4: "No error that changes a conclusion; the method fits the question, and alternative methods are considered and ruled out with reasons"
+  - id: evidence
+    question: "Could someone else reproduce it from what is provided?"
+    anchors:
+      1: "Another team with access could not repeat any part of the main result from what is provided"
+      2: "Another team with access could repeat part of the main result, but not all of it, from what is provided"
+      3: "Another team with access could repeat the main result"
+      4: "Another team with access could repeat every reported result, not only the main one"
+  - id: clarity
+    question: "Is it plain, concise and well illustrated?"
+    anchors:
+      1: "A reader cannot find the main point even after reading the whole text"
+      2: "A reader finds the main point only by reading beyond the first screen and the figures"
+      3: "A busy reader gets the main point from the first screen and the figures"
+      4: "A busy reader gets the main point from the first screen, and every section, table and figure earns its place"
+  - id: usefulness
+    question: "Could a colleague act on it?"
+    anchors:
+      1: "A reader in a similar role finds nothing they could act on"
+      2: "A reader in a similar role sees why it matters but not what to do differently"
+      3: "A reader in a similar role knows what to do differently"
+      4: "A reader in a similar role knows what to do differently, and when it applies and when it does not"

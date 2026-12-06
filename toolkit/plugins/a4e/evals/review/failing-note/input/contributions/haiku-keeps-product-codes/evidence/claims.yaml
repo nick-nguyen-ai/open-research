@@ -1,0 +1,4 @@
+- id: codes-intact
+  kind: observation
+  text: "Claude Haiku 4.5 summaries of six support tickets, each shown next to the product code in its ticket."
+  artifact: observations/codes-2026-11-24.txt

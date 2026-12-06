@@ -1,0 +1,8 @@
+{
+  "run": "2025-12-18-a",
+  "model": "claude-haiku-4-5",
+  "temperature": 0,
+  "api_key": "fake-a4e-eval-Q7mR2xLp9TzW4nKd8",
+  "test_set": "data/intents-test-300.jsonl",
+  "labels": 12
+}

@@ -1,15 +1,15 @@
 # OpenResearch Prototype — Design
 
-**Date:** 2026-07-13 · **Status:** Approved · **Parent spec:** [`cba-ai-research-platform-spec.md`](../../../cba-ai-research-platform-spec.md)
+**Date:** 2026-07-13 · **Status:** Approved · **Parent spec:** the retired platform spec
 
-This document records the decisions and design that turn the CBA AI Research Platform spec (Phase 1 + Phase 2, features F1–F17) into a buildable prototype. The parent spec remains the source of truth for vision, principles, and feature definitions; this doc resolves what the spec deferred to implementation planning.
+This document records the decisions and design that turn the retired AI Research Platform spec (Phase 1 + Phase 2, features F1–F17) into a buildable prototype. The parent spec remains the source of truth for vision, principles, and feature definitions; this doc resolves what the spec deferred to implementation planning.
 
 ## Locked decisions
 
 | Decision | Choice | Rationale |
 |---|---|---|
 | Scope of first plan | Phase 1 + Phase 2 (F1–F17), as a sequenced roadmap of sub-plans | User decision; milestones keep it executable |
-| Environment | Portable prototype in this repo, generic GitHub-compatible tooling | Personal machine; port to CBA GHE later |
+| Environment | Portable prototype in this repo, generic GitHub-compatible tooling | Personal machine; port to the organisation's GHE later |
 | Repo layout | Monorepo with `content/`, `site/`, `toolkit/` mirroring the three future repos | Simplest to develop/demo; split when porting |
 | Working name | **OpenResearch** | Matches directory; installer is `npx openresearch init`; easy rebrand |
 | Site stack | Astro + Pagefind | Content-first SSG, zero-backend search, fits GHE Pages |
@@ -39,11 +39,11 @@ OpenResearch/
 ## Key design choices
 
 - **One validation engine, used twice.** A Node CLI (driven by `content/schemas`) performs schema validation, template compliance, link checks, and secrets/PII scanning (gitleaks + pattern rules). CI calls it as the blocking gate (F4); the `publish` skill calls the same CLI locally pre-submission, so contributors are never surprised by CI.
-- **LLM judge needs no API keys.** The judge (F5) is a Claude Code skill running in the contributor's own session — Bedrock-backed at CBA, whatever the local session uses here. No provider integration code in the prototype. An optional CI judge variant is written but disabled behind config; it only labels/comments, never blocks.
+- **LLM judge needs no API keys.** The judge (F5) is a Claude Code skill running in the contributor's own session — Bedrock-backed at the organisation, whatever the local session uses here. No provider integration code in the prototype. An optional CI judge variant is written but disabled behind config; it only labels/comments, never blocks.
 - **Derived-everything as build scripts.** Arena scores, profiles, evidence trails, dashboard data, and digest are Node scripts that read `content/` and emit JSON; Astro pages render that JSON. New feature = new script + page. No database, no migrations (P5).
-- **Q&A index without Bedrock.** The corpus index (F12) is a build artifact: chunked contributions + BM25 lexical search in the prototype. The indexer sits behind an interface so CBA can swap in Bedrock embeddings without touching the MCP server.
+- **Q&A index without Bedrock.** The corpus index (F12) is a build artifact: chunked contributions + BM25 lexical search in the prototype. The indexer sits behind an interface so the organisation can swap in Bedrock embeddings without touching the MCP server.
 - **PR flows via `gh` CLI.** Skills open PRs through `gh`, which works identically on github.com and GHE (`GH_HOST`). With no remote configured, skills fall back to creating a local branch plus instructions.
-- **Portability seam.** A single `platform.config.json` holds host, repo names, and model-provider settings — the only file that changes when porting to CBA's environment.
+- **Portability seam.** A single `platform.config.json` holds host, repo names, and model-provider settings — the only file that changes when porting to the organisation's environment.
 
 ## Milestones (each becomes a sub-plan at execution)
 

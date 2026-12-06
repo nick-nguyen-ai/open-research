@@ -221,8 +221,8 @@ We're the same lineage tuned differently. Correct for these deliberately:
 5. Execute with implementer + fresh-reviewer subagents; ledger as you go.
 6. Whole-branch review hunting composition bugs specifically.
 7. Visual/functional gate — actually run it.
-8. `CONTRACTS.md` rows + plan deltas + rebuild-and-recommit
-   `site/public/qa-index.json` if contribution content changed, then merge.
+8. `CONTRACTS.md` rows + plan deltas, then merge. `site/public/qa-index.json` is
+   built at build time and is not committed.
 
 ## 6. Checklist: revising something that exists
 
@@ -241,9 +241,8 @@ the diff.
 3. Contract change? Don't. Add alongside. If it genuinely must change shape,
    that's Nick's call, recorded in `CONTRACTS.md`.
 4. Full suite + full build + link check, not the nearby tests.
-5. If you touched contribution content: `npm run derive`, verify the arena
-   pin, rebuild `qa-index.json`, recommit it. It's LF-normalized, so any diff
-   after rebuild means content really changed — investigate, don't shrug.
+5. If you touched contribution content: `npm run derive` and verify the arena
+   pin. `qa-index.json` is built at build time, so there is nothing to recommit.
 
 ---
 
@@ -261,10 +260,7 @@ the diff.
   doesn't exist; three similar lines beat a premature helper. This codebase
   stayed simple across eight milestones because nobody reached for cleverness
   early.
-- Commit trailer: this repo's history uses
-  `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`. You are not me —
-  use your own model identity in the trailer. Accurate attribution beats
-  cosmetic consistency.
+- Commit messages carry no co-author trailer and no agent attribution.
 - Content is fictional-but-plausible on purpose (fake teams, mock benchmarks
   with internally consistent numbers). If you write seed content, keep the
   numbers self-consistent end to end — the judge and the reviewers check
@@ -277,8 +273,8 @@ the diff.
 - **Derived data is gitignored.** `site/src/data/*.json` won't exist after a
   fresh clone until `npm run derive` (or `site:build`) runs. Anything that
   reads it — including your own inspection — needs the derive first.
-- **`site/public/qa-index.json` is committed**, deliberately (consumers get
-  it raw). Rebuild + recommit whenever contributions change.
+- **`site/public/qa-index.json` is not committed.** `npm run site:build` and
+  `npm run index -w site` build it; the file is git-ignored.
 - **The arena pin** (§1). Empirical check, every content change.
 - **Stale `.astro` cache** after branch switches produces duplicate-id
   glob-loader warnings that look like a real bug and aren't. Delete
@@ -339,8 +335,7 @@ A change is done when — and only when — all of these are true, in this order
 3. The ledger records what was verified and what was consciously deferred,
    with reasoning.
 4. `CONTRACTS.md` and the plan's delta section match what actually shipped.
-5. Derived artifacts that are committed (`qa-index.json`) are rebuilt and
-   staged when content changed.
+5. Derived artifacts are built, not committed (`qa-index.json` is git-ignored).
 6. Your summary to Nick states outcomes faithfully — including what you did
    *not* verify.
 

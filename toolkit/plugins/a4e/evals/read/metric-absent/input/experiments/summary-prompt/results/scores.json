@@ -1,0 +1,8 @@
+{
+  "prompt": "prompt-v2.txt",
+  "model": "claude-haiku-4-5",
+  "summaries": 50,
+  "faithful": 46,
+  "faithful_percent": 92.0,
+  "mean_words": 62.3
+}

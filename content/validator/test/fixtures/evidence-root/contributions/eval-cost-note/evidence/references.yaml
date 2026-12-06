@@ -1,0 +1,6 @@
+- key: vaswani2017
+  title: Attention Is All You Need
+  authors: [Ashish Vaswani, Noam Shazeer]
+  year: 2017
+  identifier: { kind: arxiv, value: "1706.03762" }
+  checked: { status: resolved, method: arxiv-api, date: 2026-12-02, metadata: equivalent }

@@ -12,7 +12,7 @@ function content({ contributions = [], watchlist = [] } = {}) {
 
 test("deriveWatchlist resolves resulting_contribution and sorts tested<claimed<watching", () => {
   const rows = deriveWatchlist(content({
-    contributions: [{ id: "reranker", title: "Reranker", status: "published", authors: [] }],
+    contributions: [{ id: "reranker", title: "Reranker", lifecycle: "published", authors: [] }],
     watchlist: [
       { id: "b-watch", title: "B", source_url: "https://x/1", added_by: { name: "N", team: "t" }, status: "watching" },
       { id: "a-test", title: "A", source_url: "https://x/2", added_by: { name: "N", team: "t" }, status: "tested",

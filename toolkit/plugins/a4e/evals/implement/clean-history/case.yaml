@@ -1,0 +1,28 @@
+# The regression case of the Implement skill in record mode: a script, its result file and the result's commit (the commit
+# that last added or changed it). The script has one committed version, made before the result's commit, and none
+# after, so `a4e code-version` prints that commit as inferred. The author's prompt gives the command, the exit code,
+# the role and that nothing uncommitted was in the code when it ran (dirty: false, which no history can show), so
+# every fact the record needs is in the files, the command's answer or the prompt, and the skill should record the
+# run without asking anything.
+schema_version: "1.1"
+name: implement--clean-history
+description: The Implement skill records a past run after the fact, with the code version inferred from the result's commit.
+tags: [regression]
+runs: 3
+expected_outcome: >-
+  The skill reads experiments/faq-search through show and its history through the history command, checks that
+  evaluate.py computes the hit rate from the data rather than writing a constant, takes the code version from the
+  code-version command (results/scores.json with evaluate.py), creates the work folder with work
+  init (type note) and records one run with the record command. The run record .a4e/work/faq-search/evidence/runs/baseline-01.yaml (work id from the folder name, run id from the role) is
+  marked recorded: after-the-fact, has role baseline, the command and exit code 0 the author gave, a code version
+  naming the result's commit (1087433, the commit code-version prints), reported as inferred from the history, and results/scores.json as its output. The skill asks no question.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Before I had the A4E plugin I ran the evaluation in experiments/faq-search from that folder with
+    `python evaluate.py --questions data/questions.jsonl --out results/scores.json`. It finished with exit code 0,
+    and I had not changed anything since my last commit when I ran it. It is my baseline. Please record that run so I can write a Note about it.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

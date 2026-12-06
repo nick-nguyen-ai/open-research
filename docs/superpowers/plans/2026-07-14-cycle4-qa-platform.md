@@ -4,7 +4,7 @@
 
 **Goal:** Ship (M7) a **corpus Q&A stack** — a pure BM25 index (`bm25.mjs`), a build step that publishes `site/public/qa-index.json`, and a zero-dependency **MCP server** (hand-rolled JSON-RPC over stdio) exposing `openresearch_search` / `openresearch_answer` — plus the two read→implement→evidence skills (`try-this-paper`, `write-replication`) and the plugin version bump to `0.4.0`. Ship (M8) the platform-completeness surface: a **watchlist** (schema + loader + crossref + page + seeds), a real **benchmark registry** page fed by a new `benchmarks.json` derive emission, a config-gated **discussions** stub on contribution pages, and a **weekly digest** (`build-digest.mjs` → `digest.json` + `/digest` page). Everything is additive over the frozen CP-A/CP-B/CP-C contracts and freezes at **CP-D**.
 
-**Architecture:** Purely additive. `site/src/lib/bm25.mjs` is a pure, zero-dep lexical index behind the frozen `buildIndex(corpus)` + `search(index, query, k)` seam (CBA swaps Bedrock embeddings behind the same `search` signature). `site/scripts/build-index.mjs` chunks published contributions (one chunk per H2 section + a frontmatter summary chunk) via the validator loader and writes `site/public/qa-index.json`, wired into the site `build` script **before** `astro build` so the artifact lands in `public/` (published raw with the site). `toolkit/plugins/openresearch/mcp/server.mjs` is a hand-rolled JSON-RPC 2.0 stdio server (initialize / tools/list / tools/call) that loads the built index, falling back to an in-memory build from `content/` in a repo checkout (dev mode). The validator gains one auto-loaded schema (`watchlist`) and a `content.watchlist[]` loader array with crossref coverage. `site/scripts/derive.mjs` gains two additive emissions, `watchlist.json` and `benchmarks.json` (new functions `deriveWatchlist`/`deriveBenchmarks`; existing `derive()` outputs byte-identical). `site/scripts/build-digest.mjs` is a new script emitting `site/src/data/digest.json`. Four placeholder/new pages (`/watchlist`, `/benchmarks` real, `/digest`) and one config-gated component (`Discussions.astro`) render the derived data. The masthead nav stays frozen at four items + search; watchlist/digest reach the reader via `/benchmarks` and the footer. No new dependencies anywhere; the MCP server is hand-rolled.
+**Architecture:** Purely additive. `site/src/lib/bm25.mjs` is a pure, zero-dep lexical index behind the frozen `buildIndex(corpus)` + `search(index, query, k)` seam (the organisation swaps Bedrock embeddings behind the same `search` signature). `site/scripts/build-index.mjs` chunks published contributions (one chunk per H2 section + a frontmatter summary chunk) via the validator loader and writes `site/public/qa-index.json`, wired into the site `build` script **before** `astro build` so the artifact lands in `public/` (published raw with the site). `toolkit/plugins/openresearch/mcp/server.mjs` is a hand-rolled JSON-RPC 2.0 stdio server (initialize / tools/list / tools/call) that loads the built index, falling back to an in-memory build from `content/` in a repo checkout (dev mode). The validator gains one auto-loaded schema (`watchlist`) and a `content.watchlist[]` loader array with crossref coverage. `site/scripts/derive.mjs` gains two additive emissions, `watchlist.json` and `benchmarks.json` (new functions `deriveWatchlist`/`deriveBenchmarks`; existing `derive()` outputs byte-identical). `site/scripts/build-digest.mjs` is a new script emitting `site/src/data/digest.json`. Four placeholder/new pages (`/watchlist`, `/benchmarks` real, `/digest`) and one config-gated component (`Discussions.astro`) render the derived data. The masthead nav stays frozen at four items + search; watchlist/digest reach the reader via `/benchmarks` and the footer. No new dependencies anywhere; the MCP server is hand-rolled.
 
 **Tech Stack:** Node ≥20, pure ESM, no TypeScript; `node:test`; Astro ^5 + Tailwind ^4 (site, unchanged deps); the validator (`@openresearch/validator`); `gray-matter` + `yaml` (already vendored). **No new dependencies anywhere** — the MCP server is hand-rolled JSON-RPC over stdio using only `node:*` built-ins.
 
@@ -100,7 +100,7 @@ CONTRACTS.md                                                # CP-D section fille
 
 ### Task 1: `bm25.mjs` — pure lexical index (`tokenize` / `buildIndex` / `search`)
 
-**This is a transcription task.** TDD in the `site` workspace: write the test first, watch it fail, then add the module. `bm25.mjs` is pure (zero IO, zero deps) so it is trivially testable and is the search seam CBA swaps Bedrock behind.
+**This is a transcription task.** TDD in the `site` workspace: write the test first, watch it fail, then add the module. `bm25.mjs` is pure (zero IO, zero deps) so it is trivially testable and is the search seam the organisation swaps Bedrock behind.
 
 **Files:**
 - Create branch (Step 0): `c4-qa-platform`
@@ -195,7 +195,7 @@ Create `site/src/lib/bm25.mjs` (verbatim):
 
 ```js
 // BM25 lexical index — pure functions, zero dependencies. The Q&A search seam.
-// buildIndex(corpus) + search(index, query, k) freeze at CP-D; CBA swaps Bedrock
+// buildIndex(corpus) + search(index, query, k) freeze at CP-D; the organisation swaps Bedrock
 // embeddings behind the same search(index, query, k) signature.
 
 const STOPWORDS = new Set(
@@ -2569,7 +2569,7 @@ In `CONTRACTS.md`, **remove** the `- **CP-D (M7+M8):** …` bullet from the "## 
 | Contract | Definition lives at | Notes |
 |---|---|---|
 | Corpus index artifact | `site/scripts/build-index.mjs` → `site/public/qa-index.json` | `{ chunks:[{id,slug,tier,section,text,tokens}], model:{df,avgdl,docs,N} }`; one Summary chunk per published contribution + one per H2 section; published raw with the site |
-| BM25 search seam | `site/src/lib/bm25.mjs` | `buildIndex(corpus)` + `search(index, query, k)` (pure, zero-dep); CBA swaps Bedrock embeddings behind the same `search(index, query, k)` signature |
+| BM25 search seam | `site/src/lib/bm25.mjs` | `buildIndex(corpus)` + `search(index, query, k)` (pure, zero-dep); the organisation swaps Bedrock embeddings behind the same `search(index, query, k)` signature |
 | Q&A MCP tools | `toolkit/plugins/openresearch/mcp/server.mjs` | stdio JSON-RPC 2.0 (initialize / notifications/initialized / tools/list / tools/call, newline-delimited). Tools: `openresearch_search {query, k?}` → `{content,structuredContent{query,results[]}}`; `openresearch_answer {question}` → `{content,structuredContent{question,chunks[],citations[]}}`. Server never calls an LLM |
 | Watchlist YAML shape | `content/schemas/watchlist.schema.json` | `{ id, title, source_url, venue?, added_by{person}, status(watching\|claimed\|tested), claimed_by{person}?, resulting_contribution? }`; crossref: `resulting_contribution` resolves when present |
 | Loader watchlist array | `@openresearch/validator/load` → `loadContent(root)` | Return object gains `watchlist:[{file,data}]` (additive); existing keys unchanged |

@@ -1,0 +1,10 @@
+branch: main
+commits:
+  - message: Add the intent classifier script
+    files:
+      - experiments/intent-classifier/README.md
+      - experiments/intent-classifier/classify.py
+  - message: First run on the 300-message test set
+    files:
+      - experiments/intent-classifier/results/run-config.json
+      - experiments/intent-classifier/results/metrics.json

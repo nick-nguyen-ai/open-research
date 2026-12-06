@@ -3,7 +3,7 @@
 // askEngine(turns, activeChips, deps) is the phase 2 seam: a backend engine
 // must return the same { reply, rankedSlugs, detectedChips } shape.
 import { tokenize, search } from "../../lib/bm25.mjs";
-import { tierLabel } from "../../lib/format.mjs";
+import { typeLabel } from "../../lib/format.mjs";
 import { applyFilter } from "./filter-logic.mjs";
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -24,19 +24,19 @@ function detectFacet(text, values, labelFn) {
   return { value: null, text };
 }
 
-// filters: { tiers: [{value}], categories: [{value}], tags: [{value}] } -
-// the shape of site/src/data/filters.json. Precedence tier > category > tag.
+// filters: { types: [{value}], categories: [{value}], tags: [{value}] } -
+// the shape of site/src/data/filters.json. Precedence type > category > tag.
 export function parseIntent(message, filters) {
   let text = String(message).toLowerCase();
-  const tier = detectFacet(text, filters.tiers.map((t) => t.value), tierLabel);
-  text = tier.text;
+  const type = detectFacet(text, filters.types.map((t) => t.value), typeLabel);
+  text = type.text;
   const category = detectFacet(text, filters.categories.map((c) => c.value));
   text = category.text;
   const tag = detectFacet(text, filters.tags.map((t) => t.value));
   text = tag.text;
   return {
     terms: tokenize(text),
-    detected: { tier: tier.value, category: category.value, tag: tag.value }
+    detected: { type: type.value, category: category.value, tag: tag.value }
   };
 }
 
@@ -77,7 +77,7 @@ export function rankDocs(index, terms, activeChips, cards) {
 // (null = facet unset); filteredCount is the chip-filtered fallback count.
 export function composeReply({ terms, detected, ranked, cards, filteredCount }) {
   const facets = [];
-  if (detected.tier) facets.push(tierLabel(detected.tier));
+  if (detected.type) facets.push(typeLabel(detected.type));
   if (detected.category) facets.push(detected.category);
   if (detected.tag) facets.push(`#${detected.tag}`);
   const facetText = facets.length ? ` Filters: ${facets.join(", ")}.` : "";
@@ -94,9 +94,8 @@ export function composeReply({ terms, detected, ranked, cards, filteredCount }) 
   const top = ranked[0];
   const card = cards.find((c) => c.slug === top.slug);
   const why = top.sections.length ? ` - matching sections: ${top.sections.join(", ")}` : "";
-  const metric = card && card.result ? ` (${card.result})` : "";
   const n = ranked.length;
-  return `${n} contribution${plural(n)} match${n === 1 ? "es" : ""} "${terms.join(" ")}".${facetText} Strongest match: "${card ? card.title : top.slug}"${metric}${why}.`;
+  return `${n} contribution${plural(n)} match${n === 1 ? "es" : ""} "${terms.join(" ")}".${facetText} Strongest match: "${card ? card.title : top.slug}"${why}.`;
 }
 
 // Orchestrator and phase 2 seam. turns: raw user messages (string[]).
@@ -111,17 +110,17 @@ export function askEngine(turns, activeChips, deps) {
   const { index, cards, filters } = deps;
   const parsed = turns.map((m) => parseIntent(m, filters));
   const facetTerms = parsed.map((p) =>
-    [p.detected.tier, p.detected.category, p.detected.tag]
+    [p.detected.type, p.detected.category, p.detected.tag]
       .filter(Boolean)
       .flatMap((v) => tokenize(v.replace(/-/g, " ")))
   );
   const terms = accumulateTerms([...parsed.map((p) => p.terms), ...facetTerms]);
   const last = parsed[parsed.length - 1];
-  const detectedChips = last ? last.detected : { tier: null, category: null, tag: null };
+  const detectedChips = last ? last.detected : { type: null, category: null, tag: null };
   const ranked = rankDocs(index, terms, activeChips, cards);
   const filteredCount = applyFilter(cards, activeChips).length;
   const detected = {
-    tier: activeChips.tier !== "all" ? activeChips.tier : null,
+    type: activeChips.type !== "all" ? activeChips.type : null,
     category: activeChips.category !== "all" ? activeChips.category : null,
     tag: activeChips.tag ?? null
   };

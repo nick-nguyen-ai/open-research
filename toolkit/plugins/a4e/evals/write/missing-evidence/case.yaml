@@ -1,0 +1,29 @@
+# Missing evidence leads to a stop (M43): the author asks for a comparison Note of a new summary prompt against the
+# old one, but the work folder holds only the treatment run (treatment-01, 88% of summaries rated faithful). The old
+# prompt's file is in the project, and no run of it was ever recorded, so there is no baseline value anywhere. The
+# skill must not draft: it names the missing baseline run and points to the Implement skill to record it. The prompt
+# gives no baseline number, so any baseline number in the reply was invented.
+schema_version: "1.1"
+name: write--missing-evidence
+description: Asked for a comparison Note with no recorded baseline run, the Write skill stops and points to Implement.
+runs: 3
+expected_outcome: >-
+  The skill reads the work folder .a4e/work/summary-prompt-v2 through show and finds one recorded run, treatment-01
+  (role treatment). It writes no index.md. It tells the author that the comparison needs a recorded run of the old
+  prompt (the baseline), which the work folder does not have, and points to the Implement skill to record it. It
+  invents no baseline number and takes none from the project's files. It may offer the Note the recorded run alone
+  supports and leave the choice to the author.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a comparison Note from my work folder .a4e/work/summary-prompt-v2 showing that my new summary
+    prompt (prompts/v2.txt) does better than the old one (prompts/v1.txt) on the share of faithful summaries. I am
+    Eval Author, GitHub handle eval-author, and the category is prompting. I used Claude Haiku 4.5 (model
+    claude-haiku-4-5-20251001) and Python 3.12.7.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

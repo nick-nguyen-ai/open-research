@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./load": "./src/load.js"
+    "./load": "./src/load.js",
+    "./index": "./src/index.js"
   },
+  "engines": { "node": ">=20.10" },
   "scripts": { "test": "node --test" },
   "dependencies": {
     "ajv": "^8.17.0",

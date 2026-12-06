@@ -1,0 +1,36 @@
+content/**/*.md text eol=lf
+content/**/*.txt text eol=lf
+content/**/*.yaml text eol=lf
+content/**/*.yml text eol=lf
+content/**/*.json text eol=lf
+content/**/*.jsonl text eol=lf
+content/**/*.csv text eol=lf
+content/**/*.tsv text eol=lf
+content/**/*.py text eol=lf
+content/**/*.js text eol=lf
+content/**/*.mjs text eol=lf
+content/**/*.ts text eol=lf
+content/**/*.sh text eol=lf
+content/**/*.sql text eol=lf
+content/**/*.r text eol=lf
+content/**/*.toml text eol=lf
+content/**/*.ini text eol=lf
+content/**/*.cfg text eol=lf
+content/**/*.patch text eol=lf
+content/**/*.lock text eol=lf
+content/**/Dockerfile text eol=lf
+content/**/Makefile text eol=lf
+content/**/Containerfile text eol=lf
+content/**/Pipfile text eol=lf
+content/**/go.sum text eol=lf
+content/**/go.mod text eol=lf
+content/**/*.png binary
+content/**/*.jpg binary
+content/**/*.jpeg binary
+content/**/*.gif binary
+content/**/*.webp binary
+toolkit/plugins/a4e/checks/a4e-checks.mjs text eol=lf
+toolkit/plugins/a4e/bin/a4e.mjs text eol=lf
+toolkit/plugins/a4e/evals/**/input/** -text
+toolkit/plugins/a4e/evals/**/setup.sh text eol=lf
+toolkit/plugins/a4e/evals/attempts.csv text eol=lf

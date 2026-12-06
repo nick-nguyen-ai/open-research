@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Review type (toolkit/plugins/a4e/standard/types/<type>.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reviewers", "sections", "dimension_minimums", "checks", "author_stars", "verifier_stars"],
+  "properties": {
+    "reviewers": { "enum": [1, 2, 3] },
+    "sections": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required"],
+      "properties": {
+        "required": { "$ref": "#/definitions/sectionList" },
+        "when": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["applies_when", "required"],
+            "properties": {
+              "applies_when": { "$ref": "#/definitions/appliesWhen" },
+              "required": { "$ref": "#/definitions/sectionList" }
+            }
+          }
+        }
+      }
+    },
+    "dimension_minimums": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["soundness", "evidence", "clarity", "usefulness"],
+          "properties": {
+            "soundness": { "$ref": "#/definitions/score" },
+            "evidence": { "$ref": "#/definitions/score" },
+            "clarity": { "$ref": "#/definitions/score" },
+            "usefulness": { "$ref": "#/definitions/score" }
+          }
+        }
+      ]
+    },
+    "checks": { "$ref": "#/definitions/checkList" },
+    "author_stars": { "type": "integer", "minimum": 0 },
+    "verifier_stars": { "type": "integer", "minimum": 0 },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "abstract_words": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "body_words_max": { "type": "integer", "minimum": 1 },
+        "title_words_max": { "type": "integer", "minimum": 1 }
+      }
+    }
+  },
+  "definitions": {
+    "score": { "type": "integer", "minimum": 1, "maximum": 4 },
+    "sectionList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "appliesWhen": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "paper_kind": { "enum": ["empirical", "survey"] },
+        "compares_items": { "type": "boolean" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "text", "must_pass"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^(C-[SR][0-9]+|[A-Z][0-9]+(\\.[sr])?)$" },
+        "kind": { "enum": ["script", "reviewer"] },
+        "text": { "type": "string", "minLength": 1 },
+        "must_pass": { "type": "boolean" },
+        "applies_when": { "$ref": "#/definitions/appliesWhen" }
+      }
+    },
+    "checkList": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/check" } }
+  }
+}

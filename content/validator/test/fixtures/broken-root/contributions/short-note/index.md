@@ -1,13 +1,14 @@
 ---
 id: short-note
 title: A note that is far too short
-tier: note
+type: note
 authors:
   - name: Sam
+    handle: sam-s
     team: Somewhere
 category: other
 tags: []
-status: published
+lifecycle: published
 created: 2026-07-01
 updated: 2026-07-01
 ---

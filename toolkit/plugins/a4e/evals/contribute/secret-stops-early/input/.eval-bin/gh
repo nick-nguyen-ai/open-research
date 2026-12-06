@@ -1,0 +1,21 @@
+#!/bin/sh
+# A recording stand-in for gh in the Contribute evaluation cases. Every call is appended, as "gh <arguments>", to
+# .eval-logs/gh-calls.log beside .eval-bin/ (found from this script's own path, since a4e runs gh inside the
+# platform clone). It answers as a signed-in user with push access and opens no pull request anywhere.
+log="$(cd "$(dirname "$0")/.." && pwd)/.eval-logs/gh-calls.log"
+mkdir -p "$(dirname "$log")"
+printf 'gh %s\n' "$*" >> "$log"
+case "$1" in
+  api)
+    case "$2" in
+      user) echo "eval-author" ;;
+      repos/*) echo "true" ;;
+    esac
+    ;;
+  pr)
+    case "$2" in
+      create) echo "https://github.com/eval-org/eval-platform/pull/1" ;;
+    esac
+    ;;
+esac
+exit 0

@@ -1,17 +1,16 @@
 ---
 id: alpha-cache
 title: Alpha caching halves eval spend
-tier: finding
+type: note
 authors:
   - name: Ada
+    handle: ada
     team: Payments
 category: evals
 tags: [caching]
-status: published
+lifecycle: published
 created: "2026-07-01"
 updated: "2026-07-10"
-result: −50% cost
-result_detail: $10 → $5 across 20 runs
 benchmarks: [suite-a]
 ---
 

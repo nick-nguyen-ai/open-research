@@ -1,0 +1,11 @@
+id: baseline-01
+recorded: after-the-fact
+role: baseline
+observed:
+  outputs:
+    - path: results/baseline-01/v1.json
+      sha256: 5854c634d782b43aad21438a112ac9cd231f9c10e27de723f47b9e3bf5a94e7d
+  recorded_at: 2026-12-03T05:17:31.820Z
+supplied:
+  command: python route.py --prompt prompts/v1.txt --tickets data/tickets.jsonl --out results/v1.json
+  exit_code: 0

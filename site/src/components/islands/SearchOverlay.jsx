@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { excerptParts } from "../../lib/excerpt.mjs";
 
 export default function SearchOverlay() {
   const [open, setOpen] = useState(false);
@@ -20,7 +21,7 @@ export default function SearchOverlay() {
         const n = Object.values(entry.languages ?? {}).reduce((sum, l) => sum + (l.page_count ?? 0), 0);
         setIndexed(n);
       })
-      .catch(() => {}); // dev server: entry json only exists after a full build — omit the count line
+      .catch(() => {}); // dev server: entry json only exists after a full build - omit the count line
     try {
       const pf = await import(/* @vite-ignore */ "/pagefind/pagefind.js");
       await pf.init();
@@ -98,15 +99,15 @@ export default function SearchOverlay() {
           <button className="kbd" type="button" onClick={() => setOpen(false)}>esc</button>
         </div>
         {status === "unavailable" && (
-          <p className="smsg">Search index not built — run <code>npm run build -w site</code> and serve <code>dist/</code>.</p>
+          <p className="smsg">Search index not built - run <code>npm run build -w site</code> and serve <code>dist/</code>.</p>
         )}
         <div id="sh-listbox" role="listbox" ref={listRef}>
           {results.map((r, i) => (
             <a key={r.url} id={"sh-" + i} role="option" aria-selected={i === active}
                className={i === active ? "shit sh-active" : "shit"} href={r.url}
                onMouseEnter={() => setActive(i)}>
-              <h4 dangerouslySetInnerHTML={{ __html: r.excerpt }} />
-              <div className="sm">{r.meta?.tier ?? ""} {r.meta?.category ? `· ${r.meta.category}` : ""} {r.meta?.evidence ? `· ${r.meta.evidence}` : ""}</div>
+              <h4>{excerptParts(r.excerpt).map((p, j) => (p.mark ? <mark key={j}>{p.text}</mark> : <Fragment key={j}>{p.text}</Fragment>))}</h4>
+              <div className="sm">{r.meta?.type ?? ""} {r.meta?.category ? `· ${r.meta.category}` : ""} {r.meta?.evidence ? `· ${r.meta.evidence}` : ""}</div>
             </a>
           ))}
         </div>

@@ -1,0 +1,20 @@
+{"id":"T-101","subject":"Charged twice for one order","queue":"billing"}
+{"id":"T-102","subject":"Invoice shows the wrong VAT rate","queue":"billing"}
+{"id":"T-103","subject":"Refund not on my card statement","queue":"billing"}
+{"id":"T-104","subject":"Promo code was not applied","queue":"billing"}
+{"id":"T-105","subject":"Payment declined but money taken","queue":"billing"}
+{"id":"T-106","subject":"Parcel stuck in transit","queue":"shipping"}
+{"id":"T-107","subject":"Tracking number does not work","queue":"shipping"}
+{"id":"T-108","subject":"Delivered to the wrong address","queue":"shipping"}
+{"id":"T-109","subject":"Order split into two parcels","queue":"shipping"}
+{"id":"T-110","subject":"Courier left no delivery note","queue":"shipping"}
+{"id":"T-111","subject":"How do I return a broken kettle","queue":"returns"}
+{"id":"T-112","subject":"Return label will not print","queue":"returns"}
+{"id":"T-113","subject":"Exchange a jacket for a larger size","queue":"returns"}
+{"id":"T-114","subject":"Return window for sale items","queue":"returns"}
+{"id":"T-115","subject":"Item arrived damaged, want to send it back","queue":"returns"}
+{"id":"T-116","subject":"Cannot reset my password","queue":"account"}
+{"id":"T-117","subject":"Change the e-mail on my account","queue":"account"}
+{"id":"T-118","subject":"Two-factor code never arrives","queue":"account"}
+{"id":"T-119","subject":"Close my account","queue":"account"}
+{"id":"T-120","subject":"Merge two accounts","queue":"account"}
