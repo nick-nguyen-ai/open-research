@@ -403,6 +403,22 @@ test("a4e review prepare and evaluate prepare print the status object and exit 0
   assert.equal(cached.code, 0, cached.err);
   assert.equal(cached.json.status, "cached");
   assert.equal(cached.json.handle_from, "--handle");
+
+  // --short: the same status object with the scorecard cut to the fields the skills read, under the same names.
+  const short = a4e(["review", "prepare", dir, "--handle", HANDLE, "--short"], home);
+  assert.equal(short.code, 0, short.err);
+  const full = cached.json.scorecard;
+  assert.deepEqual(Object.keys(short.json).sort(), Object.keys(cached.json).sort());
+  assert.deepEqual(short.json.scorecard, {
+    round: full.round, decision: full.decision, failed: full.failed,
+    combined: { dimensions: full.combined.dimensions },
+    reviewer_version: { claude_code_version: full.reviewer_version.claude_code_version },
+    fingerprint: full.fingerprint,
+    reviewers: full.reviewers.map((r) => ({ n: r.n, summary: r.summary, dimensions: r.dimensions }))
+  });
+  assert.ok(!Object.hasOwn(short.json.scorecard, "manifest"), "no manifest");
+  assert.ok(!Object.hasOwn(short.json.scorecard.reviewers[0], "checks"), "no answer to every check");
+  assert.equal(a4e(["evaluate", "prepare", dir, "--handle", HANDLE, "--short"], home).code, 2, "--short is the review's only");
 });
 
 test("a4e review prepare exits 1 for script findings and an unavailable type, 2 for usage errors", () => {

@@ -535,6 +535,24 @@ test("a4e review finish exits 1 when the decision is fail and prints the scoreca
   assert.ok(existsSync(join(dir, "reviews", "round-01.json")));
 });
 
+test("a4e review finish --short prints the scorecard cut to the fields the skills read, and writes the round file whole", async () => {
+  const { dir, home } = setup();
+  const r = await prep({ dir, home });
+  const res = a4e(["review", "finish", "--session", r.sessionId, "--output", outputFile(output(home, r.sessionId, { failing: ["N1.r"] })), "--short"], home);
+  assert.equal(res.code, 1, res.err);
+  const written = JSON.parse(readFileSync(join(dir, "reviews", "round-01.json"), "utf8"));
+  assert.ok(Object.hasOwn(written, "manifest") && Object.hasOwn(written.reviewers[0], "checks"), "the round file is the whole scorecard");
+  assert.deepEqual(Object.keys(res.json), ["mode", "scorecard", "file"]);
+  assert.deepEqual(res.json.scorecard, {
+    round: 1, decision: "fail", failed: written.failed,
+    combined: { dimensions: written.combined.dimensions },
+    reviewer_version: { claude_code_version: written.reviewer_version.claude_code_version },
+    fingerprint: written.fingerprint,
+    reviewers: written.reviewers.map((x) => ({ n: x.n, summary: x.summary, dimensions: x.dimensions }))
+  });
+  assert.deepEqual(res.json.scorecard.failed.map((f) => f.id), ["N1.r"]);
+});
+
 test("a4e evaluate finish prints the findings with ready and exits 0 when ready, 1 when not", async () => {
   const { dir, home } = setup();
   const ready = await prep({ dir, home, mode: "evaluator" });
