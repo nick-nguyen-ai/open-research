@@ -1232,3 +1232,17 @@ The bundle is unchanged.
 **Porting steps:** copy the files.
 
 **Check:** `npm test` passes.
+
+## 2026-12-07 - Stage 2 review carries: the evaluation runner grants mkdir and cp, retired wording, Tutorial wording in the skills
+**What and why:** the last three carried items of the Stage 2 whole-branch review (N1, N2, M6), fixed before the Stage 2 boundary. No change under `standard/`, so no release.
+- **`evals/eval.mjs` (N1).** `ALLOW_TOOLS`, the `--allow-tools` list `eval.mjs` passes to `claude plugin eval`, gains `Bash(mkdir:*)` and `Bash(cp:*)`, which the `implement/clean-run` case lists for its byte copies. A tool is available in a run only when the case lists it and the operator grants it, so without them that case could never pass. `evals/README.md` shows the same command line. A new test in `test/evals.test.js` checks that every tool any case lists is in `ALLOW_TOOLS`, and that the README's command line grants exactly `ALLOW_TOOLS`.
+- **Retired wording (N2).** `skills/implement/references/clean-run.md` section 1 now says "the reviewer checks that install under U2". **Correction to the entry "Stage 2 review fixes: submit keeps ignored files, ..." above:** its `clean-run.md` bullet on `uv.lock` describes the old wording, "a reviewer judges it under U2"; read it as "the reviewer checks it under U2". The same sweep replaced the verb in `skills/contribute/SKILL.md` step 3 ("step 4 checks it"), `skills/read/references/brief-format.md` ("what the brief does not assess"), and the `evals/README.md` text on `llm` graders ("grades", "the grading model").
+- **Tutorial wording (M6).** The skills said a Note where a Tutorial now applies too. The Contribute description says "a Note or a Tutorial". The Review description says "a contribution (a Note or a Tutorial)". Review's dimension scores do not decide the round for a Note or a Tutorial, and `needs-editor` cannot happen while both have one reviewer. Implement's closing message points to `record-mode.md` for the contribution's type. Write says a Note and a Tutorial have no dimension minimums.
+
+**Contracts affected:** `ALLOW_TOOLS` exported by `evals/eval.mjs` (the `claude plugin eval` argument list); the Contribute and Review skill descriptions.
+**Files:** `toolkit/plugins/a4e/evals/{eval.mjs,README.md}`, `toolkit/plugins/a4e/test/{evals,read-skill,write-evals}.test.js`, `toolkit/plugins/a4e/skills/{contribute/SKILL.md,review/SKILL.md,implement/SKILL.md,write/SKILL.md,implement/references/clean-run.md,read/references/brief-format.md}`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Add every tool your cases list to your runner's `--allow-tools` list, and keep the test that compares them.
+2. Copy the skill texts.
+
+**Check:** `npm test` passes, including "every tool any case lists in execution.allowed_tools is in ALLOW_TOOLS, and the README's command line grants exactly ALLOW_TOOLS" in `toolkit/plugins/a4e/test/evals.test.js`.

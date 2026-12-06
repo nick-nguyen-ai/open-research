@@ -83,4 +83,4 @@ Write `None found.` when there are none.
 
 ### Not covered
 
-Start with what was read: the files read through `show`, by name or pattern, so the brief's scope is plain. Then say what the brief did not look at, and why, so that a reader does not take silence for absence: folders outside the ones named, files skipped as not relevant (name them or the pattern), files whose content `show` did not print (images, binary data), and history the brief did not examine. Also state what the brief does not judge: it records what the files hold, not whether the results support any claim.
+Start with what was read: the files read through `show`, by name or pattern, so the brief's scope is plain. Then say what the brief did not look at, and why, so that a reader does not take silence for absence: folders outside the ones named, files skipped as not relevant (name them or the pattern), files whose content `show` did not print (images, binary data), and history the brief did not examine. Also state what the brief does not assess: it records what the files hold, not whether the results support any claim.

@@ -109,6 +109,6 @@ In a few plain sentences:
 
 - where the record is, and which facts came from the files and the history and which from them, including that a code version taken from the history was inferred, not observed;
 - each field recorded as `unknown`, each optional field left out, and why;
-- what the record can and cannot back, as `references/record-mode.md` says for a Note;
+- what the record can and cannot back, as `references/record-mode.md` says for the contribution's type;
 - each result you did not record, and why (a hard-coded value, a result older than the code version in question, a refused file);
-- the next step: once the runs are recorded, `a4e:write` can draft the Note from them.
+- the next step: once the runs are recorded, `a4e:write` can draft the contribution from them.

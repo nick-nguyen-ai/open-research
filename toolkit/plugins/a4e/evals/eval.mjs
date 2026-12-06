@@ -28,7 +28,7 @@ const REPO_ROOT = resolve(PLUGIN_DIR, "..", "..", "..");
 export const PLUGIN_TARGET = "toolkit/plugins/a4e";
 // Verified on 2026-12-03 with Claude Code 2.1.331: on native Windows every case that grants a shell tool is refused.
 export const WINDOWS_MESSAGE = "claude plugin eval cannot run these cases on native Windows: Claude Code 2.1.331 refuses any case that grants a shell tool there, because the Windows sandbox is not active (\"Refusing to start without a working sandbox\"), and every skill case grants Bash(node:*); run this in Linux, macOS or WSL with the sandbox backend";
-export const ALLOW_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(node:*)", "Bash(git:*)", "Bash(gh:*)"];
+export const ALLOW_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(node:*)", "Bash(git:*)", "Bash(gh:*)", "Bash(mkdir:*)", "Bash(cp:*)"];
 export const ATTEMPTS_HEADER = "date,plugin_version,git_commit,skill,case,runs,score,passed,ablation_delta";
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 const USAGE = "usage: npm run eval -- <skill> [case] [--runs <n>] [--ablation none|with-without]\n";

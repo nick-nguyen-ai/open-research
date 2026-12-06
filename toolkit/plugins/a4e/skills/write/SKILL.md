@@ -197,7 +197,7 @@ In every other round, compare it with the kept round, and give the kept round's 
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" revision --work-dir <work-folder> --before <kept>/evaluation.json --snapshot <kept-snapshot> --after <round>/evaluation.json
 ```
 
-It checks that each record names this work folder, its type and the plugin's standard, and that `--after` is of the folder exactly as it is now. With `--before` it prints `keep: <reason>` or `discard: <reason>` (step 7). Every answer says `the draft that stands is ...`. When files outside the draft (runs, results, figures, other evidence) differ between `--before` and `--after`, it prints instead `evidence changed since the kept round: ...` and one `next: ...` line, and keeps, discards and restores nothing. Otherwise it then prints `ready`, or `not ready: <n> item(s) missing` with one `missing: <id> (<kind>): <fix>` line per item. It reads the must-pass checks and the type's configuration from the standard, so a low dimension score blocks only a type with dimension minimums; a Note has none.
+It checks that each record names this work folder, its type and the plugin's standard, and that `--after` is of the folder exactly as it is now. With `--before` it prints `keep: <reason>` or `discard: <reason>` (step 7). Every answer says `the draft that stands is ...`. When files outside the draft (runs, results, figures, other evidence) differ between `--before` and `--after`, it prints instead `evidence changed since the kept round: ...` and one `next: ...` line, and keeps, discards and restores nothing. Otherwise it then prints `ready`, or `not ready: <n> item(s) missing` with one `missing: <id> (<kind>): <fix>` line per item. It reads the must-pass checks and the type's configuration from the standard, so a low dimension score blocks only a type with dimension minimums; a Note and a Tutorial have none.
 
 Exit 0 is any of these answers. Exit 1 means the safety scan flagged a path you gave, or `--snapshot` is another work folder's: check the paths. Exit 2 means a record is not of this draft and this standard (the folder changed after the round, another work folder, another type, another standard, a record with checks missing, a record saved by an earlier version), the work folder cannot be fingerprinted, or `--snapshot` does not hold the draft `--before` evaluated. The line says which and names the next step:
 
@@ -263,7 +263,7 @@ Add in one clause why you stopped (round 3 reached, only new evidence would help
 When the draft is ready, say in plain words:
 
 - the Evaluator found every script check and every must-pass reviewer check passing. This is the author's own checker: the draft has not been reviewed and is not published;
-- the dimension scores and the Evaluator's summary, briefly, from the round's `evaluation.json` (for a Note the scores are advice, not a condition);
+- the dimension scores and the Evaluator's summary, briefly, from the round's `evaluation.json` (for a Note or a Tutorial the scores are advice, not a condition);
 - each reference that is not `resolved` with `equivalent`, and what that means for the reader;
 - any claim you narrowed, and why;
 - the next step: run `a4e:review` in a new session, which writes the round's scorecard, then `a4e:contribute` to submit.

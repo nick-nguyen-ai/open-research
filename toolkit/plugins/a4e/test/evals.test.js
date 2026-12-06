@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { ConfigError, a4eHome, checkDeployment, defaultExec, deploymentFile, ghCommand, loadDeployment, readConfig, resolveHandle } from "../lib/config.mjs";
 import { ScaffoldError, buildSetup, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
-import { ATTEMPTS_HEADER, WINDOWS_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
+import { ALLOW_TOOLS, ATTEMPTS_HEADER, WINDOWS_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const EVALS = join(PLUGIN, "evals");
@@ -587,7 +587,7 @@ test("eval.mjs builds the claude invocation as an argument array with --scaffold
     assert.deepEqual(args, [
       "plugin", "eval", "toolkit/plugins/a4e", "--case", "skill-a--*", "--scaffold",
       "--no-publish", "--json", json, "--ablation", "none", "--trust-plugin",
-      "--allow-tools", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(node:*)", "Bash(git:*)", "Bash(gh:*)"
+      "--allow-tools", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(node:*)", "Bash(git:*)", "Bash(gh:*)", "Bash(mkdir:*)", "Bash(cp:*)"
     ]);
     assert.ok(!existsSync(dirname(json)), "the temp result folder is removed");
   } finally {
@@ -991,6 +991,28 @@ test("the README states the verified Windows refusal, the PowerShell bash.exe fa
   assert.ok(readme.includes("Read's cases are the ones that can run"), "which cases can run");
   assert.ok(!readme.includes("scaffold-ran-here` grader"), "the probe's file_exists grader on a fixture is gone");
   assert.match(readme, /\| 33 \(Write skill\) \| `npm run eval -- write` \|/);
+});
+
+// A tool a case lists is available in a run only when the operator grants it too (README, "case.yaml"), so a tool
+// missing from eval.mjs's --allow-tools list would leave that case unable to pass for a reason no grader names.
+test("every tool any case lists in execution.allowed_tools is in ALLOW_TOOLS, and the README's command line grants exactly ALLOW_TOOLS", () => {
+  const granted = new Set(ALLOW_TOOLS);
+  const missing = [];
+  let listed = 0;
+  for (const dir of findCases(EVALS)) {
+    const doc = parseYaml(readFileSync(join(dir, "case.yaml"), "utf8"));
+    for (const tool of doc.execution?.allowed_tools ?? []) {
+      listed += 1;
+      if (!granted.has(tool)) missing.push(`${relative(EVALS, dir).replaceAll("\\", "/")}: ${tool}`);
+    }
+  }
+  assert.ok(listed > 0, "the cases list tools");
+  assert.deepEqual(missing, []);
+  const readme = readFileSync(join(EVALS, "README.md"), "utf8");
+  const line = readme.split(/\r?\n/).find((l) => l.includes("claude plugin eval toolkit/plugins/a4e") && l.includes("--allow-tools"));
+  assert.ok(line, "the README shows the claude invocation");
+  const tools = line.slice(line.indexOf("--allow-tools") + "--allow-tools".length).replace(/`;?\s*$/, "").trim().split(/\s+/).map((t) => t.replace(/^"|"$/g, ""));
+  assert.deepEqual(tools, ALLOW_TOOLS);
 });
 
 test("attempts.csv starts with the attempts header", () => {

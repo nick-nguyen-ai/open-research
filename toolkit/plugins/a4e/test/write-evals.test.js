@@ -659,7 +659,7 @@ test("every Write case exists, each with an outcome grader, the skill's tools an
   for (const name of names.filter((n) => n !== "note-observation")) assert.equal(caseDoc(name).tags, undefined, `${name}: not a regression case`);
 });
 
-// The harness facts of evals/README.md ("Graders"), for every case Task 42 added: the outcome grader judges the final
+// The harness facts of evals/README.md ("Graders"), for every case Task 42 added: the outcome grader grades the final
 // message (an llm grader with focus: trace sees only 24 messages of the trace), no llm grader reads the trace, a
 // max: 0 grader sets min: 0, and every file-focused llm or regex grader of a draft file comes with a file_exists
 // grader that the draft was written (or the case is a stop, graded by exists: false).

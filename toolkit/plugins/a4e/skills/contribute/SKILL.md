@@ -1,6 +1,6 @@
 ---
 name: contribute
-description: Use when someone asks to submit, contribute or publish a finished A4E contribution (in this version, a Note) from their work folder. Checks everything CI will check, in order (inventory, safety scan, references, script checks, review), reports every problem at once with its fix, and then opens a pull request on the platform repository from the person's clone of it.
+description: Use when someone asks to submit, contribute or publish a finished A4E contribution (in this version, a Note or a Tutorial) from their work folder. Checks everything CI will check, in order (inventory, safety scan, references, script checks, review), reports every problem at once with its fix, and then opens a pull request on the platform repository from the person's clone of it.
 ---
 
 # Contribute
@@ -75,7 +75,7 @@ A missing file means there are no references: go on. For each reference whose `c
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" refs <work folder> --key <key>
 ```
 
-Never check again a reference that has a recorded status (`resolved`, `not-found`, `inaccessible`): its result stands, and step 4 judges it. A check changes the folder's content, which is why it comes before the review. If `refs` exits 1 or 2, show its line and stop.
+Never check again a reference that has a recorded status (`resolved`, `not-found`, `inaccessible`): its result stands, and step 4 checks it. A check changes the folder's content, which is why it comes before the review. If `refs` exits 1 or 2, show its line and stop.
 
 ## 4. Script checks
 

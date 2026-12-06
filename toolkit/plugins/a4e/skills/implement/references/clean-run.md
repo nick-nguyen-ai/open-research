@@ -16,7 +16,7 @@ mkdir -p "<work-folder>/evidence/code" && cp "<full path of a file>" "<full path
 
 Never re-type a file with Write: a copy made by hand can differ from the file in a character or a line ending, and a binary file (an image, a spreadsheet, which `show` gives only as a kind and a size) cannot be re-typed at all. Never copy a file that `show` reports a safety scan finding for: tell the person the file and the kind, and copy it only once they have removed the value. That folder is what the reader gets, and the Tutorial's commands name its files from the folder that holds it (`evidence/code/render.py`).
 
-Install from a lock file that pins every package: a requirements file whose every line pins an exact version, or `package-lock.json` with `npm ci` (check U3). `uv.lock` with `uv sync --frozen` pins every package too, but check U3 does not read `uv sync`, so a reviewer judges that install under U2. If the tutorial installs a package without a version and no lock file pins it, tell the person that check U3 will fail and ask them for the lock file; never invent a pin.
+Install from a lock file that pins every package: a requirements file whose every line pins an exact version, or `package-lock.json` with `npm ci` (check U3). `uv.lock` with `uv sync --frozen` pins every package too, but check U3 does not read `uv sync`, so the reviewer checks that install under U2. If the tutorial installs a package without a version and no lock file pins it, tell the person that check U3 will fail and ask them for the lock file; never invent a pin.
 
 ## 2. The script
 
