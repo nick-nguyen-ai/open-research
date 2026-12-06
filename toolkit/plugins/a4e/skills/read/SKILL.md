@@ -45,7 +45,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
 It shows the newest 50 commits; when it says older commits exist, add `--max <n>` (at most 500) if the older ones matter.
 
 - When the person names a file rather than a folder, run `history` on that file: it prints `file:` in place of `folder:` and lists only that file's commits and state.
-- In the not-committed list, `!!` marks a file or folder git ignores. It was never committed, so its code version is `uncommitted`, never a commit.
+- In the not-committed list, `!!` marks a file or folder git ignores (a file inside an ignored folder shows as that folder). It was never committed, so its code version is `uncommitted`, never a commit.
 
 - Every path in the brief is relative to the repository's top level that `history` prints.
 - A line shown as `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it; mention it under "Not covered".
@@ -77,7 +77,7 @@ Exit code 2 means `show` could not run, usually because the path is wrong. Tell 
 
 ## 5. Build the inventory
 
-Work through the files you read and fill the inventory as `references/brief-format.md` describes: one row per number, the value exactly as the file holds it, a locator, the code version, a status and the gap.
+Work through the files you read and fill the inventory as `references/brief-format.md` describes: one row per number (and per finding that is text, such as an instruction in a prompt), the value exactly as the file holds it, a locator, the code version, a status and the gap.
 
 - Give each number to the run the file's content and the README say produced it, not the one its file name suggests.
 - A number you would have to work out, such as the difference between two runs, does not go in the inventory. The Write skill does not compute it either: a number goes in a draft only when it is a registered value.

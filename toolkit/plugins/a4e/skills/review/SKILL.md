@@ -85,6 +85,8 @@ The scorecard is long (it holds the file manifest and every reviewer's answer to
 - the four dimension scores (`combined.dimensions`), each with the reviewer's rationale and improvement in a phrase (under `reviewers`). For a Note the scores are published but do not decide the round;
 - each reviewer's `summary`, briefly.
 
+To confirm the round reviewed the folder as it is now (say, after a late fix), compare `scorecard.fingerprint` with what `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" fingerprint <folder>` prints: equal means the same content. No other command is needed.
+
 Then compare `scorecard.reviewer_version.claude_code_version` with `claude_code` in `${CLAUDE_PLUGIN_ROOT}/compat.json`. If they differ, or the version is `unknown`, warn that the review ran on a Claude Code version this plugin was not tested with (name both) and that reviewer behaviour may differ. The scorecard still stands.
 
 ## 6. Recommend the next step

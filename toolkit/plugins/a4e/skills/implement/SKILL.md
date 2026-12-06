@@ -45,7 +45,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
 What to do with each kind of output:
 
 - A file listed under `state not known` is stored through a filter such as Git LFS. `history` cannot tell whether it changed, which is routine right after a clone or a checkout.
-- A file or folder listed with `!!` is one git ignores. It was never committed, so it is not clean, and no commit is its code version.
+- A file or folder listed with `!!` is one git ignores; a file inside an ignored folder shows as that folder. It was never committed, so it is not clean, and no commit is its code version.
 - To see one file's commits and state alone, run `history` on that file instead of its folder.
 - A line `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it.
 - When `history` says the folder is not in a git repository, that git is not installed, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history to discover files from; `code-version` will say the code version is not established.

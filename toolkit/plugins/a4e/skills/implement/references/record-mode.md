@@ -25,7 +25,7 @@ When the person's statement and a file disagree (they say exit code 0 and the ru
 
 Some evidence is not a script's result but a file the person fetched or copied (with `gh api`, `curl` or a browser), kept so an observation can point at it. Record it as a run like any other:
 
-- `role` is `other`, unless the person says otherwise.
+- `role` is still the person's to give, as the table says. A fetch is usually `other`: offer that in your one question, unless they already said.
 - `command` is the fetch command as the person or a log gives it, and `exit_code` as they give it.
 - `code` is `unknown`: the run used none of the person's code, so there is no code file to give `code-version`. Say so in your summary, so that `unknown` is not read as a lost fact. A commit or tag named in the command (the version of the fetched file) stays in the command, as the person recorded it.
 - `runtime` is the tool that fetched it and its version (`gh 2.96.0`), when the person or a file states it. This is the one place a run record holds a tool's version. For any other tool or model the Note names, tell the person their version goes to `a4e:write` for the Note's `tools`, as their own statement.

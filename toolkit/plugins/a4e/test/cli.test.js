@@ -641,6 +641,12 @@ test("a4e history lists a file or folder git ignores as not committed, marked !!
     const one = history([join("exp", "fetch.log")], repo, home);
     assert.match(one.out, /\nno commit touches exp\/fetch\.log\n/);
     assert.match(one.out, /\nnot committed:\n {2}!! exp\/fetch\.log\n/);
+    // Inside an ignored folder (as a fetched file under .a4e/ is), the folder and the file both show the ignored folder.
+    const inside = history([join("exp", "cache")], repo, home);
+    assert.match(inside.out, /\nnot committed:\n {2}!! exp\/cache\/\n/);
+    const insideFile = history([join("exp", "cache", "a.bin")], repo, home);
+    assert.match(insideFile.out, /\nno commit touches exp\/cache\/a\.bin\n/);
+    assert.match(insideFile.out, /\nnot committed:\n {2}!! exp\/cache\/\n/);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
