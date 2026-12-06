@@ -403,6 +403,22 @@ test("a4e review prepare and evaluate prepare print the status object and exit 0
   assert.equal(cached.code, 0, cached.err);
   assert.equal(cached.json.status, "cached");
   assert.equal(cached.json.handle_from, "--handle");
+
+  // --short: the same status object with the scorecard cut to the fields the skills read, under the same names.
+  const short = a4e(["review", "prepare", dir, "--handle", HANDLE, "--short"], home);
+  assert.equal(short.code, 0, short.err);
+  const full = cached.json.scorecard;
+  assert.deepEqual(Object.keys(short.json).sort(), Object.keys(cached.json).sort());
+  assert.deepEqual(short.json.scorecard, {
+    round: full.round, decision: full.decision, failed: full.failed,
+    combined: { dimensions: full.combined.dimensions },
+    reviewer_version: { claude_code_version: full.reviewer_version.claude_code_version },
+    fingerprint: full.fingerprint,
+    reviewers: full.reviewers.map((r) => ({ n: r.n, summary: r.summary, dimensions: r.dimensions }))
+  });
+  assert.ok(!Object.hasOwn(short.json.scorecard, "manifest"), "no manifest");
+  assert.ok(!Object.hasOwn(short.json.scorecard.reviewers[0], "checks"), "no answer to every check");
+  assert.equal(a4e(["evaluate", "prepare", dir, "--handle", HANDLE, "--short"], home).code, 2, "--short is the review's only");
 });
 
 test("a4e review prepare exits 1 for script findings and an unavailable type, 2 for usage errors", () => {
@@ -432,6 +448,22 @@ test("a4e review sessions --clean prints the number of sessions removed", async 
   assert.equal(r.code, 0, r.err);
   assert.equal(r.out, "1\n");
   assert.equal(a4e(["review", "sessions"], home).code, 2);
+});
+
+test("a bad review or evaluate verb prints the usage of every verb with the flags --help gives", () => {
+  const { home } = setup();
+  const review = a4e(["review", "frobnicate"], home);
+  assert.equal(review.code, 2);
+  assert.match(review.err, /usage: a4e review prepare <dir> \[--handle <login>\] \[--short\] \| a4e review finish --session <id> --output <file> \[--output <file>\.\.\.\] \[--short\] \| a4e review sessions --clean/);
+  const evaluate = a4e(["evaluate", "frobnicate"], home);
+  assert.equal(evaluate.code, 2);
+  assert.match(evaluate.err, /usage: a4e evaluate prepare <dir> \[--handle <login>\] \[--save <file>\] \| a4e evaluate finish --session <id> --output <file> \[--save <file>\]/);
+  assert.doesNotMatch(evaluate.err, /--short|sessions --clean/);
+  const help = a4e(["--help"], home).out;
+  for (const line of ["a4e review prepare <dir> [--handle <login>] [--short]", "a4e review finish --session <id> --output <file> [--output <file>...] [--short]",
+    "a4e evaluate prepare <dir> [--handle <login>] [--save <file>]", "a4e evaluate finish --session <id> --output <file> [--save <file>]"]) {
+    assert.ok(help.includes(line), `help gives ${line}`);
+  }
 });
 
 test("--help lists review prepare, evaluate prepare and review sessions --clean", () => {

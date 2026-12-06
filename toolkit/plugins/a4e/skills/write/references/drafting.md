@@ -85,7 +85,7 @@ Name at least one concrete condition where the result may not hold, drawn from t
 
 Cite a source in the text by its key: `[@key]`, or `[@a; @b]` for several. Numbers such as `[1]` are not read. List each source in the References section as `- [@key] <authors>, <title>, <year>, <identifier>`. Every factual statement that is not from the person's own run carries a citation (check N6). Cite only a source the person gave you or the evidence names, and only for what it says.
 
-To cite a rule of the A4E standard itself, cite the platform's governance document at a fixed commit, as a `url` reference: `https://<platform_host>/<platform_repo>/blob/<commit>/docs/governance.md`, where `<platform_host>` and `<platform_repo>` are in `${CLAUDE_PLUGIN_ROOT}/deployment.json` and the commit comes from the person. Give an `excerpt` of the rule's own words. Ask the person before citing it, as for any source. A4E stands for AI for Everyone; define it so on first use (C-R6).
+To cite a rule of the A4E standard itself, cite the platform's governance document at a fixed commit, as a `url` reference: `https://<platform_host>/<platform_repo>/blob/<commit>/docs/governance.md`, where `<platform_host>` and `<platform_repo>` are in `${CLAUDE_PLUGIN_ROOT}/deployment.json` and the commit comes from the person. Give an `excerpt` of the rule's own words. Ask the person before citing it, as for any source, except in a Tutorial whose clean run recorded a commit of the platform repository: `references/tutorial.md` (section 2, "Default sources for A4E's own concepts") cites it at that commit without asking. A4E stands for AI for Everyone; define it so on first use (C-R6).
 
 ## A worked example
 

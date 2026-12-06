@@ -24,8 +24,10 @@ If the person is one of the contribution's authors (their handle is listed under
 ## 2. Prepare the review
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" review prepare <folder>
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" review prepare <folder> --short
 ```
+
+`--short` changes only a `cached` answer: its `scorecard` holds just the fields step 5 reads, so the long scorecard is never printed.
 
 `prepare` loads the standard shipped with the plugin, runs the script checks, and either stops with a reason or freezes the contribution into a session: a session file and a sandbox, a temporary copy of the contribution with the checks, the dimensions and the reviewer instructions. The handle comes from `git config a4e.handle` or the signed-in `gh` user. If `prepare` cannot find one, ask the person for their GitHub login and run it again with `--handle <login>` added. Every status object it prints names the handle the round runs as (`handle`) and where it came from (`handle_from`: `--handle`, `git config a4e.handle` or `the signed-in gh user`); say whose round it is in one clause.
 
@@ -61,8 +63,10 @@ A reviewer that returns nothing, stops early or times out is a failed execution,
 Pass every reviewer's file, one `--output` per reviewer, in the order you started them:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" review finish --session <sessionId> --output <reviewer-1 file> --output <reviewer-2 file>
+node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" review finish --session <sessionId> --output <reviewer-1 file> --output <reviewer-2 file> --short
 ```
+
+With `--short`, the printed `scorecard` holds only the fields step 5 reads; the round file it writes is the whole scorecard.
 
 `finish` checks that the contribution, the sandbox and the standard are unchanged since `prepare`, validates each output, combines the answers by the type's rule and writes the scorecard. Exit 0 means the round is written and the decision is pass; exit 1 means the round is written and the decision is not pass. Both print `{ "mode", "scorecard", "file" }`: go to step 5. Once the round is written, the session and its sandbox are removed, so another round needs a new `prepare`.
 
@@ -78,16 +82,16 @@ Exit 2 means nothing was written. Read the error line:
 
 ## 5. Explain the result
 
-The scorecard is long (it holds the file manifest and every reviewer's answer to every check). Read only these fields of `scorecard`: `round`, `decision`, `failed` (each item's `id`, `kind`, `what`, `where` and `fix`), `combined.dimensions`, `reviewer_version.claude_code_version`, `fingerprint` (when you confirm the content, below), and for each reviewer `reviewers[<n>].summary` and `reviewers[<n>].dimensions.<name>.rationale` and `.improvement`. From them, tell the person in plain words, without pasting JSON:
+The whole scorecard is long (it holds the file manifest and every reviewer's answer to every check), which is why steps 2 and 4 ask for `--short`: the `scorecard` they print holds only `round`, `decision`, `failed` (each item's `id`, `kind`, `what`, `where` and `fix`), `combined.dimensions`, `reviewer_version.claude_code_version`, `fingerprint`, and for each reviewer `reviewers[<n>].summary` and `reviewers[<n>].dimensions.<name>.rationale` and `.improvement`. These are the fields to read; never open the round file or extract fields with a script of your own. The one exception is step 6's count of failed rounds from round 5, which reads each earlier round's `decision` with `show`. From them, tell the person in plain words, without pasting JSON:
 
 - the decision (`pass`, `fail`, or `needs-editor` when reviewers split on a check and an editor must settle it), the round number and the scorecard's path (`file`);
-- each item of `failed`, most serious first: the check's id and what it asks (its text is in `${CLAUDE_PLUGIN_ROOT}/standard/common.yaml` or `${CLAUDE_PLUGIN_ROOT}/standard/types/<type>.yaml`), then its `what`, `where` and `fix`. An item of kind `dimension` is a dimension scored below the type's minimum;
+- each item of `failed`, most serious first: the check's id and what it asks, then its `what`, `where` and `fix`. The check's text is the `text:` line under `- id: <id>` in `${CLAUDE_PLUGIN_ROOT}/standard/common.yaml` (ids starting `C-`) or `${CLAUDE_PLUGIN_ROOT}/standard/types/<type>.yaml` (the others); these are plugin files, so find the line with Grep for `id: <id>` and two lines after it. An item of kind `dimension` is a dimension scored below the type's minimum;
 - the four dimension scores (`combined.dimensions`), each with the reviewer's rationale and improvement in a phrase (under `reviewers`). For a Note or a Tutorial the scores are published but do not decide the round;
 - each reviewer's `summary`, briefly.
 
 To confirm the round reviewed the folder as it is now (say, after a late fix), compare `scorecard.fingerprint` with what `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" fingerprint <folder>` prints: equal means the same content. No other command is needed.
 
-Then compare `scorecard.reviewer_version.claude_code_version` with `claude_code` in `${CLAUDE_PLUGIN_ROOT}/compat.json`. If they differ, or the version is `unknown`, warn that the review ran on a Claude Code version this plugin was not tested with (name both) and that reviewer behaviour may differ. The scorecard still stands.
+Then compare `scorecard.reviewer_version.claude_code_version` with `claude_code` in `${CLAUDE_PLUGIN_ROOT}/compat.json` (a plugin file: open it with Read). If they differ, or the version is `unknown`, warn that the review ran on a Claude Code version this plugin was not tested with (name both) and that reviewer behaviour may differ. The scorecard still stands.
 
 ## 6. Recommend the next step
 

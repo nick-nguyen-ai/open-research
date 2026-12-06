@@ -70,7 +70,9 @@ usage:
   a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]
                                   create the work folder <project-dir>/.a4e/work/<id>/ with a4e.yaml,
                                   evidence/ and figures/, and add .a4e/ to the project's .gitignore
-                                  in a git repository; prints the folder; an id whose folder
+                                  in a git repository; prints the folder, then on stderr one
+                                  "a4e: note:" line saying whether it added .a4e/ to .gitignore,
+                                  found it there or found no repository; an id whose folder
                                   exists, or a type the standard does not have, exits 1
   a4e work snapshot <work-dir> --to <folder>
                                   copy the draft files (index.md, evidence/claims.yaml,
@@ -168,11 +170,14 @@ usage:
                                   shell, that finishes the job)
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
-  a4e review prepare <dir> [--handle <login>]
+  a4e review prepare <dir> [--handle <login>] [--short]
                                   freeze a review: session file and sandbox, or the cached round;
                                   prints one JSON object (status ready, cached, script-findings
                                   or unavailable-type) with the handle used and handle_from, where
-                                  it came from
+                                  it came from; --short cuts a cached scorecard to round,
+                                  decision, failed, combined.dimensions, reviewer_version
+                                  .claude_code_version, fingerprint and each reviewer's n,
+                                  summary and dimensions
   a4e evaluate prepare <dir> [--handle <login>] [--save <file>]
                                   the same for the Write skill's Evaluator (no round, no cache);
                                   --save writes the round's evaluation record to a new file
@@ -183,10 +188,11 @@ usage:
                                   when the folder changed while prepare ran; a file that cannot
                                   be read or written (held open by another program) exits 2 with
                                   its error code
-  a4e review finish --session <id> --output <file> [--output <file>...]
+  a4e review finish --session <id> --output <file> [--output <file>...] [--short]
                                   check the reviewers' outputs (one --output file per reviewer,
                                   in reviewer order) and write reviews/round-NN.json; prints one
-                                  JSON object { mode, scorecard, file }
+                                  JSON object { mode, scorecard, file }; --short prints the
+                                  scorecard cut as for prepare (the round file stays whole)
   a4e evaluate finish --session <id> --output <file> [--save <file>]
                                   the same for the Evaluator: prints { mode, findings } with
                                   findings.ready; writes nothing in the contribution; --save
@@ -607,6 +613,13 @@ async function config(args, { stdout }, { home, exec }) {
 
 // work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]: prints the new work folder. A refusal of
 // a well-formed request (the id exists, the type is not available) exits 1.
+// The note work init prints on stderr after it made the folder, by what happened to the project's .gitignore entry.
+export const GITIGNORE_NOTES = {
+  added: "added .a4e/ to the project's .gitignore, so commits leave the work folders out",
+  listed: ".a4e/ was already in the project's .gitignore, so it was not changed",
+  "no-repository": "the project is not in a git repository, so no .gitignore entry was needed"
+};
+
 async function work(args, { stdout, stderr }) {
   const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder>";
   const [verb, ...rest] = args;
@@ -617,9 +630,12 @@ async function work(args, { stdout, stderr }) {
   const standard = await loadPluginStandard(PLUGIN_DIR);
   const checks = await loadChecks(PLUGIN_DIR);
   try {
-    const dir = initWork({ projectDir: positionals[0], id: values["--id"], type: values["--type"], paperKind: values["--paper-kind"], standard });
-    // The project folder is the person's own: a path the scan flags is still used, and printed withheld.
+    let gitignore = null;
+    const dir = initWork({ projectDir: positionals[0], id: values["--id"], type: values["--type"], paperKind: values["--paper-kind"], standard, onGitignore: (state) => { gitignore = state; } });
+    // The project folder is the person's own: a path the scan flags is still used, and printed withheld. Stdout stays
+    // the one line callers read as the folder's path; what happened to the .gitignore entry is a note on stderr.
     stdout.write(`${withheldLines(dir, checks, standard.safety)}\n`);
+    stderr.write(`a4e: note: ${GITIGNORE_NOTES[gitignore]}\n`);
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;
@@ -1044,8 +1060,8 @@ function readHead(file, bytes) {
 
 // review finish | evaluate finish: one reviewer output file per --output, in reviewer order.
 async function finishSession(command, args, { stdout }, { home, exec }) {
-  const usage = `usage: a4e ${command} finish --session <id> --output <file>${command === "review" ? " [--output <file>...]" : " [--save <file>]"}`;
-  const { positionals, values } = parseArgs(args, [], command === "review" ? ["--session"] : ["--session", "--save"], ["--output"]);
+  const usage = `usage: a4e ${command} finish --session <id> --output <file>${command === "review" ? " [--output <file>...] [--short]" : " [--save <file>]"}`;
+  const { positionals, values, flags } = parseArgs(args, command === "review" ? ["--short"] : [], command === "review" ? ["--session"] : ["--session", "--save"], ["--output"]);
   if (positionals.length || !values["--session"] || !values["--output"]) throw new UsageError(usage);
   if (values["--save"] !== undefined) {
     const standard = await loadPluginStandard(PLUGIN_DIR);
@@ -1075,7 +1091,7 @@ async function finishSession(command, args, { stdout }, { home, exec }) {
   };
   const result = await finish({ sessionId: values["--session"], outputs, mode, home, exec, pluginDir: PLUGIN_DIR, ...hooks });
   if (saveFile && result.mode === "evaluator") result.saved = saveFile;
-  stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  stdout.write(`${JSON.stringify(flags.has("--short") ? { ...result, scorecard: shortScorecard(result.scorecard) } : result, null, 2)}\n`);
   if (result.mode === "review") return result.scorecard.decision === "pass" ? 0 : 1;
   return result.findings.ready ? 0 : 1;
 }
@@ -1090,8 +1106,12 @@ async function session(command, args, { stdout }, { home, exec }) {
     return 0;
   }
   if (verb === "finish") return finishSession(command, rest, { stdout }, { home, exec });
-  if (verb !== "prepare") throw new UsageError(`usage: a4e ${command} prepare <dir> [--handle <login>] | a4e ${command} finish --session <id> --output <file>${command === "review" ? " | a4e review sessions --clean" : ""}`);
-  const { positionals, values } = parseArgs(rest, [], command === "review" ? ["--handle"] : ["--handle", "--save"]);
+  if (verb !== "prepare") {
+    throw new UsageError(command === "review"
+      ? "usage: a4e review prepare <dir> [--handle <login>] [--short] | a4e review finish --session <id> --output <file> [--output <file>...] [--short] | a4e review sessions --clean"
+      : "usage: a4e evaluate prepare <dir> [--handle <login>] [--save <file>] | a4e evaluate finish --session <id> --output <file> [--save <file>]");
+  }
+  const { positionals, values, flags } = parseArgs(rest, command === "review" ? ["--short"] : [], command === "review" ? ["--handle"] : ["--handle", "--save"]);
   let saveFile = null;
   let saveRecord = null;
   if (values["--save"] !== undefined) {
@@ -1124,8 +1144,23 @@ async function session(command, args, { stdout }, { home, exec }) {
     result.saved = saveFile;
   }
   // The handle the round runs as, and where it came from, so the skill can say whose round it is without asking.
-  stdout.write(`${JSON.stringify({ ...result, handle, handle_from: from }, null, 2)}\n`);
+  const printed = flags.has("--short") && result.scorecard ? { ...result, scorecard: shortScorecard(result.scorecard) } : result;
+  stdout.write(`${JSON.stringify({ ...printed, handle, handle_from: from }, null, 2)}\n`);
   return result.status === "ready" || result.status === "cached" ? 0 : 1;
+}
+
+// review prepare --short (cached) and review finish --short: the scorecard cut to the fields the Review and Contribute
+// skills read, under the same names, so a caller reads them without the manifest and every answer to every check.
+export function shortScorecard(card) {
+  return {
+    round: card.round,
+    decision: card.decision,
+    failed: card.failed,
+    combined: { dimensions: card.combined?.dimensions },
+    reviewer_version: { claude_code_version: card.reviewer_version?.claude_code_version },
+    fingerprint: card.fingerprint,
+    reviewers: (card.reviewers ?? []).map((r) => ({ n: r.n, summary: r.summary, dimensions: r.dimensions }))
+  };
 }
 
 // The start of the stderr line (after "a4e: ") for every ReviewOutputError: the session is kept and a fresh

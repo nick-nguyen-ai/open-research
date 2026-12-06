@@ -1,0 +1,27 @@
+- key: a4e-toolkit
+  title: "A4E toolkit"
+  identifier:
+    kind: url
+    value: "https://github.com/nick-nguyen-ai/open-research/blob/7f43ffa71ddcc544846a20f1ddf5e403068e9558/toolkit/README.md"
+  checked:
+    status: resolved
+    method: http-get
+    date: 2026-12-06
+- key: a4e-glossary
+  title: "A4E (AI for Everyone)"
+  identifier:
+    kind: url
+    value: "https://github.com/nick-nguyen-ai/open-research/blob/7f43ffa71ddcc544846a20f1ddf5e403068e9558/GLOSSARY.md"
+  checked:
+    status: resolved
+    method: http-get
+    date: 2026-12-06
+- key: a4e-governance
+  title: "A4E governance framework"
+  identifier:
+    kind: url
+    value: "https://github.com/nick-nguyen-ai/open-research/blob/7f43ffa71ddcc544846a20f1ddf5e403068e9558/docs/governance.md"
+  checked:
+    status: resolved
+    method: http-get
+    date: 2026-12-06

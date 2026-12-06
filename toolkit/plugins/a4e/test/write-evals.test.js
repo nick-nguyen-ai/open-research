@@ -935,6 +935,7 @@ test("the Tutorial fixtures: one live run each, clean except in tutorial-no-clea
     assert.deepEqual(readdirSync(plugin(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/evidence/runs`)), ["other-01.yaml"], name);
     assert.deepEqual([r.recorded, r.observed.exit_code, r.observed.command], ["live", 0, "bash tutorial.sh"], name);
     // Made as references/clean-run.md says: from a fresh, uncommitted folder, so dirty is true (I3), with its environment.
+    // The --setup value predates 2026.12.16, from which clean-run.md gives --setup the install line (evals/README.md).
     assert.deepEqual(r.observed.code, { repository: "json-reply-schema", commit: TUTORIAL_RUNS[name].commit, dirty: true, unrebuildable: "dirty-tree capture is not available in this version" }, name);
     assert.deepEqual([r.observed.environment.setup_command, r.observed.environment.path, r.observed.environment.lockfile.path],
       ["uv venv .venv --python 3.12", "a4e-clean-runs/json-reply-schema/other-01/.venv", "a4e-clean-runs/json-reply-schema/other-01/requirements.txt"], name);

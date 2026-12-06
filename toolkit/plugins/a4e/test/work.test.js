@@ -75,6 +75,39 @@ test("initWork keeps a .gitignore's CRLF line endings, accepts an existing /.a4e
   }
 });
 
+test("initWork tells onGitignore whether it added the entry, found it or found no repository, and a4e work init prints it on stderr", () => {
+  const root = temp();
+  try {
+    const repo = join(root, "repo");
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const plain = join(root, "plain");
+    mkdirSync(plain);
+    const seen = [];
+    const onGitignore = (state) => seen.push(state);
+    initWork({ projectDir: repo, id: "a", type: "note", standard, onGitignore });
+    initWork({ projectDir: repo, id: "b", type: "note", standard, onGitignore });
+    initWork({ projectDir: plain, id: "a", type: "note", standard, gitCeiling: root, onGitignore });
+    assert.deepEqual(seen, ["added", "listed", "no-repository"]);
+    assert.throws(() => initWork({ projectDir: repo, id: "a", type: "note", standard, onGitignore }), WorkError);
+    assert.equal(seen.length, 3, "a refusal reports nothing");
+
+    // The command: stdout stays the folder's path alone, the note goes to stderr.
+    const cli = join(root, "cli");
+    mkdirSync(join(cli, ".git"), { recursive: true });
+    const run = (id) => spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), "work", "init", ".", "--id", id, "--type", "note"], { cwd: cli, encoding: "utf8", env: { ...process.env, A4E_HOME: join(root, "home") } });
+    const first = run("one");
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(first.stdout, `${join(cli, ".a4e", "work", "one")}\n`);
+    assert.equal(first.stderr, "a4e: note: added .a4e/ to the project's .gitignore, so commits leave the work folders out\n");
+    const second = run("two");
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(second.stdout, `${join(cli, ".a4e", "work", "two")}\n`);
+    assert.equal(second.stderr, "a4e: note: .a4e/ was already in the project's .gitignore, so it was not changed\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a second initWork with the same id is refused and leaves the first manifest as it was", () => {
   const root = temp();
   try {

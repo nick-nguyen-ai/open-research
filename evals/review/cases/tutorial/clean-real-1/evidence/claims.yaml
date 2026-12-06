@@ -1,0 +1,24 @@
+- id: toolkit-marketplace
+  kind: citation
+  text: "The README of the platform repository's toolkit folder describes the folder as a standard Claude Code plugin marketplace plus a zero-dependency installer."
+  refs: [a4e-toolkit]
+  locator: "Opening line, under the heading A4E toolkit"
+  excerpt: "A standard Claude Code plugin marketplace plus a zero-dependency installer."
+- id: run-record
+  kind: citation
+  text: "The A4E glossary defines a run record as the account of one run that produced results."
+  refs: [a4e-glossary]
+  locator: "Contributions, entry Run record"
+  excerpt: "The account of one run that produced results"
+- id: script-checks
+  kind: citation
+  text: "Under the A4E governance rules, a version is published only when, among other conditions, every script check passes."
+  refs: [a4e-governance]
+  locator: "What decides publication, item 1"
+  excerpt: "Every script check passes"
+- id: fingerprint-version
+  kind: citation
+  text: "Under the A4E governance rules, a version is the exact content at one fingerprint."
+  refs: [a4e-governance]
+  locator: "Versions and updates, first rule"
+  excerpt: "A version is the exact content at one fingerprint"

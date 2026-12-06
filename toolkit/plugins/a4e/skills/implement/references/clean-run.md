@@ -16,11 +16,23 @@ mkdir -p "<work-folder>/evidence/code" && cp "<full path of a file>" "<full path
 
 Never re-type a file with Write: a copy made by hand can differ from the file in a character or a line ending, and a binary file (an image, a spreadsheet, which `show` gives only as a kind and a size) cannot be re-typed at all. Never copy a file that `show` reports a safety scan finding for: tell the person the file and the kind, and copy it only once they have removed the value. That folder is what the reader gets, and the Tutorial's commands name its files from the folder that holds it (`evidence/code/render.py`).
 
-Install from a lock file that pins every package: a requirements file whose every line pins an exact version, or `package-lock.json` with `npm ci` (check U3). `uv.lock` with `uv sync --frozen` pins every package too, but check U3 does not read `uv sync`, so the reviewer checks that install under U2. If the tutorial installs a package without a version and no lock file pins it, tell the person that check U3 will fail and ask them for the lock file; never invent a pin.
+When the person keeps the tutorial's files in one folder of their own, with subfolders the script names (`sample/index.md`), copy the whole folder so its layout stays as the script expects: `mkdir -p "<work-folder>/evidence/code" && cp -R "<full path of their folder>/." "<work-folder>/evidence/code/"`. A copy that flattens a subfolder breaks every step that names a file in it.
+
+Install from a lock file that pins every package: a requirements file whose every line pins an exact version, or `package-lock.json` with `npm ci` (check U3). `uv.lock` with `uv sync --frozen` pins every package too, but check U3 does not read `uv sync`, so the reviewer checks that install under U2. If the tutorial installs a package with pip, `uv pip`, conda, npm, pnpm or yarn without a version and no lock file pins it, tell the person that check U3 will fail and ask them for the lock file; never invent a pin.
+
+### A tutorial with no lock file
+
+Some tutorials install nothing from a package index: they use tools the reader already has, or install from a folder of the reader's own (`claude plugin install` from a marketplace in their clone). Then there is no lock file, and that is not a fault:
+
+- check U3 reads only the installers named above, so it has nothing to fail; whether another install names its version is the reviewer's question under U2. Tell the person so, and that the Tutorial's Prerequisites must give each tool's version;
+- `run` prints `a4e: note: the environment will not be recorded: no lock file ...` before the script starts, and the record has no `observed.environment`: the setup command and the environment folder you pass are not recorded. Check U12 does not need it;
+- copy only `tutorial.sh` to the top of the fresh folder (section 3), and expect no `observed.environment` in section 5.
+
+Never make a lock file up to fill the gap, and never add a pin the person did not give.
 
 ## 2. The script
 
-Write the tutorial's steps, top to bottom, as one script, `evidence/code/tutorial.sh` in the work folder, with Write. It runs from a folder that holds `evidence/code/`, as the reader will, and it makes the fresh environment itself:
+Write the tutorial's steps, top to bottom, as one script, `evidence/code/tutorial.sh` in the work folder, with Write, unless the person already wrote it ("A script the person already wrote", below). It runs from a folder that holds `evidence/code/`, as the reader will, and it makes the fresh environment itself:
 
 ```bash
 #!/usr/bin/env bash
@@ -48,7 +60,19 @@ mkdir -p out
 - Every command is the tutorial's own, as the reader types it. Never write an expected output into the script (no `echo` of the text a step should print): each output file must hold what the command printed.
 - Each step that prints something writes it to `out/step-<n>.txt`, numbered as the Tutorial's steps, and the verification to `out/verify.txt`. Write only what the command prints as its output (`> out/step-<n>.txt`). Add `2>&1` only to a step whose expected output is the error message itself, which the Tutorial shows: an error often names a file by its full path, inside the home folder, and `run` refuses an output that holds the home folder's path (section 4).
 - Every file the steps make goes under a folder the run watches: `out/`, or a folder the tutorial itself writes to (`build/`), each named with its own `--watch` (section 4). A file written elsewhere is not recorded: the run lists it as changed outside the watch paths, and the Tutorial cannot show it.
+- A step whose output holds a full path (a command that prints the folder it made or the setting it stored) is saved like any other, and the Tutorial shows it with a sentence saying the reader's path differs. `run` refuses an output that holds the home folder's path: when the project folder is inside the home folder, such a step cannot be recorded. Tell the person before the run; the fix is theirs (the step prints a relative path instead, or the clean run is made in a clone outside the home folder). A step left on the screen only has no output to show, and the reviewer's check U6 is then likely to fail.
 - `set -euo pipefail` stops the script at the first command that fails, so a run with exit code 0 ran every step.
+
+### A script the person already wrote
+
+When the person gives you a script of their own (often rehearsed before they ask for the clean run), it is the tutorial: copy it byte for byte with the rest of their files (section 1) and never rewrite it, not even to match the shape above. Read it through `show` and check it against the points above before the run. A clean run that cannot back the Tutorial wastes a run record, which is never deleted, so tell the person, before running, about each step that:
+
+- prints something but writes it to no file under a watch path (that output cannot be shown, check U6);
+- does more than one action (check U5 asks one action per step);
+- writes an expected output instead of a command's own (`echo` of the text a step should print);
+- prints a full path inside the home folder (above).
+
+They fix their script, or say to run it as it is; you never edit it. If it names its steps differently from `out/step-<n>.txt`, keep their names: the Tutorial copies each output from the file the record lists.
 
 ## 3. The fresh folder
 
@@ -61,7 +85,7 @@ mkdir -p "<fresh-folder>/evidence/code" && cp -R "<work-folder>/evidence/code/."
 ```
 
 - `evidence/code/`: every file of the work folder's `evidence/code/`, as the script expects to find them;
-- `tutorial.sh` and the lock file once more, at the top of the folder (`requirements.txt`, `package-lock.json`): `run` records the environment, with its setup command and the lock file's hash, only from a lock file in the folder the command runs in.
+- `tutorial.sh` and the lock file once more, at the top of the folder (`requirements.txt`, `package-lock.json`): `run` records the environment, with its setup command and the lock file's hash, only from a lock file in the folder the command runs in. With no lock file, leave `"<work-folder>/evidence/code/<lock file>"` out of the last `cp`.
 
 Then write `a4e-run.yaml` into the fresh folder with Write. It is the run input, which declares that the environment is fresh:
 
@@ -83,14 +107,14 @@ cd "<fresh-folder>" && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir .
 ```
 
 - `<fresh-folder>` is the fresh folder's full path (section 3), in double quotes, since a full path can hold a space. Give it in full, never relative: the `cd` must find the folder wherever the shell is.
-- `--setup` is the script's line that makes the environment, exactly as the script has it (`python -m venv .venv`). It is recorded, not run: the script runs it.
-- `--env-path` is the folder that line makes, relative to the fresh folder (`.venv`, `evidence/code/node_modules`).
-- `--watch` names each folder the steps write to, one `--watch` each (`--watch out --watch build`).
+- `--setup` is the script's install line, exactly as the script has it (`pip install -r evidence/code/requirements.txt`, `npm ci --prefix evidence/code`). It is recorded, not run: the script runs it. Several lines usually prepare the environment (one that makes the folder, `python -m venv .venv`, an activation, lines that point variables such as `HOME` into it); give the one that installs, because the record pairs it with the lock file. With no lock file it is not recorded at all, but give the install line all the same (`claude plugin install a4e@a4e`).
+- `--env-path` is the folder the environment lives in, relative to the fresh folder (`.venv`, `evidence/code/node_modules`, or `home` for a script that points `HOME` into the fresh folder). `run` leaves it out of the files it lists as changed outside the watch paths, so name it even with no lock file: a tool installed there can write hundreds of files.
+- `--watch` names each folder the steps write to, one `--watch` each (`--watch out --watch build`). It may name one file instead, which need not exist before the run (`--watch my-project/result.txt`): use that for a step that writes a file into a folder that holds other files the Tutorial does not show, such as a work folder the tutorial itself makes.
 - `run` reads `a4e-run.yaml` from the fresh folder and writes the record into the work folder.
 
 After this command the shell stays in the fresh folder. From here on, give every path in full (`show` takes a full path), or start the command with `cd <the folder Claude Code was started in> &&`; a relative path would be read from the fresh folder.
 
-Read the result from what `run` prints, never from the shell's exit status, which the tool that runs the command may not report truly. A line `recorded run <run-id> in evidence/runs/<run-id>.yaml: the command exited with code <n>, ...` means a record was written, whatever the script did: `<n>` is how the script ended. When that line is not printed, nothing was recorded; read the `a4e:` message:
+Read the result from what `run` prints, never from the shell's exit status, which the tool that runs the command may not report truly. A line `recorded run <run-id> in evidence/runs/<run-id>.yaml: the command exited with code <n>, ...` means a record was written, whatever the script did: `<n>` is how the script ended. The script's own output passes through first, so a tutorial whose script itself runs the plugin's `record` command prints a line that looks alike, `recorded run <id> in evidence/runs/<id>.yaml with <n> outputs in ...`, for the tutorial's own work folder: it has no exit code and is not this run's. `run`'s line is the one with `the command exited with code`, after everything the script printed. When that line is not printed, nothing was recorded; read the `a4e:` message:
 
 - "holds the path of your home folder", before the run: a command word, the setup command or a field of `a4e-run.yaml` holds an absolute path in the home folder. The command is `bash tutorial.sh`, the script names files relative to its folder, and the run input holds no path.
 - "the path of your home folder" after the safety scan, naming an output: the run happened, but that output holds the home folder's path (an error message, or a tool that prints where it is installed), so nothing was recorded or copied. Change the step so its output holds no full path (leave `2>&1` out, or have the command print relative paths), copy the script again, and run again with the next run id in a new fresh folder.
@@ -98,21 +122,24 @@ Read the result from what `run` prints, never from the shell's exit status, whic
 - "exited with code 0 but wrote no file under the watch paths": no step wrote to `out/`.
 - a run id already used: take the next number, in a new fresh folder.
 
-Lines under "changed outside the watch paths and not copied" name files the steps made outside the watched folders. If the Tutorial needs one, watch its folder (or write it under `out/`) and run again with the next run id in a new fresh folder.
+Lines under "changed outside the watch paths and not copied" name files the steps made outside the watched folders. The list leaves out the environment folder (`--env-path`), the project's `.a4e/` and every file git ignores, so a folder the script made that a `.gitignore` ignores is not named even when it changed. If the Tutorial needs one of the files, watch its folder or the file itself (or write it under `out/`) and run again with the next run id in a new fresh folder.
 
 ## 5. Check the record
 
 Read the record through `show`, by its full path, `<project folder's full path>/.a4e/work/<id>/evidence/runs/<run-id>.yaml`, and check:
 
 - `recorded: live`, `observed.exit_code: 0` and `supplied.environment_clean: true`;
-- `observed.environment` names the setup command and the lock file (when it is missing, the fresh folder had no lock file at its top);
-- `observed.outputs` lists one file for each step that prints something and one for the verification, as `results/<run-id>/a4e-clean-runs/<id>/<run-id>/out/step-<n>.txt` and `.../out/verify.txt`, under the work folder's `evidence/`. Read each through `show`, by its full path: it holds what that step printed.
+- `observed.environment` names the setup command and the lock file. When it is missing, the fresh folder had no lock file at its top: expected for a tutorial with no lock file (section 1), a fault for one that has a lock file (copy it to the top and run again);
+- `observed.outputs` lists one file for each step that prints something and one for the verification, as `results/<run-id>/a4e-clean-runs/<id>/<run-id>/out/step-<n>.txt` and `.../out/verify.txt`, under the work folder's `evidence/`. Read each through `show`, by its full path: it holds what that step printed. The list is in name order, so `step-10.txt` comes before `step-2.txt`: match each output to its step by its name, not its place.
+
+A tutorial that makes its own work folder and records a run in it (as a Tutorial about the plugin does) has run ids of its own, which can be the same as this run's (`other-01` in both). This run's id is the one under `runs` in this work folder's `a4e.yaml`; the other belongs to the work folder the script made inside the fresh folder.
 
 A run whose exit code is not 0 keeps its record; never edit or delete a record. Tell the person which step failed (the last output written, and the error the script printed) and that the tutorial's code needs their fix. Once it is fixed, copy the files again and run again with the next run id in a new fresh folder.
 
 ## 6. Tell the person
 
 - where the record is, its run id and that the script exited with code 0, and which output file holds each step's output;
+- with no lock file: that the record holds no environment block, as expected (section 1), so the Tutorial's Prerequisites and Tested on give each tool's version as the person declares it, and the reviewer judges an install with no version under U2;
 - that `a4e-clean-runs/<id>/<run-id>/` holds the run's environment and copies; it is not part of the contribution and should not be committed. Ask them to delete the whole `a4e-clean-runs/` folder once the Tutorial is drafted, and before any other run in the project: while it is there, git sees new files in the project, so every later run's record says the code had uncommitted changes (`dirty: true`), and its environment slows the run command's search for files changed outside the watch paths. This run's record says `dirty: true` for the same reason: it ran from a fresh, uncommitted folder whose files are the ones published under `evidence/code/`. Implement does not delete it: it never deletes files;
 - that the paths in the record name the fresh folder, which the contribution does not hold: the lock file it names is the copy of `evidence/code/<lock file>`, and each output was copied into the work folder's `evidence/results/<run-id>/`. The files under `evidence/code/` were copied into the fresh folder byte for byte, but in this version the record does not hold their hashes, so nothing in the record itself proves which files the script ran (a later version records them);
 - the next step: `a4e:write` drafts the Tutorial from this run, copying each output from its file.

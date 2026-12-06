@@ -91,22 +91,24 @@ function inGitRepository(dir, ceiling) {
 const IGNORE_ENTRIES = new Set([".a4e", ".a4e/", "/.a4e", "/.a4e/"]);
 
 // Adds ".a4e/" to the project's own .gitignore unless an entry for it is there already. Keeps the file's line
-// endings and adds a missing final line ending first.
+// endings and adds a missing final line ending first. Returns "added", or "listed" when an entry was there.
 function ignoreWorkFolders(projectDir) {
   const file = join(projectDir, ".gitignore");
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-  if (text.split("\n").some((line) => IGNORE_ENTRIES.has(line.trimEnd()))) return;
+  if (text.split("\n").some((line) => IGNORE_ENTRIES.has(line.trimEnd()))) return "listed";
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lead = text === "" || text.endsWith("\n") ? "" : eol;
   writeFileSync(file, `${text}${lead}.a4e/${eol}`);
+  return "added";
 }
 
 // Creates <projectDir>/.a4e/work/<id>/ with a4e.yaml, evidence/ and figures/, and returns its path. Refuses an id
 // that is not a contribution id or is a device name, a type the standard does not have, paper_kind on a type other
 // than paper, and an id whose folder exists. The folder is built under a temporary name beside it and renamed into
 // place, after the .gitignore entry, so a failure leaves nothing that blocks a retry. `gitCeiling` (tests) is the
-// highest folder searched for .git.
-export function initWork({ projectDir, id, type, paperKind, standard, gitCeiling }) {
+// highest folder searched for .git. `onGitignore`, when given, is called once the folder is in place with what
+// happened to the .gitignore entry: "added", "listed" (an entry was there already) or "no-repository".
+export function initWork({ projectDir, id, type, paperKind, standard, gitCeiling, onGitignore }) {
   const safety = standard?.safety;
   // The id names a folder and goes into a4e.yaml, and the paper kind goes into a4e.yaml: both are scanned before
   // any use and before any other check, so a flagged value is a refusal (exit 1, the kind only) whatever else is
@@ -133,18 +135,20 @@ export function initWork({ projectDir, id, type, paperKind, standard, gitCeiling
   if (existsSync(workDir)) throw new WorkExistsError(`the work folder ${shown(workDir, safety)} already exists; choose another id or continue in that folder`);
   mkdirSync(dirname(workDir), { recursive: true });
   const stage = join(dirname(workDir), `.${id}.partial-${randomBytes(6).toString("hex")}`);
+  let gitignore;
   try {
     mkdirSync(stage);
     mkdirSync(join(stage, "evidence"));
     mkdirSync(join(stage, "figures"));
     writeManifest(stage, manifest);
-    if (inGitRepository(project, gitCeiling)) ignoreWorkFolders(project);
+    gitignore = inGitRepository(project, gitCeiling) ? ignoreWorkFolders(project) : "no-repository";
     if (existsSync(workDir)) throw new WorkExistsError(`the work folder ${shown(workDir, safety)} already exists; choose another id or continue in that folder`);
     renameSync(stage, workDir);
   } catch (err) {
     rmSync(stage, { recursive: true, force: true });
     throw err;
   }
+  onGitignore?.(gitignore);
   return workDir;
 }
 

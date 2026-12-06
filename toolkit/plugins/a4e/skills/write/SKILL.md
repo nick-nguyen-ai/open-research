@@ -229,7 +229,7 @@ For each item, do one of these:
 - change the text so it says what the evidence shows, and nothing more;
 - add what the evidence already holds and the draft left out, a negative result included;
 - ask the person for context only they know (a tool version, an author's handle), one question at a time;
-- if only new evidence would fix it (a run, an artifact, a source), do not fix it: it goes on the list of what is missing.
+- if only new evidence would fix it (a run, an artifact, a source), do not fix it: it goes on the list of what is missing. In a Tutorial, an Evaluator's fix that adds a command no run executed, with its output, is such an item: never show an output no run wrote (`references/tutorial.md`, Steps).
 
 Never fix an item by inventing a quantity, a run, a source or a limitation, and never by deleting a true statement the evidence supports. Then run `check` as in step 4 and start the next round at step 5.
 
