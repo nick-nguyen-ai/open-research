@@ -1,26 +1,26 @@
 ---
 name: implement
-description: Use when someone preparing an A4E contribution asks to record work they already did, such as runs made before they had the plugin, as run records from their own scripts, result files and history. Checks each result for hard-coded values first, records only what the files, the history or the person establish, and writes unknown for the rest.
+description: Use when someone preparing an A4E contribution asks to record work they already did, such as runs made before they had the plugin, as run records from their own scripts, result files and history, or to run a tutorial once, top to bottom, in a fresh environment as its clean run. Checks each result for hard-coded values first, records only what the files, the history or the person establish, and writes unknown for the rest.
 ---
 
 # Implement
 
 This skill turns work a person has already done into run records, so a contribution can point at them. Each record is marked `recorded: after-the-fact`: it says honestly that it was written after the run, from the files and the history that remain and from what the person remembers. Reviewers and readers see that label. A record that says `unknown` where a fact is lost is worth more than one that looks complete because a gap was filled with a guess.
 
-This version has record mode only. If the person asks to plan a new experiment or to run one now, say that planning and running are not available yet, and offer to record work they have already done.
+This version has record mode, and one kind of live run: the clean run of a Tutorial, which runs the tutorial's whole script once in a fresh environment through the `run` command (`references/clean-run.md`). If the person asks to plan a new experiment or to run one now, say that planning and running experiments are not available yet, and offer to record work they have already done.
 
 ## Rules that always hold
 
 - Implement runs no git command and no content search over the project's files: names come from Glob, content only from `show`, history only from `history` and `code-version`. Do not open a project file with Read, Grep, `cat`, an editor or a script of your own. The skill's own reference files are read normally.
 - A shell history file is read only when the person names it, and only that file, through `show`. Implement never goes looking for shell history on its own.
-- Implement never runs the person's code, and never asks them to run it again to fill a gap in a record. A hard-coded result is different: it needs a real run before it is evidence, and saying so is not filling a gap.
+- Implement never runs the person's code, except a Tutorial's script in its clean run (`references/clean-run.md`), and never asks them to run it again to fill a gap in a record. A hard-coded result is different: it needs a real run before it is evidence, and saying so is not filling a gap.
 - Keep observed facts apart from recollections. Observed facts come from the files and the history: a file's content, which commit added or changed it, what is not committed, a command written in a shell history file the person named or in a log the run wrote. Recollections are what the person tells you. Both can go in a record, but you always know, and say, which is which. A command in a README or in notes is how the script is meant to be run, not what was run: you may offer it to the person to confirm, and once they confirm it, it is their recollection.
 - Never guess a command, a version, a seed or which run produced a file. Look first; if the files and the history cannot settle it, ask the person.
 - Ask the person only for what the files and the history cannot establish, one question at a time.
 - A fact that cannot be recovered is recorded as `unknown`, and Implement tells the person which contribution types that record can still support: an `unknown` exit code cannot back a result value.
 - Never attribute a result file to a version of the code that changed after the file was written. Two versions of a file, or a result and a version, are related only when evidence links them; for a code version, only when the `code-version` command says so. A later date or a name like `final` is not evidence.
 - Check every result for hard-coded values before recording it. A script that writes a constant, a placeholder or a made-up number in place of a measured one produces no evidence, and Implement writes no run record for that result.
-- Implement writes only under `.a4e/` in the person's project. It never edits, moves or deletes the project's files, and never edits `a4e.yaml` or a run record by hand: `work init` and `record` write them.
+- Implement writes only under `.a4e/` in the person's project, and for a clean run in its fresh folder, `a4e-clean-runs/<id>/<run-id>/`. It never edits, moves or deletes the project's files, and never edits `a4e.yaml` or a run record by hand: `work init`, `record` and `run` write them.
 
 `references/record-mode.md` explains how to follow these rules in practice: deciding each field, getting the code version with `code-version`, the checks for hard-coded results, what the `record` command accepts and refuses, and what a record with `unknown` can still support.
 
@@ -29,6 +29,8 @@ This version has record mode only. If the person asks to plan a new experiment o
 Start from the folders the person names, and from what they say: which run, which command, which result files, its role (baseline, treatment or other), its exit code. Their words are recollections; keep them as they said them.
 
 If they point to a context brief that the Read skill wrote (`.a4e/briefs/<slug>.md`), read it through `show` and use its inventory as a list of pointers: which folders, runs and result files to look at. Read every file it names again yourself; take no value, run or code version from the brief on trust. The brief's paths are relative to the repository's top level, which `history` prints. When Claude Code was started in a subfolder, put that top level in front of each path (`show` takes an absolute path). When `history` says there is no repository, the Read skill wrote the paths relative to the folder Claude Code was started in: use them as they are from that folder.
+
+If they ask to run a tutorial cleanly, or `a4e:write` sent them because a Tutorial has no clean run, follow `references/clean-run.md` instead of steps 2 to 8.
 
 If they name no folder and no brief, list the top-level folders with Glob, propose the folder that holds the work and ask them to confirm before reading any file's content.
 
@@ -80,7 +82,7 @@ When a required fact or the code version cannot be established, ask the person f
 
 ## 6. The work folder
 
-A record goes into a work folder, `.a4e/work/<id>/`, in the project folder: the repository's top level that `history` prints, or the folder Claude Code was started in when there is no repository. That is where the Read skill keeps its briefs too. If the person names one, or there is exactly one under `.a4e/work/`, use it. If there are several and they name none, ask which. If there is none, create one. The id is the name the person gives, or else the last part of the folder they named, in lower case with hyphens. The type is Note, the only type available in this version:
+A record goes into a work folder, `.a4e/work/<id>/`, in the project folder: the repository's top level that `history` prints, or the folder Claude Code was started in when there is no repository. That is where the Read skill keeps its briefs too. If the person names one, or there is exactly one under `.a4e/work/`, use it. If there are several and they name none, ask which. If there is none, create one. The id is the name the person gives, or else the last part of the folder they named, in lower case with hyphens. The type is Note, or Tutorial (`--type tutorial`) for a tutorial's clean run:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type note

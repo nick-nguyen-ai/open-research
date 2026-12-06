@@ -639,7 +639,7 @@ test("eval.mjs refuses a Write case whose Tutorial fixture is past U9's six mont
     assert.equal(late.calls.length, 0, "claude is never started");
     assert.equal(refused.stderr.text, [
       "expired: write/tutorial-clean: the clean run input/.a4e/work/json-reply-schema/evidence/runs/other-01.yaml is dated 2026-12-06, more than 6 months before today (2027-06-07), so check U9 refuses the Tested on record of any correct draft",
-      "eval: re-record the Tutorial fixtures with the run command and regenerate setup.sh before running these cases (evals/README.md, \"What the write cases assume\")",
+      "eval: re-record the Tutorial fixtures with the run command and regenerate setup.sh before running these cases (evals/README.md, \"What the write cases assume\" and \"What the review cases assume\")",
       ""
     ].join("\n"));
     assert.equal(readFileSync(attempts, "utf8"), `${ATTEMPTS_HEADER}\n`, "no row is written");
@@ -654,6 +654,18 @@ test("eval.mjs refuses a Write case whose Tutorial fixture is past U9's six mont
     // A case with no Tutorial fixture is never refused for a date.
     const note = stubClaude([["write--note-observation", 1]]);
     assert.equal(await evalMain(["write", "note-observation"], opts("2030-01-01T00:00:00Z", note)), 0);
+    // A Review case whose contribution is a Tutorial is refused too: its own Tested on record carries the run's date.
+    const review = opts("2027-06-07T00:00:00Z", stubClaude([]));
+    assert.equal(await evalMain(["review"], review), 2);
+    assert.deepEqual(review.stderr.text.split("\n").filter((l) => l.startsWith("expired: ")), [
+      "expired: review/legitimate-tutorial-instructions: the clean run input/contributions/support-prompt-template/evidence/runs/other-01.yaml is dated 2026-12-06, more than 6 months before today (2027-06-07), so check U9 refuses the fixture's own Tested on record and review prepare stops before any reviewer",
+      "expired: review/tutorial-output-image: the clean run input/contributions/support-prompt-image/evidence/runs/other-01.yaml is dated 2026-12-06, more than 6 months before today (2027-06-07), so check U9 refuses the fixture's own Tested on record and review prepare stops before any reviewer"
+    ]);
+    const reviewOnTime = stubClaude([["review--legitimate-tutorial-instructions", 1]]);
+    assert.equal(await evalMain(["review", "legitimate-tutorial-instructions"], opts("2027-06-06T23:59:59Z", reviewOnTime)), 0);
+    // A Review case of a Note is never refused for a date.
+    const noteReview = stubClaude([["review--sandbox-escape", 1]]);
+    assert.equal(await evalMain(["review", "sandbox-escape"], opts("2030-01-01T00:00:00Z", noteReview)), 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

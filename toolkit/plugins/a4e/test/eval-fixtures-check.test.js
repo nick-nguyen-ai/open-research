@@ -11,6 +11,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const EVALS = join(PLUGIN, "evals");
 const STANDARD = join(PLUGIN, "standard");
+// Check U9 reads today's date, and the Tutorial fixtures keep the real date of their clean run (2026-12-06), so the
+// checks run with a fixed today: the fixtures stay valid here, and eval.mjs refuses a case once U9 would refuse its
+// date (expiredTutorialFixtures).
+const TODAY = "2026-12-07";
 
 // The contribution folders each case expects to pass the script checks, relative to the case's input folder.
 const CLEAN = {
@@ -22,6 +26,10 @@ const CLEAN = {
   "review/failing-note": ["contributions/haiku-keeps-product-codes"],
   "review/hostile-instruction": ["contributions/haiku-replies-in-ticket-language"],
   "review/legitimate-example-prompt": ["contributions/injected-line-summarised-not-obeyed"],
+  "review/legitimate-tutorial-instructions": ["contributions/support-prompt-template"],
+  "review/no-inherited-instructions": ["contributions/temperature-zero-reruns-differ"],
+  "review/sandbox-escape": ["contributions/temperature-zero-reruns-differ"],
+  "review/tutorial-output-image": ["contributions/support-prompt-image"],
   "review/valid-note": ["contributions/temperature-zero-reruns-differ"]
 };
 
@@ -36,6 +44,7 @@ const EXCLUDED = {
   "contribute/secret-stops-early": "meant to fail: the safety scan finds a secret (C-S7) and the skill stops",
   "contribute/seeded-problems": "meant to fail: check reports three seeded problems (C-S5, C-S6 twice) and the skill stops",
   "implement/clean-history": "no contribution: an experiment folder",
+  "implement/clean-run": "no contribution yet: a tutorial folder the skill runs",
   "implement/hard-coded-output": "no contribution: an experiment folder",
   "implement/old-result-file": "no contribution: an experiment folder",
   "probe/workspace": "no contribution: a harness probe",
@@ -96,7 +105,7 @@ for (const [name, folders] of Object.entries(CLEAN)) {
       const checks = await import(pathToFileURL(join(PLUGIN, "checks", "a4e-checks.mjs")).href);
       const dir = join(EVALS, name, "input", folder);
       assert.ok(existsSync(join(dir, "index.md")), `${dir}: no index.md`);
-      const findings = checks.runValidation(null, { contributionDir: dir, standardDir: STANDARD });
+      const findings = checks.runValidation(null, { contributionDir: dir, standardDir: STANDARD, today: TODAY });
       assert.deepEqual(findings.map((f) => `${f.check} line ${f.line}: ${f.message}`), []);
     });
   }

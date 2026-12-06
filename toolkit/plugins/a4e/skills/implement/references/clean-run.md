@@ -1,0 +1,99 @@
+# The clean run of a Tutorial
+
+A Tutorial needs one run of its whole script, top to bottom, in a fresh environment (spec N14): a live record with `observed.exit_code: 0`, `supplied.environment_clean: true` and every output the Tutorial will show (check U12). Only the `run` command writes such a record, because it observes the exit code while the script runs. This file says how to make that run. It is the one time Implement runs code: the tutorial's own script, once, when the person asks for it.
+
+Follow it when the person asks to run their tutorial cleanly, or when `a4e:write` stopped because the Tutorial has no clean run. Record mode (`SKILL.md`, steps 2 to 8) does not apply: a clean run is never recorded after the fact.
+
+## 1. The work folder and the code
+
+The work folder is a Tutorial's: use the one the person names, or create it as `SKILL.md` step 6 says, with `--type tutorial`.
+
+Read every file the tutorial uses through `show` (the scripts, the sample input, the lock file) and write each one, unchanged, into the work folder's `evidence/code/` with Write. That folder is what the reader gets, and the Tutorial's commands name its files from the folder that holds it (`evidence/code/render.py`). Install from a lock file that pins every package: a requirements file whose every line pins an exact version, `uv.lock`, or `package-lock.json` (check U3). If the tutorial installs a package without a version and no lock file pins it, tell the person that check U3 will fail and ask them for the lock file; never invent a pin.
+
+## 2. The script
+
+Write the tutorial's steps, top to bottom, as one script, `evidence/code/tutorial.sh` in the work folder, with Write. It runs from a folder that holds `evidence/code/`, as the reader will, and it makes the fresh environment itself:
+
+```bash
+#!/usr/bin/env bash
+# The whole tutorial, top to bottom, run from a fresh folder that holds evidence/code/.
+set -euo pipefail
+
+# Setup: a fresh environment, installed from the lock file
+python -m venv .venv
+. .venv/bin/activate
+pip install -r evidence/code/requirements.txt
+
+mkdir -p out
+
+# Step 1: <the step's action>
+<the step's command> > out/step-1.txt
+
+# Step 2: <the step's action>
+<the step's command> > out/step-2.txt
+
+# Verify: <the check>
+<the check's command> > out/verify.txt
+```
+
+- The Setup lines are the tutorial's own, in its order: `python -m venv .venv`, `uv venv .venv --python 3.12` or `npm ci --prefix evidence/code`, then the install from the lock file. In Git Bash on Windows a Python environment is activated with `. .venv/Scripts/activate`.
+- Every command is the tutorial's own, as the reader types it. Never write an expected output into the script (no `echo` of the text a step should print): each output file must hold what the command printed.
+- Each step that prints something writes it to `out/step-<n>.txt`, numbered as the Tutorial's steps, and the verification to `out/verify.txt`. When the Tutorial shows an error message, write the step as `<command> > out/step-<n>.txt 2>&1`.
+- Every file the steps make goes under a folder the run watches: `out/`, or a folder the tutorial itself writes to (`build/`), each named with its own `--watch` (section 4). A file written elsewhere is not recorded: the run lists it as changed outside the watch paths, and the Tutorial cannot show it.
+- `set -euo pipefail` stops the script at the first command that fails, so a run with exit code 0 ran every step.
+
+## 3. The fresh folder
+
+The run is made in a new folder inside the project folder, `<project-folder>/a4e-clean-runs/<id>/<run-id>/`, where `<id>` is the work folder's id and `<run-id>` the run's id: `other-` and the next unused two-digit number (`other-01`; the ids used are under `runs` in the work folder's `a4e.yaml`). List it with Glob first: if it exists, it is not fresh, so take the next number. Then write into it with Write:
+
+- `tutorial.sh`: the same text as `evidence/code/tutorial.sh`;
+- `evidence/code/<file>`: every file of the work folder's `evidence/code/`, the same text;
+- the lock file once more, at the top of the folder (`requirements.txt`, `package-lock.json`): `run` records the environment, with its setup command and the lock file's hash, only from a lock file in the folder the command runs in;
+- `a4e-run.yaml`, the run input, which declares that the environment is fresh:
+
+```yaml
+schema: a4e/run-input@1
+environment_clean: true
+```
+
+Write `environment_clean: true` only in this new folder, for a script that makes its own environment there. Never write it for a run that reuses an environment that already existed: that run is not clean.
+
+Why this folder: `run` records only outputs inside the project (the folder that holds `.a4e/`), so a system temporary folder is refused; and a folder under `.a4e/` would put `.a4e/` into the output paths that the record and the Tutorial name, which a platform repository that ignores `.a4e/` folders would drop on submission.
+
+## 4. Run it
+
+Before the run, show the person `tutorial.sh` and the command, and run only when they say yes, unless their request already asks you to run it. Then run, from the fresh folder:
+
+```bash
+cd <project-folder>/a4e-clean-runs/<id>/<run-id> && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir ../../../.a4e/work/<id> --role other --id <run-id> --setup "<the setup command>" --env-path <path> --watch out -- bash tutorial.sh
+```
+
+- `--setup` is the script's line that makes the environment, exactly as the script has it (`python -m venv .venv`). It is recorded, not run: the script runs it.
+- `--env-path` is the folder that line makes, relative to the fresh folder (`.venv`, `evidence/code/node_modules`).
+- `--watch` names each folder the steps write to, one `--watch` each (`--watch out --watch build`).
+- `run` reads `a4e-run.yaml` from the fresh folder and writes the record into the work folder.
+
+Read the result from what `run` prints, never from the shell's exit status. When it writes a record it exits 0 whatever the script did, and prints `recorded run <run-id> in evidence/runs/<run-id>.yaml: the command exited with code <n>, ...`: `<n>` is how the script ended. Exit 1 or 2 means nothing was recorded; read the message:
+
+- "holds the path of your home folder": a command word or the setup command holds an absolute path in the home folder. The command is `bash tutorial.sh` and the script names files relative to its folder.
+- "is outside the project": a watch path or the environment path is not inside the project folder. Give them relative to the fresh folder.
+- "exited with code 0 but wrote no file under the watch paths": no step wrote to `out/`.
+- a run id already used: take the next number, in a new fresh folder.
+
+Lines under "changed outside the watch paths and not copied" name files the steps made outside the watched folders. If the Tutorial needs one, watch its folder (or write it under `out/`) and run again with the next run id in a new fresh folder.
+
+## 5. Check the record
+
+Read `evidence/runs/<run-id>.yaml` in the work folder through `show` and check:
+
+- `recorded: live`, `observed.exit_code: 0` and `supplied.environment_clean: true`;
+- `observed.environment` names the setup command and the lock file (when it is missing, the fresh folder had no lock file at its top);
+- `observed.outputs` lists one file for each step that prints something and one for the verification, as `results/<run-id>/a4e-clean-runs/<id>/<run-id>/out/step-<n>.txt` and `.../out/verify.txt`. Read each through `show`: it holds what that step printed.
+
+A run whose exit code is not 0 keeps its record; never edit or delete a record. Tell the person which step failed (the last output written, and the error the script printed) and that the tutorial's code needs their fix. Once it is fixed, write the files again and run again with the next run id in a new fresh folder.
+
+## 6. Tell the person
+
+- where the record is, its run id and that the script exited with code 0, and which output file holds each step's output;
+- that `a4e-clean-runs/<id>/<run-id>/` holds the run's environment and copies; it is not part of the contribution, they may delete it, and it should not be committed. While it is there, git sees new files in the project, so the record says the code had uncommitted changes (`dirty: true`). A Tutorial's code is the copy under `evidence/code/`, so this does not affect it;
+- the next step: `a4e:write` drafts the Tutorial from this run, copying each output from its file.

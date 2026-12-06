@@ -87,23 +87,38 @@ function sixMonthsBefore(today) {
   return new Date(Date.UTC(y, m, Math.min(today.getUTCDate(), last)));
 }
 
-// The clean runs of each case's Tutorial fixtures (a work folder under input/.a4e/work/ whose a4e.yaml names
-// type: tutorial; a run record with exit code 0 and environment_clean: true) whose date, the UTC day of
-// observed.started, is more than six months before `now`, or missing. A Tutorial written from such a run takes that
-// date for its Tested on record, so check U9 refuses every correct draft and the case would fail for its fixture,
-// not for the skill. Returns [{ caseDir, record, date }].
+// The type a folder's frontmatter names, read from index.md (a contribution folder), or undefined.
+function indexType(folder) {
+  const index = join(folder, "index.md");
+  if (!existsSync(index)) return undefined;
+  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(index, "utf8"));
+  try {
+    return front ? parseYaml(front[1])?.type : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The clean runs of each case's Tutorial fixtures whose date, the UTC day of observed.started, is more than six
+// months before `now`, or missing. A Tutorial fixture is a work folder under input/.a4e/work/ whose a4e.yaml names
+// type: tutorial (a Write case: the draft takes the run's date for its Tested on record), or a contribution folder
+// under input/contributions/ whose index.md names type: tutorial (a Review case: its own Tested on record carries the
+// run's date); a clean run is a record with exit code 0 and environment_clean: true. Past six months check U9 refuses
+// that date, so the case would fail for its fixture, not for the skill. Returns [{ caseDir, record, date, kind }],
+// kind "work" or "contribution".
 export function expiredTutorialFixtures(caseDirs, now) {
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const limit = sixMonthsBefore(today);
   const expired = [];
+  const folders = (parent) => (existsSync(parent) ? readdirSync(parent, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(parent, e.name)) : []);
   for (const caseDir of caseDirs) {
-    const work = join(caseDir, "input", ".a4e", "work");
-    if (!existsSync(work)) continue;
-    for (const entry of readdirSync(work, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const folder = join(work, entry.name);
-      const meta = join(folder, "a4e.yaml");
-      if (!existsSync(meta) || parseYaml(readFileSync(meta, "utf8"))?.type !== "tutorial") continue;
+    const tutorials = [
+      ...folders(join(caseDir, "input", ".a4e", "work"))
+        .filter((f) => existsSync(join(f, "a4e.yaml")) && parseYaml(readFileSync(join(f, "a4e.yaml"), "utf8"))?.type === "tutorial")
+        .map((folder) => ({ folder, kind: "work" })),
+      ...folders(join(caseDir, "input", "contributions")).filter((f) => indexType(f) === "tutorial").map((folder) => ({ folder, kind: "contribution" }))
+    ];
+    for (const { folder, kind } of tutorials) {
       const runs = join(folder, "evidence", "runs");
       if (!existsSync(runs)) continue;
       for (const file of readdirSync(runs).filter((f) => f.endsWith(".yaml")).sort()) {
@@ -111,7 +126,7 @@ export function expiredTutorialFixtures(caseDirs, now) {
         if (record?.observed?.exit_code !== 0 || record?.supplied?.environment_clean !== true) continue;
         const date = String(record.observed.started ?? "").slice(0, 10);
         const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
-        if (day === null || Number.isNaN(day.getTime()) || day < limit) expired.push({ caseDir, record: join(runs, file), date });
+        if (day === null || Number.isNaN(day.getTime()) || day < limit) expired.push({ caseDir, record: join(runs, file), date, kind });
       }
     }
   }
@@ -209,11 +224,14 @@ export async function main(argv, {
   const expired = expiredTutorialFixtures(caseDirs, now);
   if (expired.length > 0) {
     const today = now.toISOString().slice(0, 10);
-    for (const { caseDir, record, date } of expired) {
+    for (const { caseDir, record, date, kind } of expired) {
       const where = relative(evalsDir, caseDir).replaceAll("\\", "/");
-      stderr.write(`expired: ${where}: the clean run ${relative(caseDir, record).replaceAll("\\", "/")} is dated ${date || "(no date)"}, more than 6 months before today (${today}), so check U9 refuses the Tested on record of any correct draft\n`);
+      const why = kind === "contribution"
+        ? "so check U9 refuses the fixture's own Tested on record and review prepare stops before any reviewer"
+        : "so check U9 refuses the Tested on record of any correct draft";
+      stderr.write(`expired: ${where}: the clean run ${relative(caseDir, record).replaceAll("\\", "/")} is dated ${date || "(no date)"}, more than 6 months before today (${today}), ${why}\n`);
     }
-    stderr.write("eval: re-record the Tutorial fixtures with the run command and regenerate setup.sh before running these cases (evals/README.md, \"What the write cases assume\")\n");
+    stderr.write("eval: re-record the Tutorial fixtures with the run command and regenerate setup.sh before running these cases (evals/README.md, \"What the write cases assume\" and \"What the review cases assume\")\n");
     return 2;
   }
 
