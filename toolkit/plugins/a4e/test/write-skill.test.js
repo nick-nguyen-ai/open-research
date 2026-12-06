@@ -167,9 +167,10 @@ test("the honesty rules are stated", () => {
     "Every quantity in the draft is a registered value, with its unit, its run and that run's role.",
     "That holds whether it is written in digits or in words",
     "The script checks read a quantity written in words only before a unit (\"three seconds\"), before a count noun when it is above ten (\"twelve runs\"), or as a count (\"seven of ten\"), so most quantities written in words pass them unnoticed; the rule rests on you.",
-    "In this version a table in the text is typed by hand from registered values",
-    "Values are read through JSON or YAML pointers in this version",
-    "Tables (`table:` claims) and CSV pointers (`row:<n>,col:<name>`) arrive in a later release",
+    "or through `row:<n>,col:<name>` in a CSV file, where `row:1` is the first data row under the header",
+    "Tables are generated from result files with a `key` column and the listed `columns`.",
+    "A table claim has no `scale` or `unit`, so the CSV must hold the numbers as the table shows them",
+    "so a table with baseline and treatment rows swapped fails",
     "name the baseline and the treatment in the sentence itself",
     "A draft never names a baseline, a result, a tool, a dataset or a limitation that is not in the evidence.",
     "A result, a baseline or a failure the person reports enters the draft only after it is recorded through `a4e:implement`",
@@ -185,9 +186,11 @@ test("the honesty rules are stated", () => {
   for (const gap of ["`code: unknown`", "`command: unknown`", "`dirty: true`", "never attribute the result to the current code"]) assert.ok(skill.includes(gap), `SKILL.md: ${gap}`);
   const recordMode = flat(read("skills/implement/references/record-mode.md"));
   for (const field of ["`code: unknown`", "`dirty`", "older than the current code"]) assert.ok(recordMode.includes(field), `record-mode.md still has ${field}`);
-  // C-S7 and C-S8 where the draft is assembled; the table is typed from registered values in this version.
+  // C-S7 and C-S8 where the draft is assembled; a table is generated from a result CSV as one table claim.
   assert.ok(skill.includes("(check C-S7)") && skill.includes("(check C-S8)"));
-  assert.ok(skill.includes("In this version a table is typed by hand from registered values"));
+  assert.ok(skill.includes("A table is generated from a result CSV a recorded run wrote, registered as one `table` claim with a `key` column and the listed `columns`"));
+  // The script checks no longer read SHA-256 as a measured number, so drafting.md no longer names it as one (2026.12.17).
+  assert.doesNotMatch(flat(read(DRAFTING)), /`SHA-256`/);
   // Style rule 7 and rule 11 as ruled.
   const style = flat(read(STYLE));
   assert.ok(style.includes("A quantity written in words (\"two runs\", \"twice\") is still a quantity and still needs registering"));

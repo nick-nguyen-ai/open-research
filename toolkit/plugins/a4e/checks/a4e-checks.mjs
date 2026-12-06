@@ -2798,9 +2798,9 @@ var require_dumper = __commonJS({
     }
     function blockHeader(string, indentPerLevel) {
       var indentIndicator = needIndentIndicator(string) ? String(indentPerLevel) : "";
-      var clip = string[string.length - 1] === "\n";
-      var keep = clip && (string[string.length - 2] === "\n" || string === "\n");
-      var chomp = keep ? "+" : clip ? "" : "-";
+      var clip2 = string[string.length - 1] === "\n";
+      var keep = clip2 && (string[string.length - 2] === "\n" || string === "\n");
+      var chomp = keep ? "+" : clip2 ? "" : "-";
       return indentIndicator + chomp + "\n";
     }
     function dropEndingNewline(string) {
@@ -19868,7 +19868,7 @@ var TYPE_NAMES = {
   "technical-report": ["Technical report", "Technical reports"],
   paper: ["Paper", "Papers"]
 };
-var name = (type, plural2) => Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[type][plural2 ? 1 : 0] : String(type);
+var name = (type, plural3) => Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[type][plural3 ? 1 : 0] : String(type);
 function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => order.includes(t) ? order.indexOf(t) : order.length;
@@ -20135,6 +20135,26 @@ function cleanInline(text) {
   return text.replace(CODE_SPAN_RE, (c) => "CODE" + newlines(c)).replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/<(?:https?:\/\/|mailto:)[^>\s]*>/g, "");
 }
 var collapse = (s) => s.replace(/\s+/g, " ").trim();
+function collapseLines(cleaned, first) {
+  let text = "";
+  const lineMap = [];
+  cleaned.split("\n").forEach((raw, i) => {
+    const part = collapse(raw);
+    if (!part) return;
+    if (text) text += " ";
+    lineMap.push({ at: text.length, line: first + i });
+    text += part;
+  });
+  return { text, lineMap };
+}
+function lineAt(unit, index) {
+  let line = unit.line;
+  for (const { at, line: l } of unit.lineMap ?? []) {
+    if (at > index) break;
+    line = l;
+  }
+  return line;
+}
 function markersIn(text) {
   return [...text.matchAll(MARKER_RE)].map((m) => m[1]);
 }
@@ -20188,9 +20208,9 @@ function proseUnits(body) {
       }
       return;
     }
-    const text = collapse(cleaned);
+    const { text, lineMap } = collapseLines(cleaned, b.first);
     if (!text) return;
-    const unit = { kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section: section2, markers: markersIn(text) };
+    const unit = { kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, lineMap, section: section2, markers: markersIn(text) };
     if (b.type === "item") {
       unit.sentences = splitSentences(cleaned).map((s) => ({ text: s.text, line: b.first + newlines(cleaned.slice(0, s.offset)).length }));
     }
@@ -20230,10 +20250,14 @@ function proseUnits(body) {
       flush();
       const first = no;
       const rows = [];
+      const rowLines2 = [];
       let j = i;
       while (j < lines.length && (TABLE_RE.test(lines[j]) || pipeless && lines[j].trim() !== "" && lines[j].includes("|"))) {
         const cells = splitTableRow(lines[j]);
-        if (!isSeparatorRow(cells)) rows.push(cells);
+        if (!isSeparatorRow(cells)) {
+          rows.push(cells);
+          rowLines2.push(j + 1);
+        }
         j++;
       }
       const captionLine = (k) => k >= 0 && k < lines.length && lines[k].trim() !== "" && !TABLE_RE.test(lines[k]) && !HEADING_RE.test(lines[k]) && !BREAK_RE.test(lines[k]) ? cleanInline(lines[k]) : "";
@@ -20248,7 +20272,8 @@ function proseUnits(body) {
         line: first,
         section: section2,
         markers: [...new Set(markers)],
-        cells: rows
+        cells: rows,
+        rowLines: rowLines2
       });
       i = j - 1;
       continue;
@@ -20754,17 +20779,108 @@ __export(claims_exports, {
   check: () => check7,
   formatValue: () => formatValue,
   lineOffset: () => lineOffset,
-  sameNumber: () => sameNumber
+  sameNumber: () => sameNumber,
+  tableCellVerdicts: () => tableCellVerdicts
 });
 var import_yaml3 = __toESM(require_dist(), 1);
 import { readFileSync as readFileSync6 } from "node:fs";
 import { join as join5, posix as posix5 } from "node:path";
+
+// content/validator/src/csv.js
+var CsvError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CsvError";
+  }
+};
+var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+function records(text) {
+  const out = [];
+  let fields = [];
+  let field = "";
+  let line = 1;
+  let start = 1;
+  let i = 0;
+  const endRecord = () => {
+    fields.push(field);
+    out.push({ fields, line: start });
+    fields = [];
+    field = "";
+  };
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (field !== "") throw new CsvError(`line ${line} has a quotation mark inside a field that does not start with one; put the whole field in quotation marks and double the quotation mark inside it`);
+      const opened = line;
+      i++;
+      for (; ; ) {
+        if (i >= text.length) throw new CsvError(`the quoted field that starts on line ${opened} is never closed`);
+        if (text[i] === '"') {
+          if (text[i + 1] === '"') {
+            field += '"';
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        if (text[i] === "\n" || text[i] === "\r" && text[i + 1] !== "\n") line++;
+        field += text[i++];
+      }
+      if (i < text.length && text[i] !== "," && text[i] !== "\n" && text[i] !== "\r") {
+        throw new CsvError(`line ${line} has text after a closing quotation mark; a quoted field ends at the next comma or line break`);
+      }
+      continue;
+    }
+    if (ch === ",") {
+      fields.push(field);
+      field = "";
+      i++;
+      continue;
+    }
+    if (ch === "\r" || ch === "\n") {
+      i += ch === "\r" && text[i + 1] === "\n" ? 2 : 1;
+      endRecord();
+      line++;
+      start = line;
+      continue;
+    }
+    field += ch;
+    i++;
+  }
+  if (field !== "" || fields.length > 0) endRecord();
+  while (out.length > 0 && out.at(-1).fields.length === 1 && out.at(-1).fields[0] === "") out.pop();
+  return out;
+}
+function parseCsv(text) {
+  const raw = String(text);
+  const all = records(raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw);
+  if (all.length === 0) throw new CsvError("the file has no header row");
+  const header = all[0].fields;
+  const seen = /* @__PURE__ */ new Set();
+  header.forEach((name2, i) => {
+    if (name2.trim() === "") throw new CsvError(`column ${i + 1} of the header has no name`);
+    if (seen.has(name2)) throw new CsvError(`the column name "${name2}" appears twice in the header`);
+    seen.add(name2);
+  });
+  const rows = all.slice(1).map(({ fields, line }) => {
+    if (fields.length !== header.length) {
+      throw new CsvError(`line ${line} has ${plural(fields.length, "field")}; the header has ${header.length}`);
+    }
+    return fields;
+  });
+  return { header, rows };
+}
+
+// content/validator/src/rules/claims.js
 var CHECKS7 = ["C-S3"];
-var POINTER_EXTENSIONS = [".json", ".yaml", ".yml"];
+var POINTER_EXTENSIONS = [".json", ".yaml", ".yml", ".csv"];
 var SURVEY_FILES = ["survey/search-log.yaml", "survey/included.csv", "survey/excluded.csv"];
-var DEFERRED_MESSAGE = "table claims and CSV pointers are not supported yet in this version of the A4E standard";
-var DEFERRED_FIX = "register the numbers as values with JSON or YAML pointers, or wait for a release that supports tables";
 var MARKER_TEXT_RE = /\[claim:[a-z0-9][a-z0-9-]*\]/g;
+var CSV_POINTER_RE = /^row:(\d+),col:(.+)$/;
+var CSV_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+var CELL_NUMBER_RE = /^[+\-−]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+\-−]?\d+)?%?$/;
+var CSV_FIX = "correct the CSV (one header row of unique, non-empty names, then data rows as wide as the header; a field that holds a comma, a quotation mark or a line break goes in quotation marks), or rerun the command that wrote it";
 var isObject2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var nonEmpty = (v) => typeof v === "string" && v.trim() !== "";
 function decimalsOf(value) {
@@ -20798,8 +20914,8 @@ function appearsIn(rawText, forms) {
     return re.test(text);
   });
 }
-function roundTo(x, places) {
-  const factor = 10 ** places;
+function roundTo(x, places2) {
+  const factor = 10 ** places2;
   return Math.sign(x) * Math.round(Number((Math.abs(x) * factor).toPrecision(12))) / factor;
 }
 var sameNumber = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
@@ -20826,32 +20942,302 @@ function resolvePointer(doc, pointer) {
 function shown(value) {
   return JSON.stringify(value) ?? String(value);
 }
+var places = (n) => `${n} decimal place${n === 1 ? "" : "s"}`;
+var clip = (s) => s.length > 40 ? `${s.slice(0, 40)}...` : s;
+var listOf = (items) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+var csvNumber = (raw) => CSV_NUMBER_RE.test(String(raw).trim()) ? Number(String(raw).trim()) : null;
+var cellNumber = (cell) => CELL_NUMBER_RE.test(cell) ? Number(cell.replace(/,/g, "").replace(/%$/, "").replace(/−/g, "-")) : null;
+var nameIn = (cell) => cell.trim().replace(/^(\*\*|__|\*|_)(.+)\1$/, "$2").trim();
+var hasDigit = (cell) => /\d/.test(cell ?? "");
+var roundingOf = (claim) => Number.isInteger(claim.rounding) && claim.rounding >= 0 ? claim.rounding : 0;
+function evidenceOf(c) {
+  const evidence = c.evidence ?? { claims: [], references: [], runs: [], files: [] };
+  const runs = /* @__PURE__ */ new Map();
+  for (const r of evidence.runs) if (typeof r.data?.id === "string" && !runs.has(r.data.id)) runs.set(r.data.id, r);
+  const files = /* @__PURE__ */ new Map();
+  return {
+    evidence,
+    dir: join5(c.dir, "evidence"),
+    runs,
+    survey: c.frontmatter?.type === "paper" && c.frontmatter?.paper_kind === "survey",
+    // A data file is read and parsed once: CSV, JSON or YAML by its extension.
+    read(abs, ext) {
+      if (!files.has(abs)) {
+        try {
+          const text = readFileSync6(abs, "utf8");
+          files.set(abs, { ok: true, doc: ext === ".csv" ? parseCsv(text) : ext === ".json" ? JSON.parse(text) : (0, import_yaml3.parse)(text) });
+        } catch (err) {
+          files.set(abs, { ok: false, error: String(err.message).split("\n")[0] });
+        }
+      }
+      return files.get(abs);
+    }
+  };
+}
+function sourceOf(env, label3, file, run, withRun, noun) {
+  const problem = (message, fix) => ({ problem: { message, fix } });
+  const resolved = resolveInside(env.dir, file);
+  if (!resolved.ok && resolved.reason !== "missing") return {};
+  let record = null;
+  if (withRun) {
+    if (!run) {
+      if (!(env.survey && SURVEY_FILES.includes(posix5.normalize(file)))) {
+        return problem(
+          `${label3} names no run; a result ${noun} must name the run that wrote its file`,
+          `add run: <run-id> to the ${noun} and make sure evidence/runs/<run-id>.yaml lists the file`
+        );
+      }
+    } else {
+      record = env.runs.get(run);
+      if (!record) {
+        return problem(
+          `${label3} names run "${run}", which has no record`,
+          `add evidence/runs/${run}.yaml (the run wrapper writes it), or correct the run id in the claim`
+        );
+      }
+      if (!getValidator("run-record")(record.data)) return {};
+      const exit = runField(record.data, "exit_code");
+      if (exit !== 0) {
+        return problem(
+          exit === "unknown" ? `${label3} names run "${run}", which has exit code unknown; an unknown exit code cannot back a result` : `${label3} names run "${run}", which has exit code ${exit ?? "missing"}; a run that did not exit with code 0 cannot back a result`,
+          `rerun the command under the run wrapper so it records an exit code of 0, then register the new run, or remove the claim`
+        );
+      }
+    }
+  }
+  if (!resolved.ok) return problem(`${label3} points into "${file}", which does not exist`, `write the file, or correct the path (relative to evidence/) in the claim`);
+  if (record) {
+    const wanted = posix5.normalize(file);
+    const outputs = runField(record.data, "outputs");
+    const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix5.normalize(o.path) === wanted) : void 0;
+    if (!listed) {
+      return problem(
+        `${label3}: run "${run}" does not list "${file}" among its outputs`,
+        `rerun so the run writes the file under evidence/results/${run}/ and lists it, or name the run that wrote it`
+      );
+    }
+    const safe = resolveInside(env.dir, listed.path);
+    if (!safe.ok) {
+      return problem(
+        `${label3}: run "${run}" lists the output path "${listed.path}", which is not allowed (${safe.reason})`,
+        "write the output path relative to evidence/, with forward slashes and no .. segments"
+      );
+    }
+    const actual = hashFile(safe.abs);
+    if (String(listed.sha256).toLowerCase() !== actual) {
+      return problem(
+        `${label3}: the SHA-256 of "${file}" is ${actual.slice(0, 12)}..., but run "${run}" recorded ${String(listed.sha256).slice(0, 12)}...; the file changed after the run`,
+        `rerun the command to regenerate the file and its record, or restore the file the run wrote`
+      );
+    }
+  }
+  return { abs: resolved.abs };
+}
+function judgeTableClaim(env, claim, units, rounding, offset) {
+  const t = claim.table;
+  const label3 = `claim "${claim.id}": the table`;
+  const tables = units.filter((u) => u.kind === "table" && u.markers.includes(claim.id));
+  const problems = [];
+  const verdicts = new Map(tables.map((u) => [u.line, /* @__PURE__ */ new Map()]));
+  const inClaims = (message, fix) => problems.push({ message, fix });
+  const inText = (line, message, fix) => problems.push({ line, message, fix });
+  const set = (u, r, j, ok) => verdicts.get(u.line).set(`${r}:${j}`, ok);
+  const refuseAll = () => {
+    for (const u of tables) u.cells.forEach((row, r) => r > 0 && row.forEach((cell, j) => hasDigit(cell) && set(u, r, j, false)));
+    return { problems, verdicts, byValue: false };
+  };
+  if (tables.length === 0) {
+    inClaims(
+      `claim "${claim.id}" is a table claim, but no table carries [claim:${claim.id}] in its caption`,
+      `put [claim:${claim.id}] in the caption of the table its CSV backs (the line directly above or below the table), or register the numbers as values`
+    );
+  }
+  if (typeof t.file !== "string") return refuseAll();
+  const file = t.file;
+  if (extensionOf(file) !== ".csv") {
+    inClaims(`${label3} names "${file}", but a table claim reads a CSV file`, "point table.file to the CSV the table was generated from (relative to evidence/)");
+    return refuseAll();
+  }
+  const key = typeof t.key === "string" ? t.key : null;
+  const listed = Array.isArray(t.columns) ? t.columns.filter((x) => typeof x === "string") : null;
+  if (key !== null && listed === null) {
+    inClaims(
+      `${label3} names the key column ${key} but no columns`,
+      "list in table.columns the CSV columns the table shows (columns: [cost_usd, latency_s]), each headed in the table by its CSV name"
+    );
+    return refuseAll();
+  }
+  const source = sourceOf(env, label3, file, t.run, true, "table");
+  if (source.problem) inClaims(source.problem.message, source.problem.fix);
+  if (!source.abs) return refuseAll();
+  const data = env.read(source.abs, ".csv");
+  if (!data.ok) {
+    inClaims(`${label3}: "${file}" cannot be read as CSV (${data.error})`, CSV_FIX);
+    return refuseAll();
+  }
+  const { header, rows } = data.doc;
+  const absent = [.../* @__PURE__ */ new Set([...key === null ? [] : [key], ...listed ?? []])].filter((name2) => !header.includes(name2));
+  for (const name2 of absent) {
+    inClaims(
+      `${label3}: "${file}" has no column "${clip(name2)}"; its columns are ${header.map(clip).join(", ")}`,
+      "correct the column name in the claim's table entry to one the CSV's header has"
+    );
+  }
+  if (absent.length > 0) return refuseAll();
+  if (tables.length === 0) return { problems, verdicts, byValue: false };
+  if (key === null) {
+    const columns = (listed ?? header).map((name2) => header.indexOf(name2));
+    const pool = rows.flatMap((row) => columns.map((j) => csvNumber(row[j]))).filter((n) => n !== null).map((n) => roundTo(n, rounding));
+    for (const u of tables) {
+      u.cells.forEach((row, r) => {
+        if (r === 0) return;
+        const line = (u.rowLines[r] ?? u.line) + offset;
+        const absentHere = [];
+        row.forEach((cell, j) => {
+          const n = cellNumber(cell);
+          if (n === null) return;
+          const ok = pool.some((p) => sameNumber(p, n));
+          set(u, r, j, ok);
+          if (!ok) absentHere.push(cell);
+        });
+        if (absentHere.length === 0) return;
+        inText(
+          line,
+          `${label3}: ${listOf(absentHere)} in the table row on line ${line} ${absentHere.length === 1 ? "is" : "are"} not in "${file}" at ${places(rounding)}`,
+          `write the numbers the CSV holds, each rounded to ${places(rounding)}, or correct rounding in evidence/claims.yaml`
+        );
+      });
+    }
+    return { problems, verdicts, byValue: true };
+  }
+  const keyAt = header.indexOf(key);
+  const byKey = /* @__PURE__ */ new Map();
+  rows.forEach((row, i) => {
+    const k = row[keyAt].trim();
+    byKey.set(k, [...byKey.get(k) ?? [], i]);
+  });
+  const repeated = [...byKey].filter(([, at]) => at.length > 1);
+  for (const [k, at] of repeated) {
+    inClaims(
+      `${label3}: in "${file}" the key column ${key} holds "${clip(k)}" in more than one row (data rows ${listOf(at.map((i) => i + 1))})`,
+      `make the key column name each row once, or name as key a column whose values are all different`
+    );
+  }
+  if (repeated.length > 0) return refuseAll();
+  const keys = [...byKey.keys()];
+  const csvAt = (k, name2) => rows[byKey.get(k)[0]][header.indexOf(name2)];
+  for (const u of tables) {
+    const head = u.cells[0] ?? [];
+    const columns = /* @__PURE__ */ new Map();
+    for (const name2 of listed) {
+      const j = head.findIndex((h, i) => i > 0 && nameIn(h) === name2);
+      if (j < 0) {
+        const line = (u.rowLines[0] ?? u.line) + offset;
+        inText(
+          line,
+          `${label3}: the table on line ${line} has no column headed "${clip(name2)}"`,
+          `head a column "${clip(name2)}", as the CSV does, or remove "${clip(name2)}" from the claim's table.columns`
+        );
+      } else {
+        columns.set(name2, j);
+        set(u, 0, j, true);
+      }
+    }
+    u.cells.forEach((row, r) => {
+      if (r === 0) return;
+      const line = (u.rowLines[r] ?? u.line) + offset;
+      const k = nameIn(row[0] ?? "");
+      if (!byKey.has(k)) {
+        if (hasDigit(row[0])) set(u, r, 0, false);
+        for (const j of columns.values()) if (hasDigit(row[j])) set(u, r, j, false);
+        inText(
+          line,
+          `${label3}: row "${clip(k)}" of the table on line ${line} has no row in "${file}" whose ${key} is "${clip(k)}"`,
+          `write in the first cell, as plain text, a ${key} the CSV has (${keys.map(clip).join(", ")}), or remove the row`
+        );
+        return;
+      }
+      if (hasDigit(row[0])) set(u, r, 0, true);
+      const wrong = [];
+      const want = [];
+      const displayed = /* @__PURE__ */ new Map();
+      for (const [name2, j] of columns) {
+        const cell = row[j] ?? "";
+        const raw = csvAt(k, name2).trim();
+        const expected = csvNumber(raw) === null ? null : roundTo(csvNumber(raw), rounding);
+        if (expected !== null) want.push(`${name2} ${expected.toFixed(rounding)}`);
+        if (!hasDigit(cell)) continue;
+        const n = cellNumber(cell);
+        if (n === null) {
+          set(u, r, j, false);
+          wrong.push(`${name2} is "${clip(cell)}", which is not a plain number`);
+          continue;
+        }
+        displayed.set(name2, n);
+        if (expected === null) {
+          set(u, r, j, false);
+          wrong.push(`${name2} is ${cell}, but the CSV holds "${clip(raw)}" there, which is not a number`);
+          continue;
+        }
+        const ok = sameNumber(expected, n);
+        set(u, r, j, ok);
+        if (!ok) wrong.push(`${name2} is ${cell}, but the CSV holds ${raw}${raw === expected.toFixed(rounding) ? "" : ` (${expected.toFixed(rounding)} at ${places(rounding)})`}`);
+      }
+      if (wrong.length === 0) return;
+      const other = displayed.size === 0 ? void 0 : keys.find((o) => o !== k && [...displayed].every(([name2, n]) => {
+        const e = csvNumber(csvAt(o, name2));
+        return e !== null && sameNumber(roundTo(e, rounding), n);
+      }));
+      inText(
+        line,
+        `${label3}: row "${clip(k)}" of the table on line ${line} does not match "${file}": ${wrong.join("; ")}`,
+        `${other === void 0 ? "" : `these are the CSV's values for "${clip(other)}"; check that each row's first cell names the right ${key}; `}write the CSV's values in that row (${want.join(", ")}), each a plain number rounded to ${places(rounding)}, or correct rounding in evidence/claims.yaml`
+      );
+    });
+  }
+  return { problems, verdicts, byValue: false };
+}
+function tableCellVerdicts(c) {
+  const env = evidenceOf(c);
+  const units = proseUnits(c.body ?? "");
+  const out = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  for (const claim of env.evidence.claims) {
+    if (!isObject2(claim) || typeof claim.id !== "string" || seen.has(claim.id)) continue;
+    seen.add(claim.id);
+    if (claim.kind !== "result" || !isObject2(claim.table)) continue;
+    for (const [line, cells] of judgeTableClaim(env, claim, units, roundingOf(claim), 0).verdicts) {
+      const merged = out.get(line) ?? /* @__PURE__ */ new Map();
+      for (const [cell, ok] of cells) merged.set(cell, merged.get(cell) === true || ok);
+      out.set(line, merged);
+    }
+  }
+  return out;
+}
 function check7(content, ctx) {
   const findings = [];
   for (const c of content.contributions) checkContribution(c, ctx, findings);
   return findings;
 }
 function checkContribution(c, ctx, findings) {
-  const evidence = c.evidence ?? { claims: [], references: [], runs: [], files: [] };
+  const env = evidenceOf(c);
+  const { evidence } = env;
   const claims = evidence.claims.filter((e) => isObject2(e) && typeof e.id === "string");
   const markers = parseMarkers(c.body ?? "");
   if (claims.length === 0 && markers.length === 0) return;
-  const evidenceDir = join5(c.dir, "evidence");
+  const evidenceDir = env.dir;
   const claimsFile = join5(evidenceDir, "claims.yaml");
   const offset = lineOffset(c);
   const byId2 = /* @__PURE__ */ new Map();
   for (const claim of claims) if (!byId2.has(claim.id)) byId2.set(claim.id, claim);
   const units = proseUnits(c.body ?? "");
   const refKeys = new Set(evidence.references.filter(isObject2).map((r) => r.key));
-  const runs = /* @__PURE__ */ new Map();
-  for (const r of evidence.runs) if (typeof r.data?.id === "string" && !runs.has(r.data.id)) runs.set(r.data.id, r);
   const unitForms = ctx.standard?.numbers?.unit_forms ?? {};
   const knownUnits = /* @__PURE__ */ new Set([
     ...ctx.standard?.numbers?.units ?? [],
     ...Object.keys(unitForms),
     ...Object.values(unitForms).flat().map((f) => f.replace("{n}", "").trim())
   ]);
-  const survey = c.frontmatter?.type === "paper" && c.frontmatter?.paper_kind === "survey";
   const add = (file, message, fix, line) => {
     findings.push({ file, rule: "claims", check: "C-S3", ...line === void 0 ? {} : { line }, message, fix });
   };
@@ -20878,22 +21264,10 @@ function checkContribution(c, ctx, findings) {
       `put [claim:${id}] after the statement it supports, or remove the entry`
     );
   }
-  const dataFiles = /* @__PURE__ */ new Map();
-  const readData = (abs, ext) => {
-    if (!dataFiles.has(abs)) {
-      try {
-        const text = readFileSync6(abs, "utf8");
-        dataFiles.set(abs, { ok: true, doc: ext === ".json" ? JSON.parse(text) : (0, import_yaml3.parse)(text) });
-      } catch (err) {
-        dataFiles.set(abs, { ok: false, error: String(err.message).split("\n")[0] });
-      }
-    }
-    return dataFiles.get(abs);
-  };
   const carrying = (id) => units.filter((u) => u.markers.includes(id) || u.kind === "table" && u.text.includes(`[claim:${id}]`));
   const formsOf = (v, rounding) => {
-    const places = Math.max(rounding, decimalsOf(v.value));
-    return [.../* @__PURE__ */ new Set([...formatValue(v.value, places, v.unit, unitForms), ...formatValue(v.value, decimalsOf(v.value), v.unit, unitForms)])];
+    const places2 = Math.max(rounding, decimalsOf(v.value));
+    return [.../* @__PURE__ */ new Set([...formatValue(v.value, places2, v.unit, unitForms), ...formatValue(v.value, decimalsOf(v.value), v.unit, unitForms)])];
   };
   const unitHint = (texts, v, forms, rounding) => {
     const bare = [.../* @__PURE__ */ new Set([...formatValue(v.value, Math.max(rounding, decimalsOf(v.value))), ...formatValue(v.value, decimalsOf(v.value))])];
@@ -20936,105 +21310,96 @@ function checkContribution(c, ctx, findings) {
     const ext = extensionOf(v.file);
     if (!POINTER_EXTENSIONS.includes(ext)) {
       addClaim(
-        `${label3} points into "${v.file}", but only .json, .yaml and .yml files can carry a checked value`,
-        "write a small JSON file with the number and point to it, or register the number as an observation with a locator"
+        `${label3} points into "${v.file}", but only .json, .yaml, .yml and .csv files can carry a checked value`,
+        "write a small JSON or CSV file with the number and point to it, or register the number as an observation with a locator"
       );
       return;
     }
-    const resolved = resolveInside(evidenceDir, v.file);
-    if (!resolved.ok && resolved.reason !== "missing") return;
-    let record = null;
-    if (withRun) {
-      if (!v.run) {
-        if (survey && SURVEY_FILES.includes(posix5.normalize(v.file))) {
-          record = null;
-        } else {
-          addClaim(
-            `${label3} names no run; a result value must name the run that wrote its file`,
-            "add run: <run-id> to the value and make sure evidence/runs/<run-id>.yaml lists the file"
-          );
-          return;
-        }
-      } else {
-        record = runs.get(v.run);
-        if (!record) {
-          addClaim(
-            `${label3} names run "${v.run}", which has no record`,
-            `add evidence/runs/${v.run}.yaml (the run wrapper writes it), or correct the run id in the claim`
-          );
-          return;
-        }
-        if (!getValidator("run-record")(record.data)) return;
-        const exit = runField(record.data, "exit_code");
-        if (exit !== 0) {
-          addClaim(
-            exit === "unknown" ? `${label3} names run "${v.run}", which has exit code unknown; an unknown exit code cannot back a result` : `${label3} names run "${v.run}", which has exit code ${exit ?? "missing"}; a run that did not exit with code 0 cannot back a result`,
-            `rerun the command under the run wrapper so it records an exit code of 0, then register the new run, or remove the claim`
-          );
-          return;
-        }
-      }
-    }
-    if (!resolved.ok) {
-      addClaim(`${label3} points into "${v.file}", which does not exist`, `write the file, or correct the path (relative to evidence/) in the claim`);
+    const cell = CSV_POINTER_RE.exec(v.pointer);
+    if (ext === ".csv" && !cell) {
+      addClaim(
+        `${label3}: "${v.pointer}" is a JSON Pointer, but "${v.file}" is a CSV file`,
+        "point to a cell as row:<n>,col:<name>, data rows counted from 1 (row:1 is the first row under the header)"
+      );
       return;
     }
-    if (record) {
-      const wanted = posix5.normalize(v.file);
-      const outputs = runField(record.data, "outputs");
-      const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix5.normalize(o.path) === wanted) : void 0;
-      if (!listed) {
-        addClaim(
-          `${label3}: run "${v.run}" does not list "${v.file}" among its outputs`,
-          `rerun so the run writes the file under evidence/results/${v.run}/ and lists it, or name the run that wrote it`
-        );
-        return;
-      }
-      const safe = resolveInside(evidenceDir, listed.path);
-      if (!safe.ok) {
-        addClaim(
-          `${label3}: run "${v.run}" lists the output path "${listed.path}", which is not allowed (${safe.reason})`,
-          "write the output path relative to evidence/, with forward slashes and no .. segments"
-        );
-        return;
-      }
-      const actual = hashFile(safe.abs);
-      if (String(listed.sha256).toLowerCase() !== actual) {
-        addClaim(
-          `${label3}: the SHA-256 of "${v.file}" is ${actual.slice(0, 12)}..., but run "${v.run}" recorded ${String(listed.sha256).slice(0, 12)}...; the file changed after the run`,
-          `rerun the command to regenerate the file and its record, or restore the file the run wrote`
-        );
-        return;
-      }
+    if (ext !== ".csv" && cell) {
+      addClaim(
+        `${label3}: the pointer "${v.pointer}" is for CSV files, but "${v.file}" is ${ext === ".json" ? "JSON" : "YAML"}`,
+        "write a JSON Pointer such as /accuracy or /scores/0/f1, or point to the CSV that holds the number"
+      );
+      return;
     }
-    const data = readData(resolved.abs, ext);
+    const source = sourceOf(env, label3, v.file, v.run, withRun, "value");
+    if (source.problem) addClaim(source.problem.message, source.problem.fix);
+    if (!source.abs) return;
+    const data = env.read(source.abs, ext);
     if (!data.ok) {
-      addClaim(`${label3}: "${v.file}" cannot be parsed (${data.error})`, `correct the ${ext === ".json" ? "JSON" : "YAML"} syntax in the file, or rerun the command that wrote it`);
+      if (ext === ".csv") addClaim(`${label3}: "${v.file}" cannot be read as CSV (${data.error})`, CSV_FIX);
+      else addClaim(`${label3}: "${v.file}" cannot be parsed (${data.error})`, `correct the ${ext === ".json" ? "JSON" : "YAML"} syntax in the file, or rerun the command that wrote it`);
       return;
     }
-    const at = resolvePointer(data.doc, v.pointer);
-    if (!at.found) {
-      addClaim(
-        `${label3}: the pointer "${v.pointer}" resolves to nothing in "${v.file}"`,
-        "correct the pointer (a JSON Pointer such as /accuracy or /scores/0/f1), or register the file that holds the number"
-      );
-      return;
-    }
-    if (typeof at.value !== "number" || !Number.isFinite(at.value)) {
-      addClaim(
-        `${label3}: the pointer "${v.pointer}" in "${v.file}" holds ${shown(at.value)}, which is not a number`,
-        'write the number as a JSON or YAML number (78.9, not "78.9") in the file, or point to the field that holds it'
-      );
-      return;
+    let found;
+    if (cell) {
+      const { header, rows } = data.doc;
+      const n = Number(cell[1]);
+      if (n < 1 || n > rows.length) {
+        addClaim(
+          `${label3}: the pointer "${v.pointer}" names data row ${n}, but "${v.file}" has ${rows.length} data row${rows.length === 1 ? "" : "s"} (row:1 is the first row under the header)`,
+          "correct the row number in the pointer: data rows are counted from 1, the header not included"
+        );
+        return;
+      }
+      const j = header.indexOf(cell[2]);
+      if (j < 0) {
+        addClaim(
+          `${label3}: "${v.file}" has no column "${clip(cell[2])}"; its columns are ${header.map(clip).join(", ")}`,
+          "correct the column name in the pointer to one the CSV's header has"
+        );
+        return;
+      }
+      found = csvNumber(rows[n - 1][j]);
+      if (found === null) {
+        addClaim(
+          `${label3}: the cell at ${v.pointer} in "${v.file}" holds "${clip(rows[n - 1][j])}", which is not a number`,
+          "write the cell as a plain decimal number (78.9 or 7.89e1) in the file, or point to the cell that holds the number"
+        );
+        return;
+      }
+    } else {
+      const at = resolvePointer(data.doc, v.pointer);
+      if (!at.found) {
+        addClaim(
+          `${label3}: the pointer "${v.pointer}" resolves to nothing in "${v.file}"`,
+          "correct the pointer (a JSON Pointer such as /accuracy or /scores/0/f1), or register the file that holds the number"
+        );
+        return;
+      }
+      if (typeof at.value !== "number" || !Number.isFinite(at.value)) {
+        addClaim(
+          `${label3}: the pointer "${v.pointer}" in "${v.file}" holds ${shown(at.value)}, which is not a number`,
+          'write the number as a JSON or YAML number (78.9, not "78.9") in the file, or point to the field that holds it'
+        );
+        return;
+      }
+      found = at.value;
     }
     const scale = v.scale ?? 1;
-    const expected = roundTo(at.value * scale, rounding);
+    const expected = roundTo(found * scale, rounding);
     if (!sameNumber(expected, v.value)) {
       addClaim(
-        `${label3}: "${v.file}" holds ${at.value} at ${v.pointer}; times scale ${scale} and rounded to ${rounding} decimal place${rounding === 1 ? "" : "s"} that is ${expected}, not ${v.value}`,
+        `${label3}: "${v.file}" holds ${found} at ${v.pointer}; times scale ${scale} and rounded to ${places(rounding)} that is ${expected}, not ${v.value}`,
         `set value to ${expected}, or correct the scale, the rounding or the pointer, and make the text show the same number`
       );
     }
+  };
+  const checkTable = (claim, rounding) => {
+    const { problems, byValue } = judgeTableClaim(env, claim, units, rounding, offset);
+    for (const p of problems) {
+      if (p.line === void 0) addClaim(p.message, p.fix);
+      else add(c.file, p.message, p.fix, p.line);
+    }
+    if (byValue) ctx.notices?.push(`${claim.id}: table cells matched by value only; row and column correspondence is a reviewer matter`);
   };
   const artifactOf = (claim) => {
     const resolved = resolveInside(evidenceDir, claim.artifact);
@@ -21115,7 +21480,7 @@ function checkContribution(c, ctx, findings) {
   };
   for (const claim of byId2.values()) {
     const values = Array.isArray(claim.values) ? claim.values.filter(isObject2) : [];
-    const rounding = Number.isInteger(claim.rounding) && claim.rounding >= 0 ? claim.rounding : 0;
+    const rounding = roundingOf(claim);
     if (claim.kind === "citation") {
       const refs = Array.isArray(claim.refs) ? claim.refs : [];
       for (const key of refs) {
@@ -21132,13 +21497,8 @@ function checkContribution(c, ctx, findings) {
       continue;
     }
     if (claim.kind === "result") {
-      const csv = isObject2(claim.table) || values.some((v) => typeof v.file === "string" && extensionOf(v.file) === ".csv");
-      if (csv) {
-        addClaim(`claim "${claim.id}": ${DEFERRED_MESSAGE}`, DEFERRED_FIX);
-        for (const v of values) if (!(typeof v.file === "string" && extensionOf(v.file) === ".csv")) checkOne(claim, v, rounding);
-        continue;
-      }
       for (const v of values) checkOne(claim, v, rounding);
+      if (isObject2(claim.table) && used.has(claim.id)) checkTable(claim, rounding);
       continue;
     }
     if (claim.kind === "observation" && typeof claim.artifact === "string") {
@@ -21402,11 +21762,10 @@ function checkContribution2(c, standardPatterns, findings) {
   for (const e of c.evidence?.claims ?? []) {
     if (e !== null && typeof e === "object" && typeof e.id === "string" && !claims.has(e.id)) claims.set(e.id, e);
   }
-  const rawLines = String(body).split(/\r\n|\r|\n/);
+  const examined = [...claims.values()].some((claim) => claim.table) ? tableCellVerdicts(c) : /* @__PURE__ */ new Map();
   for (const unit of proseUnits(body)) {
     if (unit.section && p.sections.has(lower(unit.section))) continue;
     const markers = unit.kind === "table" ? [.../* @__PURE__ */ new Set([...unit.markers, ...[...unit.text.matchAll(MARKER_RE2)].map((m) => m[1])])] : unit.markers;
-    if (unit.kind === "table" && markers.some((id) => claims.get(id)?.table)) continue;
     const unresolved = markers.some((id) => !claims.has(id) || !readable(claims.get(id)));
     const cites = markers.some((id) => claims.get(id)?.kind === "citation");
     if (unit.kind === "quote" && cites) continue;
@@ -21441,7 +21800,7 @@ function checkContribution2(c, standardPatterns, findings) {
       ];
       findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...hints, ...ways].join("; ") });
     };
-    const checkText2 = (text, line, exemptSpans = []) => {
+    const checkText2 = (text, lineOf, exemptSpans = []) => {
       const unmarked = text.replace(MARKER_RE2, (m) => " ".repeat(m.length));
       const found = [];
       const phrases = phraseTokensIn(maskedText(unmarked, p), p);
@@ -21457,26 +21816,23 @@ function checkContribution2(c, standardPatterns, findings) {
       }
       for (const [t, reason] of found.sort(([a], [b]) => a.index - b.index)) {
         if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;
-        report(t, reason, line);
+        report(t, reason, lineOf(t.index));
       }
     };
     if (unit.kind !== "table") {
       const spans = cites ? quotedSpans(unit.text) : [];
       const numbering = unit.kind === "heading" ? HEADING_NUMBER_RE.exec(unit.text) : null;
       if (numbering) spans.push([0, numbering[1].length]);
-      checkText2(unit.text, unit.line + offset, spans);
+      checkText2(unit.text, (index) => lineAt(unit, index) + offset, spans);
       continue;
     }
-    const rowLines2 = [];
-    for (let i = unit.line - 1; i < rawLines.length && rowLines2.length < unit.cells.length; i++) {
-      if (/^[ \t|:-]+$/.test(rawLines[i]) && rawLines[i].includes("-")) continue;
-      rowLines2.push(i + 1);
-    }
     const header = unit.cells[0] ?? [];
+    const judged = examined.get(unit.line);
     unit.cells.forEach((row, r) => {
       row.forEach((cell, col) => {
         if (r > 0 && p.columns.has(lower(header[col] ?? ""))) return;
-        checkText2(cell, (rowLines2[r] ?? unit.line) + offset);
+        if (judged?.has(`${r}:${col}`)) return;
+        checkText2(cell, () => (unit.rowLines[r] ?? unit.line) + offset);
       });
     });
   }
@@ -22110,14 +22466,14 @@ function readEnvironment(c, path) {
   }
   const doc = (0, import_yaml5.parseDocument)(text);
   if (doc.errors.length > 0) return { ...none, problem: `installs from ${path}, which is not a YAML environment file` };
-  const lineAt = (node) => Array.isArray(node.range) ? text.slice(0, node.range[0]).split("\n").length : 1;
+  const lineAt2 = (node) => Array.isArray(node.range) ? text.slice(0, node.range[0]).split("\n").length : 1;
   const entries = [];
   const deps = doc.get("dependencies", true);
   for (const item of (0, import_yaml5.isSeq)(deps) ? deps.items : []) {
-    if ((0, import_yaml5.isScalar)(item) && typeof item.value === "string") entries.push({ text: item.value, line: lineAt(item), kind: "conda" });
+    if ((0, import_yaml5.isScalar)(item) && typeof item.value === "string") entries.push({ text: item.value, line: lineAt2(item), kind: "conda" });
     if ((0, import_yaml5.isMap)(item) && (0, import_yaml5.isSeq)(item.get("pip", true))) {
       for (const pip of item.get("pip", true).items) {
-        if ((0, import_yaml5.isScalar)(pip) && typeof pip.value === "string") entries.push({ text: pip.value, line: lineAt(pip), kind: "pip" });
+        if ((0, import_yaml5.isScalar)(pip) && typeof pip.value === "string") entries.push({ text: pip.value, line: lineAt2(pip), kind: "pip" });
       }
     }
   }
@@ -22510,10 +22866,10 @@ function checkCleanRun(c, shown2, findings) {
     });
   }
   const FIX2 = "write the tutorial's steps as one script and run it once, top to bottom, through the run wrapper in a fresh environment with environment_clean: true in its run input, so one run record exits with code 0 and lists every output the Tutorial shows";
-  const records = (c.evidence?.runs ?? []).map((r) => r.data);
-  const clean = records.filter(isClean);
+  const records2 = (c.evidence?.runs ?? []).map((r) => r.data);
+  const clean = records2.filter(isClean);
   if (clean.length === 0) {
-    const late = records.filter(afterTheFact).map((r) => `"${r.id ?? "?"}"`);
+    const late = records2.filter(afterTheFact).map((r) => `"${r.id ?? "?"}"`);
     const why = late.length === 0 ? "" : `; run ${late.join(", ")} was recorded after the fact, so its exit code is the author's word and does not count`;
     findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U12", message: `no run record made by the run wrapper (which observes the exit code) has exit code 0 and environment_clean: true${why}`, fix: FIX2 });
     return;
@@ -22805,8 +23161,8 @@ function verify(c, ctx, findings) {
     const missing = [];
     for (let n = 1; n < highest && missing.length < MAX_LISTED; n++) if (!distinct.has(n)) missing.push(n);
     const more = highest - distinct.size > missing.length;
-    const plural2 = more || missing.length > 1;
-    parts.push(`${plural2 ? "rounds" : "round"} ${missing.join(", ")}${more ? " and others" : ""} ${plural2 ? "are" : "is"} missing`);
+    const plural3 = more || missing.length > 1;
+    parts.push(`${plural3 ? "rounds" : "round"} ${missing.join(", ")}${more ? " and others" : ""} ${plural3 ? "are" : "is"} missing`);
   }
   if (duplicated.length) parts.push(`${duplicated.length > 1 ? "rounds" : "round"} ${duplicated.map(roundText).join(", ")} ${duplicated.length > 1 ? "have" : "has"} more than one file`);
   if (parts.length) {
@@ -22907,7 +23263,7 @@ var JOB_FIXES = {
   "secrets-scan": "run gitleaks locally"
 };
 var JOB_WHAT = { failure: "the job failed", cancelled: "the job was cancelled" };
-var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+var plural2 = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 var byId = (a, b) => a.localeCompare(b, "en", { numeric: true });
 function checkText(standard, id) {
   if (!standard) return null;
@@ -22947,7 +23303,7 @@ function renderReport({ findings = [], jobs = [] }, standard, { root } = {}) {
     REPORT_MARKER,
     "### A4E checks failed: merge blocked",
     "",
-    `${plural(problems, "problem")} in ${plural(sections, "check")}. Fix them and push; this comment is replaced.`,
+    `${plural2(problems, "problem")} in ${plural2(sections, "check")}. Fix them and push; this comment is replaced.`,
     ""
   ];
   for (const id of checkIds2) {
@@ -23105,6 +23461,7 @@ var export_stringifyYaml = import_yaml6.stringify;
 export {
   BINARY_EXTENSIONS,
   ConfigError,
+  CsvError,
   DATA_EXTENSIONS,
   DATA_FILE_BYTES,
   EXEMPTIONS,
@@ -23134,6 +23491,7 @@ export {
   loadStandard,
   main,
   manifest,
+  parseCsv,
   parseMarkers,
   export_parseYaml as parseYaml,
   export_parseYamlDocument as parseYamlDocument,

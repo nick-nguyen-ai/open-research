@@ -9,6 +9,7 @@ import * as index from "../src/index.js";
 import { RULES, runValidation } from "../src/runner.js";
 import { loadContribution } from "../src/load.js";
 import { loadStandard } from "../src/standard.js";
+import { hashFile } from "../src/fingerprint.js";
 import { STANDARD_DIR } from "./standard-dir.js";
 
 const standard = loadStandard(STANDARD_DIR);
@@ -470,9 +471,96 @@ test("a claim whose value is not a number is left to the schema and C-S3: no sec
   assertClean("Cost was 0.42 dollars per case [claim:c]", [{ id: "c", kind: "result", text: "x", values: [{ value: "0.42", unit: "USD" }] }]);
 });
 
-test("the cells of a table claim are left to C-S3, which refuses table claims in this version", () => {
+test("the cells of a table claim whose CSV cannot be read are left to C-S3, which reports the file", () => {
   const body = "| Config | Cost |\n| --- | --- |\n| A | 0.42 |\nTable 1: Cost [claim:cost]";
   assertClean(body, [{ id: "cost", kind: "result", text: "x", table: { run: "r", file: "results/r/cost.csv" } }]);
+});
+
+// ---- table claims (spec 5.3 rule 7, N05) --------------------------------------------------------------------
+
+const COST_CSV = "config,cost_usd,latency_s\nbaseline,0.42,1.5\ntreatment,0.31,1.25\n";
+const costClaim = (table = {}) => ({
+  id: "cost", kind: "result", text: "Cost per document",
+  table: { run: "cost-01", file: "results/cost-01/cost.csv", key: "config", columns: ["cost_usd", "latency_s"], ...table }, rounding: 2
+});
+
+// Through runValidation: a contribution with the CSV, the run record that wrote it, and `claims`.
+function validateTable(body, claims) {
+  const dir = make(body, claims);
+  try {
+    mkdirSync(join(dir, "evidence", "results", "cost-01"), { recursive: true });
+    mkdirSync(join(dir, "evidence", "runs"));
+    writeFileSync(join(dir, "evidence", "results", "cost-01", "cost.csv"), COST_CSV);
+    writeFileSync(join(dir, "evidence", "runs", "cost-01.yaml"), stringify({
+      id: "cost-01", recorded: "after-the-fact", role: "other",
+      observed: { outputs: [{ path: "results/cost-01/cost.csv", sha256: hashFile(join(dir, "evidence", "results", "cost-01", "cost.csv")) }], recorded_at: "2026-12-02T10:00:00Z" },
+      supplied: { command: "python cost.py", exit_code: 0 }
+    }));
+    return runValidation(undefined, { contributionDir: dir, standardDir: STANDARD_DIR });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const COST_TABLE = "| Config | cost_usd | latency_s |\n| --- | --- | --- |\n| baseline | 0.42 | 1.50 |\n| treatment | 0.31 | 1.25 |\n\nTable 1: Cost per document [claim:cost]";
+
+test("a contribution whose only claim is a table validates with no C-S4 finding", () => {
+  const findings = validateTable(COST_TABLE, [costClaim()]);
+  assert.deepEqual(findings.filter((f) => f.check === "C-S3" || f.check === "C-S4"), []);
+  // Unkeyed, too: every cell is found in the CSV, so every cell is covered.
+  const unkeyed = validateTable(COST_TABLE, [costClaim({ key: undefined, columns: undefined })]);
+  assert.deepEqual(unkeyed.filter((f) => f.check === "C-S3" || f.check === "C-S4"), []);
+});
+
+test("a table whose caption carries a table claim but which also holds an unrelated measured number gives a C-S4 finding", () => {
+  const body = "| Config | cost_usd | latency_s | tokens |\n| --- | --- | --- | --- |\n| baseline | 0.42 | 1.50 | 1200 |\n| treatment | 0.31 | 1.25 | 9 |\n\nTable 1: Cost per document [claim:cost]";
+  const findings = validateTable(body, [costClaim()]);
+  assert.deepEqual(findings.filter((f) => f.check === "C-S3"), []);
+  const cs4 = findings.filter((f) => f.check === "C-S4");
+  assert.equal(cs4.length, 1, JSON.stringify(cs4));
+  assert.match(cs4[0].message, /"1200" on line 8 is read as a measured number \(it is an integer above 10\), but no claim under \[claim:cost\] in this table registers 1200/);
+  assert.equal(cs4[0].line, FIRST + 2);
+  // A column the claim lists but whose cell is not a plain number is C-S3's, not read twice.
+  const dollars = validateTable(COST_TABLE.replace("| 0.42 |", "| $0.42 |"), [costClaim()]);
+  assert.equal(dollars.filter((f) => f.check === "C-S3").length, 1);
+  assert.deepEqual(dollars.filter((f) => f.check === "C-S4"), []);
+});
+
+// ---- the line of a finding inside a block quote or a list item (stage 2 review T3) ---------------------------
+
+test("through runValidation, a number on a later line of a block quote is reported on that line", () => {
+  const dir = make("> The Outcome box has several lines.\n> It names the end result.\n> The reply came in 240 ms on the last line.");
+  try {
+    const findings = runValidation(undefined, { contributionDir: dir, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S4");
+    assert.equal(findings.length, 1, JSON.stringify(findings));
+    assert.equal(findings[0].line, FIRST + 2);
+    assert.match(findings[0].message, new RegExp(`"240 ms" on line ${FIRST + 2} `));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // Inline code that spans a line break and a lazy continuation line keep the count true.
+  const f = assertFlags("> The run `a\nb` ended\nlate, at 240 ms.", "240 ms");
+  assert.equal(f.line, FIRST + 2);
+});
+
+test("a number on a later line of a list item is reported on that line", () => {
+  const f = assertFlags("- The first line of the item\n  goes on here\n  and ends at 240 ms.", "240 ms");
+  assert.equal(f.line, FIRST + 2);
+  assert.match(f.message, new RegExp(`on line ${FIRST + 2} `));
+});
+
+// ---- names: SHA-256 (owner decision, release 2026.12.17) ------------------------------------------------------
+
+test("through runValidation, SHA-256 is a name and gives no C-S4 finding, while 256 samples still gives one", () => {
+  const dir = make("Each file is hashed with SHA-256 before it is compared. The set held 256 samples.");
+  try {
+    const findings = runValidation(undefined, { contributionDir: dir, standardDir: STANDARD_DIR }).filter((f) => f.check === "C-S4");
+    assert.equal(findings.length, 1, JSON.stringify(findings));
+    assert.match(findings[0].message, /^"256 samples" on line 6 /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.ok(standard.numbers.names.includes("SHA"));
 });
 
 // ---- quantities written in words (numbers.yaml number_words) ----------------------------------------------------

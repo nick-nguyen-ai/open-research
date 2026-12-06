@@ -13,6 +13,7 @@ export { DATA_FILE_BYTES } from "./rules/files.js";
 export { parse as parseYaml, parseDocument as parseYamlDocument, stringify as stringifyYaml } from "yaml";
 export { scanText, scanFiles } from "./scan.js";
 export { hashFile, manifest, fingerprint, FingerprintError } from "./fingerprint.js";
+export { parseCsv, CsvError } from "./csv.js";
 export { proseUnits, imageReferences, parseMarkers, sectionOf, wordCount } from "./prose.js";
 export { runField } from "./runs.js";
 export { EXEMPTIONS } from "./rules/numbers.js";

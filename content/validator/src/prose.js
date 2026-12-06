@@ -78,6 +78,32 @@ function cleanInline(text) {
 
 const collapse = (s) => s.replace(/\s+/g, " ").trim();
 
+// collapse(cleaned), and where each source line starts in it: `lineMap` lists { at, line } in order, `at` being
+// an offset in `text` and `line` the 1-based body line of the text from there on (the first is `first`).
+// Collapsing each line and joining the non-empty ones with one space gives exactly collapse(cleaned).
+function collapseLines(cleaned, first) {
+  let text = "";
+  const lineMap = [];
+  cleaned.split("\n").forEach((raw, i) => {
+    const part = collapse(raw);
+    if (!part) return;
+    if (text) text += " ";
+    lineMap.push({ at: text.length, line: first + i });
+    text += part;
+  });
+  return { text, lineMap };
+}
+
+// The body line of offset `index` in a unit's text: from its `lineMap` when it has one, else its own line.
+export function lineAt(unit, index) {
+  let line = unit.line;
+  for (const { at, line: l } of unit.lineMap ?? []) {
+    if (at > index) break;
+    line = l;
+  }
+  return line;
+}
+
 function markersIn(text) {
   return [...text.matchAll(MARKER_RE)].map((m) => m[1]);
 }
@@ -135,9 +161,9 @@ export function proseUnits(body) {
       }
       return;
     }
-    const text = collapse(cleaned);
+    const { text, lineMap } = collapseLines(cleaned, b.first);
     if (!text) return;
-    const unit = { kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section, markers: markersIn(text) };
+    const unit = { kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, lineMap, section, markers: markersIn(text) };
     // A list item may hold several sentences; they are split by the same logic as a paragraph's.
     if (b.type === "item") {
       unit.sentences = splitSentences(cleaned).map((s) => ({ text: s.text, line: b.first + newlines(cleaned.slice(0, s.offset)).length }));
@@ -173,10 +199,11 @@ export function proseUnits(body) {
       flush();
       const first = no;
       const rows = [];
+      const rowLines = [];
       let j = i;
       while (j < lines.length && (TABLE_RE.test(lines[j]) || (pipeless && lines[j].trim() !== "" && lines[j].includes("|")))) {
         const cells = splitTableRow(lines[j]);
-        if (!isSeparatorRow(cells)) rows.push(cells);
+        if (!isSeparatorRow(cells)) { rows.push(cells); rowLines.push(j + 1); }
         j++;
       }
       const captionLine = (k) => (k >= 0 && k < lines.length && lines[k].trim() !== "" && !TABLE_RE.test(lines[k])
@@ -191,7 +218,7 @@ export function proseUnits(body) {
       const markers = [...markersIn(above), ...markersIn(below)];
       units.push({
         kind: "table", text: rows.map((r) => r.join(" ")).join("\n"), line: first, section,
-        markers: [...new Set(markers)], cells: rows
+        markers: [...new Set(markers)], cells: rows, rowLines
       });
       i = j - 1;
       continue;

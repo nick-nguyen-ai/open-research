@@ -96,7 +96,7 @@ A Tutorial's outline follows `references/tutorial.md` instead: its title names a
 
 Read `references/drafting.md` and `references/style.md` before writing, and for a Tutorial `references/tutorial.md` as well: it says how to write each section, how to copy each expected output from its file, and which teaching rules hold.
 
-For each statement that rests on evidence, register the claim in `evidence/claims.yaml` first, pointing at its run, file and value. Only then write the sentence around it in `index.md`, with its marker `[claim:<id>]` and each registered value written beside the marker exactly in its registered form. In this version a table is typed by hand from registered values, each cell exactly as registered, with the claim markers in its caption; nothing generates it from the result files.
+For each statement that rests on evidence, register the claim in `evidence/claims.yaml` first, pointing at its run, file and value. Only then write the sentence around it in `index.md`, with its marker `[claim:<id>]` and each registered value written beside the marker exactly in its registered form. A table is generated from a result CSV a recorded run wrote, registered as one `table` claim with a `key` column and the listed `columns`, with its marker in the caption; `references/drafting.md` says how.
 
 Add each source to `evidence/references.yaml` when you first cite it, with `checked: { status: unchecked }`, and check it at once:
 

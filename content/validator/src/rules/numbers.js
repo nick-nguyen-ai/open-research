@@ -41,9 +41,10 @@
 // three ways out: register it under a marker, cite it, or write a setting as code.
 //
 // What this rule leaves to C-S3: a marker with no entry in claims.yaml (its numbers are not
-// reported a second time) and a table claim (refused as not supported yet in this version).
-import { CITATION_NUMBERS_RE, linesWithoutCode, proseUnits } from "../prose.js";
-import { lineOffset, sameNumber } from "./claims.js";
+// reported a second time), and each table cell a table claim's rule 7 examined (N05): a cell rule 7
+// accepts is covered, and one it rejects is C-S3's finding. Every other cell of that table is read here.
+import { CITATION_NUMBERS_RE, lineAt, linesWithoutCode, proseUnits } from "../prose.js";
+import { lineOffset, sameNumber, tableCellVerdicts } from "./claims.js";
 
 export const CHECKS = ["C-S4"];
 
@@ -330,15 +331,14 @@ function checkContribution(c, standardPatterns, findings) {
   for (const e of c.evidence?.claims ?? []) {
     if (e !== null && typeof e === "object" && typeof e.id === "string" && !claims.has(e.id)) claims.set(e.id, e);
   }
-  const rawLines = String(body).split(/\r\n|\r|\n/);
+  // The table cells a table claim's rule 7 examined, by table (N05).
+  const examined = [...claims.values()].some((claim) => claim.table) ? tableCellVerdicts(c) : new Map();
 
   for (const unit of proseUnits(body)) {
     if (unit.section && p.sections.has(lower(unit.section))) continue;
     const markers = unit.kind === "table"
       ? [...new Set([...unit.markers, ...[...unit.text.matchAll(MARKER_RE)].map((m) => m[1])])]
       : unit.markers;
-    // Left to C-S3: a table claim (not supported yet) and a marker with no entry.
-    if (unit.kind === "table" && markers.some((id) => claims.get(id)?.table)) continue;
     // A marker with no entry, or a claim whose values are not all numbers, is already a C-S3 or
     // schema finding; its numbers are not reported a second time.
     const unresolved = markers.some((id) => !claims.has(id) || !readable(claims.get(id)));
@@ -384,7 +384,8 @@ function checkContribution(c, standardPatterns, findings) {
       findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...hints, ...ways].join("; ") });
     };
 
-    const checkText = (text, line, exemptSpans = []) => {
+    // `lineOf(index)` is the file line of an offset in `text`: a quote or list item spans several lines.
+    const checkText = (text, lineOf, exemptSpans = []) => {
       // A marker's id may hold digits ([claim:run-2024]); it is not prose.
       const unmarked = text.replace(MARKER_RE, (m) => " ".repeat(m.length));
       const found = [];
@@ -404,7 +405,7 @@ function checkContribution(c, standardPatterns, findings) {
       }
       for (const [t, reason] of found.sort(([a], [b]) => a.index - b.index)) {
         if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;
-        report(t, reason, line);
+        report(t, reason, lineOf(t.index));
       }
     };
 
@@ -414,20 +415,18 @@ function checkContribution(c, standardPatterns, findings) {
       // later in the heading is still read.
       const numbering = unit.kind === "heading" ? HEADING_NUMBER_RE.exec(unit.text) : null;
       if (numbering) spans.push([0, numbering[1].length]);
-      checkText(unit.text, unit.line + offset, spans);
+      checkText(unit.text, (index) => lineAt(unit, index) + offset, spans);
       continue;
     }
-    // A table: each cell on its own source line, the header row included, exempt columns skipped.
-    const rowLines = [];
-    for (let i = unit.line - 1; i < rawLines.length && rowLines.length < unit.cells.length; i++) {
-      if (/^[ \t|:-]+$/.test(rawLines[i]) && rawLines[i].includes("-")) continue;
-      rowLines.push(i + 1);
-    }
+    // A table: each cell on its own source line, the header row included, exempt columns skipped, and the
+    // cells a table claim examined left to rule 7.
     const header = unit.cells[0] ?? [];
+    const judged = examined.get(unit.line);
     unit.cells.forEach((row, r) => {
       row.forEach((cell, col) => {
         if (r > 0 && p.columns.has(lower(header[col] ?? ""))) return;
-        checkText(cell, (rowLines[r] ?? unit.line) + offset);
+        if (judged?.has(`${r}:${col}`)) return;
+        checkText(cell, () => (unit.rowLines[r] ?? unit.line) + offset);
       });
     });
   }

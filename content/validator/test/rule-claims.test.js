@@ -12,7 +12,6 @@ import { loadStandard } from "../src/standard.js";
 import { STANDARD_DIR } from "./standard-dir.js";
 
 const standard = loadStandard(STANDARD_DIR);
-const DEFERRED = "table claims and CSV pointers are not supported yet in this version of the A4E standard";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const NOTE = { id: "demo", type: "note" };
 
@@ -461,27 +460,210 @@ test("the survey exception: a Note result value with file survey/search-log.yaml
   }, (dir) => assert.equal(run(dir).findings.length, 1));
 });
 
-test("a table claim is refused as not supported yet", () => {
-  withDir({
-    body: "Table 1: costs [claim:t]\n\n| a | b |\n|---|---|\n| 1 | 2 |\n",
-    claims: [{ id: "t", kind: "result", text: "x", table: { run: "r-1", file: "results/r-1/c.csv" } }]
-  }, (dir) => {
+// ---- CSV pointers (spec 5.3 rule 3) and table claims (rule 7, N33) ---------------------------------
+
+const ACC_CSV = "config,accuracy\nbaseline,0.712\ntreatment,0.789\n";
+const csvClaim = (pointer, value = 71.2, file = "results/r-1/acc.csv") => ({
+  id: "acc", kind: "result", text: "x", values: [{ value, unit: "%", run: "r-1", file, pointer, scale: 100 }], rounding: 1
+});
+const csvRun = { "r-1": { outputs: ["results/r-1/acc.csv"] } };
+
+test("CSV row:1,col:accuracy reads the first data row, not the header", () => {
+  withDir({ body: "The baseline scored 71.2% here. [claim:acc]", claims: [csvClaim("row:1,col:accuracy")], files: { "results/r-1/acc.csv": ACC_CSV }, runs: csvRun }, (dir) => {
+    assert.deepEqual(run(dir).findings, []);
+  });
+  withDir({ body: "The treatment scored 78.9% here. [claim:acc]", claims: [csvClaim("row:1,col:accuracy", 78.9)], files: { "results/r-1/acc.csv": ACC_CSV }, runs: csvRun }, (dir) => {
     const { findings } = run(dir);
     assert.equal(findings.length, 1);
-    assert.equal(findings[0].message, `claim "t": ${DEFERRED}`);
-    assert.equal(findings[0].fix, "register the numbers as values with JSON or YAML pointers, or wait for a release that supports tables");
+    assert.match(findings[0].message, /holds 0\.712 at row:1,col:accuracy; times scale 100 and rounded to 1 decimal place that is 71\.2, not 78\.9/);
+    assert.match(findings[0].fix, /set value to 71\.2/);
   });
 });
 
-test("a CSV pointer is refused as not supported yet", () => {
-  withDir({
-    body: "Cost was 0.4 dollars. [claim:t]",
-    claims: [{ id: "t", kind: "result", text: "x", values: [{ value: 0.4, run: "r-1", file: "results/r-1/c.csv", pointer: "row:1,col:cost" }], rounding: 1 }],
-    files: { "results/r-1/c.csv": "cost\n0.4\n" }, runs: { "r-1": { outputs: ["results/r-1/c.csv"] } }
-  }, (dir) => {
+test("a CSV value is a plain decimal cell: quoted fields parse, and text is not a number", () => {
+  const csv = 'config,note,accuracy\nbaseline,"slow, but ""steady""\nrun",0.712\ntreatment,fast,7.89e-1\nbroken,x,n/a\n';
+  const files = { "results/r-1/acc.csv": csv };
+  withDir({ body: "The treatment scored 78.9% here. [claim:acc]", claims: [csvClaim("row:2,col:accuracy", 78.9)], files, runs: csvRun }, (dir) => {
+    assert.deepEqual(run(dir).findings, []);
+  });
+  withDir({ body: "It scored 78.9% here. [claim:acc]", claims: [csvClaim("row:3,col:accuracy", 78.9)], files, runs: csvRun }, (dir) => {
     const { findings } = run(dir);
     assert.equal(findings.length, 1);
-    assert.equal(findings[0].message, `claim "t": ${DEFERRED}`);
+    assert.match(findings[0].message, /holds "n\/a", which is not a number/);
+  });
+});
+
+test("a CSV pointer to row 0, a row past the end or an unknown column is a finding", () => {
+  const files = { "results/r-1/acc.csv": ACC_CSV };
+  const body = "The baseline scored 71.2% here. [claim:acc]";
+  for (const [pointer, re] of [
+    ["row:0,col:accuracy", /names data row 0, but "results\/r-1\/acc\.csv" has 2 data rows \(row:1 is the first row under the header\)/],
+    ["row:3,col:accuracy", /names data row 3, but "results\/r-1\/acc\.csv" has 2 data rows/],
+    ["row:1,col:f1", /has no column "f1"; its columns are config, accuracy/]
+  ]) {
+    withDir({ body, claims: [csvClaim(pointer)], files, runs: csvRun }, (dir) => {
+      const { findings } = run(dir);
+      assert.equal(findings.length, 1, pointer);
+      assert.match(findings[0].message, re);
+      assert.ok(findings[0].fix.length > 0);
+    });
+  }
+});
+
+test("a JSON Pointer into a CSV, or a CSV pointer into JSON, is a finding", () => {
+  withDir({ body: "The baseline scored 71.2% here. [claim:acc]", claims: [csvClaim("/accuracy")], files: { "results/r-1/acc.csv": ACC_CSV }, runs: csvRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /"\/accuracy" is a JSON Pointer, but "results\/r-1\/acc\.csv" is a CSV file/);
+    assert.match(findings[0].fix, /row:<n>,col:<name>/);
+  });
+  withDir({ body: "Accuracy rose to 78.9% here. [claim:acc]", claims: [resultClaim({ values: [{ ...resultClaim().values[0], pointer: "row:1,col:accuracy" }] })], files: scoreFiles, runs: treatRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /"row:1,col:accuracy" is for CSV files/);
+  });
+});
+
+test("a CSV with two columns named x behind a value is a finding that says so", () => {
+  withDir({ body: "The baseline scored 71.2% here. [claim:acc]", claims: [csvClaim("row:1,col:x")], files: { "results/r-1/acc.csv": "x,x\n0.712,1\n" }, runs: csvRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /cannot be read as CSV \(the column name "x" appears twice in the header\)/);
+  });
+});
+
+const COST_CSV = "config,cost_usd,latency_s\nbaseline,0.42,1.5\ntreatment,0.31,1.25\n";
+const costTable = (rows, header = "| Config | cost_usd | latency_s |") =>
+  `${header}\n| --- | --- | --- |\n${rows.map((r) => `| ${r.join(" | ")} |`).join("\n")}\n\nTable 1: Cost per document [claim:cost]`;
+const costClaim = (table = {}) => ({
+  id: "cost", kind: "result", text: "Cost per document",
+  table: { run: "cost-01", file: "results/cost-01/cost.csv", key: "config", columns: ["cost_usd", "latency_s"], ...table }, rounding: 2
+});
+const costFiles = { "results/cost-01/cost.csv": COST_CSV };
+const costRun = { "cost-01": { outputs: ["results/cost-01/cost.csv"] } };
+const HONEST = [["baseline", "0.42", "1.50"], ["treatment", "0.31", "1.25"]];
+
+test("a keyed table claim passes when every cell matches its row and column", () => {
+  withDir({ body: costTable(HONEST), claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    assert.deepEqual(run(dir), { findings: [], notices: [] });
+  });
+  // Rows in another order than the CSV's, and a CSV written with CRLF, still match by key.
+  withDir({ body: costTable([HONEST[1], HONEST[0]]), claims: [costClaim()], files: { "results/cost-01/cost.csv": COST_CSV.replace(/\n/g, "\r\n") }, runs: costRun }, (dir) => {
+    assert.deepEqual(run(dir).findings, []);
+  });
+});
+
+test("a keyed table with baseline and treatment rows swapped fails", () => {
+  withDir({ body: costTable([["baseline", "0.31", "1.25"], ["treatment", "0.42", "1.50"]]), claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 2, JSON.stringify(findings));
+    const [first] = findings;
+    assert.equal(first.check, "C-S3");
+    assert.match(first.file, /index\.md$/);
+    assert.equal(first.line, 8);
+    assert.match(first.message, /row "baseline" of the table on line 8 does not match "results\/cost-01\/cost\.csv": cost_usd is 0\.31, but the CSV holds 0\.42; latency_s is 1\.25, but the CSV holds 1\.5/);
+    assert.match(first.fix, /these are the CSV's values for "treatment"; check that each row's first cell names the right config/);
+    assert.match(first.fix, /cost_usd 0\.42, latency_s 1\.50/);
+  });
+});
+
+test("a keyed table: a key missing from the CSV, a cell that is not a plain number and a missing column are findings", () => {
+  withDir({ body: costTable([...HONEST, ["cached", "0.12", "0.80"]]), claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /row "cached" of the table on line 10 has no row in "results\/cost-01\/cost\.csv" whose config is "cached"/);
+    assert.match(findings[0].fix, /baseline, treatment/);
+  });
+  withDir({ body: costTable([["baseline", "$0.42", "1.50"], HONEST[1]]), claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /cost_usd is "\$0\.42", which is not a plain number/);
+  });
+  withDir({ body: costTable(HONEST.map((r) => r.slice(0, 2)), "| Config | cost_usd |").replace("| --- | --- | --- |", "| --- | --- |"), claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /the table on line 6 has no column headed "latency_s"/);
+  });
+});
+
+test("a keyed table claim: the CSV must have the key and columns, one row per key, and the claim must list its columns", () => {
+  const cases = [
+    [costClaim({ key: "name" }), COST_CSV, /"results\/cost-01\/cost\.csv" has no column "name"; its columns are config, cost_usd, latency_s/],
+    [costClaim({ columns: ["cost_usd", "tokens"] }), COST_CSV, /has no column "tokens"/],
+    [costClaim(), `${COST_CSV}baseline,0.5,2\n`, /the key column config holds "baseline" in more than one row \(data rows 1 and 3\)/],
+    [costClaim({ columns: undefined }), COST_CSV, /names the key column config but no columns/]
+  ];
+  for (const [claim, csv, re] of cases) {
+    withDir({ body: costTable(HONEST), claims: [claim], files: { "results/cost-01/cost.csv": csv }, runs: costRun }, (dir) => {
+      const { findings } = run(dir);
+      assert.equal(findings.length, 1, `${re}: ${JSON.stringify(findings)}`);
+      assert.match(findings[0].message, re);
+      assert.match(findings[0].file, /claims\.yaml$/);
+    });
+  }
+});
+
+test("an unkeyed table claim passes on values present anywhere, with a notice", () => {
+  const claim = costClaim({ key: undefined, columns: undefined });
+  withDir({ body: costTable([HONEST[1], HONEST[0]]), claims: [claim], files: costFiles, runs: costRun }, (dir) => {
+    const { findings, notices } = run(dir);
+    assert.deepEqual(findings, []);
+    assert.deepEqual(notices, ["cost: table cells matched by value only; row and column correspondence is a reviewer matter"]);
+  });
+  // Values present anywhere: a swap passes this mode, which is why it is a notice and a reviewer matter.
+  withDir({ body: costTable([["baseline", "0.31", "1.25"], ["treatment", "0.42", "1.50"]]), claims: [claim], files: costFiles, runs: costRun }, (dir) => {
+    assert.deepEqual(run(dir).findings, []);
+  });
+  withDir({ body: costTable([HONEST[0], ["treatment", "0.33", "1.25"]]), claims: [claim], files: costFiles, runs: costRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /0\.33 in the table row on line 9 is not in "results\/cost-01\/cost\.csv" at 2 decimal places/);
+  });
+  // With columns but no key, a value is looked for in the listed columns only.
+  withDir({ body: costTable(HONEST), claims: [costClaim({ key: undefined, columns: ["cost_usd"] })], files: costFiles, runs: costRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 2);
+    assert.match(findings[0].message, /1\.50 in the table row on line 8 is not in/);
+  });
+});
+
+test("a table claim's CSV must come from a successful run that lists it, and its marker must be in a table caption", () => {
+  withDir({ body: costTable(HONEST), claims: [costClaim({ run: undefined })], files: costFiles }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /claim "cost": the table names no run; a result table must name the run that wrote its file/);
+  });
+  withDir({ body: costTable(HONEST), claims: [costClaim()], files: costFiles, runs: { "cost-01": { outputs: ["results/cost-01/cost.csv"], exit_code: 2 } } }, (dir) => {
+    assert.match(run(dir).findings[0].message, /exit code 2/);
+  });
+  withDir({ body: costTable(HONEST), claims: [costClaim({ file: "results/cost-01/cost.json" })], files: { "results/cost-01/cost.json": "{}" }, runs: { "cost-01": { outputs: ["results/cost-01/cost.json"] } } }, (dir) => {
+    assert.match(run(dir).findings[0].message, /names "results\/cost-01\/cost\.json", but a table claim reads a CSV file/);
+  });
+  withDir({ body: "Cost per document is in the results. [claim:cost]", claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /claim "cost" is a table claim, but no table carries \[claim:cost\] in its caption/);
+  });
+});
+
+test("the survey exception covers a table: a survey Paper's included.csv names no run", () => {
+  const body = "| id | year |\n| --- | --- |\n| s1 | 2021 |\n| s2 | 2023 |\n\nTable 1: Included sources [claim:inc]";
+  const claims = [{ id: "inc", kind: "result", text: "x", table: { file: "survey/included.csv", key: "id", columns: ["year"] } }];
+  const files = { "survey/included.csv": "id,title,year\ns1,A,2021\ns2,B,2023\n" };
+  withDir({ fm: { id: "demo", type: "paper", paper_kind: "survey" }, body, claims, files }, (dir) => assert.deepEqual(run(dir).findings, []));
+  withDir({ body, claims, files }, (dir) => assert.match(run(dir).findings[0].message, /names no run/));
+});
+
+test("through runValidation, a mismatched keyed cell gives one C-S3 finding with a fix, and no C-S4 finding", () => {
+  withDir({ body: costTable([["baseline", "0.47", "1.50"], HONEST[1]]), claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    const findings = runValidation(undefined, { contributionDir: dir, standardDir: STANDARD_DIR });
+    const cs3 = findings.filter((f) => f.check === "C-S3");
+    assert.equal(cs3.length, 1, JSON.stringify(cs3));
+    assert.equal(cs3[0].rule, "claims");
+    assert.equal(cs3[0].line, 8);
+    assert.match(cs3[0].message, /cost_usd is 0\.47, but the CSV holds 0\.42/);
+    assert.match(cs3[0].fix, /write the CSV's values in that row \(cost_usd 0\.42, latency_s 1\.50\)/);
+    assert.deepEqual(findings.filter((f) => f.check === "C-S4"), []);
   });
 });
 
