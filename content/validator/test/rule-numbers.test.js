@@ -393,6 +393,18 @@ test("labelled-line: the Time: line of the Outcome box is exempt; the same numbe
   assertFlags("## Steps\n\n```bash\n## Outcome\n```\n\nTime: 20 minutes.", "20 minutes");
 });
 
+test("labelled-line: the exemption is the exempt_lines list; without it the Time: line is read", () => {
+  const dir = make("## Outcome\n\n> **Time:** 20 minutes.");
+  try {
+    const content = loadContribution(dir);
+    const without = { ...standard, numbers: { ...standard.numbers, exempt_lines: [] } };
+    assert.deepEqual(check(content, { standard, notices: [] }), []);
+    assert.equal(check(content, { standard: without, notices: [] }).filter((f) => f.check === "C-S4").length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("labelled-line: a claim marker on the Time: line still belongs to its box", () => {
   const f = findingsFor("## Outcome\n\n> **Time:** 20 minutes. [claim:speed]\n> **Result:** 3.5x faster.", [result("speed", [[3.5, "x"]])]);
   assert.deepEqual(f.filter((x) => x.check === "C-S4"), []);

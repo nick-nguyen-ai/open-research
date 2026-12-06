@@ -196,6 +196,12 @@ test("U3 accepts a local install when the Setup section names a lock file of the
   assert.equal(only(run({ text: body({ setup: `\`evidence/code/package-lock.json\`\n\n${fence("bash", "pip install .")}` }), files: npmLock }), "U3").length, 1);
   const empty = { ...DEFAULT_FILES, "evidence/code/requirements.txt": "# nothing yet\n\n" };
   assert.equal(only(run({ text: body({ setup: withReqs }), files: empty }), "U3").length, 2, "an empty requirements file pins nothing");
+  // A requirements file of local paths only pins nothing either, so neither command passes.
+  for (const text of ["-e .\n", "./vendor/pkg\n", "-e .\nhttps://example.com/demo.tar.gz\n"]) {
+    const f = only(run({ text: body({ setup: withReqs }), files: { ...DEFAULT_FILES, "evidence/code/requirements.txt": text } }), "U3");
+    assert.equal(f.length, 2, text);
+    assert.match(f[0].message, /pins nothing/, text);
+  }
 });
 
 test("U3 accepts an unpinned package that a constraints file of the command pins", () => {

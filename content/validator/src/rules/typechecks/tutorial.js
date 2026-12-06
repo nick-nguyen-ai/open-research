@@ -122,7 +122,7 @@ function parseInstall(command) {
       if (value === undefined && /^-[A-Za-z]./.test(t) && VALUE_OPTIONS[kind].includes(t.slice(0, 2))) [flag, value] = [t.slice(0, 2), t.slice(2)];
       if (value === undefined && VALUE_OPTIONS[kind].includes(flag)) value = tokens[++i];
       if (value === undefined) continue;
-      if (FROM_FILE[kind].includes(flag)) files.push({ path: value, constraint: /^(?:-c|--constraint)$/.test(flag) || flag === "--file" });
+      if (FROM_FILE[kind].includes(flag)) files.push({ path: value });
       if (TARGET[kind].includes(flag)) targets.push(classify(value, kind));
       continue;
     }
@@ -170,8 +170,9 @@ function codeFile(c, path) {
 // Reads a requirements file (pip `-r`/`-c`, conda `--file`) line by line: every requirement must be pinned, and a
 // nested `-r` or `-c` is followed. Comments, blank lines and options (`--hash`, `--index-url`) are skipped, a line
 // ending in `\` continues on the next, and an environment marker after `;` is not part of the version. A local
-// path is the project itself, which the file's pins constrain. A conda `@EXPLICIT` file lists exact package URLs.
-// Returns { problem, names, count }: the first problem as a message part, the names pinned and the requirements read.
+// path, an archive or another URL is allowed (the project itself, which the file's pins constrain), but only a pinned
+// package or a VCS URL with a commit or tag counts as a pin. A conda `@EXPLICIT` file lists exact package URLs.
+// Returns { problem, names, count }: the first problem as a message part, the names pinned and the number of pins.
 function readRequirements(c, path, kind, seen = new Set()) {
   const out = { problem: null, names: new Set(), count: 0 };
   if (seen.has(path)) return out;
@@ -209,7 +210,7 @@ function readRequirements(c, path, kind, seen = new Set()) {
       } else if (editable) {
         const t = classify(editable[1], "pip");
         if (t.kind === "vcs" && !t.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
-        out.count += 1;
+        if (t.kind === "vcs") out.count += 1;
       }
       continue;
     }
@@ -218,7 +219,7 @@ function readRequirements(c, path, kind, seen = new Set()) {
     if (t.kind === "vcs" && !t.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
     if (t.kind === "package" && !t.pinned) return { ...out, problem: `installs from ${at} names ${t.name || "a package"} without an exact version` };
     if (t.kind === "package") out.names.add(t.name);
-    out.count += 1;
+    if (t.kind !== "source") out.count += 1;
   }
   return out;
 }
@@ -230,7 +231,7 @@ function lockOf(c, path, installer) {
   if (installer.locks.includes(name) || installer.lockRe?.test(name)) return { problem: null, names: new Set() };
   if (!installer.requirements) return { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: new Set() };
   const read = readRequirements(c, path, installer.kind);
-  if (!read.problem && read.count === 0) return { ...read, problem: `installs from ${path}, which holds no requirement, so it pins nothing` };
+  if (!read.problem && read.count === 0) return { ...read, problem: `installs from ${path}, which holds no pinned requirement, so it pins nothing` };
   return read;
 }
 

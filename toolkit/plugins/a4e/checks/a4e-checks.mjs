@@ -21919,7 +21919,7 @@ function parseInstall(command) {
       if (value === void 0 && /^-[A-Za-z]./.test(t) && VALUE_OPTIONS[kind].includes(t.slice(0, 2))) [flag, value] = [t.slice(0, 2), t.slice(2)];
       if (value === void 0 && VALUE_OPTIONS[kind].includes(flag)) value = tokens[++i];
       if (value === void 0) continue;
-      if (FROM_FILE[kind].includes(flag)) files.push({ path: value, constraint: /^(?:-c|--constraint)$/.test(flag) || flag === "--file" });
+      if (FROM_FILE[kind].includes(flag)) files.push({ path: value });
       if (TARGET[kind].includes(flag)) targets.push(classify(value, kind));
       continue;
     }
@@ -21994,7 +21994,7 @@ function readRequirements(c, path, kind, seen = /* @__PURE__ */ new Set()) {
       } else if (editable) {
         const t2 = classify(editable[1], "pip");
         if (t2.kind === "vcs" && !t2.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
-        out.count += 1;
+        if (t2.kind === "vcs") out.count += 1;
       }
       continue;
     }
@@ -22003,7 +22003,7 @@ function readRequirements(c, path, kind, seen = /* @__PURE__ */ new Set()) {
     if (t.kind === "vcs" && !t.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
     if (t.kind === "package" && !t.pinned) return { ...out, problem: `installs from ${at} names ${t.name || "a package"} without an exact version` };
     if (t.kind === "package") out.names.add(t.name);
-    out.count += 1;
+    if (t.kind !== "source") out.count += 1;
   }
   return out;
 }
@@ -22012,7 +22012,7 @@ function lockOf(c, path, installer) {
   if (installer.locks.includes(name2) || installer.lockRe?.test(name2)) return { problem: null, names: /* @__PURE__ */ new Set() };
   if (!installer.requirements) return { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: /* @__PURE__ */ new Set() };
   const read2 = readRequirements(c, path, installer.kind);
-  if (!read2.problem && read2.count === 0) return { ...read2, problem: `installs from ${path}, which holds no requirement, so it pins nothing` };
+  if (!read2.problem && read2.count === 0) return { ...read2, problem: `installs from ${path}, which holds no pinned requirement, so it pins nothing` };
   return read2;
 }
 function checkInstalls(c, findings, offset) {
