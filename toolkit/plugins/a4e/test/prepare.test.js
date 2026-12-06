@@ -450,6 +450,22 @@ test("a4e review sessions --clean prints the number of sessions removed", async 
   assert.equal(a4e(["review", "sessions"], home).code, 2);
 });
 
+test("a bad review or evaluate verb prints the usage of every verb with the flags --help gives", () => {
+  const { home } = setup();
+  const review = a4e(["review", "frobnicate"], home);
+  assert.equal(review.code, 2);
+  assert.match(review.err, /usage: a4e review prepare <dir> \[--handle <login>\] \[--short\] \| a4e review finish --session <id> --output <file> \[--output <file>\.\.\.\] \[--short\] \| a4e review sessions --clean/);
+  const evaluate = a4e(["evaluate", "frobnicate"], home);
+  assert.equal(evaluate.code, 2);
+  assert.match(evaluate.err, /usage: a4e evaluate prepare <dir> \[--handle <login>\] \[--save <file>\] \| a4e evaluate finish --session <id> --output <file> \[--save <file>\]/);
+  assert.doesNotMatch(evaluate.err, /--short|sessions --clean/);
+  const help = a4e(["--help"], home).out;
+  for (const line of ["a4e review prepare <dir> [--handle <login>] [--short]", "a4e review finish --session <id> --output <file> [--output <file>...] [--short]",
+    "a4e evaluate prepare <dir> [--handle <login>] [--save <file>]", "a4e evaluate finish --session <id> --output <file> [--save <file>]"]) {
+    assert.ok(help.includes(line), `help gives ${line}`);
+  }
+});
+
 test("--help lists review prepare, evaluate prepare and review sessions --clean", () => {
   const { home } = setup();
   const help = a4e(["--help"], home);

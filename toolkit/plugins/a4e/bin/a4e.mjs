@@ -1106,7 +1106,11 @@ async function session(command, args, { stdout }, { home, exec }) {
     return 0;
   }
   if (verb === "finish") return finishSession(command, rest, { stdout }, { home, exec });
-  if (verb !== "prepare") throw new UsageError(`usage: a4e ${command} prepare <dir> [--handle <login>] | a4e ${command} finish --session <id> --output <file>${command === "review" ? " | a4e review sessions --clean" : ""}`);
+  if (verb !== "prepare") {
+    throw new UsageError(command === "review"
+      ? "usage: a4e review prepare <dir> [--handle <login>] [--short] | a4e review finish --session <id> --output <file> [--output <file>...] [--short] | a4e review sessions --clean"
+      : "usage: a4e evaluate prepare <dir> [--handle <login>] [--save <file>] | a4e evaluate finish --session <id> --output <file> [--save <file>]");
+  }
   const { positionals, values, flags } = parseArgs(rest, command === "review" ? ["--short"] : [], command === "review" ? ["--handle"] : ["--handle", "--save"]);
   let saveFile = null;
   let saveRecord = null;
