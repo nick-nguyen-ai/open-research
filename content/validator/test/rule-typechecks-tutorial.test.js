@@ -111,7 +111,8 @@ test("U3 accepts the pinned forms of every installer it reads", () => {
 test("U3 flags each unpinned form, one finding per command", () => {
   for (const command of [
     "pip install x", "pip install 'x>=1.2'", "pip install x~=1.2", "uv pip install x", "npm install left-pad", "npm i @scope/pkg",
-    "pnpm add left-pad@^1.3.0", "yarn add left-pad@latest", "conda install numpy", "conda install numpy=1.26.*", "pip install x==1.2 y"
+    "pnpm add left-pad@^1.3.0", "yarn add left-pad@latest", "conda install numpy", "conda install numpy=1.26.*", "pip install x==1.2 y",
+    "sudo -H pip install x", "sudo npm install -g left-pad", "RUN pip install x", "conda run -n env pip install x"
   ]) {
     const f = only(run({ text: body({ setup: fence("bash", command) }) }), "U3");
     assert.equal(f.length, 1, command);
@@ -128,6 +129,16 @@ test("U3 accepts an install from a lock file under evidence/code/ that exists, a
   const npm = `Install from \`evidence/code/package-lock.json\`:\n\n${fence("bash", "cd evidence/code && npm install")}`;
   assert.deepEqual(only(run({ text: body({ setup: npm }), files: npmLock }), "U3"), []);
   assert.equal(only(run({ text: body({ setup: fence("bash", "npm install") }) }), "U3").length, 1, "no lock file named");
+  const yarnLock = { ...DEFAULT_FILES, "evidence/code/yarn.lock": "# yarn lockfile v1\n" };
+  assert.deepEqual(only(run({ text: body({ setup: fence("bash", "cd evidence/code/ && yarn install # evidence/code/yarn.lock") }), files: yarnLock }), "U3"), []);
+});
+
+test("U3 does not let another installer's lock file excuse a manifest install", () => {
+  const files = { ...DEFAULT_FILES, "evidence/code/requirements.lock": "x==1.2\n" };
+  const setup = fence("bash", "pip install -r evidence/code/requirements.lock\nnpm install");
+  const f = only(run({ text: body({ setup }), files }), "U3");
+  assert.equal(f.length, 1);
+  assert.match(f[0].message, /package-lock\.json/);
 });
 
 test("U3 reads install commands in code, not in prose", () => {

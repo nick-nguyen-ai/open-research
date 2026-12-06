@@ -21780,12 +21780,11 @@ function sectionParts(body, heading) {
   return { blocks, prose };
 }
 var INSTALLERS = [
-  { re: /^(?:sudo\s+)?(?:python[\d.]*\s+-m\s+)?pip[\d.]*\s+install(?=\s|$)/, kind: "pip" },
-  { re: /^uv\s+pip\s+install(?=\s|$)/, kind: "pip" },
-  { re: /^npm\s+(?:install|i|add)(?=\s|$)/, kind: "npm", manifest: true },
-  { re: /^pnpm\s+(?:add|install|i)(?=\s|$)/, kind: "npm", manifest: true },
-  { re: /^yarn\s+(?:add|install)(?=\s|$)/, kind: "npm", manifest: true },
-  { re: /^(?:sudo\s+)?conda\s+install(?=\s|$)/, kind: "conda" }
+  { re: /(?:^|\s)(?:python[\d.]*\s+-m\s+)?pip[\d.]*\s+install(?=\s|$)/, kind: "pip" },
+  { re: /(?:^|\s)npm\s+(?:install|i|add)(?=\s|$)/, kind: "npm", locks: ["package-lock.json", "npm-shrinkwrap.json"] },
+  { re: /(?:^|\s)pnpm\s+(?:add|install|i)(?=\s|$)/, kind: "npm", locks: ["pnpm-lock.yaml"] },
+  { re: /(?:^|\s)yarn\s+(?:add|install)(?=\s|$)/, kind: "npm", locks: ["yarn.lock"] },
+  { re: /(?:^|\s)conda\s+install(?=\s|$)/, kind: "conda" }
 ];
 var VALUE_OPTIONS = {
   pip: [
@@ -21850,7 +21849,8 @@ function commandsOf(line) {
 function parseInstall(command) {
   const installer = INSTALLERS.find((i) => i.re.test(command));
   if (!installer) return null;
-  const tokens = (command.replace(installer.re, "").match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
+  const at = installer.re.exec(command);
+  const tokens = (command.slice(at.index + at[0].length).match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
   const packages = [];
   const files = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -21905,8 +21905,8 @@ function checkInstalls(c, findings, offset) {
     for (const file of cmd.files) {
       if (!isLock(file)) problems.push(`installs from ${cleanPath(file)}, which is not a lock file under evidence/code/ that the Setup section names and the contribution holds`);
     }
-    if (cmd.manifest && cmd.packages.length === 0 && lockPaths.length === 0) {
-      problems.push("installs from the project's manifest, but the Setup section names no lock file under evidence/code/ that the contribution holds");
+    if (cmd.locks && cmd.packages.length === 0 && !lockPaths.some((p) => cmd.locks.includes(posix6.basename(p)))) {
+      problems.push(`installs from the project's manifest, but the Setup section names no ${cmd.locks.join(" or ")} under evidence/code/ that the contribution holds`);
     }
     if (problems.length === 0) continue;
     findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U3", line: cmd.line + offset, message: `the install command on line ${cmd.line + offset} ${problems.join("; and ")}`, fix: FIX2 });
