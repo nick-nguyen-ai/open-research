@@ -1,16 +1,29 @@
-import test from "node:test";
+import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, cpSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { derive, deriveToolkit } from "../scripts/derive.mjs";
 
-const contentRoot = fileURLToPath(new URL("../../content", import.meta.url));
+const liveContent = fileURLToPath(new URL("../../content", import.meta.url));
 const deriveScript = fileURLToPath(new URL("../scripts/derive.mjs", import.meta.url));
 
-test("derive on the shipped content (no contributions yet) returns zero counts and empty collections", () => {
+// Content with the published registries (watchlist, benchmarks) and no contributions: the tests below
+// are about content with no contributions, so they must not read whatever contributions are published.
+function contentWithoutContributions() {
+  const root = mkdtempSync(join(tmpdir(), "no-contributions-"));
+  for (const dir of ["watchlist", "benchmarks"]) cpSync(join(liveContent, dir), join(root, dir), { recursive: true });
+  mkdirSync(join(root, "contributions"));
+  return root;
+}
+
+let contentRoot;
+before(() => { contentRoot = contentWithoutContributions(); });
+after(() => rmSync(contentRoot, { recursive: true, force: true }));
+
+test("derive on content with no contributions returns zero counts and empty collections", () => {
   const { stats, cards, filters, evidence } = derive(contentRoot, { rev: () => "test" });
   assert.deepEqual(stats, { contributions: 0, replications: 0, teams: 0 });
   assert.deepEqual(cards, []);
