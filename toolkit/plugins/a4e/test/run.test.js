@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as checks from "../checks/a4e-checks.mjs";
 import { defaultExec, loadPluginStandard } from "../lib/config.mjs";
 import { initWork, readWork } from "../lib/work.mjs";
 import { RecordError, RunExistsError, SafetyError, TooLargeError } from "../lib/record.mjs";
-import { DIRTY_UNREBUILDABLE, quoteCommand, runAndRecord, runExec } from "../lib/run.mjs";
+import { DIRTY_UNREBUILDABLE, LOCK_FILES, caseCollision, quoteCommand, repositoryName, runAndRecord, runExec } from "../lib/run.mjs";
 import { HELP, run } from "../bin/a4e.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -53,10 +53,19 @@ function gitCommand(args) {
 
 const failed = (message, code) => Object.assign(new Error(message), { code, stderr: message });
 
-function fakeGit(state, args) {
+// `state.ignored` lists what git ignores ("cache/" for a folder), for ls-files and check-ignore.
+function fakeGit(state, args, options = {}) {
   if (state === null) throw failed("fatal: not a git repository (or any of the parent directories): .git", 128);
   const [sub, ...rest] = gitCommand(args);
   const out = (text) => ({ stdout: `${text}\n`, stderr: "" });
+  const ignored = state.ignored ?? [];
+  if (sub === "ls-files") return { stdout: ignored.map((p) => `${p}\0`).join(""), stderr: "" };
+  if (sub === "check-ignore") {
+    const hits = String(options.input ?? "").split("\0").filter(Boolean)
+      .filter((p) => ignored.some((i) => (i.endsWith("/") ? p.startsWith(i) : p === i)));
+    if (hits.length === 0) throw failed("", 1);
+    return { stdout: hits.map((p) => `${p}\0`).join(""), stderr: "" };
+  }
   if (sub === "rev-parse" && rest.includes("--show-toplevel")) return out(state.top);
   if (sub === "rev-parse") {
     if (!state.head) throw failed("", 1);
@@ -81,7 +90,7 @@ function fakeExec({ code = 0, onRun = () => {}, git = null, versions = { python:
       await onRun();
       return { code };
     }
-    if (cmd === "git") return git === "real" ? defaultExec(cmd, args, options) : fakeGit(git, args);
+    if (cmd === "git") return git === "real" ? defaultExec(cmd, args, options) : fakeGit(git, args, options);
     if (args.length === 1 && args[0] === "--version" && Object.hasOwn(versions, cmd)) return { stdout: `${versions[cmd]}\n`, stderr: "" };
     throw failed(`${cmd} is not installed`, "ENOENT");
   };
@@ -459,7 +468,7 @@ test("a watch path outside the working folder is refused before anything runs", 
   }
 });
 
-test("names that differ only in case are a collision, refused before copying", async () => {
+test("names that differ only in case are a collision, refused before copying", async (t) => {
   const p = project();
   try {
     const exec = fakeExec({ onRun: () => {
@@ -468,7 +477,10 @@ test("names that differ only in case are a collision, refused before copying", a
     } });
     // On a file system that ignores case the two writes are one file, and there is nothing to refuse.
     const caseFolds = existsSync(join(p.root, "A4E.YAML")) || existsSync(join(p.workDir, "A4E.YAML"));
-    if (caseFolds) return;
+    if (caseFolds) {
+      t.skip("this file system ignores case, so the two writes are one file (caseCollision is tested on its own)");
+      return;
+    }
     await assert.rejects(wrap(p, { id: "treat-01", exec }), (err) => err instanceof RecordError && /case/.test(err.message));
     assert.equal(existsSync(join(p.workDir, "evidence", "results", "treat-01")), false);
   } finally {
@@ -532,13 +544,13 @@ test("an output over 5 MB, or a data file over 200 KB not declared synthetic, th
   }
 });
 
-test("outside a git repository the code is recorded as unrebuildable at the working folder; credentials leave the remote address", async () => {
+test("outside a git repository the code is recorded as unrebuildable, named by the project folder; credentials leave the remote address", async () => {
   const p = project();
   try {
     let n = 0;
     const exec = fakeExec({ git: null, onRun: () => p.file(`out/s${n++}.json`, "{}\n") });
     const { record } = await wrap(p, { exec });
-    assert.equal(record.observed.code.repository, p.root);
+    assert.equal(record.observed.code.repository, basename(p.root));
     assert.equal(record.observed.code.dirty, true);
     assert.match(record.observed.code.unrebuildable, /git repository/);
     assert.equal(checks.getValidator("run-record")(record), true);
@@ -551,17 +563,17 @@ test("outside a git repository the code is recorded as unrebuildable at the work
     assert.equal(secret.record.observed.code.repository, "https://example.org/team/proj.git");
 
     const noOrigin = await wrap(p, { exec: fakeExec({ git: REPO(p.root, { origin: null }), onRun: () => p.file("out/e.json", "{}\n") }) });
-    assert.equal(noOrigin.record.observed.code.repository, p.root);
+    assert.equal(noOrigin.record.observed.code.repository, basename(p.root));
   } finally {
     rmSync(p.root, { recursive: true, force: true });
   }
 });
 
-test("an ssh origin is recorded as given; an origin or a watch path the scan flags refuses the run before it starts", async () => {
+test("an ssh origin is recorded without its user name; an origin or a watch path the scan flags refuses the run before it starts", async () => {
   const p = project();
   try {
     const ssh = await wrap(p, { exec: fakeExec({ git: REPO(p.root, { origin: "git@github.com:team/proj.git" }), onRun: () => p.file("out/s.json", "{}\n") }) });
-    assert.equal(ssh.record.observed.code.repository, "git@github.com:team/proj.git");
+    assert.equal(ssh.record.observed.code.repository, "github.com:team/proj.git");
     const exec = fakeExec({ git: REPO(p.root, { origin: `https://example.org/${KEY}/proj.git` }) });
     await assert.rejects(wrap(p, { exec }), (err) => err instanceof SafetyError && !err.message.includes(KEY));
     await assert.rejects(wrap(p, { exec: fakeExec(), watch: [`out/${KEY}`] }), (err) => err instanceof SafetyError && !err.message.includes(KEY));
@@ -603,10 +615,21 @@ test("with a real git: old outputs in a watched folder leave the tree clean, an 
     let n = 0;
     const exec = fakeExec({ git: "real", onRun: () => p.file(`out/s${n++}.json`, "{}\n") });
     const clean = await wrap(p, { exec });
-    assert.deepEqual(clean.record.observed.code, { repository: p.root, commit: head, dirty: false });
+    assert.deepEqual(clean.record.observed.code, { repository: basename(p.root), commit: head, dirty: false });
     p.file("eval.py", "print(2)\n");
     const dirty = await wrap(p, { exec });
-    assert.deepEqual(dirty.record.observed.code, { repository: p.root, commit: head, dirty: true, unrebuildable: DIRTY_UNREBUILDABLE });
+    assert.deepEqual(dirty.record.observed.code, { repository: basename(p.root), commit: head, dirty: true, unrebuildable: DIRTY_UNREBUILDABLE });
+    // A file git ignores, made by the run, is not listed as unexpected; one it does not ignore is.
+    p.file(".gitignore", "__pycache__/\n");
+    git("add", ".gitignore");
+    git("commit", "-q", "-m", "ignore caches");
+    git("checkout", "-q", "--", "eval.py");
+    const cached = await wrap(p, { exec: fakeExec({ git: "real", onRun: () => {
+      p.file("out/c.json", "{}\n");
+      p.file("__pycache__/eval.cpython-312.pyc", "x");
+      p.file("stray.txt", "x");
+    } }) });
+    assert.deepEqual(cached.unexpected, ["stray.txt"]);
   } finally {
     rmSync(p.root, { recursive: true, force: true });
   }
@@ -631,6 +654,200 @@ test("runExec spawns the real command with inherited output and resolves its exi
   const done = await runExec(process.execPath, ["-e", "process.exit(4)"], { stdio: "inherit", shell: false });
   assert.equal(done.code, 4);
   await assert.rejects(runExec("a4e-no-such-program-x", [], { stdio: "inherit", shell: false }), (err) => err.code === "ENOENT");
+});
+
+// ---- fix round 1 ---------------------------------------------------------------------------------------------
+
+test("a run recorded by another a4e command while this one ran keeps both ids in a4e.yaml", async () => {
+  const p = project();
+  try {
+    const inner = () => wrap(p, { id: "treat-01", watch: ["out/treat"], exec: fakeExec({ onRun: () => p.file("out/treat/s.json", "2\n") }) });
+    let during;
+    const { record, unexpected } = await wrap(p, { id: "base-01", role: "baseline", watch: ["out/base"], exec: fakeExec({ onRun: async () => {
+      await inner();
+      during = readWork(p.workDir).runs;
+      p.file("out/base/s.json", "1\n");
+    } }) });
+    assert.deepEqual(during, ["treat-01"]);
+    assert.equal(record.id, "base-01");
+    assert.deepEqual(readWork(p.workDir).runs, ["treat-01", "base-01"], "the entry the other run wrote is kept");
+    assert.ok(existsSync(join(p.workDir, "evidence", "runs", "treat-01.yaml")));
+    assert.deepEqual(unexpected, ["out/treat/s.json"], "the other run's output is listed; a4e's own .a4e folder is not");
+    assert.equal(existsSync(join(p.workDir, ".a4e-write.lock")), false, "the write lock is released");
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("two same-role runs without --id never take one id: the one that finishes second takes the next free id", async () => {
+  const p = project();
+  try {
+    let innerRecord;
+    const { record } = await wrap(p, { role: "other", watch: ["out/a"], exec: fakeExec({ onRun: async () => {
+      ({ record: innerRecord } = await wrap(p, { role: "other", watch: ["out/b"], exec: fakeExec({ onRun: () => p.file("out/b/s.json", "2\n") }) }));
+      p.file("out/a/s.json", "1\n");
+    } }) });
+    assert.equal(innerRecord.id, "other-01");
+    assert.equal(record.id, "other-02");
+    assert.deepEqual(record.observed.outputs.map((o) => o.path), ["results/other-02/out/a/s.json"]);
+    assert.equal(readFileSync(join(p.workDir, "evidence", "results", "other-02", "out", "a", "s.json"), "utf8"), "1\n");
+    assert.equal(yamlOf(p.workDir, "other-01").observed.outputs[0].path, "results/other-01/out/b/s.json");
+    assert.deepEqual(readWork(p.workDir).runs, ["other-01", "other-02"]);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("an --id another run recorded while this one ran is refused after the run, saying its outputs were not copied", async () => {
+  const p = project();
+  try {
+    await assert.rejects(wrap(p, { id: "treat-05", watch: ["out/a"], exec: fakeExec({ onRun: async () => {
+      await wrap(p, { id: "treat-05", watch: ["out/b"], exec: fakeExec({ onRun: () => p.file("out/b/s.json", "2\n") }) });
+      p.file("out/a/s.json", "1\n");
+    } }) }), (err) => err instanceof RunExistsError && err.refusal === true
+      && /another a4e command while this one ran/.test(err.message) && /out\/a/.test(err.message) && /nothing was copied/.test(err.message));
+    assert.equal(readFileSync(join(p.root, "out", "a", "s.json"), "utf8"), "1\n", "the output stays where the command wrote it");
+    assert.deepEqual(listing(join(p.workDir, "evidence", "results", "treat-05", "out")), ["b"]);
+    assert.deepEqual(readWork(p.workDir).runs, ["treat-05"]);
+    assert.deepEqual(listing(join(p.workDir, "evidence", "results")).filter((n) => n.startsWith(".")), [], "no staging folder is left");
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("the lock files U3 accepts are recorded too, in LOCK_FILES order", async () => {
+  const p = project();
+  try {
+    assert.deepEqual(LOCK_FILES.slice(0, 4), ["package-lock.json", "uv.lock", "poetry.lock", "requirements.txt"]);
+    let n = 0;
+    const exec = fakeExec({ onRun: () => p.file(`out/s${n++}.json`, "{}\n") });
+    const lockOf = async () => (await wrap(p, { exec, setupCommand: "install", environmentPath: ".venv" })).record.observed.environment?.lockfile.path;
+    p.file("environment.yml", "name: t\n");
+    assert.equal(await lockOf(), "environment.yml");
+    p.file("pylock.dev.toml", "lock-version = '1.0'\n");
+    assert.equal(await lockOf(), "pylock.dev.toml");
+    p.file("pylock.toml", "lock-version = '1.0'\n");
+    assert.equal(await lockOf(), "pylock.toml");
+    p.file("yarn.lock", "# yarn\n");
+    assert.equal(await lockOf(), "yarn.lock");
+    rmSync(join(p.root, "yarn.lock"));
+    rmSync(join(p.root, "pylock.toml"));
+    rmSync(join(p.root, "pylock.dev.toml"));
+    rmSync(join(p.root, "environment.yml"));
+    p.file("conda-lock.yml", "version: 1\n");
+    assert.equal(await lockOf(), "conda-lock.yml");
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("run from a subfolder, watch paths and output paths are relative to the project, the folder holding .a4e", async () => {
+  const p = project();
+  try {
+    const sub = join(p.root, "sub");
+    mkdirSync(sub);
+    p.file("sub/uv.lock", "version = 1\n");
+    const exec = fakeExec({ onRun: () => {
+      p.file("sub/out/s.json", "1\n");
+      p.file("shared/t.json", "2\n");
+    } });
+    const { record } = await wrap(p, { id: "treat-01", cwd: sub, exec, watch: ["out", "../shared"], setupCommand: "uv sync", environmentPath: ".venv" });
+    assert.deepEqual(record.observed.outputs.map((o) => o.path), ["results/treat-01/shared/t.json", "results/treat-01/sub/out/s.json"]);
+    assert.equal(record.observed.environment.lockfile.path, "sub/uv.lock");
+    assert.equal(record.observed.environment.path, "sub/.venv");
+    await assert.rejects(wrap(p, { cwd: sub, exec: fakeExec(), watch: ["../.."] }), (err) => err instanceof RecordError && /outside the project/.test(err.message));
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("a record names no absolute local path: no remote gives the project folder's name, a local remote its last part, an environment inside the project its relative path", async () => {
+  const p = project();
+  try {
+    p.file("uv.lock", "version = 1\n");
+    const exec = fakeExec({ git: REPO(p.root, { origin: null }), onRun: () => p.file("out/s.json", "{}\n") });
+    const { record } = await wrap(p, { id: "treat-01", exec, setupCommand: "uv sync", environmentPath: join(p.root, ".venv") });
+    assert.equal(record.observed.environment.path, ".venv");
+    assert.equal(record.observed.code.repository, basename(p.root));
+    const text = readFileSync(join(p.workDir, "evidence", "runs", "treat-01.yaml"), "utf8");
+    for (const local of [p.root, p.root.replaceAll("\\", "/"), tmpdir(), tmpdir().replaceAll("\\", "/")]) assert.ok(!text.includes(local), local);
+    assert.equal(repositoryName("/home/ada/repos/proj.git"), "proj.git");
+    assert.equal(repositoryName("C:\\Users\\ada\\repos\\proj.git"), "proj.git");
+    assert.equal(repositoryName("file:///home/ada/repos/proj.git/"), "proj.git");
+    assert.equal(repositoryName("../proj.git"), "proj.git");
+    assert.equal(repositoryName("git@github.com:team/proj.git"), "github.com:team/proj.git");
+    assert.equal(repositoryName("ssh://ada@github.com/team/proj.git"), "ssh://github.com/team/proj.git");
+    assert.equal(repositoryName("https://ada:pw@example.org/team/proj.git"), "https://example.org/team/proj.git");
+    const none = fakeExec();
+    const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "a4e-env-")));
+    try {
+      await assert.rejects(wrap(p, { exec: none, setupCommand: "conda create", environmentPath: elsewhere }), (err) => err instanceof RecordError && /absolute local path/.test(err.message));
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+    assert.equal(none.ran().length, 0);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("the no-run-input and no-lock-file notes are given before the command starts", async () => {
+  const p = project();
+  try {
+    const events = [];
+    const exec = fakeExec({ onRun: () => {
+      events.push("run");
+      p.file("out/s.json", "{}\n");
+    } });
+    const { notes } = await wrap(p, { exec, setupCommand: "pip install x", environmentPath: ".venv", onNote: (n) => events.push(/a4e-run\.yaml/.test(n) ? "input" : /lock file/.test(n) ? "lock" : n) });
+    assert.deepEqual(events, ["input", "lock", "run"]);
+    assert.equal(notes.length, 2);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("a bare program name that would start a file in the folder is not asked its version (PATHEXT on Windows)", async () => {
+  const p = project();
+  try {
+    let n = 0;
+    const versions = { mytool: "mytool 1.0", othertool: "othertool 2.0", python: "Python 3.12.4" };
+    const exec = fakeExec({ versions, onRun: () => p.file(`out/s${n++}.json`, "{}\n") });
+    p.file("mytool", "#!/bin/sh\n");
+    p.file("othertool.exe", "MZ");
+    assert.equal((await wrap(p, { exec, command: ["mytool", "x"] })).record.observed.runtime, "unknown");
+    assert.equal((await wrap(p, { exec, command: ["othertool"], platform: "win32" })).record.observed.runtime, "unknown");
+    assert.equal((await wrap(p, { exec, command: ["othertool"], platform: "linux" })).record.observed.runtime, "othertool 2.0", "outside Windows a bare name is looked up on the PATH only");
+    const asked = exec.calls.filter((c) => c.args[0] === "--version").map((c) => c.cmd);
+    assert.deepEqual(asked, ["othertool"]);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("caseCollision finds two paths that differ only in case, on any system", () => {
+  assert.deepEqual(caseCollision(["out/a/Scores.json", "out/b/x.json", "out/A/scores.json"]), ["out/a/Scores.json", "out/A/scores.json"]);
+  assert.equal(caseCollision(["out/a/scores.json", "out/b/scores.json"]), null);
+  assert.equal(caseCollision([]), null);
+});
+
+test("the unexpected-change walk leaves out the environment folder and what git ignores", async () => {
+  const p = project();
+  try {
+    p.file("uv.lock", "version = 1\n");
+    p.file("cache/old.pyc", "x");
+    const exec = fakeExec({ git: REPO(p.root, { ignored: ["cache/", "newcache/"] }), onRun: () => {
+      p.file("out/s.json", "{}\n");
+      p.file("cache/new.pyc", "x");
+      p.file("newcache/y.pyc", "x");
+      p.file(".venv/lib/site.py", "x");
+      p.file("stray.txt", "x");
+    } });
+    const { unexpected } = await wrap(p, { exec, setupCommand: "uv sync", environmentPath: ".venv" });
+    assert.deepEqual(unexpected, ["stray.txt"]);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
 });
 
 // ---- the a4e run command ------------------------------------------------------------------------
@@ -689,13 +906,19 @@ test("a4e run end to end: a real node script writes a file, the record is writte
 
     const bad = a4e("--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", process.execPath, "-e", "process.exit(3)");
     assert.equal(bad.status, 0, bad.stderr);
-    assert.match(bad.stdout, /exit code 3/);
+    assert.match(bad.stdout, /the command exited with code 3/);
     assert.equal(yamlOf(p.workDir, "other-02").observed.exit_code, 3);
 
     const taken = a4e("--work-dir", p.workDir, "--role", "other", "--id", "other-01", "--watch", "out", "--", process.execPath, "make.mjs");
     assert.equal(taken.status, 1);
     assert.match(taken.stderr, /already exists/);
     assert.deepEqual(readWork(p.workDir).runs, ["other-01", "other-02"]);
+
+    rmSync(join(p.root, "a4e-run.yaml"));
+    const bare = a4e("--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", process.execPath, "make.mjs");
+    assert.equal(bare.status, 0, bare.stderr);
+    assert.match(bare.stderr, /^a4e: note: no run input was read/m);
+    assert.doesNotMatch(bare.stdout, /note:/, "the note is printed once, on stderr");
   } finally {
     rmSync(p.root, { recursive: true, force: true });
   }

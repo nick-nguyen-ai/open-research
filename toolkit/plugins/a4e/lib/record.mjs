@@ -89,7 +89,7 @@ export function checkName(name, safety) {
 }
 
 // The project the work folder belongs to, when it sits at <project>/.a4e/work/<id>; otherwise null.
-function projectOf(workDir) {
+export function projectOf(workDir) {
   const work = dirname(resolve(workDir));
   return basename(work) === "work" && basename(dirname(work)) === ".a4e" ? dirname(dirname(work)) : null;
 }
@@ -237,67 +237,120 @@ export function sizeProblem(checks, label, name, size, synthetic) {
   return null;
 }
 
-// Writes a run whose every part has passed the scan: `files` ([{ path, bytes }], `path` relative and
-// "/"-separated) go into a staging folder in evidence/results/, renamed to evidence/results/<id>/; then the record
-// `makeRecord(copies)` builds from the copies ([{ path, abs }]) is validated, scanned as written, and written to
-// evidence/runs/<id>.yaml through a renamed temporary file; then the run id goes into a4e.yaml (`manifest` is the
-// one claimRunId returned). A thrown error removes what this call created. Returns the record.
-export function writeRun({ workDir, id, manifest, files, makeRecord, checks, safety }) {
-  const evidence = join(workDir, "evidence");
-  const resultsDir = join(evidence, "results", id);
-  const recordFile = join(evidence, "runs", `${id}.yaml`);
-  removeLeftovers(evidence, id, Date.now());
-  mkdirSync(join(evidence, "results"), { recursive: true });
-  const stage = join(evidence, "results", `.${id}.partial-${randomBytes(6).toString("hex")}`);
-  let placed = false;
-  try {
-    mkdirSync(stage);
-    const copies = files.map((f) => {
-      const abs = join(stage, ...f.path.split("/"));
-      mkdirSync(dirname(abs), { recursive: true });
-      writeFileSync(abs, f.bytes, { flag: "wx" });
-      return { path: f.path, abs };
-    });
-    const record = makeRecord(copies);
-    const validate = checks.getValidator("run-record");
-    if (!validate(record)) {
-      throw new RecordError(`the run record would not be valid: ${(validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ")}`);
-    }
-    const text = yamlText(record);
-    // Every part was scanned before; this is a last check of the text as written, with no line of an unwritten file.
-    const recordHits = scanValue(checks, safety, "the run record", text);
-    if (recordHits.length) throw new SafetyError(recordHits);
+// The work folder's write lock: a file created exclusively beside a4e.yaml and held only while a run is written,
+// so two a4e commands writing to one work folder (a baseline and a treatment run side by side) can neither take one
+// run id nor drop each other's entry in a4e.yaml. A lock older than a minute belongs to a process that died.
+export const WRITE_LOCK = ".a4e-write.lock";
+const WRITE_LOCK_WAIT_MS = 10_000;
+const WRITE_LOCK_STALE_MS = 60_000;
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-    renameSync(stage, resultsDir);
-    placed = true;
-    mkdirSync(dirname(recordFile), { recursive: true });
-    const partial = `${recordFile}.${randomBytes(6).toString("hex")}.partial`;
-    writeFileSync(partial, text);
+function withWriteLock(workDir, busy, fn) {
+  const lock = join(workDir, WRITE_LOCK);
+  const deadline = Date.now() + WRITE_LOCK_WAIT_MS;
+  for (;;) {
     try {
-      if (existsSync(recordFile)) throw takenError(id, safety);
-      renameSync(partial, recordFile);
-    } finally {
-      rmSync(partial, { force: true });
-    }
-    try {
-      updateWork(workDir, { runs: [...manifest.runs, id] });
+      closeSync(openSync(lock, "wx"));
+      break;
     } catch (err) {
-      rmSync(recordFile, { force: true });
+      if (err?.code !== "EEXIST") throw err;
+      let age;
+      try {
+        age = Date.now() - statSync(lock).mtimeMs;
+      } catch {
+        continue; // released meanwhile
+      }
+      if (age > WRITE_LOCK_STALE_MS) rmSync(lock, { force: true });
+      else if (Date.now() > deadline) throw busy();
+      else pause(50);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+// True when a record, a results folder or an entry in a4e.yaml (read now) has the id.
+function idTaken(workDir, id) {
+  const evidence = join(workDir, "evidence");
+  return existsSync(join(evidence, "runs", `${id}.yaml`)) || existsSync(join(evidence, "results", id)) || readWork(workDir).runs.includes(id);
+}
+
+// Writes a run whose every part has passed the scan, under the work folder's write lock. The id is checked again
+// there, against the folder and a4e.yaml as they are now: when another command took it meanwhile, `nextId()` (when
+// given) picks another, else `whenTaken(id)` is thrown (a RunExistsError by default). Then `files` ([{ path, bytes }],
+// `path` relative and "/"-separated) go into a staging folder in evidence/results/, renamed to
+// evidence/results/<id>/; the record `makeRecord(copies, id)` builds from the copies ([{ path, abs }]) is
+// validated, scanned as written, and written to evidence/runs/<id>.yaml through a renamed temporary file; and the id
+// is added to a4e.yaml as read under the lock. A thrown error removes what this call created. Returns the record.
+export function writeRun({ workDir, id, files, makeRecord, checks, safety, nextId, whenTaken = (taken) => takenError(taken, safety) }) {
+  const busy = () => Object.assign(new RecordError("another a4e command has been writing to this work folder for over 10 seconds, so nothing was written; "
+    + `if none is running, remove ${WRITE_LOCK} from the work folder and try again`), { refusal: true });
+  return withWriteLock(workDir, busy, () => {
+    let runId = id;
+    if (idTaken(workDir, runId)) {
+      if (nextId === undefined) throw whenTaken(runId);
+      runId = nextId();
+      if (idTaken(workDir, runId)) throw whenTaken(runId);
+    }
+    const evidence = join(workDir, "evidence");
+    const resultsDir = join(evidence, "results", runId);
+    const recordFile = join(evidence, "runs", `${runId}.yaml`);
+    removeLeftovers(evidence, runId, Date.now());
+    mkdirSync(join(evidence, "results"), { recursive: true });
+    const stage = join(evidence, "results", `.${runId}.partial-${randomBytes(6).toString("hex")}`);
+    let placed = false;
+    try {
+      mkdirSync(stage);
+      const copies = files.map((f) => {
+        const abs = join(stage, ...f.path.split("/"));
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, f.bytes, { flag: "wx" });
+        return { path: f.path, abs };
+      });
+      const record = makeRecord(copies, runId);
+      const validate = checks.getValidator("run-record");
+      if (!validate(record)) {
+        throw new RecordError(`the run record would not be valid: ${(validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ")}`);
+      }
+      const text = yamlText(record);
+      // Every part was scanned before; this is a last check of the text as written, with no line of an unwritten file.
+      const recordHits = scanValue(checks, safety, "the run record", text);
+      if (recordHits.length) throw new SafetyError(recordHits);
+
+      renameSync(stage, resultsDir);
+      placed = true;
+      mkdirSync(dirname(recordFile), { recursive: true });
+      const partial = `${recordFile}.${randomBytes(6).toString("hex")}.partial`;
+      writeFileSync(partial, text);
+      try {
+        if (existsSync(recordFile)) throw whenTaken(runId);
+        renameSync(partial, recordFile);
+      } finally {
+        rmSync(partial, { force: true });
+      }
+      try {
+        updateWork(workDir, { runs: [...readWork(workDir).runs, runId] });
+      } catch (err) {
+        rmSync(recordFile, { force: true });
+        throw err;
+      }
+      return record;
+    } catch (err) {
+      rmSync(stage, { recursive: true, force: true });
+      if (placed && !existsSync(recordFile)) rmSync(resultsDir, { recursive: true, force: true });
       throw err;
     }
-    return record;
-  } catch (err) {
-    rmSync(stage, { recursive: true, force: true });
-    if (placed && !existsSync(recordFile)) rmSync(resultsDir, { recursive: true, force: true });
-    throw err;
-  }
+  });
 }
 
 // recordAfterTheFact({ workDir, id, input, outputs: [{ from, name?, derivedFrom?: { from, method } }], checks,
 // safety?, now? }) -> the run record written. `checks` is the plugin's bundle; `safety` is the standard's safety
 // configuration (its restricted-data markers), so the scan here finds what C-S7 would.
 export async function recordAfterTheFact({ workDir, id, input, outputs, checks, safety, now = new Date() }) {
-  const manifest = claimRunId(workDir, id, checks, safety);
+  claimRunId(workDir, id, checks, safety);
 
   checkInput(input, checks, safety);
   const synthetic = input.synthetic !== undefined;
@@ -344,7 +397,7 @@ export async function recordAfterTheFact({ workDir, id, input, outputs, checks, 
   // Every output and the run input have passed the scan: from here on, files are written.
   const supplied = Object.fromEntries(Object.entries(input).filter(([k]) => k !== "role"));
   return writeRun({
-    workDir, id, manifest, checks, safety,
+    workDir, id, checks, safety,
     files: planned.map((p) => ({ path: p.name, bytes: p.bytes })),
     makeRecord: (copies) => ({
       id,

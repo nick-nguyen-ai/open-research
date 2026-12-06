@@ -90,24 +90,31 @@ usage:
                                   run the command (no shell; its input and output are the
                                   terminal's) in the current folder and write a live run record,
                                   evidence/runs/<id>.yaml: the command, the code version (git
-                                  origin and HEAD; a dirty tree is recorded as not rebuildable),
-                                  the runtime, the environment (--setup and --env-path, with the
-                                  first of package-lock.json, uv.lock, poetry.lock and
-                                  requirements.txt in the folder), the start and end times, the
-                                  exit code and the outputs: the files under the --watch paths
-                                  (inside the folder) that the command wrote, copied to
-                                  evidence/results/<id>/ under their path in the folder;
-                                  supplied fields come from --input (default a4e-run.yaml,
-                                  schema: a4e/run-input@1); the id defaults to <role>-<NN>;
-                                  files changed outside the watch paths are listed, never
-                                  copied; --work-dir is required; the id, run input, command and
-                                  watch paths are checked before the command runs; exit 0 when
-                                  the record is written, whatever the command's exit code (it is
-                                  printed and recorded), 1 for a run id already used, a scan hit,
-                                  an output over 5 MB or a data file over 200 KB not declared
-                                  synthetic, or a command that exits 0 having written nothing
-                                  (nothing is copied), 2 for a bad option or run input, or a
-                                  command that cannot be started
+                                  origin, else the project folder's name, and HEAD; a dirty tree is
+                                  recorded as not rebuildable), the runtime, the environment
+                                  (--setup and --env-path, with the first lock file in the folder:
+                                  package-lock.json, uv.lock, poetry.lock, requirements.txt, then
+                                  npm, pnpm, yarn, pylock and conda ones), the start and end times,
+                                  the exit code and the outputs: the files under the --watch paths
+                                  (inside the project, the folder holding .a4e) that the command
+                                  wrote, copied to evidence/results/<id>/ under their path in the
+                                  project; supplied fields come from --input (default a4e-run.yaml,
+                                  schema: a4e/run-input@1); the id defaults to <role>-<NN>; files
+                                  changed outside the watch paths (not git-ignored, not in the
+                                  environment) are listed, never copied; the paths it records are
+                                  relative to the project; --work-dir is required; the id, run input,
+                                  command and watch paths are checked before the command runs, and
+                                  a note (no run input, no lock file) is printed before it starts;
+                                  exit 0 when the record is written, whatever the command's exit
+                                  code: the line "recorded run ...: the command exited with code
+                                  <n>" and observed.exit_code in the record say how the command
+                                  ended, so a script reads those, not a4e's own exit status; 1 for
+                                  a run id already used (also by another run that finished first:
+                                  its outputs stay where the command wrote them), a scan hit, an
+                                  output over 5 MB or a data file over 200 KB not declared synthetic,
+                                  or a command that exits 0 having written nothing (nothing is
+                                  copied); 2 for a bad option or run input, or a command that cannot
+                                  be started
   a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
              [--derived-from <summary>=<original> --method <text>]
                                   record a run done before the plugin was used: copies each output
@@ -933,19 +940,20 @@ async function runCommand(args, { stdout, stderr }, checks, exec) {
     refuseFlaggedRunId(values["--id"], checks, safety);
     const workDir = resolve(values["--work-dir"]);
     if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
-    const { record: written, unexpected, notes } = await runAndRecord({
+    // Notes (no run input read, no lock file) go to stderr as soon as they are known, before the command starts.
+    const { record: written, unexpected } = await runAndRecord({
       command, cwd: process.cwd(), workDir, id: values["--id"], role: values["--role"], inputFile: values["--input"], watch: values["--watch"],
-      setupCommand: values["--setup"], environmentPath: values["--env-path"], exec: exec === defaultExec ? runExec : exec, checks, safety
+      setupCommand: values["--setup"], environmentPath: values["--env-path"], exec: exec === defaultExec ? runExec : exec, checks, safety,
+      onNote: (note) => stderr.write(`${withheldLines(`a4e: note: ${note}`, checks, safety)}\n`)
     });
     const n = written.observed.outputs.length;
     // As in record, no ":" or "=" follows the id.
-    const lines = [`recorded run ${written.id} in evidence/runs/${written.id}.yaml: exit code ${written.observed.exit_code}, ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/`];
+    const lines = [`recorded run ${written.id} in evidence/runs/${written.id}.yaml: the command exited with code ${written.observed.exit_code}, ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/`];
     if (unexpected.length) {
       lines.push(`changed outside the watch paths and not copied (${unexpected.length}); check that the run was meant to change them:`);
       lines.push(...unexpected.slice(0, UNEXPECTED_SHOWN).map((p) => `  ${p}`));
       if (unexpected.length > UNEXPECTED_SHOWN) lines.push(`  and ${unexpected.length - UNEXPECTED_SHOWN} more`);
     }
-    lines.push(...notes.map((note) => `note: ${note}`));
     stdout.write(`${withheldLines(lines.join("\n"), checks, safety)}\n`);
     return 0;
   } catch (err) {

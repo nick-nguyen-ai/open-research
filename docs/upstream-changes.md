@@ -1059,3 +1059,29 @@ C-S4 gains the exemption `labelled-line`. The new `numbers.yaml` list `exempt_li
 3. A caller that wrote live run records by hand uses `a4e run`, with an `a4e-run.yaml` that starts `schema: a4e/run-input@1`.
 
 **Check:** `npm test` passes, including "the record validates against the schema, holds what was observed, and its output is the copy U4 and U12 read", "an old result file still present is not attributed to the new run; one the run rewrites is", "a dirty tree records unrebuildable" and "every run input key but schema and experiment_plan is a live record's supplied field, with the same definition". `node toolkit/plugins/a4e/bin/a4e.mjs run --work-dir .a4e/work/<id> --role other --watch out -- node make.mjs`, in a project whose `make.mjs` writes `out/`, prints `recorded run other-01 ...` and exits 0.
+**Fix round 1 (review of Task 41).** This replaces the descriptions above where they differ.
+- **Concurrent runs in one work folder.** `writeRun` (`lib/record.mjs`) now writes under a work-folder lock, `.a4e-write.lock` beside `a4e.yaml`. The lock is created exclusively, held only while the run is written, waited on for up to 10 s, and treated as stale after 60 s. Under the lock, `writeRun` checks the id again against the folder and a freshly read `a4e.yaml`, and appends to that fresh list. It used to append to the list read before the run, so a run that finished meanwhile could be dropped from `a4e.yaml`.
+  - Without `--id`, a taken id gives way to the next free `<role>-<NN>`.
+  - With `--id`, a taken id is a `RunExistsError` that says the outputs are still where the command wrote them and nothing was copied.
+  - `writeRun` takes `nextId` and `whenTaken`, and calls `makeRecord(copies, id)`; it no longer takes `manifest`.
+- **Lock files.** `LOCK_FILES` gains the lock files U3 accepts. After the spec's four it lists `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `pylock.toml`, `pylock.<name>.toml`, `environment.yml`, `environment.yaml` and `conda-lock.yml`.
+- **Exit status (controller ruling).** `a4e run` still exits 0 when the record is written. The printed line now reads `recorded run <id> in evidence/runs/<id>.yaml: the command exited with code <n>, ...`. HELP says a script reads that line or `observed.exit_code`, not a4e's own exit status.
+- **Project root.** The project root is `projectOf(workDir) ?? cwd`, that is, the folder holding `.a4e/work/<id>`. Watch paths must lie inside it, and outputs, the lock file and the environment path are named relative to it.
+- **No absolute local path in a record (controller ruling).**
+  - Without an origin, `repository` is the project folder's name.
+  - A local-path origin is named by its last part.
+  - User names are stripped from https, ssh and scp-style addresses.
+  - An absolute `--env-path` inside the project is made relative; one outside it is refused before the run.
+  - The command is recorded as typed.
+- **Notes.** The "no run input read" and "no lock file" notes go to stderr (`a4e: note: ...`) before the command starts. `runAndRecord` takes `onNote`.
+- **Runtime probe.** A bare program name that would start a file in the working folder is not asked `--version`. That is the name itself, or on Windows the name with a PATHEXT extension.
+- **Unexpected changes.** The walk leaves out the `--env-path` folder, the project's `.a4e`, the paths git ignored before the run (`git ls-files --others --ignored --exclude-standard --directory`), and new files git ignores (`git check-ignore --stdin`).
+- **Structure.** `runAndRecord` is split into `prepareRun`, `observeBefore` and `collectRun`. New exports are `caseCollision` and `repositoryName`.
+
+**Check (fix round 1):** `npm test` passes, including:
+- "a run recorded by another a4e command while this one ran keeps both ids in a4e.yaml"
+- "two same-role runs without --id never take one id: the one that finishes second takes the next free id"
+- "a record names no absolute local path: ..."
+- "the unexpected-change walk leaves out the environment folder and what git ignores"
+
+The bundle is unchanged.
