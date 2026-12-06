@@ -11,8 +11,10 @@ import { STANDARD_DIR } from "./standard-dir.js";
 const standard = loadStandard(STANDARD_DIR);
 const ctx = { standard };
 
-// The Note template without its frontmatter: the body a Note starts from.
-const templateBody = readFileSync(join(STANDARD_DIR, "templates", "note.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+// A template without its frontmatter: the body a contribution of that type starts from.
+const withoutFrontmatter = (text) => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+const templateBody = withoutFrontmatter(readFileSync(join(STANDARD_DIR, "templates", "note.md"), "utf8"));
+const tutorialBody = withoutFrontmatter(readFileSync(join(STANDARD_DIR, "templates", "tutorial.md"), "utf8"));
 
 const noteFrontmatter = { id: "x", type: "note" };
 
@@ -30,6 +32,13 @@ test("exports its check id", () => {
 
 test("the Note template, loaded as a Note, gives no C-S2 finding", () => {
   assert.deepEqual(check(contribution(noteFrontmatter, templateBody), ctx), []);
+});
+
+test("the Tutorial template, loaded as a Tutorial, gives no C-S2 finding", () => {
+  assert.deepEqual(check(contribution({ id: "x", type: "tutorial" }, tutorialBody), ctx), []);
+  const findings = check(contribution({ id: "x", type: "tutorial" }, "No headings at all."), ctx);
+  assert.deepEqual(findings.map((f) => f.message.match(/"## (.+?)"/)[1]),
+    ["Outcome", "Prerequisites", "Setup", "Steps", "Verify", "Troubleshooting", "Tested on", "Next steps"]);
 });
 
 test("removing Limitations gives one finding that names it", () => {
@@ -69,7 +78,7 @@ test("a section heading inside a code fence does not count", () => {
 });
 
 test("a type the standard does not have is skipped here: the schema rule reports it", () => {
-  assert.deepEqual(check(contribution({ id: "x", type: "tutorial" }, ""), ctx), []);
+  assert.deepEqual(check(contribution({ id: "x", type: "technical-report" }, ""), ctx), []);
 });
 
 test("a body that is short but has every section gives no finding: length is not a template question", () => {
@@ -79,18 +88,19 @@ test("a body that is short but has every section gives no finding: length is not
 
 test("the unavailable-type message names the plural type and lists what is available", () => {
   assert.equal(unavailableTypeMessage(standard, "technical-report"),
-    `Technical reports are not available in version ${standard.version.criteria_version} of the A4E standard. Available type: Note.`);
+    `Technical reports are not available in version ${standard.version.criteria_version} of the A4E standard. Available types: Note, Tutorial.`);
   assert.match(unavailableTypeMessage(standard, "paper"), /^Papers are not available/);
-  assert.match(unavailableTypeMessage(standard, "tutorial"), /^Tutorials are not available/);
+  const noteOnly = { ...standard, types: { note: standard.types.note } };
+  assert.match(unavailableTypeMessage(noteOnly, "tutorial"), /^Tutorials are not available .* Available type: Note\.$/);
 });
 
 test("the unavailable-type message is grammatical for one or several available types and for a name that is not a type", () => {
   const v = standard.version.criteria_version;
   assert.equal(unavailableTypeMessage(standard, "nosuch"),
-    `The type "nosuch" is not available in version ${v} of the A4E standard. Available type: Note.`);
-  const two = { ...standard, types: { ...standard.types, tutorial: standard.types.note } };
-  assert.equal(unavailableTypeMessage(two, "paper"), `Papers are not available in version ${v} of the A4E standard. Available types: Note, Tutorial.`);
-  assert.equal(unavailableTypeMessage(two, "nosuch"), `The type "nosuch" is not available in version ${v} of the A4E standard. Available types: Note, Tutorial.`);
+    `The type "nosuch" is not available in version ${v} of the A4E standard. Available types: Note, Tutorial.`);
+  const one = { ...standard, types: { note: standard.types.note } };
+  assert.equal(unavailableTypeMessage(one, "paper"), `Papers are not available in version ${v} of the A4E standard. Available type: Note.`);
+  assert.equal(unavailableTypeMessage(one, "nosuch"), `The type "nosuch" is not available in version ${v} of the A4E standard. Available type: Note.`);
 });
 
 // ---- through runValidation ---------------------------------------------------------------------
@@ -122,12 +132,12 @@ test("through runValidation, a missing Limitations section gives the C-S2 findin
   });
 });
 
-test("through runValidation, a tutorial gives exactly one finding: C-S1, the unavailable-type message", () => {
-  withRoot((text) => text.replace("type: note", "type: tutorial"), (root) => {
+test("through runValidation, a technical report gives exactly one finding: C-S1, the unavailable-type message", () => {
+  withRoot((text) => text.replace("type: note", "type: technical-report"), (root) => {
     const findings = runValidation(root, { standardDir: STANDARD_DIR });
     assert.equal(findings.length, 1);
     assert.equal(findings[0].check, "C-S1");
-    assert.equal(findings[0].message, unavailableTypeMessage(standard, "tutorial"));
+    assert.equal(findings[0].message, unavailableTypeMessage(standard, "technical-report"));
     assert.equal(findings[0].fix, "Choose an available type, or wait for a plugin release that adds it.");
   });
 });

@@ -19875,11 +19875,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check13 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check14 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check13, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check14, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -19989,20 +19989,29 @@ var BREAK_RE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 var REFDEF_RE = /^[ \t]{0,3}\[[^\]]+\]:[ \t]+\S+/;
 var CODE_SPAN_RE = /(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])+?)(?<!`)\1(?!`)/g;
 var newlines = (s) => (s.match(/\n/g) || []).join("");
-function stripBlocks(body) {
-  const lines = String(body).split(/\r\n|\r|\n/);
-  let fence = null;
+function fences(lines) {
+  const found = [];
+  let open = null;
   for (let i = 0; i < lines.length; i++) {
     const m = FENCE_RE.exec(lines[i]);
-    if (fence) {
-      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
-      lines[i] = "";
-      if (closes) fence = null;
+    if (open) {
+      if (m && m[1][0] === open.char && m[1].length >= open.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1]) {
+        found.push({ ...open, end: i, closed: true });
+        open = null;
+      }
     } else if (m) {
-      fence = { char: m[1][0], len: m[1].length };
-      lines[i] = "";
+      open = { start: i, char: m[1][0], len: m[1].length, indent: m[0].length - m[1].length, info: lines[i].slice(m[0].length).trim() };
     }
   }
+  if (open) found.push({ ...open, end: lines.length - 1, closed: false });
+  return found;
+}
+function blankFences(lines) {
+  for (const f of fences(lines)) for (let i = f.start; i <= f.end; i++) lines[i] = "";
+  return lines;
+}
+function stripBlocks(body) {
+  const lines = blankFences(String(body).split(/\r\n|\r|\n/));
   const text = lines.join("\n").replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => newlines(c));
   return text.split("\n");
 }
@@ -20140,20 +20149,17 @@ function proseUnits(body) {
   return units;
 }
 function linesWithoutCode(body) {
-  const lines = String(body).split(/\r\n|\r|\n/);
-  let fence = null;
-  for (let i = 0; i < lines.length; i++) {
-    const m = FENCE_RE.exec(lines[i]);
-    if (fence) {
-      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
-      lines[i] = "";
-      if (closes) fence = null;
-    } else if (m) {
-      fence = { char: m[1][0], len: m[1].length };
-      lines[i] = "";
-    }
-  }
+  const lines = blankFences(String(body).split(/\r\n|\r|\n/));
   return lines.join("\n").replace(CODE_SPAN_RE, (c) => newlines(c)).split("\n");
+}
+function fencedBlocks(text) {
+  const lines = String(text).split(/\r\n|\r|\n/);
+  const dedent = (indent) => new RegExp(`^ {0,${indent}}`);
+  return fences(lines).map((f) => ({
+    info: f.info,
+    line: f.start + 1,
+    lines: lines.slice(f.start + 1, f.closed ? f.end : f.end + 1).map((l) => l.replace(dedent(f.indent), ""))
+  }));
 }
 function imageReferences(body) {
   const out = [];
@@ -21752,15 +21758,370 @@ function check11(content, ctx) {
   return findings;
 }
 
-// content/validator/src/rules/scorecard.js
-var scorecard_exports = {};
-__export(scorecard_exports, {
+// content/validator/src/rules/typechecks/tutorial.js
+var tutorial_exports = {};
+__export(tutorial_exports, {
   CHECKS: () => CHECKS12,
   check: () => check12
 });
-import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
+import { readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
+import { join as join8, posix as posix6 } from "node:path";
+var CHECKS12 = ["U3", "U4", "U9", "U11.s", "U12"];
+var TUTORIAL_RULE = "typechecks-tutorial";
+var toLines = (text) => String(text).split(/\r\n|\r|\n/);
+var normalise = (text) => String(text).replace(/\r\n|\r/g, "\n").replace(/\n$/, "");
+function sectionParts(body, heading) {
+  const section2 = sectionOf(body, heading);
+  if (!section2) return null;
+  const blocks = fencedBlocks(section2.text).map((b) => ({ ...b, line: b.line + section2.startLine - 1 }));
+  const fenced = /* @__PURE__ */ new Set();
+  for (const b of blocks) for (let i = b.line; i <= b.line + b.lines.length + 1; i++) fenced.add(i);
+  const prose = toLines(section2.text).map((text, i) => ({ text, line: section2.startLine + i })).filter((l) => !fenced.has(l.line));
+  return { blocks, prose };
+}
+var INSTALLERS = [
+  { re: /^(?:sudo\s+)?(?:python[\d.]*\s+-m\s+)?pip[\d.]*\s+install(?=\s|$)/, kind: "pip" },
+  { re: /^uv\s+pip\s+install(?=\s|$)/, kind: "pip" },
+  { re: /^npm\s+(?:install|i|add)(?=\s|$)/, kind: "npm", manifest: true },
+  { re: /^pnpm\s+(?:add|install|i)(?=\s|$)/, kind: "npm", manifest: true },
+  { re: /^yarn\s+(?:add|install)(?=\s|$)/, kind: "npm", manifest: true },
+  { re: /^(?:sudo\s+)?conda\s+install(?=\s|$)/, kind: "conda" }
+];
+var VALUE_OPTIONS = {
+  pip: [
+    "-r",
+    "--requirement",
+    "-c",
+    "--constraint",
+    "-e",
+    "--editable",
+    "-i",
+    "--index-url",
+    "--extra-index-url",
+    "-f",
+    "--find-links",
+    "-t",
+    "--target",
+    "--prefix",
+    "--root",
+    "--src",
+    "--python",
+    "-p",
+    "--platform",
+    "--python-version",
+    "--implementation",
+    "--abi",
+    "--upgrade-strategy",
+    "--cache-dir",
+    "--log",
+    "--proxy",
+    "--retries",
+    "--timeout",
+    "--trusted-host",
+    "--cert",
+    "--client-cert",
+    "--no-binary",
+    "--only-binary",
+    "--config-settings",
+    "-C",
+    "--report",
+    "--progress-bar",
+    "--exists-action"
+  ],
+  npm: ["--prefix", "--registry", "-w", "--workspace", "--filter", "--omit", "--include", "--tag", "--cache", "--userconfig", "-C", "--dir", "--cwd"],
+  conda: ["-c", "--channel", "-n", "--name", "-p", "--prefix", "--file"]
+};
+var FROM_FILE = { pip: ["-r", "--requirement"], npm: [], conda: ["--file"] };
+var PINNED_RE = /^(?:[\w.-]+::)?(?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*(?:\[[^\]]*\])?(?:===?|=|@)(\d[\w.+!-]*)(?:=[\w.+-]+)?$/;
+var WILDCARD_RE = /(?:^|\.)[xX*](?:\.|$)|\*/;
+var LOCK_PATH_RE = /(?:^|[\s`'"(\[=])(?:\.\/)?(evidence\/code\/[^\s`'")\]]+)/g;
+var pinned = (token) => {
+  const m = PINNED_RE.exec(token);
+  return Boolean(m) && !WILDCARD_RE.test(m[1]);
+};
+var notAPackage = (token, kind) => /^[.\/~]/.test(token) || token.includes("://") || /^git\+/.test(token) || /\.(?:whl|tar\.gz|zip|tgz)$/.test(token) || token.includes("/") && !(kind === "npm" && token.startsWith("@"));
+var unquote = (t) => t.replace(/^(["'])(.*)\1$/, "$2");
+var cleanPath = (p) => posix6.normalize(unquote(p).replace(/[.,;:]+$/, "")).replace(/^\.\//, "");
+function commandsOf(line) {
+  const text = line.replace(/^\s*(?:\$|>|!|%)\s*/, "");
+  if (/^\s*#/.test(text)) return [];
+  return text.split(/&&|\|\||;|\|/).map((part) => part.replace(/\s#.*$/, "").trim().replace(/^(?:[A-Za-z_]\w*=\S*\s+)+/, ""));
+}
+function parseInstall(command) {
+  const installer = INSTALLERS.find((i) => i.re.test(command));
+  if (!installer) return null;
+  const tokens = (command.replace(installer.re, "").match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
+  const packages = [];
+  const files = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (/^[<>]|^\d*>/.test(t)) break;
+    if (t.startsWith("-")) {
+      const [flag, inline] = t.split(/=(.*)/s);
+      const value = inline ?? (VALUE_OPTIONS[installer.kind].includes(flag) ? tokens[++i] : void 0);
+      if (FROM_FILE[installer.kind].includes(flag) && value !== void 0) files.push(value);
+      continue;
+    }
+    if (!notAPackage(t, installer.kind)) packages.push(t);
+  }
+  return { ...installer, packages, files };
+}
+function setupCommands(parts) {
+  const found = [];
+  for (const b of parts.blocks) {
+    let pending = null;
+    b.lines.forEach((text, i) => {
+      const line = b.line + 1 + i;
+      const joined = pending ? { text: `${pending.text} ${text}`, line: pending.line } : { text, line };
+      if (/\\\s*$/.test(text)) {
+        pending = { text: joined.text.replace(/\\\s*$/, ""), line: joined.line };
+        return;
+      }
+      pending = null;
+      found.push(joined);
+    });
+    if (pending) found.push(pending);
+  }
+  for (const l of parts.prose) for (const m of l.text.matchAll(/`([^`]+)`/g)) found.push({ text: m[1], line: l.line });
+  return found.flatMap(({ text, line }) => commandsOf(text).map(parseInstall).filter(Boolean).map((cmd) => ({ ...cmd, line })));
+}
+function checkInstalls(c, findings, offset) {
+  const parts = sectionParts(c.body ?? "", "Setup");
+  if (!parts) return;
+  const sectionText = sectionOf(c.body ?? "", "Setup").text;
+  const lockPaths = [...new Set([...sectionText.matchAll(LOCK_PATH_RE)].map((m) => cleanPath(m[1])))].filter((p) => {
+    const r = resolveInside(c.dir, p);
+    return r.ok && statSync3(r.abs).isFile();
+  });
+  const isLock = (file) => {
+    const f = cleanPath(file);
+    return lockPaths.some((p) => p === f || p.endsWith(`/${f}`));
+  };
+  const FIX2 = "pin every package to an exact version (pip install name==1.2.3, npm install name@1.2.3, conda install name=1.2.3), or install from a lock file kept under evidence/code/ and name its path, evidence/code/<file>, in the Setup section";
+  for (const cmd of setupCommands(parts)) {
+    const problems = [];
+    const unpinned = cmd.packages.filter((p) => !pinned(p));
+    if (unpinned.length > 0) problems.push(`installs ${unpinned.join(", ")} without an exact version`);
+    for (const file of cmd.files) {
+      if (!isLock(file)) problems.push(`installs from ${cleanPath(file)}, which is not a lock file under evidence/code/ that the Setup section names and the contribution holds`);
+    }
+    if (cmd.manifest && cmd.packages.length === 0 && lockPaths.length === 0) {
+      problems.push("installs from the project's manifest, but the Setup section names no lock file under evidence/code/ that the contribution holds");
+    }
+    if (problems.length === 0) continue;
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U3", line: cmd.line + offset, message: `the install command on line ${cmd.line + offset} ${problems.join("; and ")}`, fix: FIX2 });
+  }
+}
+var NOT_A_LANGUAGE = ["text", "txt", "plain", "plaintext", "nohighlight", "output", "out", "log", "console", "shell-session", "terminal"];
+var OUTPUT_RE = /^output\s+file=(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/;
+function outputBlocks(c) {
+  const blocks = [];
+  for (const heading of ["Steps", "Verify"]) blocks.push(...sectionParts(c.body ?? "", heading)?.blocks ?? []);
+  return blocks;
+}
+function runsListing(c, path) {
+  return (c.evidence?.runs ?? []).flatMap((record) => {
+    const outputs = runField(record.data, "outputs");
+    const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix6.normalize(o.path) === path) : void 0;
+    return listed ? [{ record, listed }] : [];
+  });
+}
+function checkOutputBlock(c, block, path, evidenceDir) {
+  if (!path) return { message: `the output block on line ${block.line} names no file`, fix: "write the block's info string as output file=<path>, the run output's path relative to evidence/" };
+  const resolved = resolveInside(evidenceDir, path);
+  if (!resolved.ok) {
+    return resolved.reason === "missing" ? { message: `the output block on line ${block.line} shows evidence/${path}, which does not exist`, fix: "run the tutorial through the run wrapper so it writes the file, or correct the path (relative to evidence/)" } : { message: `the output block on line ${block.line} names the path "${path}", which is not allowed (${resolved.reason})`, fix: "write the path relative to evidence/, with forward slashes and no .. segments" };
+  }
+  const listings = runsListing(c, posix6.normalize(path));
+  const RERUN = "run the whole tutorial again through the run wrapper so a run that exits with code 0 writes and lists the file, then copy the block from it";
+  if (listings.length === 0) return { message: `the output block on line ${block.line} shows evidence/${path}, which no run record lists among its outputs`, fix: RERUN };
+  const good = listings.find(({ record }) => runField(record.data, "exit_code") === 0);
+  if (!good) {
+    const ids2 = listings.map(({ record }) => `"${record.data?.id ?? "?"}"`).join(", ");
+    return { message: `the output block on line ${block.line} shows evidence/${path}, an output only of run ${ids2}, which did not exit with code 0`, fix: RERUN };
+  }
+  if (typeof good.listed.sha256 === "string" && good.listed.sha256.toLowerCase() !== hashFile(resolved.abs)) {
+    return { message: `evidence/${path}, shown on line ${block.line}, changed after run "${good.record.data?.id ?? "?"}" recorded it`, fix: "restore the file the run wrote, or run the tutorial again and copy the new output" };
+  }
+  let file = "";
+  try {
+    file = readFileSync9(resolved.abs, "utf8");
+  } catch {
+  }
+  const want = toLines(normalise(file));
+  const have = toLines(normalise(block.lines.join("\n")));
+  if (want.join("\n") === have.join("\n")) return null;
+  let at = 0;
+  while (at < want.length && at < have.length && want[at] === have[at]) at++;
+  return {
+    message: `the output block on line ${block.line} differs from evidence/${path} (first at line ${at + 1} of the block)`,
+    fix: `copy the block from evidence/${path} exactly as the run wrote it; never type or edit expected output`
+  };
+}
+function checkSteps(c, findings, offset) {
+  const evidenceDir = join8(c.dir, "evidence");
+  const shown2 = [];
+  for (const block of outputBlocks(c).map((b) => ({ ...b, line: b.line + offset }))) {
+    const word = block.info.split(/\s+/)[0] ?? "";
+    let problem = null;
+    if (word === "output") {
+      const m = OUTPUT_RE.exec(block.info);
+      const path = m ? m[1] ?? m[2] ?? m[3] : "";
+      problem = checkOutputBlock(c, block, path, evidenceDir);
+      const safe = resolveInside(evidenceDir, path);
+      if (path && (safe.ok || safe.reason === "missing")) shown2.push(posix6.normalize(path));
+    } else if (word === "" || NOT_A_LANGUAGE.includes(word.toLowerCase())) {
+      problem = {
+        message: `the fenced block on line ${block.line} ${word === "" ? "has no language" : `is tagged "${word}", which is not a programming language`}: code needs its language, and expected output needs the tag output file=<path>`,
+        fix: "tag code with its language (```bash, ```python) and show expected output as ```output file=<path>, copied from a file the clean run wrote"
+      };
+    }
+    if (problem) findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U4", line: block.line, ...problem });
+  }
+  return [...new Set(shown2)];
+}
+var LABEL_RE = /^\s*(?:[-*+]\s+)?(?:\*\*|__)?(Work|Environment|Date)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*?)\s*$/i;
+function utcDate(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toISOString().slice(0, 10) === text ? d : null;
+}
+function sixMonthsBefore(today2) {
+  const y = today2.getUTCFullYear();
+  const m = today2.getUTCMonth() - 6;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(today2.getUTCDate(), last)));
+}
+function inScope(c, ctx) {
+  if (ctx.contributionDir) return true;
+  return ctx.scope?.changed instanceof Set && ctx.scope.changed.has(c.dirName);
+}
+function checkTestedOn(c, ctx, findings, offset) {
+  const parts = sectionParts(c.body ?? "", "Tested on");
+  if (!parts) return;
+  const values = {};
+  const at = {};
+  for (const l of parts.prose) {
+    const m = LABEL_RE.exec(l.text);
+    if (!m) continue;
+    const label3 = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+    if (values[label3] === void 0 || values[label3] === "") {
+      values[label3] = m[2].replace(/^`|`$/g, "").trim();
+      at[label3] = l.line;
+    }
+  }
+  const sectionLine = sectionOf(c.body ?? "", "Tested on").startLine - 1 + offset;
+  const missing = ["Work", "Environment", "Date"].filter((label3) => !values[label3]);
+  if (missing.length > 0) {
+    findings.push({
+      file: c.file,
+      rule: TUTORIAL_RULE,
+      check: "U9",
+      line: sectionLine,
+      message: `the Tested on section has no ${missing.map((l) => `${l}:`).join(", ")} line${missing.length === 1 ? "" : "s"} with a value`,
+      fix: "give the Tested on section three lines from the clean run: Work: (what was run), Environment: (operating system, runtime and versions) and Date: (YYYY-MM-DD)"
+    });
+  }
+  if (!values.Date) return;
+  const line = at.Date + offset;
+  const date = utcDate(values.Date);
+  const today2 = utcDate(ctx.today);
+  const RERUN = "run the whole tutorial again in a clean environment and write that run's date, YYYY-MM-DD, on the Date: line";
+  if (!date) {
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U9", line, message: "the Date: line of the Tested on section is not a date written YYYY-MM-DD", fix: "write the date of the clean run as YYYY-MM-DD, for example 2026-11-30" });
+  } else if (today2 && date > today2) {
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U9", line, message: `the tested-on date ${values.Date} is after today (${ctx.today})`, fix: "write the date the clean run actually happened" });
+  } else if (today2 && date < sixMonthsBefore(today2)) {
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U9", line, message: `the tested-on date ${values.Date} is more than 6 months before today (${ctx.today})`, fix: RERUN });
+  }
+}
+var SCREEN_RE = /\b(?:code|terminal|console)s?\b/i;
+function checkAltText(c, findings, offset) {
+  for (const img of imageReferences(c.body ?? "")) {
+    if (!SCREEN_RE.test(img.alt)) continue;
+    findings.push({
+      file: c.file,
+      rule: TUTORIAL_RULE,
+      check: "U11.s",
+      line: img.line + offset,
+      message: `the image on line ${img.line + offset} has alt text that names code, a terminal or a console: code and terminal output must be text`,
+      fix: "show the code in a fenced block with its language and the output in an output file=<path> block; keep images for what text cannot show, with alt text that says what they show"
+    });
+  }
+}
+function hasSource(c) {
+  const codeDir = join8(c.dir, "evidence", "code");
+  if (!resolveInside(join8(c.dir, "evidence"), "code").ok) return false;
+  try {
+    return listFiles(codeDir).some((f) => {
+      if (f.symlink || !isText(f.path)) return false;
+      try {
+        return /\S/.test(readFileSync9(f.abs, "utf8"));
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+var isClean = (record) => record !== null && typeof record === "object" && record.observed?.exit_code === 0 && record.supplied?.environment_clean === true;
+var outputsOf = (record) => new Set((Array.isArray(record.observed?.outputs) ? record.observed.outputs : []).filter((o) => typeof o?.path === "string").map((o) => posix6.normalize(o.path)));
+function checkCleanRun(c, shown2, findings) {
+  if (!hasSource(c)) {
+    findings.push({
+      file: c.file,
+      rule: TUTORIAL_RULE,
+      check: "U12",
+      message: "evidence/code/ holds no non-empty source file",
+      fix: "put the script that runs the tutorial top to bottom under evidence/code/, with any lock file it installs from"
+    });
+  }
+  const FIX2 = "write the tutorial's steps as one script and run it once, top to bottom, through the run wrapper in a fresh environment with environment_clean: true in its run input, so one run record exits with code 0 and lists every output the Tutorial shows";
+  const clean = (c.evidence?.runs ?? []).map((r) => r.data).filter(isClean);
+  if (clean.length === 0) {
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U12", message: "no run record has exit code 0 and environment_clean: true", fix: FIX2 });
+    return;
+  }
+  const missingFrom = clean.map((record) => ({ record, missing: shown2.filter((p) => !outputsOf(record).has(p)) }));
+  if (missingFrom.some((x) => x.missing.length === 0)) return;
+  const best = missingFrom.reduce((a, b) => b.missing.length < a.missing.length ? b : a);
+  const covered = new Set(clean.flatMap((record) => [...outputsOf(record)]));
+  const split = shown2.every((p) => covered.has(p));
+  const list = (paths) => paths.map((p) => `evidence/${p}`).join(", ");
+  findings.push({
+    file: c.file,
+    rule: TUTORIAL_RULE,
+    check: "U12",
+    message: split ? `the outputs the Tutorial shows are split across clean runs (${clean.map((r) => `"${r.id ?? "?"}"`).join(", ")}); one run must list them all, and run "${best.record.id ?? "?"}" lacks ${list(best.missing)}` : `no clean run lists every output the Tutorial shows: run "${best.record.id ?? "?"}" lacks ${list(best.missing)}`,
+    fix: FIX2
+  });
+}
+function check12(content, ctx) {
+  const findings = [];
+  for (const c of content.contributions) {
+    if (c.frontmatter?.type !== "tutorial") continue;
+    if (!ctx.standard.types.tutorial) continue;
+    const offset = lineOffset(c);
+    checkInstalls(c, findings, offset);
+    const shown2 = checkSteps(c, findings, offset);
+    if (inScope(c, ctx)) checkTestedOn(c, ctx, findings, offset);
+    checkAltText(c, findings, offset);
+    checkCleanRun(c, shown2, findings);
+  }
+  return findings;
+}
+
+// content/validator/src/rules/scorecard.js
+var scorecard_exports = {};
+__export(scorecard_exports, {
+  CHECKS: () => CHECKS13,
+  check: () => check13
+});
+import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync4 } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { basename as basename3, join as join8 } from "node:path";
+import { basename as basename3, join as join9 } from "node:path";
 
 // content/validator/src/combine.js
 var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
@@ -21814,11 +22175,11 @@ function readOne(typeConfig2, applicable, reviewer) {
   const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
   const checks = [];
   const failed = [];
-  for (const check13 of reviewerChecks(applicable)) {
-    const answer = answers.get(check13.id);
+  for (const check14 of reviewerChecks(applicable)) {
+    const answer = answers.get(check14.id);
     const result = answer.pass ? "pass" : "fail";
-    checks.push({ id: check13.id, must_pass: check13.must_pass, result });
-    if (check13.must_pass && result === "fail") failed.push({ id: check13.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
+    checks.push({ id: check14.id, must_pass: check14.must_pass, result });
+    if (check14.must_pass && result === "fail") failed.push({ id: check14.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
   }
   const dimensions = {};
   const minimums = typeConfig2.dimension_minimums ?? {};
@@ -21854,7 +22215,7 @@ function evaluate(typeConfig2, applicable, reviewer) {
 }
 
 // content/validator/src/rules/scorecard.js
-var CHECKS12 = [];
+var CHECKS13 = [];
 var RULE = "scorecard";
 var ROUND_FILE = /^round-([0-9]+)\.json$/;
 var CANONICAL = /^round-[0-9]{2}\.json$/;
@@ -21868,11 +22229,11 @@ var ids = (failed) => Array.isArray(failed) ? failed.map((f) => f?.id) : [];
 function scorecardFiles(dir) {
   const found = [];
   for (const sub of ["reviews", "reviews/independent"]) {
-    const folder = join8(dir, ...sub.split("/"));
-    if (!existsSync3(folder) || !statSync3(folder).isDirectory()) continue;
+    const folder = join9(dir, ...sub.split("/"));
+    if (!existsSync3(folder) || !statSync4(folder).isDirectory()) continue;
     for (const name2 of readdirSync4(folder).sort()) {
-      const abs = join8(folder, name2);
-      if (ROUND_FILE.test(name2) && statSync3(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
+      const abs = join9(folder, name2);
+      if (ROUND_FILE.test(name2) && statSync4(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
     }
   }
   return found;
@@ -21880,14 +22241,14 @@ function scorecardFiles(dir) {
 function immutability(content, ctx, findings) {
   if (!ctx.baseContent || content.partial) return;
   for (const base of ctx.baseContent.contributions) {
-    const dir = join8(content.root, "contributions", base.dirName);
+    const dir = join9(content.root, "contributions", base.dirName);
     for (const { rel, abs } of scorecardFiles(base.dir)) {
-      const now = join8(dir, ...rel.split("/"));
+      const now = join9(dir, ...rel.split("/"));
       const label3 = `contributions/${base.dirName}/${rel}`;
       let problem = null;
       if (!existsSync3(now)) problem = "deleted";
-      else if (!statSync3(now).isFile()) problem = "replaced by something that is not a file";
-      else if (!readFileSync9(abs).equals(readFileSync9(now))) problem = "modified";
+      else if (!statSync4(now).isFile()) problem = "replaced by something that is not a file";
+      else if (!readFileSync10(abs).equals(readFileSync10(now))) problem = "modified";
       if (problem) {
         findings.push({
           file: now,
@@ -22033,7 +22394,7 @@ function verify(c, ctx, findings) {
   const latest = rounds[rounds.length - 1];
   if (valid.has(latest.round)) checkLatest(c, latest, ctx, findings);
 }
-function check12(content, ctx) {
+function check13(content, ctx) {
   const findings = [];
   immutability(content, ctx, findings);
   if (!ctx.scope) return findings;
@@ -22046,7 +22407,7 @@ function check12(content, ctx) {
 }
 
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, scorecard_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, tutorial_exports, scorecard_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -22056,6 +22417,7 @@ function runValidation(root, opts = {}) {
   const ctx = {
     standard,
     scope,
+    contributionDir: contributionDir ?? null,
     today: today2 ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
     baseContent: baseRoot ? loadContent(baseRoot) : null,
     governance: null,
@@ -22071,7 +22433,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync4, readFileSync as readFileSync10, statSync as statSync4, writeFileSync } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync11, statSync as statSync5, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -22191,23 +22553,23 @@ var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
   const path = resolve4(value);
-  if (!existsSync4(path) || !statSync4(path).isDirectory()) {
+  if (!existsSync4(path) || !statSync5(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
   const path = resolve4(value);
-  if (!existsSync4(path) || !statSync4(path).isFile()) {
+  if (!existsSync4(path) || !statSync5(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync10(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync11(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync10(path, "utf8"));
+    rule = JSON.parse(readFileSync11(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }

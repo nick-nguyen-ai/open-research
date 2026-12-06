@@ -246,7 +246,7 @@ test("a4e revision is bound to the draft: other contribution, other type, stale 
   writeFileSync(f("other-shape.json"), JSON.stringify({ mode: "evaluator", findings: {} }));
   await refused(["--after", f("other-shape.json")], /--after is not an evaluation record \(no "schema"/);
   await refused(["--after", record(dir, f("other.json"), evaluated(), { contribution: "another-note" })], /--after is an evaluation of another-note, not of the work folder prompt-cache-evals/);
-  await refused(["--after", record(dir, f("tutorial.json"), evaluated(), { type: "tutorial" })], /Tutorials are not available/);
+  await refused(["--after", record(dir, f("report.json"), evaluated(), { type: "technical-report" })], /Technical reports are not available/);
   await refused(["--after", record(dir, f("old-standard.json"), evaluated(), { standard: { ...STANDARD, sha256: "0".repeat(64) } })], /--after was evaluated under version .* of the standard \(hash 000000000000\), and the plugin now has version/);
   await refused(["--after", record(dir, f("old-version.json"), evaluated(), { standard: { ...STANDARD, criteria_version: "2000.1.1" } })], /under version 2000\.1\.1/);
   const empty = evaluated();

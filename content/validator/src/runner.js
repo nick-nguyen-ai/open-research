@@ -11,14 +11,18 @@ import * as numbersRule from "./rules/numbers.js";
 import * as referencesRule from "./rules/references.js";
 import * as styleRule from "./rules/style.js";
 import * as noteRule from "./rules/typechecks/note.js";
+import * as tutorialRule from "./rules/typechecks/tutorial.js";
 import * as scorecardRule from "./rules/scorecard.js";
 
-export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, safetyRule, filesRule, claimsRule, numbersRule, referencesRule, styleRule, noteRule, scorecardRule];
+export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, safetyRule, filesRule, claimsRule, numbersRule, referencesRule, styleRule, noteRule, tutorialRule, scorecardRule];
 
 // Validates the content tree at `root`, or just the one folder `opts.contributionDir` (which wins
 // when both are given), against the standard in `opts.standardDir` (required: there is no default,
 // so a missing standard is a ConfigError, never a silent pass). Every rule receives the same `ctx`;
 // see section 2.2 of the plan. `opts.notices` is filled by rules with information that is not a failure.
+// `ctx.contributionDir` is the one folder being checked, or null for a content root: a check that runs
+// only on what is being changed (U9, which depends on today's date) runs on that folder or on the ids
+// in `ctx.scope.changed`, never on a whole root.
 export function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -29,6 +33,7 @@ export function runValidation(root, opts = {}) {
   const ctx = {
     standard,
     scope,
+    contributionDir: contributionDir ?? null,
     today: today ?? new Date().toISOString().slice(0, 10),
     baseContent: baseRoot ? loadContent(baseRoot) : null,
     governance: null, // Task 49

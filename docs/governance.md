@@ -49,7 +49,7 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 |---|---|---|---|---|
 | Paper | Introduces something new, such as a method, framework or finding, or is a systematic survey whose synthesis is the contribution. | 3 | 6 | no |
 | Technical report | A non-trivial workflow or system built from existing tools, with measured results but no new method. | 2 | 4 | no |
-| Tutorial | How to use an existing tool, skill or plugin, tested on internal work, with reproducible steps. | 1 | 2 | no |
+| Tutorial | How to use an existing tool, skill or plugin, tested on internal work, with reproducible steps. | 1 | 2 | yes |
 | Note | A specific claim from experience: one observation, or a small comparison of a few items. | 1 | 1 | yes |
 
 - Each type's reviewer count and author stars are those in the table above [here: the type files of the standard and the governance test, Stage 1].
@@ -117,7 +117,7 @@ Agreement between reviewers on the same model and prompt is not proof of correct
 
 ### The checks of the available types
 
-The standard in `toolkit/plugins/a4e/standard/` holds the exact wording of each check. These tables say what each one asks. Every check below is must-pass.
+The standard in `toolkit/plugins/a4e/standard/` holds the exact wording of each check. These tables say what each one asks. Every check below is must-pass, except U10, which is advisory: its fail does not block publication.
 
 | Check | Kind | What it asks |
 |---|---|---|
@@ -148,6 +148,22 @@ The standard in `toolkit/plugins/a4e/standard/` holds the exact wording of each 
 | N6 | reviewer | Every factual statement not from the author's own run carries a citation. |
 | N7 | script | The Note is within 1,200 words of prose. |
 | N8 | reviewer | Negative or null results are reported, not left out. |
+
+| Check | Kind | What it asks of a Tutorial |
+|---|---|---|
+| U1 | reviewer | The opening states the end result in one sentence and shows it. |
+| U2 | reviewer | All prerequisites, with versions, access and cost, come before step 1. |
+| U3 | script | Every install command in the Setup section pins a version, or installs from a lock file under `evidence/code/`. |
+| U4 | script | Every block in Steps and Verify is code in a named language, or an output block equal to a file a successful run wrote. |
+| U5 | reviewer | Each numbered step is one action, starting with an imperative verb. |
+| U6 | reviewer | Every step that produces output shows the expected output as text. |
+| U7 | reviewer | The steps follow one path, with no alternatives in the main flow. |
+| U8 | reviewer | A verification step gives a pass condition. |
+| U9 | script | The Tested on section has Work, Environment and Date lines, dated within 6 months and not after today. |
+| U10 | reviewer | Explanation is 3 sentences or fewer per step, with background linked out. Advisory. |
+| U11.s | script | No image's alt text names code, a terminal or a console. |
+| U11.r | reviewer | No code or terminal output appears only as an image. |
+| U12 | script | `evidence/code/` holds a non-empty source file, and one clean run with exit code 0 lists every output U4 shows. |
 
 ## Rounds
 

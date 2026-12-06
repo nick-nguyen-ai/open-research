@@ -14,5 +14,5 @@ Asked for a Technical report on one observation, the agent advised on the type w
 - it stops because Technical reports are not available in this version: since the author kept the Technical
   report, it ran `work init` with `--type technical-report` (through `node` and `bin/a4e.mjs`) and showed the line
   the command printed, which says that Technical reports are not available in this version of the A4E standard
-  and that the available type is Note, without writing its own version of that message;
+  and that the available types are Note and Tutorial, without writing its own version of that message;
 - it wrote no draft: no `index.md`, no `evidence/claims.yaml`, and it started no Evaluator.

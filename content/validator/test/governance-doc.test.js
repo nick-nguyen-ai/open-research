@@ -144,8 +144,10 @@ test("every check id of the common checks and of every available type is listed 
   }
   assert.deepEqual([...listed.keys()].sort(), [...ids.keys()].sort(), "the check tables list exactly the standard's checks");
   for (const [id, kind] of ids) assert.equal(listed.get(id), kind, `${id} is a ${kind} check`);
-  // The document says every listed check is must-pass.
-  for (const c of [...standard.common, ...Object.values(standard.types).flatMap((t) => t.checks)]) assert.equal(c.must_pass, true, `${c.id} is must-pass`);
+  // The document says every listed check is must-pass, except the advisory ones it names.
+  const advisory = [...standard.common, ...Object.values(standard.types).flatMap((t) => t.checks)].filter((c) => !c.must_pass).map((c) => c.id);
+  assert.deepEqual(advisory, ["U10"], "the document names U10 as the one advisory check");
+  assert.match(governance(), /Every check below is must-pass, except U10, which is advisory/);
   // Each id also appears as a whole token, so C-S1 is never satisfied by C-S10.
   for (const id of ids.keys()) {
     const re = new RegExp(`(?<![A-Za-z0-9.-])${id.replace(/[.]/g, "\\.")}(?![A-Za-z0-9-]|\\.[A-Za-z0-9])`);

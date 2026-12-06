@@ -88,13 +88,13 @@ test("a second initWork with the same id is refused and leaves the first manifes
   }
 });
 
-test("initWork with type tutorial before Stage 2 is refused with the unavailable-type message and creates nothing", () => {
+test("initWork with a type the standard does not have is refused with the unavailable-type message and creates nothing", () => {
   const root = temp();
   try {
-    assert.throws(() => initWork({ projectDir: root, id: "guide", type: "tutorial", standard }), (err) => {
+    assert.throws(() => initWork({ projectDir: root, id: "guide", type: "technical-report", standard }), (err) => {
       assert.ok(err instanceof UnavailableTypeError);
-      assert.equal(err.message, unavailableTypeMessage(standard, "tutorial"));
-      assert.match(err.message, /Available type: Note\.$/);
+      assert.equal(err.message, unavailableTypeMessage(standard, "technical-report"));
+      assert.match(err.message, /Available types: Note, Tutorial\.$/);
       return true;
     });
     assert.ok(!existsSync(join(root, ".a4e")));
@@ -106,9 +106,9 @@ test("initWork with type tutorial before Stage 2 is refused with the unavailable
 test("the available types come from the standard passed in, not from a fixed list", () => {
   const root = temp();
   try {
-    const withTutorials = { ...standard, types: { ...standard.types, tutorial: standard.types.note } };
-    const dir = initWork({ projectDir: root, id: "guide", type: "tutorial", standard: withTutorials });
-    assert.equal(readWork(dir).type, "tutorial");
+    const withReports = { ...standard, types: { ...standard.types, "technical-report": standard.types.note } };
+    const dir = initWork({ projectDir: root, id: "guide", type: "technical-report", standard: withReports });
+    assert.equal(readWork(dir).type, "technical-report");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -192,7 +192,7 @@ test("a contribution id that is a Windows device name is refused; an existing id
     }
     initWork({ projectDir: root, id: "a", type: "note", standard });
     assert.throws(() => initWork({ projectDir: root, id: "a", type: "note", standard }), (err) => err instanceof WorkError && err.refusal === true);
-    assert.throws(() => initWork({ projectDir: root, id: "b", type: "tutorial", standard }), (err) => err instanceof UnavailableTypeError && err.refusal === true);
+    assert.throws(() => initWork({ projectDir: root, id: "b", type: "technical-report", standard }), (err) => err instanceof UnavailableTypeError && err.refusal === true);
     assert.throws(() => initWork({ projectDir: root, id: "Bad", type: "note", standard }), (err) => err instanceof WorkError && !err.refusal);
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -233,11 +233,11 @@ function runWithStandard(frontmatter) {
 }
 
 test("a type the standard has no file for gives one C-S1 finding with the unavailable-type message", () => {
-  const findings = runWithStandard({ ...goodFm, type: "tutorial" });
+  const findings = runWithStandard({ ...goodFm, type: "technical-report" });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].check, "C-S1");
-  assert.equal(findings[0].message, unavailableTypeMessage(standard, "tutorial"));
-  assert.match(findings[0].message, /^Tutorials are not available in version \S+ of the A4E standard\. Available type: Note\.$/);
+  assert.equal(findings[0].message, unavailableTypeMessage(standard, "technical-report"));
+  assert.match(findings[0].message, /^Technical reports are not available in version \S+ of the A4E standard\. Available types: Note, Tutorial\.$/);
   assert.equal(findings[0].fix, "Choose an available type, or wait for a plugin release that adds it.");
 });
 

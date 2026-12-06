@@ -156,12 +156,14 @@ test("what a record with unknown can support is stated from the standard as it i
   const version = JSON.parse(read("standard/version.json")).criteria_version;
   assert.ok(guide.includes(`release ${version} of the A4E standard`), "names the current release");
   const types = readdirSync(plugin("standard/types")).map((f) => f.replace(/\.yaml$/, ""));
-  assert.deepEqual(types, ["note"], "the text says the Note is the only available type; update it when a type is added");
+  assert.deepEqual(types, ["note", "tutorial"], "the text names the Note and the Tutorial as the available types; update it when a type is added");
+  assert.ok(guide.includes("in which the Note and the Tutorial are the available contribution types"));
   const checkIds = new Set([
     ...parseYaml(read("standard/common.yaml")).checks.map((c) => c.id),
-    ...parseYaml(read("standard/types/note.yaml")).checks.map((c) => c.id)
+    ...parseYaml(read("standard/types/note.yaml")).checks.map((c) => c.id),
+    ...parseYaml(read("standard/types/tutorial.yaml")).checks.map((c) => c.id)
   ]);
-  for (const id of ["C-S3", "N3.s", "N3.r", "N4", "C-R4"]) {
+  for (const id of ["C-S3", "N3.s", "N3.r", "N4", "C-R4", "U4", "U12"]) {
     assert.ok(checkIds.has(id), `${id} is a check of the standard`);
     assert.ok(guide.includes(id), `record-mode.md names ${id}`);
   }

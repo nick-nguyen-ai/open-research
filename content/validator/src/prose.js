@@ -33,22 +33,36 @@ const CODE_SPAN_RE = /(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])+?)(?<!`)\1(?!`)/g
 
 const newlines = (s) => (s.match(/\n/g) || []).join("");
 
+// The fenced code blocks among `lines`, in order: the 0-based index of the opening fence line and of the
+// closing one (the last line, with `closed` false, when the fence is never closed), the opening fence's
+// indentation and the info string after it. The one reading of fences that every caller shares.
+function fences(lines) {
+  const found = [];
+  let open = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = FENCE_RE.exec(lines[i]);
+    if (open) {
+      if (m && m[1][0] === open.char && m[1].length >= open.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1]) {
+        found.push({ ...open, end: i, closed: true });
+        open = null;
+      }
+    } else if (m) {
+      open = { start: i, char: m[1][0], len: m[1].length, indent: m[0].length - m[1].length, info: lines[i].slice(m[0].length).trim() };
+    }
+  }
+  if (open) found.push({ ...open, end: lines.length - 1, closed: false });
+  return found;
+}
+
+function blankFences(lines) {
+  for (const f of fences(lines)) for (let i = f.start; i <= f.end; i++) lines[i] = "";
+  return lines;
+}
+
 // Split into lines (CRLF and CR tolerated), blank fenced code and HTML comments
 // while keeping the line count, so line numbers stay true.
 function stripBlocks(body) {
-  const lines = String(body).split(/\r\n|\r|\n/);
-  let fence = null;
-  for (let i = 0; i < lines.length; i++) {
-    const m = FENCE_RE.exec(lines[i]);
-    if (fence) {
-      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
-      lines[i] = "";
-      if (closes) fence = null;
-    } else if (m) {
-      fence = { char: m[1][0], len: m[1].length };
-      lines[i] = "";
-    }
-  }
+  const lines = blankFences(String(body).split(/\r\n|\r|\n/));
   const text = lines.join("\n").replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => newlines(c));
   return text.split("\n");
 }
@@ -200,20 +214,22 @@ export function proseUnits(body) {
 // The body lines with fenced code and inline code (single or multi-line spans) blanked and every
 // line kept, so line numbers stay true. HTML comments are kept: they are the author's text.
 export function linesWithoutCode(body) {
-  const lines = String(body).split(/\r\n|\r|\n/);
-  let fence = null;
-  for (let i = 0; i < lines.length; i++) {
-    const m = FENCE_RE.exec(lines[i]);
-    if (fence) {
-      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
-      lines[i] = "";
-      if (closes) fence = null;
-    } else if (m) {
-      fence = { char: m[1][0], len: m[1].length };
-      lines[i] = "";
-    }
-  }
+  const lines = blankFences(String(body).split(/\r\n|\r|\n/));
   return lines.join("\n").replace(CODE_SPAN_RE, (c) => newlines(c)).split("\n");
+}
+
+// Every fenced code block in the text: its info string (`bash`, `output file=x.txt`, or "" when there is
+// none), the 1-based line of its opening fence, and its content lines. As in CommonMark, each content
+// line loses up to as many leading spaces as the opening fence was indented, so a block inside a list
+// item reads as written. A block never closed runs to the end of the text.
+export function fencedBlocks(text) {
+  const lines = String(text).split(/\r\n|\r|\n/);
+  const dedent = (indent) => new RegExp(`^ {0,${indent}}`);
+  return fences(lines).map((f) => ({
+    info: f.info,
+    line: f.start + 1,
+    lines: lines.slice(f.start + 1, f.closed ? f.end : f.end + 1).map((l) => l.replace(dedent(f.indent), ""))
+  }));
 }
 
 // Every image in the text with its alt text and 1-based body line: `![alt](src)`, `![alt][ref]`
