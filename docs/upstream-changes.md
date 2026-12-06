@@ -1030,3 +1030,12 @@ C-S4 gains the exemption `labelled-line`. The new `numbers.yaml` list `exempt_li
 
 **Contracts affected (fix round 2):** U3's lock rule as above; the template's Setup instruction; `releases.json` 2026.12.14 `standard_sha256` (`b3ea2bff...`); the three fixture scorecards made again, the two `setup.sh` files rebuilt and the bundle rebuilt.
 **Check (fix round 2):** `npm test` passes, including "U3 accepts a pip or conda local install only when the same command installs from a pinned lock file", "U3 reads uv pip sync, conda create --file and conda env create -f, and the lock each takes" and "U3 reads an option with a separate value before the subcommand".
+**Fix round 3 (re-review of fix round 2; same release `2026.12.14`, standard unchanged).**
+- **Line continuation.** Fix round 2 had accidentally changed the requirements-file continuation regex, and this round restores it: a backslash at the end of a line, optionally followed by whitespace, joins the next line. This is more lenient than pip, which needs the backslash last, so U3 reads the line as the author meant it, and the clean run shows whether pip accepts it.
+- **PEP 751 lock files.** A `pylock.toml` (or `pylock.<name>.toml`) that a pip-family command takes (`uv pip sync`, `uv pip install -r`) is read line by line, with no TOML library:
+  - a `[[packages]]` entry pins when it has an exact `version`, or when it is a VCS source with a `commit-id`;
+  - a `directory` or `archive` source is allowed but is not a pin.
+- **Not changed.** `pip install --no-deps <path>` still needs a lock file (N5, parked by the controller).
+- **Comments.** Two comment lines had become `///` and are back to `//`.
+
+**Check (fix round 3):** `npm test` passes, including "U3 joins a continued requirements line even with whitespace after the backslash" and "U3 reads a pylock.toml that the command installs from". Only the bundle is rebuilt; the standard's hash, the scorecards and the scaffolds are unchanged.

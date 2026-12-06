@@ -21979,8 +21979,8 @@ function readRequirements(c, path, kind, seen = /* @__PURE__ */ new Set()) {
     if (last?.open) last.text += ` ${raw}`;
     else logical.push({ text: raw, line: i + 1, kind });
     const now = logical[logical.length - 1];
-    now.open = /\\s*$/.test(now.text);
-    now.text = now.text.replace(/\\s*$/, "");
+    now.open = /\\\s*$/.test(now.text);
+    now.text = now.text.replace(/\\\s*$/, "");
   });
   return readEntries(c, path, logical, seen);
 }
@@ -22006,6 +22006,62 @@ function readEnvironment(c, path) {
     }
   }
   return readEntries(c, path, entries, /* @__PURE__ */ new Set([path]));
+}
+var PYLOCK_RE = /^pylock\.(?:[^.]+\.)?toml$/;
+function readPylock(c, path) {
+  const out = { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
+  let text = "";
+  try {
+    text = readFileSync9(resolveInside(c.dir, path).abs, "utf8");
+  } catch {
+    return { ...out, problem: `installs from ${path}, which cannot be read` };
+  }
+  const packages = [];
+  let current = null;
+  let table = null;
+  toLines(text).forEach((raw, i) => {
+    const line = raw.replace(/^\s+/, "");
+    const header = /^\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/.exec(line);
+    if (header) {
+      if (/^\[\[/.test(line) && header[1] === "packages") {
+        current = { line: i + 1, name: "", version: "", source: "", commit: false };
+        packages.push(current);
+        table = null;
+      } else if (current && header[1].startsWith("packages.")) {
+        table = header[1].slice("packages.".length);
+        if (["vcs", "directory", "archive"].includes(table)) current.source = table;
+      } else {
+        current = null;
+      }
+      return;
+    }
+    if (!current) return;
+    const key = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/.exec(line);
+    if (!key) return;
+    const value = /^"([^"]*)"/.exec(key[2])?.[1];
+    if (table === null && key[1] === "name" && value !== void 0) {
+      current.name = value;
+      current.line = i + 1;
+    } else if (table === null && key[1] === "version" && value !== void 0) current.version = value;
+    else if (table === null && ["vcs", "directory", "archive"].includes(key[1])) {
+      current.source = key[1];
+      if (/(?:^|[\s{,])commit-id\s*=\s*"[^"]+"/.test(key[2])) current.commit = true;
+    } else if (table === "vcs" && key[1] === "commit-id" && value) current.commit = true;
+  });
+  for (const p of packages) {
+    const at = `${path}, whose line ${p.line}`;
+    const name2 = nameOf(p.name) || "a package";
+    if (p.version !== "") {
+      out.names.add(nameOf(p.name));
+      out.count += 1;
+    } else if (p.source === "vcs") {
+      if (!p.commit) return { ...out, problem: `installs from ${at} names ${name2}, a VCS source with no commit-id` };
+      out.count += 1;
+    } else if (p.source === "") {
+      return { ...out, problem: `installs from ${at} names ${name2} without an exact version` };
+    }
+  }
+  return out;
 }
 function readEntries(c, path, entries, seen) {
   const out = { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
@@ -22045,7 +22101,7 @@ function lockOf(c, path, installer) {
   if (!installer.requirements) {
     return installer.locks.includes(posix6.basename(path)) ? { problem: null, names: /* @__PURE__ */ new Set() } : { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: /* @__PURE__ */ new Set() };
   }
-  const read2 = installer.kind === "condaEnv" && /\.ya?ml$/i.test(path) ? readEnvironment(c, path) : readRequirements(c, path, installer.kind === "condaEnv" ? "conda" : installer.kind);
+  const read2 = installer.kind === "condaEnv" && /\.ya?ml$/i.test(path) ? readEnvironment(c, path) : installer.kind === "pip" && PYLOCK_RE.test(posix6.basename(path)) ? readPylock(c, path) : readRequirements(c, path, installer.kind === "condaEnv" ? "conda" : installer.kind);
   if (!read2.problem && read2.count === 0) return { ...read2, problem: `installs from ${path}, which holds no pinned requirement, so it pins nothing` };
   return read2;
 }

@@ -32,12 +32,12 @@ function sectionParts(body, heading) {
 
 // ---- U3: every install command in the Setup section pins a version ----------------------------------------
 
-/// The installers U3 reads (spec 8.5); any other installer is a reviewer matter under U2. A command is found
+// The installers U3 reads (spec 8.5); any other installer is a reviewer matter under U2. A command is found
 // wherever it starts a word, so `uv pip install`, `sudo pip install`, `RUN pip install` and
 // `conda run -n env pip install` are read too, and so are options before the subcommand, with or without a value
 // (`pip -q install`, `npm --prefix ./app install`).
 // `locks`: the lock files npm, pnpm and yarn read by themselves, by name. pip, uv pip and conda read no lock file
-// by themselves (`requirements: true`): their lock is a requirements or environment file whose every requirement
+// by themselves (`requirements: true`): their lock is a requirements, pylock.toml or environment file whose every requirement
 // is pinned, and it counts only when the install command takes it (`-r`, `-c`, `--file`, `-f`, or the file
 // `uv pip sync` installs). `named`: a command that installs only from the files it names.
 const before = (sub) => String.raw`(?:\s+--?[A-Za-z][\w-]*(?:=\S+|\s+(?!-|(?:${sub})(?:\s|$))\S+)?)*\s+(?:${sub})(?=\s|$)`;
@@ -182,7 +182,7 @@ function codeFile(c, path) {
   }
 }
 
-/// Reads a requirements file (pip `-r`/`-c`, `uv pip sync`, conda `--file`) line by line: every requirement must be
+// Reads a requirements file (pip `-r`/`-c`, `uv pip sync`, conda `--file`) line by line: every requirement must be
 // pinned, and a nested `-r` or `-c` is followed. Comments, blank lines and options (`--hash`, `--index-url`) are
 // skipped, a line ending in `\` continues on the next, and an environment marker after `;` is not part of the version.
 // A local path, an archive or another URL is allowed (the project itself, which the file's pins constrain), but only a
@@ -203,8 +203,8 @@ function readRequirements(c, path, kind, seen = new Set()) {
     if (last?.open) last.text += ` ${raw}`;
     else logical.push({ text: raw, line: i + 1, kind });
     const now = logical[logical.length - 1];
-    now.open = /\\s*$/.test(now.text);
-    now.text = now.text.replace(/\\s*$/, "");
+    now.open = /\\\s*$/.test(now.text);
+    now.text = now.text.replace(/\\\s*$/, "");
   });
   return readEntries(c, path, logical, seen);
 }
@@ -233,6 +233,68 @@ function readEnvironment(c, path) {
     }
   }
   return readEntries(c, path, entries, new Set([path]));
+}
+
+// A PEP 751 lock file (`pylock.toml`, `pylock.<name>.toml`), which uv installs from (`uv pip sync`, `uv pip install -r`).
+// U3 reads only what it needs, line by line, with no TOML library: each `[[packages]]` table's `name`, its `version`,
+// and its source. A package pins when it has an exact `version`, or is a VCS source with a `commit-id`; a `directory`
+// or `archive` source is allowed (the project itself) but is no pin. Any other table ends the package.
+const PYLOCK_RE = /^pylock\.(?:[^.]+\.)?toml$/;
+
+function readPylock(c, path) {
+  const out = { problem: null, names: new Set(), count: 0 };
+  let text = "";
+  try {
+    text = readFileSync(resolveInside(c.dir, path).abs, "utf8");
+  } catch {
+    return { ...out, problem: `installs from ${path}, which cannot be read` };
+  }
+  const packages = [];
+  let current = null;
+  let table = null; // the package's sub-table, `vcs`, `directory`, `archive`, ...
+  toLines(text).forEach((raw, i) => {
+    const line = raw.replace(/^\s+/, "");
+    const header = /^\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/.exec(line);
+    if (header) {
+      if (/^\[\[/.test(line) && header[1] === "packages") {
+        current = { line: i + 1, name: "", version: "", source: "", commit: false };
+        packages.push(current);
+        table = null;
+      } else if (current && header[1].startsWith("packages.")) {
+        table = header[1].slice("packages.".length);
+        if (["vcs", "directory", "archive"].includes(table)) current.source = table;
+      } else {
+        current = null;
+      }
+      return;
+    }
+    if (!current) return;
+    const key = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/.exec(line);
+    if (!key) return;
+    const value = /^"([^"]*)"/.exec(key[2])?.[1];
+    if (table === null && key[1] === "name" && value !== undefined) {
+      current.name = value;
+      current.line = i + 1;
+    } else if (table === null && key[1] === "version" && value !== undefined) current.version = value;
+    else if (table === null && ["vcs", "directory", "archive"].includes(key[1])) {
+      current.source = key[1];
+      if (/(?:^|[\s{,])commit-id\s*=\s*"[^"]+"/.test(key[2])) current.commit = true;
+    } else if (table === "vcs" && key[1] === "commit-id" && value) current.commit = true;
+  });
+  for (const p of packages) {
+    const at = `${path}, whose line ${p.line}`;
+    const name = nameOf(p.name) || "a package";
+    if (p.version !== "") {
+      out.names.add(nameOf(p.name));
+      out.count += 1;
+    } else if (p.source === "vcs") {
+      if (!p.commit) return { ...out, problem: `installs from ${at} names ${name}, a VCS source with no commit-id` };
+      out.count += 1;
+    } else if (p.source === "") {
+      return { ...out, problem: `installs from ${at} names ${name} without an exact version` };
+    }
+  }
+  return out;
 }
 
 function readEntries(c, path, entries, seen) {
@@ -272,7 +334,7 @@ function readEntries(c, path, entries, seen) {
 }
 
 // Whether a file under evidence/code/ is a lock file of the installer. For npm, pnpm and yarn: one of their own
-// lock files, by name. For pip, uv pip and conda: a requirements file, a conda `@EXPLICIT` file or (for
+// lock files, by name. For pip, uv pip and conda: a requirements file, a `pylock.toml`, a conda `@EXPLICIT` file or (for
 // `conda env create -f`) an environment file, whose every requirement is pinned and which pins something.
 // Returns { problem, names }.
 function lockOf(c, path, installer) {
@@ -283,7 +345,9 @@ function lockOf(c, path, installer) {
   }
   const read = installer.kind === "condaEnv" && /\.ya?ml$/i.test(path)
     ? readEnvironment(c, path)
-    : readRequirements(c, path, installer.kind === "condaEnv" ? "conda" : installer.kind);
+    : installer.kind === "pip" && PYLOCK_RE.test(posix.basename(path))
+      ? readPylock(c, path)
+      : readRequirements(c, path, installer.kind === "condaEnv" ? "conda" : installer.kind);
   if (!read.problem && read.count === 0) return { ...read, problem: `installs from ${path}, which holds no pinned requirement, so it pins nothing` };
   return read;
 }
