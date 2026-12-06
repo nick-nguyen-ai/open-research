@@ -68,10 +68,35 @@ The owner said on 2026-12-06 "Keep going until I can see the 4 papers". The owne
 
 29. **A second fake test key is pinned in `.gitleaksignore`.** PR 6's secrets-scan flagged the deliberately fake Anthropic-shaped key that the `a4e run` tests added in commit 93669cc. On 2026-12-07 the owner chose to pin it, as for item 8, rather than rewrite `stage-2` or merge past the check. The plugin tests now take the fake key from one helper (`toolkit/plugins/a4e/test/fake-secrets.mjs`) that the scanner does not match. This is the second such pin, so PR 6 must not be rebase-merged either.
 
+## Stage 3
+
+The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/2026-12-02-a4e-plugin/proxy-a-stage-3.md`). None was escalated. The Stage 3 pre-flight scan's other 30 resolutions are engineering rulings in the build ledger.
+
+30. **Read reads a PDF with the Read tool, after `a4e fetch` saves it.** The plan says Read opens a PDF "through `a4e show`", but `show` cannot print a PDF and the plugin has no PDF parser (it takes no dependencies). Task 59 adds `a4e fetch <url>`:
+    - It fetches only from a host the author named or from `export.arxiv.org`, and follows no redirect outside them.
+    - It has a timeout and a size cap, and sends no credentials.
+    - It saves the bytes under `.a4e/fetch/` and scans any text it saves.
+
+    The skill reads an arXiv PDF with Claude Code's Read tool without asking. Before it reads any other PDF, it asks the author once to confirm that the PDF is published, public material. If the author does not confirm, the skill asks for the passage as a text file instead. The brief is scanned before it is saved.
+
+    The limit is stated in the skill and in governance: for PDFs, the scan guarantee sits at the brief, not at the moment the model reads the file. Nothing unscanned reaches the network or a contribution. Cost if wrong: an author confirms a PDF that is not public, and its text reaches the model unscanned.
+
+31. **Owed standard items.**
+    - **`claude plugin install` is not added to U3.** U3 already leaves other installers to the reviewer under U2. When the published Tutorial is refreshed, it pins the plugin by checking out a release in the clone before installing.
+    - **"SHA-256" is a name.** `SHA` joins the `names` exemption list for C-S4 in Task 46, tested both ways. The Technical report will name SHA-256.
+    - **The Note's sentence limits stay.** Context keeps 3 sentences or fewer, and Limitations 1 to 4. They reopen only if two more real Notes hit them.
+    - **The Tutorial template's Limitations section moves to Stage 4.** It lands together with the refresh of the published Tutorial and its review case, after Task 51 scopes the template check, and before Task 74's calibration.
+
+32. **The Read brief gains optional `author`, `contribution_type` and `why`.** They sit under the existing optional `reader_context` block. Each is written only from the person's own words, never inferred. Write's first step confirms them with the person and asks only for the missing ones. This lands in Task 59.
+
+33. **The real update and revise runs of Task 62 Step 3 are owed.** No test repository is created, and no throwaway pull request is opened on this repository: automatic merge would publish a pull request that passes CI. Until a real run, the stubbed tests cover these paths.
+    - **Update** is exercised for real in Task 67 if a ruling or a fix is pushed to the contribution's branch. Otherwise it happens in Task 77, where the second editor's scorecard forces an update.
+    - **Revise** is exercised by the refresh of the published Tutorial in Stage 4.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.
 - Task 39's person half needs a human author, timed writing Notes with and without the plugin.
 - Confirm protection of `main` with a test pull request that edits `.github/` (configured, not yet proven).
-- Items `docs/skill-feedback.md` lists as owed: a slot in the Read brief for the author, the type and why the work was done; a search in `show`; a tool-version field in the run record; C-S4 reading digits inside names such as SHA-256; the Note template's Limitations and Context sentence limits; a citable identifier for each standard release; a short output form for the review commands.
+- Items `docs/skill-feedback.md` lists as owed: a search in `show`; a citable identifier for each standard release. (The Read brief slot, SHA-256 and the Note's sentence limits are settled in decisions 31 and 32. Task 60 adds the run record's tool-version field. Stage 2 added the short output form of the review commands.)
 - Whether to report the read-only evaluation workspace to the Claude Code team, with the mount-table evidence.
