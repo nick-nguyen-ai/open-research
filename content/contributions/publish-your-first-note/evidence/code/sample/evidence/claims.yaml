@@ -1,0 +1,12 @@
+- id: object-fields
+  kind: observation
+  text: "For the object { id: 7, note: undefined, score: null }, JSON.stringify printed {\"id\":7,\"score\":null}: the field note, whose value was undefined, is missing, and the field score, whose value was null, is kept as null."
+  artifact: results/other-01/stringify-undefined.txt
+- id: array-items
+  kind: observation
+  text: "For the array [7, undefined, null], JSON.stringify printed [7,null,null]: the undefined item is kept in its place and written as null."
+  artifact: results/other-01/stringify-undefined.txt
+- id: sample-run
+  kind: observation
+  text: "Run other-01 ran stringify-undefined.mjs with Node.js and saved what it printed; the record holds the script and its output."
+  artifact: runs/other-01.yaml
