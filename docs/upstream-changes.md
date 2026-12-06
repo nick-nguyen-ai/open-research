@@ -1092,3 +1092,9 @@ The bundle is unchanged.
 - **git@ kept.** An scp-style or ssh origin keeps the user `git` (`git@github.com:team/proj.git` stays cloneable). Other user names and any password are still dropped.
 
 **Check (fix round 2):** `npm test` passes, including "a command word that is an absolute path inside the home folder is refused ...", "a lock left by a process that is gone, or older than the stale limit, is removed and the run is recorded" and "removeStaleLock removes a lock only while it holds the content judged stale ...". The bundle is unchanged.
+
+**Fix round 3 (Task 41, controller rulings).**
+- **Home folder by containment (R1, R2).** The round 2 check (a word that is itself an absolute path) is replaced by `holdsHome(text, home, platform)`. `a4e run` refuses (exit 1, before anything runs, git included) when any command word or the `--setup` command holds the home folder's path. Both are compared with "/" for "\", without case on Windows, and the home path must be followed by a separator or the end of a word, so `/home/ada` is not found in `/home/adam`. This catches `--config=<home>/x`, `-o<home>/x` and `file:` URLs. A home folder that is a filesystem root is never looked for. The message names the word's position, or "the setup command", never the path.
+- **Simpler write lock (R3, R4).** The lock is created exclusively and holds a random token; the pid and host liveness check is gone. A lock is stale by age only (20 s), and a waiter waits 30 s. A stale lock is removed by renaming it aside, so only one waiter removes it. A lock that turns out to be another one is put back by an exclusive create, with no hard link; if that fails, the set-aside file stays and is never deleted. A holder releases only a lock with its own token. `lock` now also takes `now` (a clock), so the tests depend on no pid and no wall-clock race.
+
+**Check (fix round 3):** `npm test` passes; `run.test.js` passed 5 runs in a row. The bundle is unchanged.

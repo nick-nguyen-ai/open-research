@@ -27,7 +27,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir, constants as osConstants } from "node:os";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 import { defaultExec, loadChecks, loadPluginStandard } from "./config.mjs";
 import { guardedGit, isOwnershipRefusal } from "./git.mjs";
 import {
@@ -100,6 +100,28 @@ function inside(base, path) {
 }
 
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+
+// The characters that end a path inside a word or a command line: a separator, a space, a quote, a shell operator,
+// a list separator (PATH) or a URL's query or fragment.
+const PATH_END = /[/\s"'`;:,|&<>()?#]/;
+
+// True when `text` holds the home folder's path: the home path, compared with "/" for "\" (and without case on
+// Windows), followed by a path separator or the end of a word, so /home/ada is not found in /home/adam. A home folder
+// that is a filesystem root (some containers) holds every path, so it is never looked for.
+export function holdsHome(text, home, platform = process.platform) {
+  const win = platform === "win32";
+  const paths = win ? win32 : posix;
+  const root = paths.resolve(home);
+  if (paths.dirname(root) === root) return false;
+  const fold = (s) => (win ? s.replaceAll("\\", "/").toLowerCase() : s);
+  const needle = fold(root).replace(/\/+$/, "");
+  const hay = fold(text);
+  for (let at = hay.indexOf(needle); at !== -1; at = hay.indexOf(needle, at + 1)) {
+    const next = hay[at + needle.length];
+    if (next === undefined || PATH_END.test(next)) return true;
+  }
+  return false;
+}
 
 const realOrSelf = (path) => {
   try {
@@ -190,7 +212,7 @@ function nextRunId(workDir, role) {
 }
 
 // Checks the request and everything given; nothing runs and nothing is written. Returns the plan of the run.
-function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note, home }) {
+function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note, home, platform }) {
   if (typeof workDir !== "string" || workDir === "") throw new RecordError("a work folder (workDir) is required: a live run never guesses which work folder to write to");
   if (!ROLES.includes(role)) throw new RecordError(`the role must be ${ROLES.join(", ")}`);
   if (!Array.isArray(command) || command.length === 0 || command.some((a) => typeof a !== "string") || command[0] === "") {
@@ -245,14 +267,14 @@ function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCo
   ];
   if (hits.length) throw new SafetyError(hits);
 
-  // The command goes into the record as typed, and an absolute path inside the home folder would name the author
-  // (C:/Users/<name>, /home/<name>). It is refused, never rewritten: the record keeps the command that ran.
-  const homeAbs = resolve(home);
-  const inHome = command.findIndex((w) => isAbsolute(w) && inside(homeAbs, resolve(w)) !== null);
-  if (inHome !== -1) {
-    throw Object.assign(new RecordError(`word ${inHome + 1} of the command is an absolute path inside your home folder, which the record would name; `
-      + "give it relative to the folder the command runs in (python train.py, ./tools/run), or by a program's name on the PATH (python, node); nothing was run"), { refusal: true });
-  }
+  // The command and the setup command go into the record as typed, and the home folder's path in them would name
+  // the author (C:/Users/<name>, /home/<name>), even inside a word (--config=..., -o..., a file: URL). They are
+  // refused, never rewritten: the record keeps the command that ran.
+  const homeless = (what) => Object.assign(new RecordError(`${what} holds the path of your home folder, which the record would name; `
+    + "give paths relative to the folder the command runs in (python train.py --config configs/a.yaml), and a program by its name on the PATH (python, node); nothing was run"), { refusal: true });
+  const inHome = command.findIndex((w) => holdsHome(w, home, platform));
+  if (inHome !== -1) throw homeless(`word ${inHome + 1} of the command`);
+  if (setupCommand !== undefined && holdsHome(setupCommand, home, platform)) throw homeless("the setup command");
 
   // The environment folder, named relative to the project; an absolute path outside it would name the author's
   // own folders.
@@ -535,7 +557,8 @@ async function collectRun(plan, before, exitCode, { checks, safety, note }) {
 // notes for the person (no run input read, an environment that could not be recorded). Each note is also passed to
 // `onNote` as soon as it is known, before the command starts when it can be. `now` is a clock function; `checks` is
 // the plugin's bundle and `safety` the standard's safety configuration (both loaded when not given); `platform`
-// (tests) is the system the program lookup follows; `home` (tests) is the home folder no command word may point into,
+// (tests) is the system the program lookup and the home-folder check follow; `home` (tests) is the home folder whose
+// path neither the command nor the setup command may hold,
 // and `lock` (tests) the write lock's { waitMs, staleMs }.
 export async function runAndRecord({
   command, cwd = process.cwd(), workDir, id, role, inputFile, watch, setupCommand, environmentPath,
@@ -550,7 +573,7 @@ export async function runAndRecord({
   };
   const context = { exec, checks, safety, note, platform };
 
-  const plan = prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note, home });
+  const plan = prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note, home, platform });
   const before = await observeBefore(plan, context);
 
   const started = now();
