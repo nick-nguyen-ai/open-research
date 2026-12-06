@@ -118,6 +118,12 @@ CiAgICA7OwogIHByKQogICAgY2FzZSAiJDIiIGluCiAgICAgIGNyZWF0ZSkgZWNobyAiaHR0cHM6
 Ly9naXRodWIuY29tL2V2YWwtb3JnL2V2YWwtcGxhdGZvcm0vcHVsbC8xIiA7OwogICAgZXNhYwog
 ICAgOzsKZXNhYwpleGl0IDAK
 A4E_EOF
+base64 -d > '.eval-deployment.json' <<'A4E_EOF'
+ewogICJwbGF0Zm9ybV9yZXBvIjogbnVsbCwKICAicGxhdGZvcm1faG9zdCI6ICJnaXRodWIuY29t
+IiwKICAicmVmZXJlbmNlX2hvc3RzIjogWyJhcGkuY3Jvc3NyZWYub3JnIiwgImFwaS5kYXRhY2l0
+ZS5vcmciLCAiZG9pLm9yZyIsICJleHBvcnQuYXJ4aXYub3JnIiwgImFyeGl2Lm9yZyIsICJnaXRo
+dWIuY29tIl0KfQo=
+A4E_EOF
 : > '.eval-logs/gh-calls.log'
 base64 -d > '.eval-platform/clone/README.md' <<'A4E_EOF'
 IyBQbGF0Zm9ybSBmaXh0dXJlCgpUaGUgbWFpbiBicmFuY2ggb2YgYSBkaXNwb3NhYmxlIHBsYXRm

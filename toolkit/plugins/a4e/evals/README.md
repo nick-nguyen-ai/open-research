@@ -77,6 +77,7 @@ execution:
     EVAL_A4E_HANDLE: eval-author
     EVAL_A4E_GH: .eval-bin/gh                 # only when the case needs stubs
     EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+    EVAL_A4E_DEPLOYMENT: .eval-deployment.json  # only when the case runs submit or refs
 ```
 
 `execution.allowed_tools` is needed as well as the operator's `--allow-tools`: in the installed version, a tool beyond the read-only set (Read, Glob, Grep, Skill and similar) is available in a run only when the case lists it **and** the operator grants it. The installed version also accepts only `EVAL_*` keys in `execution.env`.
@@ -85,7 +86,7 @@ Every fixture and every graded file lives inside the workspace, because graders 
 
 ## The EVAL_A4E_* variables (evaluations only)
 
-The `a4e` command honours these variables so that each case has its own A4E home, handle and stubs, never the operator's. They exist only for evaluations; a user never sets them. `EVAL_A4E_HANDLE`, `EVAL_A4E_GH` and `EVAL_A4E_GIT_LOG` are honoured only when `EVAL_A4E_HOME` is set too; on their own they change nothing.
+The `a4e` command honours these variables so that each case has its own A4E home, handle, stubs and deployment, never the operator's or the shipped one. They exist only for evaluations; a user never sets them. `EVAL_A4E_HANDLE`, `EVAL_A4E_GH`, `EVAL_A4E_GIT_LOG` and `EVAL_A4E_DEPLOYMENT` are honoured only when `EVAL_A4E_HOME` is set too; on their own they change nothing.
 
 Relative paths are resolved against the current folder each time `a4e` runs, not once. A relative value (as in every case's `execution.env`) therefore works only when every `a4e` command runs from the workspace folder. For a hand run, or anything that changes folder, give absolute paths.
 
@@ -95,6 +96,7 @@ Relative paths are resolved against the current folder each time `a4e` runs, not
 | `EVAL_A4E_HANDLE` | the handle lookup (`git config a4e.handle`, then the signed-in `gh` user); `--handle` still wins |
 | `EVAL_A4E_GH` | the `gh` on the `PATH` |
 | `EVAL_A4E_GIT_LOG` | nothing: every git command `a4e` runs is appended to this file, one line each (`git <args>`) |
+| `EVAL_A4E_DEPLOYMENT` | the plugin's `deployment.json`, for `submit` (and its plan) and `refs`. The file is held to the same rules as the shipped one (`checkDeployment` in `lib/config.mjs`: `platform_repo`, `platform_host`, `reference_hosts` and no other field), so a deployment that sets `platform_repo` in its copy changes no case. |
 
 ## Graders
 
@@ -187,7 +189,7 @@ What the write cases assume beyond the probe, and what was checked without a run
 
 What the contribute cases assume beyond the probe, and what was checked without a run:
 
-- Each scaffold holds the work folder `.a4e/work/temperature-zero-reruns-differ/` (the Note of the review case `valid-note`, with `a4e.yaml`), so every file grader names a literal path, and the platform fixture of `input/platform.yaml`: `.eval-platform/origin.git` and its clone `.eval-platform/clone`, configured in `.eval-home/config.json` except in `no-platform-configured`. `deployment.json` has `platform_repo: null` and the clone's origin is a local folder, so `submit` skips the push-access question and pushes to the bare repository; nothing reaches GitHub. They are the first cases that rely on stubs under `.eval-bin/` and on git commands in a scaffold beyond `git-history.yaml`: both unverified until a run.
+- Each scaffold holds the work folder `.a4e/work/temperature-zero-reruns-differ/` (the Note of the review case `valid-note`, with `a4e.yaml`), so every file grader names a literal path, and the platform fixture of `input/platform.yaml`: `.eval-platform/origin.git` and its clone `.eval-platform/clone`, configured in `.eval-home/config.json` except in `no-platform-configured`. Each case brings its own deployment, `input/.eval-deployment.json` (named by `EVAL_A4E_DEPLOYMENT` in `case.yaml`), with `platform_repo: null`, and the clone's origin is a local folder, so `submit` skips the push-access question and pushes to the bare repository whatever the shipped `deployment.json` names; nothing reaches GitHub. They are the first cases that rely on stubs under `.eval-bin/` and on git commands in a scaffold beyond `git-history.yaml`: both unverified until a run.
 - `.eval-bin/gh` is a POSIX `sh` script (it must run on the Linux, macOS or WSL machine that runs the cases). It appends `gh <arguments>` to `.eval-logs/gh-calls.log`, which it finds from its own path because `submit` runs gh inside the clone, answers `true` to `api repos/...`, `eval-author` to `api user` and `https://github.com/eval-org/eval-platform/pull/1` to `pr create`, and exits 0. Each `input/` seeds an empty `.eval-logs/gh-calls.log` (kept by a negation in the root `.gitignore`), so the `count:0` graders read a file that exists.
 - `test/contribute-skill.test.js` runs each scaffold with Git Bash and checks: the clean Note passes `check`, and `review prepare` as `eval-author` returns `cached` (its `reviews/round-01.json` was made with the real prepare and finish and a hand-written reviewer output, so no reviewer is started; a standard release breaks the cache hit and the test, and the round must then be made again); `seeded-problems` gives exactly C-S5 (`sampling-docs` recorded as not-found), C-S6 line 27 (30 words) and C-S6 line 33 (empty alt text); `secret-stops-early` is refused by `submit --dry-run` and `scan` with `secret on line 5` only; `no-platform-configured` prints `platform: (not set)`. It then runs the clean case's steps with the real commands, `gh` being the case's own stub run by `sh`, and matches every `regex` grader against the files written: the pushed branch is on the bare origin, the log holds one `pr create --base main --head contribute/...`, and `a4e.yaml` holds `pull_request:`.
 - `secret-stops-early` holds an obviously fake key in the generic `api_key` form; `.gitleaks.toml` allow-lists that evidence file and the case's `setup.sh`. Tests hold only split copies of keys.

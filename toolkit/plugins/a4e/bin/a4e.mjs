@@ -9,12 +9,12 @@ import { closeSync, openSync, readFileSync, readSync, readdirSync, realpathSync,
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadPluginStandard, platformDir, readConfig, resolveHandle, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadDeployment, loadPluginStandard, platformDir, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
-import { REFERENCES, RefsError, checkReferenceHosts, resolveReferences } from "../lib/refs.mjs";
+import { REFERENCES, RefsError, resolveReferences } from "../lib/refs.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { SubmitError, planCreate, scanSubmission, submit as submitWork } from "../lib/submit.mjs";
 import { WorkError, initWork, readWork, shown } from "../lib/work.mjs";
@@ -855,11 +855,12 @@ async function codeVersion(args, { stdout }, checks, exec) {
 }
 
 // refs <dir>: checks every reference of a work folder (lib/refs.mjs decides and writes; this prints). The hosts come
-// from the plugin's deployment.json only: no option extends them, and each must be a bare lower-case host name.
+// from the deployment (loadDeployment in lib/config.mjs: the plugin's deployment.json) only: no option extends them, and
+// each must be a bare lower-case host name.
 // Exit 0 when the results are recorded, whatever statuses they hold (they are printed, with a last line counting
 // each, and written to references.yaml; check C-S5 is the gate); 1 only when the safety scan refuses the file
 // (nothing sent); 2 for usage, file and configuration problems.
-async function refs(args, { stdout, stderr }, { fetch, sleep, now }) {
+async function refs(args, { stdout, stderr }, { fetch, sleep, now, deployment }) {
   const { positionals, values } = parseArgs(args, [], ["--key"]);
   const standard = await loadPluginStandard(PLUGIN_DIR);
   const checks = await loadChecks(PLUGIN_DIR);
@@ -870,13 +871,7 @@ async function refs(args, { stdout, stderr }, { fetch, sleep, now }) {
     return 1;
   }
   const dir = folderArg("refs", positionals);
-  let deployment;
-  try {
-    deployment = JSON.parse(readFileSync(join(PLUGIN_DIR, "deployment.json"), "utf8"));
-  } catch {
-    throw new ConfigError("the plugin's deployment.json cannot be read");
-  }
-  const hosts = checkReferenceHosts(deployment?.reference_hosts);
+  const hosts = (deployment ?? loadDeployment({ pluginDir: PLUGIN_DIR })).reference_hosts;
   let results;
   try {
     results = await resolveReferences(dir, { fetch, hosts, sleep, now, safety: standard.safety, key: values["--key"] });
@@ -1011,7 +1006,7 @@ export function withheldLines(message, checks, safety) {
 // submit <work-dir> [--dry-run] [--handle <login>]: the create operation of lib/submit.mjs. The platform clone is the
 // configured one (config set platform); without it, exit 2 naming that command. Every printed line passes the safety
 // lists. A refusal exits 1; a failed step or a configuration problem exits 2 (thrown to run's handler).
-async function submitCommand(args, { stdout, stderr }, { home, exec }) {
+async function submitCommand(args, { stdout, stderr }, { home, exec, deployment }) {
   const usage = "usage: a4e submit <work-dir> [--dry-run] [--handle <login>]";
   const { positionals, flags, values } = parseArgs(args, ["--dry-run"], ["--handle"]);
   if (positionals.length !== 1) throw new UsageError(usage);
@@ -1027,11 +1022,11 @@ async function submitCommand(args, { stdout, stderr }, { home, exec }) {
     // A dry run asks no one over the network: the handle comes from --handle or git config, else submit finds it.
     const handle = await resolveHandle({ flag: values["--handle"], exec, network: !flags.has("--dry-run") });
     if (flags.has("--dry-run")) {
-      const plan = await planCreate({ workDir, platformDir: platform, handle, exec });
+      const plan = await planCreate({ workDir, platformDir: platform, handle, exec, deployment });
       stdout.write(`${withheldLines(JSON.stringify(plan, null, 2), checks, standard.safety)}\n`);
       return 0;
     }
-    const result = await submitWork({ workDir, platformDir: platform, handle, exec });
+    const result = await submitWork({ workDir, platformDir: platform, handle, exec, deployment });
     stdout.write(`${withheldLines([
       `pull request opened: ${result.prUrl}`,
       `branch ${result.branch}, commit ${result.commit.slice(0, 7)}`,
@@ -1057,9 +1052,10 @@ async function isUserError(err) {
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
 
-// Returns the exit code. `home`, `exec`, and for refs `fetch`, `sleep` and `now`, are injected by tests; without
-// `home` the A4E home comes from the environment (a4eHome in lib/config.mjs).
-export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now } = {}) {
+// Returns the exit code. `home`, `exec`, for refs `fetch`, `sleep` and `now`, and for refs and submit `deployment`, are
+// injected by tests; without `home` the A4E home comes from the environment (a4eHome in lib/config.mjs), and without
+// `deployment` it is loadDeployment's (lib/config.mjs).
+export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now, deployment } = {}) {
   const io = { stdout, stderr };
   try {
     const [command, ...args] = argv;
@@ -1076,10 +1072,10 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
     if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "refs" || command === "revision" || command === "submit") {
       try {
-        if (command === "submit") return await submitCommand(args, io, { home, exec });
+        if (command === "submit") return await submitCommand(args, io, { home, exec, deployment });
         if (command === "work") return await work(args, io);
         if (command === "revision") return await revision(args, io);
-        if (command === "refs") return await refs(args, io, { fetch, sleep, now });
+        if (command === "refs") return await refs(args, io, { fetch, sleep, now, deployment });
         if (command === "record") return await record(args, io, await loadChecks(PLUGIN_DIR));
         return await session(command, args, io, { home, exec });
       } catch (err) {

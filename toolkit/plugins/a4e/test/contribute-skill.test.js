@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { run } from "../bin/a4e.mjs";
-import { defaultExec } from "../lib/config.mjs";
+import { checkDeployment, defaultExec } from "../lib/config.mjs";
 import { ON_MAIN, idMismatch, noPushAccess, originElsewhere, prRecorded } from "../lib/submit.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -145,7 +145,13 @@ test("the four Stage 1 cases exist, clean-note-submits is the regression case, a
   for (const name of names) {
     const doc = parseYaml(read(`${CASES}/${name}/case.yaml`));
     assert.equal(doc.name, `contribute--${name}`);
-    assert.deepEqual(doc.execution.env, { EVAL_A4E_HOME: ".eval-home", EVAL_A4E_HANDLE: "eval-author", EVAL_A4E_GH: ".eval-bin/gh", EVAL_A4E_GIT_LOG: ".eval-logs/git-calls.log" });
+    assert.deepEqual(doc.execution.env, {
+      EVAL_A4E_HOME: ".eval-home", EVAL_A4E_HANDLE: "eval-author", EVAL_A4E_GH: ".eval-bin/gh", EVAL_A4E_GIT_LOG: ".eval-logs/git-calls.log",
+      EVAL_A4E_DEPLOYMENT: ".eval-deployment.json"
+    });
+    // Each case brings its own deployment, so a deployment that sets platform_repo in its copy changes no case.
+    const deployment = checkDeployment(JSON.parse(read(`${CASES}/${name}/input/.eval-deployment.json`)));
+    assert.equal(deployment.platform_repo, null, `${name}: the fixture's origin is a local folder`);
     assert.equal(doc.tags?.includes("regression") ?? false, name === "clean-note-submits", name);
     assert.ok(existsSync(plugin(`${CASES}/${name}/input/.eval-bin/gh`)), `${name}: the gh stub`);
     assert.equal(read(`${CASES}/${name}/input/.eval-logs/gh-calls.log`), "", `${name}: the gh log exists, empty, so a count:0 grader has a file to read`);
@@ -232,7 +238,10 @@ test("dry run of clean-note-submits: submit pushes to the fixture's origin, the 
   if (!w) return;
   const saved = { ...process.env };
   try {
-    Object.assign(process.env, { EVAL_A4E_HOME: join(w.work, ".eval-home"), EVAL_A4E_HANDLE: "eval-author", EVAL_A4E_GH: join(w.work, ".eval-bin", "gh") });
+    Object.assign(process.env, {
+      EVAL_A4E_HOME: join(w.work, ".eval-home"), EVAL_A4E_HANDLE: "eval-author", EVAL_A4E_GH: join(w.work, ".eval-bin", "gh"),
+      EVAL_A4E_DEPLOYMENT: join(w.work, ".eval-deployment.json")
+    });
     // The stub is a sh script: on every platform it is run by sh, as the case's run would on Linux.
     const exec = async (cmd, args = [], options = {}) => {
       if (cmd === resolve(w.work, ".eval-bin", "gh")) {

@@ -178,7 +178,7 @@ test("planCreate never lists a4e.yaml and lists reviews/round-01.json", { skip }
   const p = platform();
   try {
     const { exec } = stubExec(p);
-    const plan = await planCreate({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec });
+    const plan = await planCreate({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec, deployment: LOCAL });
     assert.equal(plan.branch, BRANCH);
     assert.ok(!plan.files.includes("a4e.yaml"), "the work manifest is never submitted");
     assert.ok(plan.files.includes("reviews/round-01.json"), "the scorecard is submitted");
@@ -877,7 +877,9 @@ async function cli(p, args, s) {
     }
     return s.exec(cmd, a, options);
   };
-  const code = await run(args, { stdout, stderr, home, exec });
+  // The fixture's origin is a local folder: the command is given a deployment with platform_repo null, never the
+  // shipped one.
+  const code = await run(args, { stdout, stderr, home, exec, deployment: LOCAL });
   return { code, out: stdout.text, err: stderr.text };
 }
 

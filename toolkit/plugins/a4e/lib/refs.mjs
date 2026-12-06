@@ -567,6 +567,7 @@ async function lookup(registry, encoded, entry, options, url = new URL(registry.
 // A bare lower-case host name: labels of letters, digits and inner hyphens, joined by dots; no scheme, port, path,
 // trailing dot, wildcard or IP number.
 const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+export const isHostName = (host) => typeof host === "string" && HOST_NAME.test(host);
 
 // Checks deployment.json's reference_hosts: a list of bare lower-case host names. Anything else is a configuration
 // error naming the entry's position (1-based), never a silent `unchecked`.

@@ -3,20 +3,22 @@
 // node's execFile). Tests inject a temp folder and a fake, so nothing here needs the real gh, git or claude.
 //
 // Evaluation-only variables (set by the evaluation cases under evals/, never by a user; relative paths
-// resolve against the current folder on every call). The other three are honoured only when EVAL_A4E_HOME
+// resolve against the current folder on every call). The other four are honoured only when EVAL_A4E_HOME
 // is set too, so a stray variable outside an evaluation changes nothing:
 //   EVAL_A4E_HOME     the A4E home itself (config.json, sessions/, rounds/, reruns/), in place of ~/.a4e
 //   EVAL_A4E_HANDLE   the handle, in place of the git config and gh lookup (--handle still wins)
 //   EVAL_A4E_GH       the gh to run, in place of the gh on the PATH
 //   EVAL_A4E_GIT_LOG  a file to which every git command a4e runs is appended, one line each
+//   EVAL_A4E_DEPLOYMENT  a deployment file read in place of the plugin's deployment.json (loadDeployment)
 import { execFile } from "node:child_process";
-import { appendFileSync, mkdirSync, realpathSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { guardedGit } from "./git.mjs";
+import { RefsError, checkReferenceHosts, isHostName } from "./refs.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -25,7 +27,8 @@ export class HandleError extends Error {}
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-// True inside an evaluation run: only then are EVAL_A4E_HANDLE, EVAL_A4E_GH and EVAL_A4E_GIT_LOG honoured.
+// True inside an evaluation run: only then are EVAL_A4E_HANDLE, EVAL_A4E_GH, EVAL_A4E_GIT_LOG and EVAL_A4E_DEPLOYMENT
+// honoured.
 const evaluating = (env) => Boolean(env.EVAL_A4E_HOME);
 
 // Runs a command and resolves { stdout }; rejects when it cannot start or exits non-zero. `options.input`, when
@@ -62,6 +65,57 @@ export function ghCommand(env = process.env) {
 }
 
 const configFile = (home) => join(a4eHome({ home }), "config.json");
+
+// The deployment: { platform_repo, platform_host?, reference_hosts } (spec 6.3). Every reader of it (submit, its plan,
+// refs) loads it here: the plugin's deployment.json, or inside an evaluation the file EVAL_A4E_DEPLOYMENT names, so
+// a case brings its own deployment and never depends on the shipped one. Both are held to checkDeployment.
+const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+export const isRepoName = (repo) => typeof repo === "string" && REPO_NAME.test(repo);
+const DEPLOYMENT_KEYS = ["platform_repo", "platform_host", "reference_hosts"];
+
+export function deploymentFile({ pluginDir = PLUGIN_DIR, env = process.env } = {}) {
+  if (evaluating(env) && typeof env.EVAL_A4E_DEPLOYMENT === "string" && env.EVAL_A4E_DEPLOYMENT !== "") {
+    return { file: resolve(env.EVAL_A4E_DEPLOYMENT), name: "the deployment file EVAL_A4E_DEPLOYMENT names" };
+  }
+  return { file: join(pluginDir, "deployment.json"), name: "the plugin's deployment.json" };
+}
+
+// Throws ConfigError naming `name` and the first problem; returns the deployment unchanged.
+export function checkDeployment(deployment, name = "deployment.json") {
+  const fail = (problem) => {
+    throw new ConfigError(`${name} ${problem}`);
+  };
+  if (deployment === null || typeof deployment !== "object" || Array.isArray(deployment)) fail("must hold a JSON object");
+  const unknown = Object.keys(deployment).find((k) => !DEPLOYMENT_KEYS.includes(k));
+  if (unknown !== undefined) fail(`has an unknown field; the fields are ${DEPLOYMENT_KEYS.join(", ")}`);
+  if (!Object.hasOwn(deployment, "platform_repo")) fail("must name platform_repo (null when there is no platform repository)");
+  if (deployment.platform_repo !== null && !isRepoName(deployment.platform_repo)) fail("platform_repo must be null or <owner>/<repository>");
+  if (Object.hasOwn(deployment, "platform_host") && !isHostName(deployment.platform_host)) fail("platform_host must be a bare lower-case host name, such as github.com");
+  try {
+    checkReferenceHosts(deployment.reference_hosts);
+  } catch (err) {
+    if (err instanceof RefsError) fail(`is not valid: ${err.message}`);
+    throw err;
+  }
+  return deployment;
+}
+
+export function loadDeployment({ pluginDir = PLUGIN_DIR, env = process.env } = {}) {
+  const { file, name } = deploymentFile({ pluginDir, env });
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    throw new ConfigError(`${name} cannot be read`);
+  }
+  let deployment;
+  try {
+    deployment = JSON.parse(text);
+  } catch {
+    throw new ConfigError(`${name} is not valid JSON`);
+  }
+  return checkDeployment(deployment, name);
+}
 
 // Imports the plugin's own bundle by file URL: nothing is fetched or cloned to check a contribution.
 export function loadChecks(pluginDir = PLUGIN_DIR) {

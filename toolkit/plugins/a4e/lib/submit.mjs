@@ -41,8 +41,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defaultExec, ghCommand, loadChecks, loadPluginStandard } from "./config.mjs";
+import { defaultExec, ghCommand, isRepoName, loadChecks, loadDeployment, loadPluginStandard } from "./config.mjs";
 import { guardedGit, isOwnershipRefusal } from "./git.mjs";
+import { isHostName } from "./refs.mjs";
 import { readWork, updateWork } from "./work.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -178,7 +179,7 @@ async function onMain(git, id) {
 
 // planCreate: what submit would do, without doing it. Reads the clone's origin/main as last fetched (git ls-tree in
 // the clone; no fetch, nothing over the network). `handle` may be null: submit finds it then. `deployment` defaults to
-// the plugin's deployment.json; with platform_repo set, the steps name platform_host as gh is given it.
+// loadDeployment (lib/config.mjs): the plugin's deployment.json; with platform_repo set, the steps name platform_host as gh is given it.
 export async function planCreate({ workDir, platformDir, handle = null, exec = defaultExec, pluginDir = PLUGIN_DIR, deployment }) {
   const checks = await loadChecks(pluginDir);
   const standard = await loadPluginStandard(pluginDir);
@@ -186,7 +187,7 @@ export async function planCreate({ workDir, platformDir, handle = null, exec = d
   if (await onMain(guardedGit(exec, platformDir), work.id) === true) throw new SubmitRefusal(ON_MAIN);
   const branch = `contribute/${work.id}`;
   const dest = `content/contributions/${work.id}`;
-  const deployed = deployment ?? readDeployment(pluginDir);
+  const deployed = deployment ?? loadDeployment({ pluginDir });
   const repo = deployed?.platform_repo ?? null;
   const host = platformHost(deployed);
   return {
@@ -239,14 +240,11 @@ function isLocalUrl(url, platformDir) {
   }
 }
 
-const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-// A bare lower-case host name: labels of letters, digits and inner hyphens joined by dots; no scheme, port or path.
-const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 // The platform repository's host: deployment.json `platform_host` beside `platform_repo`, github.com when absent.
 export function platformHost(deployment) {
   const host = deployment?.platform_host ?? "github.com";
-  if (typeof host !== "string" || !HOST_NAME.test(host)) throw new SubmitError("platform_host in deployment.json must be a bare lower-case host name, such as github.com");
+  if (!isHostName(host)) throw new SubmitError("platform_host in deployment.json must be a bare lower-case host name, such as github.com");
   return host;
 }
 
@@ -254,7 +252,7 @@ export function platformHost(deployment) {
 // platform_repo null, both must be local folders. Returns { repo, host, urls } for the check again before the push.
 async function checkOrigin({ git, platformDir, deployment }) {
   const repo = deployment?.platform_repo ?? null;
-  if (repo !== null && (typeof repo !== "string" || !REPO_NAME.test(repo))) throw new SubmitError("platform_repo in deployment.json must be <owner>/<repository>");
+  if (repo !== null && !isRepoName(repo)) throw new SubmitError("platform_repo in deployment.json must be <owner>/<repository>");
   const host = platformHost(deployment);
   const urls = await originUrls(git);
   if (repo === null) {
@@ -275,14 +273,6 @@ async function checkPushAccess({ repo, host, platformDir, exec }) {
     throw new SubmitError(`could not ask GitHub whether you can push to ${repo} (${reason(err)}); sign in with gh auth login, then submit again`);
   }
   if (answer !== "true") throw new SubmitRefusal(noPushAccess(repo));
-}
-
-function readDeployment(pluginDir) {
-  try {
-    return JSON.parse(readFileSync(join(pluginDir, "deployment.json"), "utf8"));
-  } catch {
-    throw new SubmitError("the plugin's deployment.json cannot be read");
-  }
 }
 
 // Runs a git call; a failure becomes `label: <first line of git's message>`.
@@ -313,7 +303,7 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
   const destDir = join(platformDir, ...dest.split("/"));
 
   // 2. Where origin goes, then push access, before anything reaches the origin.
-  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deployment ?? readDeployment(pluginDir) }));
+  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deployment ?? loadDeployment({ pluginDir }) }));
   const { repo, host } = origin;
   await checkPushAccess({ repo, host, platformDir, exec });
 
