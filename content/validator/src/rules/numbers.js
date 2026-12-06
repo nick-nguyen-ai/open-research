@@ -8,8 +8,9 @@
 // change.
 //
 // Known limits of C-S4 (the governance document lists the same):
-// - A number written as a word is read in two forms only: before a unit or count noun ("ten runs") and in
-//   "<n> of <n>" ("seven of ten"). Any other passes: "errors fell from nine to two", "twice as fast", "two hundred
+// - A number written as a word is read in two forms only: before a unit or count noun ("three seconds", "twelve
+//   runs") and in "<n> of <n>" ("seven of ten"). Before a count noun, a word worth 10 or less is exempt, as its
+//   digits are ("two runs" passes like "2 runs"). Any other passes: "errors fell from nine to two", "twice as fast", "two hundred
 //   queries", "nine in ten". The word "one" before a unit or count noun is read as wording ("one second"), as is
 //   "point" or "points" after a number word ("two points stand out"); in digits "8 points" is still measured.
 // - "<n> of <n>" or "<n> out of <n>" (also with "the" after "of") is a fraction in digits or words, and both
@@ -113,7 +114,7 @@ function patterns(numbers) {
 }
 
 // Numbers written as words (numbers.yaml `number_words`, each word with its value), and the phrases read as a count
-// out of a total. A word is read as a quantity before a unit or count noun ("ten runs", "three seconds"). A phrase
+// out of a total. A word is read as a quantity before a unit or count noun ("twelve runs", "three seconds"). A phrase
 // "<n> of <n>" or "<n> out of <n>", optionally with "the" after "of", is read as a fraction whether its numbers are
 // digits or words ("7 of 10", "seven of the ten", "three out of 5"). A word joined by a hyphen to another word that
 // is not a number ("a one-off", "two-step") is not a number. A tens word and a units word joined by a hyphen
@@ -136,6 +137,7 @@ function wordPatterns(numbers, units) {
     isWord: (s) => !/^\d/.test(s),
     // A unit may be glued to a digit total ("7 of 2000ms"): the phrase ends before it.
     countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}(?:${ends}|(?<=\d)(?=(?:${units})(?![\p{L}\p{N}_])))`, "giu"),
+    wordUnit: new RegExp(String.raw`^(?:${units})$`, "iu"),
     wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
   };
 }
@@ -148,10 +150,11 @@ const WORDING_UNITS = new Set(["point", "points"]);
 // - "<n> of <n>" is one token, read as a fraction: both numbers must be registered. It is not read when a side is a
 //   year ("one of 2024's best"; a total followed by a unit or count noun is no year: "7 of 2000 samples") or "'s"
 //   follows it, and when it is "one of <n>" with the word "one" ("one of six
-//   queues"), an idiom: the total is then read as it would be alone ("one of ten runs" reads "ten runs"). "one out
+//   queues"), an idiom: the total is then read as it would be alone ("one of twelve runs" reads "twelve runs"). "one out
 //   of <n>" is no idiom and is read. A side may group thousands with commas ("7 of 1,200").
 // - A number word before a unit or count noun. The word "one" there is mostly wording ("one second thought") and is
-//   not read, nor is a unit in WORDING_UNITS.
+//   not read, nor is a unit in WORDING_UNITS. Before a count noun that is not also a unit, a word worth 10 or less
+//   is exempt, as "2 runs" is in digits (spec 5.3): "two runs" passes, "twelve runs" and "three seconds" are read.
 function phraseTokensIn(masked, p) {
   const tokens = [];
   const taken = [];
@@ -175,7 +178,9 @@ function phraseTokensIn(masked, p) {
     const [raw, w, after] = m;
     const value = p.wordValue(w);
     if (value === 1 || WORDING_UNITS.has(lower(after)) || taken.some(([a, b]) => m.index < b && m.index + raw.length > a)) continue;
-    const kind = p.countNoun.test(` ${after}`) ? "count noun" : "unit";
+    // A unit wins over a count noun ("tokens" is both), as it does for digits.
+    const kind = p.wordUnit.test(after) ? "unit" : "count noun";
+    if (kind === "count noun" && value <= 10) continue;
     tokens.push(token(m.index, raw, value, null, `it is a number written as a word before the ${kind} "${after}"`, `${value} ${after}`, true));
   }
   return { tokens: tokens.sort((x, y) => x.index - y.index), taken };
