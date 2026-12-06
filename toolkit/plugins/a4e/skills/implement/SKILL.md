@@ -45,6 +45,8 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
 What to do with each kind of output:
 
 - A file listed under `state not known` is stored through a filter such as Git LFS. `history` cannot tell whether it changed, which is routine right after a clone or a checkout.
+- A file or folder listed with `!!` is one git ignores; a file inside an ignored folder shows as that folder. It was never committed, so it is not clean, and no commit is its code version.
+- To see one file's commits and state alone, run `history` on that file instead of its folder.
 - A line `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it.
 - When `history` says the folder is not in a git repository, that git is not installed, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history to discover files from; `code-version` will say the code version is not established.
 - `no commit touches <folder>` means nothing in the folder was ever committed. Treat every file as not committed.
@@ -58,13 +60,15 @@ What to do with each kind of output:
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>
 ```
 
-Read the README or notes, each result file you may record, the script or notebook that wrote it and the configuration it reads. `show` runs the safety scan on the whole file first. When it refuses a file for a safety finding, tell the person which file and which kind of finding, read nothing from it and never try to open it another way; a result file `show` refuses cannot be recorded either, because `record` scans it too. A text file over 256 KB is refused unless you read its start with `--head <n>` (at most 2000 lines).
+Read the README or notes, each result file you may record, the script or notebook that wrote it and the configuration it reads. `show` runs the safety scan on the whole file first. When it refuses a file for a safety finding, tell the person which file and which kind of finding, read nothing from it and never try to open it another way; a result file `show` refuses cannot be recorded either, because `record` scans it too. A text file over 256 KB is refused unless you read its start with `--head <n>` (at most 2000 lines). To read any long file in parts, use `--lines <from>-<to>` (at most 2000 lines a part); each line keeps its true number.
 
 Then check the results. For each result file, find the lines of the script that compute each value you would record. If a value is a constant in the script, is written without being computed from the data, or comes from a placeholder or a random number, stop for that result: tell the person it is not valid evidence, quote the line number that sets it, and record no run that backs it. Carry on with any other results. If you read a script only in part with `--head`, the check covered only the lines you read: say so, and name the lines you did not read.
 
 ## 4. Establish each fact
 
 Work through the fields of the run record, as `references/record-mode.md` sets out: `command`, `exit_code` and `role` are required; `code`, `runtime`, `started` and `ended` may be `unknown`; the other fields are given only when a file or the person states them.
+
+A run that only fetched or copied a file (a download, `gh api`, `curl`) used none of the person's code. `references/record-mode.md` ("A fetch or a download") says how to fill each field for it.
 
 The code version needs the most care. Never guess it, and never work it out yourself from the history: run the `code-version` command with the result and every code file the run used, as `references/record-mode.md` ("The code version") shows, and follow its answer. When it prints `not established`, ask the person, one question. Whenever a version was taken from the history, say in your summary that it was inferred from the history, not observed, and what the command checked and did not check (its `checked:` line names what it cannot see: a file moved in with edits from a file deleted earlier, a copy edited so much that git no longer sees the resemblance, and code brought in from outside the repository). Never leave out a file the run used to get an answer.
 
@@ -82,7 +86,7 @@ A record goes into a work folder, `.a4e/work/<id>/`, in the project folder: the 
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type note
 ```
 
-Run every command from the folder Claude Code was started in, and give paths as they are from there: when that folder is the project folder, `<project-folder>` is `.`. `work init` prints the new folder and adds `.a4e/` to the project's `.gitignore` when the project is in a git repository; tell the person. It exits 1 when the folder exists already or the type is not available, and prints why.
+Run every command from the folder Claude Code was started in, and give paths as they are from there: when that folder is the project folder, `<project-folder>` is `.`. `work init` prints the new folder and adds `.a4e/` to the project's `.gitignore` when the project is in a git repository and no entry for it is there yet. It does not say which of the two happened: in a git repository, tell the person that `.a4e/` is now listed in their `.gitignore`, so their commits leave it out. It exits 1 when the folder exists already or the type is not available, and prints why.
 
 ## 7. Write the run input and record
 
@@ -92,7 +96,7 @@ Choose the run id: the role and the next unused two-digit number in this work fo
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <project-folder>/.a4e/work/<id> --id <run-id> --from <project-folder>/.a4e/run-inputs/<id>/<run-id>.yaml --output <result file>
 ```
 
-Give one `--output` for each result file the run wrote. On exit 0 the command prints where it wrote the record and the copies. Exit 1 is a refusal and nothing was copied: the run id is taken (choose the next one), the safety scan found something (tell the person the file and kind it names), or an output is too large (see `references/record-mode.md` for recording a summary instead). Exit 2 is a mistake in the command or the run input; read the message, correct it and record again. Then read the record through `show` and check every field against what you established.
+Give one `--output` for each result file the run wrote. To keep an excerpt as its own file as well (the lines of a fetched file an observation points at), write the excerpt with Write under `<project-folder>/.a4e/derived/<id>/`, copying those lines from `show --lines` output without their numbers, and add `--derived-from <excerpt>=<output> --method <text>` to the same command, the method saying which lines were copied from which file. The record then holds the whole output and the excerpt, with the excerpt's origin. On exit 0 the command prints where it wrote the record and the copies. Exit 1 is a refusal and nothing was copied: the run id is taken (choose the next one), the safety scan found something (tell the person the file and kind it names), or an output is too large (see `references/record-mode.md` for recording a summary instead). Exit 2 is a mistake in the command or the run input; read the message, correct it and record again. Then read the record through `show` and check every field against what you established.
 
 ## 8. Tell the person
 

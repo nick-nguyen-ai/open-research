@@ -219,20 +219,30 @@ export async function platformDir({ home, ask, exec = defaultExec } = {}) {
 // --handle, else EVAL_A4E_HANDLE (evaluations only), else git config a4e.handle (run guarded, lib/git.mjs), else
 // the signed-in gh user; nothing else is guessed. With `network: false` the gh user is not asked (it is a call to
 // GitHub) and null is returned when no other source has a handle.
-export async function resolveHandle({ flag, exec = defaultExec, env = process.env, network = true } = {}) {
-  if (typeof flag === "string" && flag.trim() !== "") return flag.trim();
-  if (evaluating(env) && typeof env.EVAL_A4E_HANDLE === "string" && env.EVAL_A4E_HANDLE.trim() !== "") return env.EVAL_A4E_HANDLE.trim();
-  const sources = [() => guardedGit(exec, null)(["config", "--get", "a4e.handle"])];
-  if (network) sources.push(async () => String((await exec(ghCommand(env), ["api", "user", "--jq", ".login"])).stdout));
-  for (const source of sources) {
+export async function resolveHandle(options = {}) {
+  return (await findHandle(options)).handle;
+}
+
+// The handle and where it came from, as resolveHandle finds it: { handle, from }, `from` naming the source in words
+// the a4e command prints ("--handle", "git config a4e.handle", "the signed-in gh user"); with `network: false` and no
+// handle found, { handle: null, from: null }.
+export const HANDLE_SOURCES = { flag: "--handle", eval: "EVAL_A4E_HANDLE (an evaluation run)", git: "git config a4e.handle", gh: "the signed-in gh user" };
+export async function findHandle({ flag, exec = defaultExec, env = process.env, network = true } = {}) {
+  if (typeof flag === "string" && flag.trim() !== "") return { handle: flag.trim(), from: HANDLE_SOURCES.flag };
+  if (evaluating(env) && typeof env.EVAL_A4E_HANDLE === "string" && env.EVAL_A4E_HANDLE.trim() !== "") {
+    return { handle: env.EVAL_A4E_HANDLE.trim(), from: HANDLE_SOURCES.eval };
+  }
+  const sources = [[HANDLE_SOURCES.git, () => guardedGit(exec, null)(["config", "--get", "a4e.handle"])]];
+  if (network) sources.push([HANDLE_SOURCES.gh, async () => String((await exec(ghCommand(env), ["api", "user", "--jq", ".login"])).stdout)]);
+  for (const [from, source] of sources) {
     try {
       const found = String(await source()).trim();
-      if (found !== "") return found;
+      if (found !== "") return { handle: found, from };
     } catch {
       // not set, or the tool is not installed or not signed in: try the next source
     }
   }
-  if (!network) return null;
+  if (!network) return { handle: null, from: null };
   throw new HandleError("set your handle with --handle or git config a4e.handle");
 }
 

@@ -391,7 +391,10 @@ test("a4e review prepare and evaluate prepare print the status object and exit 0
   const review = a4e(["review", "prepare", dir, "--handle", HANDLE], home);
   assert.equal(review.code, 0, review.err);
   assert.equal(review.json.status, "ready");
+  assert.equal(review.json.handle, HANDLE, "the handle the round runs as is printed");
+  assert.equal(review.json.handle_from, "--handle", "and where it came from");
   assert.equal(readSession(home, review.json.sessionId).mode, "review");
+  assert.ok(!Object.hasOwn(readSession(home, review.json.sessionId), "handle_from"), "the session file is unchanged");
   const evaluator = a4e(["evaluate", "prepare", dir, `--handle=${HANDLE}`], home);
   assert.equal(evaluator.code, 0, evaluator.err);
   assert.equal(readSession(home, evaluator.json.sessionId).role, null);
@@ -399,6 +402,7 @@ test("a4e review prepare and evaluate prepare print the status object and exit 0
   const cached = a4e(["review", "prepare", dir, "--handle", HANDLE], home);
   assert.equal(cached.code, 0, cached.err);
   assert.equal(cached.json.status, "cached");
+  assert.equal(cached.json.handle_from, "--handle");
 });
 
 test("a4e review prepare exits 1 for script findings and an unavailable type, 2 for usage errors", () => {

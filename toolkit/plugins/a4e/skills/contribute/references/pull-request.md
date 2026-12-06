@@ -23,6 +23,10 @@ No git hook of the clone runs at any step, and no filter, file-system monitor, u
 
 Its title is the contribution's title. Its description gives the type, the authors, the review decision of the latest round, how many rounds it took and each dimension score of that round. For a Paper it also asks for an editor's independent run. CI then runs every check and posts the result as a comment on the pull request. When every check passes, CI merges the pull request, or says that it waits for an editor or the owner.
 
+## Success (exit 0)
+
+It prints four lines: `pull request opened: <address>`, `branch contribute/<id>, commit <short hash>` (the branch pushed and its commit), `recorded in a4e.yaml: pull_request number <n>`, and `the platform clone is back on <branch>`. With `--dry-run` it prints the plan as JSON instead and changes nothing.
+
 ## Refusals (exit 1): nothing was changed or sent
 
 | The line says | Next step |

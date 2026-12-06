@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, claudeCodeVersion, loadChecks, loadPluginStandard, platformDir, readConfig, resolveHandle, writeConfig
+  ConfigError, HandleError, claudeCodeVersion, findHandle, loadChecks, loadPluginStandard, platformDir, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -136,6 +136,15 @@ test("resolveHandle prefers the flag, then git config, then gh, then throws Hand
   assert.equal(await resolveHandle({ exec: offline, network: false }), null);
   assert.deepEqual(offline.calls, ["git config --get a4e.handle"]);
   assert.equal(await resolveHandle({ exec: gitOnly, network: false }), "git-handle");
+});
+
+test("findHandle names where the handle came from, as the a4e command prints it", async () => {
+  const both = fakeExec({ "git config --get a4e.handle": "git-handle\n", "gh api user --jq .login": "gh-handle\n" });
+  assert.deepEqual(await findHandle({ flag: "flag-handle", exec: both }), { handle: "flag-handle", from: "--handle" });
+  assert.deepEqual(await findHandle({ exec: both }), { handle: "git-handle", from: "git config a4e.handle" });
+  const ghOnly = fakeExec({ "git config --get a4e.handle": Object.assign(new Error("exit 1"), { code: 1 }), "gh api user --jq .login": "gh-handle\n" });
+  assert.deepEqual(await findHandle({ exec: ghOnly }), { handle: "gh-handle", from: "the signed-in gh user" });
+  assert.deepEqual(await findHandle({ exec: ghOnly, network: false }), { handle: null, from: null });
 });
 
 test("claudeCodeVersion compares claude --version with compat.json", async () => {

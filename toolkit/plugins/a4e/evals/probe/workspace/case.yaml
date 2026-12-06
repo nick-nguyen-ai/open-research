@@ -1,5 +1,6 @@
 # Step 0 probe (Task 26): checks three assumptions the other cases rely on, before any of them is trusted.
-# 1. The scaffold runs in the run's workspace (probe.txt, written by setup.sh, is there at grading time).
+# 1. The scaffold runs in the run's workspace (a file target reads probe.txt, which setup.sh wrote; file_exists
+#    would not do, since it sees only files created during the run).
 # 2. execution.env reaches shell commands (the node command prints .eval-home).
 # 3. File graders read workspace paths (probe-out.txt is found and matched).
 # Status and the command to run it: evals/README.md, "The probe".

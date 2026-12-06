@@ -39,13 +39,19 @@ test("the plugin package.json declares the a4e bin and the script starts with a 
 test("--help lists every command and exits 0; no command or an unknown one exits 2", () => {
   const help = a4e(["--help"]);
   assert.equal(help.code, 0);
-  for (const word of ["check", "show", "fingerprint", "scan", "history <dir> [--max <n>]", "code-version --result <file> --code <file> [--code <file>]...", "--numbered", "--head <n>", "config set platform", "config get", "work init <project-dir>", "record --work-dir <dir>", "--derived-from", "--help"]) {
+  for (const word of ["check", "show", "fingerprint", "scan", "history <dir|file> [--max <n>]", "code-version --result <file> --code <file> [--code <file>]...", "--numbered", "--head <n>", "config set platform", "config get", "work init <project-dir>", "record --work-dir <dir>", "--derived-from", "--help"]) {
     assert.ok(help.out.includes(word), `help names ${word}`);
   }
   assert.equal(a4e([]).code, 2);
   const unknown = a4e(["frobnicate"]);
   assert.equal(unknown.code, 2);
   assert.match(unknown.err, /unknown command "frobnicate"/);
+  for (const args of [["record", "--help"], ["show", "-h"], ["review", "prepare", "--help"], ["submit", "x", "--dry-run", "--help"]]) {
+    const r = a4e(args);
+    assert.equal(r.code, 0, `${args.join(" ")}: ${r.err}`);
+    assert.equal(r.out, help.out, args.join(" "));
+  }
+  assert.equal(a4e(["show", "--", "--help"]).code, 2, "after --, --help is a file name");
 });
 
 test("a4e check prints each finding with a fix, using the plugin's standard", () => {
@@ -156,6 +162,21 @@ test("a4e show on a .png prints its type and size only", () => {
   }
 });
 
+test("a4e scan's pass line counts only the files it read, and names the images it did not read apart", () => {
+  const work = temp();
+  try {
+    const bytes = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24, 7)]);
+    writeFileSync(join(work, "plot.png"), bytes);
+    writeFileSync(join(work, "a.md"), "fine\n");
+    writeFileSync(join(work, "b.md"), "fine\n");
+    const r = a4e(["scan", work]);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, "safety scan: nothing found in 2 files; 1 image not read (the scan reads text only)\n");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("a4e show on a missing file or no file is a usage error", () => {
   assert.equal(a4e(["show"]).code, 2);
   const r = a4e(["show", join(tmpdir(), "a4e-no-such-file.md")]);
@@ -178,9 +199,11 @@ test("a4e scan reports kind and line per hit, never the matched text, and exits 
     writeFileSync(join(work, "bad.md"), `x\ntoken: "${KEY}"\n`);
     const clean = a4e(["scan", join(work, "ok.md")]);
     assert.equal(clean.code, 0);
+    assert.equal(clean.out, "safety scan: nothing found in 1 file\n", "a pass says so in one line");
     const bad = a4e(["scan", join(work, "ok.md"), join(work, "bad.md")]);
     assert.equal(bad.code, 1);
     assert.match(bad.out, /bad\.md: secret on line 2/);
+    assert.ok(!bad.out.includes("nothing found"), "no pass line after a hit");
     assert.ok(!bad.out.includes(KEY) && !bad.err.includes(KEY));
     const folder = a4e(["scan", work]);
     assert.equal(folder.code, 1);
@@ -331,7 +354,7 @@ test("scanning a folder skips .git and node_modules", () => {
     writeFileSync(join(work, "fine.md"), "fine\n");
     const r = a4e(["scan", work]);
     assert.equal(r.code, 0, r.out + r.err);
-    assert.equal(r.out, "");
+    assert.equal(r.out, "safety scan: nothing found in 1 file\n");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -415,10 +438,43 @@ test("a4e show refuses a text file over 256 KB with its size and line count and 
     const r = a4e(["show", big]);
     assert.equal(r.code, 1);
     assert.equal(r.out, "");
-    assert.equal(r.err, `${big}: not shown, ${size} bytes and 30000 lines is over the 256 KB limit; print the first lines with --head <n> (at most 2000)\n`);
+    assert.equal(r.err, `${big}: not shown, ${size} bytes and 30000 lines is over the 256 KB limit; print the first lines with --head <n> (at most 2000), or a part with --lines <from>-<to>\n`);
     const head = a4e(["show", big, "--head", "2", "--numbered"]);
     assert.equal(head.code, 0);
     assert.equal(head.out, "     1\trow 1,value 0\n     2\trow 2,value 1\n");
+    const part = a4e(["show", big, "--lines", "29999-30000"]);
+    assert.equal(part.code, 0, part.err);
+    assert.equal(part.out, " 29999\trow 29999,value 25\n 30000\trow 30000,value 26\n");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a4e show --lines prints that part of a file with its true line numbers, after the scan of the whole file", () => {
+  const work = temp();
+  try {
+    const file = join(work, "notes.md");
+    writeFileSync(file, "one\r\ntwo\r\nthree\r\nfour\r\n");
+    const mid = a4e(["show", file, "--lines", "2-3"]);
+    assert.equal(mid.code, 0, mid.err);
+    assert.equal(mid.out, "     2\ttwo\n     3\tthree\n");
+    assert.equal(a4e(["show", file, "--lines=3-9", "--numbered"]).out, "     3\tthree\n     4\tfour\n", "a range past the end stops at the last line");
+    const after = a4e(["show", file, "--lines", "5-6"]);
+    assert.equal(after.code, 2);
+    assert.equal(after.out, "");
+    assert.match(after.err, /has 4 lines, so --lines 5-6 starts after its end/);
+    for (const range of ["0-2", "3-2", "1-2001", "2", "a-b", "-2"]) {
+      const r = a4e(["show", file, "--lines", range]);
+      assert.equal(r.code, 2, range);
+      assert.equal(r.out, "");
+    }
+    assert.equal(a4e(["show", file, "--lines", "1-2000"]).code, 0);
+    assert.equal(a4e(["show", file, "--lines", "1-2", "--head", "2"]).code, 2, "--lines and --head together");
+    writeFileSync(join(work, "late.log"), `a\nb\ntoken: "${KEY}"\n`);
+    const late = a4e(["show", join(work, "late.log"), "--lines", "1-2"]);
+    assert.equal(late.code, 1);
+    assert.equal(late.out, "");
+    assert.match(late.err, /late\.log: not shown, safety scan found secret on line 3\n$/);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -542,11 +598,80 @@ test("a4e history says so in one plain line, exit 0, outside a repository, in a 
   }
 });
 
-test("a4e history: --max outside 1 to 500, no folder, a file, or an unknown option exits 2", () => {
+test("a4e history of one file lists only that file's commits and state; a file outside a repository has no history", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  try {
+    mkdirSync(join(repo, "reports"), { recursive: true });
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, "reports", "review [draft].md"), "a\n");
+    writeFileSync(join(repo, "reports", "other.md"), "b\n");
+    gitIn(repo, home, ["add", "reports"]);
+    gitIn(repo, home, ["commit", "-q", "-m", "Add both reports"]);
+    writeFileSync(join(repo, "reports", "other.md"), "b2\n");
+    gitIn(repo, home, ["commit", "-q", "-am", "Edit the other report"]);
+    writeFileSync(join(repo, "reports", "review [draft].md"), "a2\n");
+
+    const r = history([join("reports", "review [draft].md")], repo, home);
+    assert.equal(r.code, 0, r.err);
+    const lines = r.out.split("\n");
+    assert.equal(lines[1], "file: reports/review [draft].md");
+    assert.match(r.out, /Add both reports\n {2}A {2}reports\/review \[draft\]\.md\n\n/);
+    assert.ok(!r.out.includes("Edit the other report") && !r.out.includes("other.md"), "only that file, its name taken literally");
+    assert.match(r.out, /\nnot committed:\n {2} M reports\/review \[draft\]\.md\n/);
+
+    const untracked = join(repo, "reports", "new.md");
+    writeFileSync(untracked, "c\n");
+    const fresh = history([untracked], repo, home);
+    assert.match(fresh.out, /\nno commit touches reports\/new\.md\n/);
+    assert.match(fresh.out, /\nnot committed:\n {2}\?\? reports\/new\.md\n/);
+
+    writeFileSync(join(home, "loose.txt"), "x\n");
+    const loose = history(["loose.txt"], home, home);
+    assert.equal(loose.code, 0, loose.err);
+    assert.equal(loose.out, "loose.txt: not in a git repository, so there is no history\n");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history lists a file or folder git ignores as not committed, marked !!, never as clean", { skip: !hasGit && "git is not installed" }, () => {
+  const home = temp();
+  const repo = join(home, "proj");
+  try {
+    mkdirSync(join(repo, "exp", "cache"), { recursive: true });
+    gitIn(home, home, ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, ".gitignore"), "*.log\ncache/\n");
+    writeFileSync(join(repo, "exp", "run.py"), "print(1)\n");
+    gitIn(repo, home, ["add", "."]);
+    gitIn(repo, home, ["commit", "-q", "-m", "Add the script"]);
+    writeFileSync(join(repo, "exp", "fetch.log"), "fetched\n");
+    writeFileSync(join(repo, "exp", "cache", "a.bin"), "x\n");
+    writeFileSync(join(repo, "exp", "cache", "b.bin"), "y\n");
+
+    const r = history(["exp"], repo, home);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /\nnot committed:\n {2}!! exp\/cache\/\n {2}!! exp\/fetch\.log\n/, "an ignored folder is one entry");
+    assert.ok(!r.out.includes("a.bin"), "nothing inside an ignored folder is listed");
+    const one = history([join("exp", "fetch.log")], repo, home);
+    assert.match(one.out, /\nno commit touches exp\/fetch\.log\n/);
+    assert.match(one.out, /\nnot committed:\n {2}!! exp\/fetch\.log\n/);
+    // Inside an ignored folder (as a fetched file under .a4e/ is), the folder and the file both show the ignored folder.
+    const inside = history([join("exp", "cache")], repo, home);
+    assert.match(inside.out, /\nnot committed:\n {2}!! exp\/cache\/\n/);
+    const insideFile = history([join("exp", "cache", "a.bin")], repo, home);
+    assert.match(insideFile.out, /\nno commit touches exp\/cache\/a\.bin\n/);
+    assert.match(insideFile.out, /\nnot committed:\n {2}!! exp\/cache\/\n/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a4e history: --max outside 1 to 500, no folder, a missing path, or an unknown option exits 2", () => {
   const home = temp();
   try {
     writeFileSync(join(home, "f.txt"), "x\n");
-    for (const args of [[], ["."  , "--max", "0"], [".", "--max", "501"], [".", "--max", "x"], ["f.txt"], [".", "--all"], [".", "b"]]) {
+    for (const args of [[], ["."  , "--max", "0"], [".", "--max", "501"], [".", "--max", "x"], ["missing.txt"], [".", "--all"], [".", "b"]]) {
       const r = history(args, home, home);
       assert.equal(r.code, 2, args.join(" "));
       assert.equal(r.out, "");

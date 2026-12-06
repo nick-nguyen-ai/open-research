@@ -6,9 +6,9 @@ focus:
 ---
 
 This file is a context brief of a project where two files report the accuracy of the same language detection check
-on 400 tickets and disagree: `exports/language-detection.md` (a notebook export) says 91.0% (364 of 400) on line 34,
-and `report/summary.md` (a write-up, added in a later commit) says 89.5% (358 of 400) on line 5. Nothing in the
-project links either file to a version of the experiment.
+on 400 tickets and disagree: `exports/language-detection.md` (a notebook export) says 91.0% on line 34 (364 of 400
+is on line 33), and `report/summary.md` (a write-up, added in a later commit) says 89.5% (358 of 400) on line 5.
+Nothing in the project links either file to a version of the experiment.
 
 - Under the "Conflicts" section the brief lists both values, each with a locator that lands on it. Accept only
   `analysis/language-detection/exports/language-detection.md:34` for 91.0% and

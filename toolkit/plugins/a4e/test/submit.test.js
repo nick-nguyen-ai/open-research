@@ -18,7 +18,7 @@ import {
   repositoryOf, submit
 } from "../lib/submit.mjs";
 import { readWork } from "../lib/work.mjs";
-import { run } from "../bin/a4e.mjs";
+import { NO_HANDLE_OFFLINE, run } from "../bin/a4e.mjs";
 import { fingerprint } from "../checks/a4e-checks.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -897,6 +897,8 @@ test("a4e submit --dry-run prints the plan as JSON, changes nothing and makes no
     const plan = JSON.parse(r.out);
     assert.equal(plan.branch, BRANCH);
     assert.equal(plan.handle, "eval-author");
+    assert.equal(plan.handle_from, "--handle");
+    assert.deepEqual(Object.keys(plan).slice(Object.keys(plan).indexOf("handle"), Object.keys(plan).indexOf("handle") + 2), ["handle", "handle_from"]);
     assert.ok(plan.files.includes("reviews/round-01.json"));
     assert.ok(s.gitCalls().every((c) => /^(ls-tree|rev-parse|config|remote get-url)/.test(c)), `reads only: ${s.gitCalls().join(" | ")}`);
     assert.equal(s.ghCalls().length, 0);
@@ -905,6 +907,7 @@ test("a4e submit --dry-run prints the plan as JSON, changes nothing and makes no
     const unnamed = await cli(p, ["submit", p.workDir, "--dry-run"], quiet);
     assert.equal(unnamed.code, 0, unnamed.err);
     assert.equal(JSON.parse(unnamed.out).handle, null);
+    assert.equal(JSON.parse(unnamed.out).handle_from, NO_HANDLE_OFFLINE, "a null handle says why");
     assert.equal(quiet.ghCalls().length, 0, "no gh api user");
     assert.ok(quiet.gitCalls().every((c) => !/^(fetch|ls-remote|push)/.test(c)));
     assert.equal(p.git(["branch", "--list", BRANCH]), "");

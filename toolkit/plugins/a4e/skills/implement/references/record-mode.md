@@ -12,7 +12,7 @@ An observed fact is something you can point at: a line a file holds (read throug
 | `exit_code` | rarely: a log the run wrote that states its exit code | ask; if they do not know, `unknown` |
 | `role` | the person says it (baseline, treatment or other) | ask; it has no `unknown` |
 | `code` | never observed: when `code-version` prints a commit, it is inferred from the history and reported as inferred; `dirty` always comes from the person | ask; if they do not know, `unknown` |
-| `runtime`, `started`, `ended` | a file the run wrote states them | `unknown`; do not ask unless the person offers them |
+| `runtime` (the program that ran the command, with its version: `python 3.12.4`, `gh 2.96.0`; not how long the run took), `started`, `ended` | a file the run wrote states them, or the person does | `unknown`; do not ask unless the person offers them |
 | `seeds`, `settings`, `models`, `data`, `hardware` | a file the run used or wrote states them, or the person says them | leave the field out |
 | `synthetic` | the person declares that the data is synthetic and names its generator | leave it out |
 | `environment_clean` | the person declares it | leave it out |
@@ -20,6 +20,17 @@ An observed fact is something you can point at: a line a file holds (read throug
 A commit's date is when the commit was made, not when the run started or ended: never use it for `started` or `ended`. A file's modification time is not evidence either: copying or checking out a project changes it.
 
 When the person's statement and a file disagree (they say exit code 0 and the run's log shows a traceback), do not record. Tell them what the file shows, with its locator, and ask.
+
+## A fetch or a download
+
+Some evidence is not a script's result but a file the person fetched or copied (with `gh api`, `curl` or a browser), kept so an observation can point at it. Record it as a run like any other:
+
+- `role` is still the person's to give, as the table says. A fetch is usually `other`: offer that in your one question, unless they already said.
+- `command` is the fetch command as the person or a log gives it, and `exit_code` as they give it.
+- `code` is `unknown`: the run used none of the person's code, so there is no code file to give `code-version`. Say so in your summary, so that `unknown` is not read as a lost fact. A commit or tag named in the command (the version of the fetched file) stays in the command, as the person recorded it.
+- `runtime` is the tool that fetched it and its version (`gh 2.96.0`), when the person or a file states it. This is the one place a run record holds a tool's version. For any other tool or model the Note names, tell the person their version goes to `a4e:write` for the Note's `tools`, as their own statement.
+- `started` and `ended` come from a file the person kept or from the person; otherwise `unknown`.
+- The fetched file is the output (`--output`). An excerpt of it is recorded in the same command with `--derived-from <excerpt>=<fetched file> --method <text>` (see `SKILL.md`, step 7).
 
 ## The code version
 
@@ -103,7 +114,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> -
 
 ## What a record can still support
 
-This follows release 2026.12.12 of the A4E standard, in which the Note is the only available contribution type. Tell the person what applies to their record.
+This follows release 2026.12.13 of the A4E standard, in which the Note is the only available contribution type. Tell the person what applies to their record.
 
 - `exit_code: unknown`: the record cannot back a result value. The script checks refuse a registered result whose run's exit code is not 0 (check C-S3). Its outputs still count as evidence that exists (check N3.s), and the script checks allow such an output to be the artifact of an observation, which names no run.
 - `exit_code: 0` with `code`, `command`, `runtime`, `started` or `ended` as `unknown`: the script checks allow the record to back a result value, because they check only the exit code, that the run lists the file and that the file's hash matches. No check of the Note names a run record's fields. This is a reading of the checks, not a rule of the standard: a reviewer may weigh an unknown field when answering whether every statement is supported by the evidence provided (N4) and whether a claim is stronger than its evidence (C-R4); N5 asks that the method be enough to repeat a comparison; and N3.r applies when the record's output is the artifact of an observation, which must be enough to reproduce the observation. The standard has no rule that settles how a reviewer weighs an unknown code version or command; say so plainly, and do not promise a pass.

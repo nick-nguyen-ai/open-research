@@ -16,4 +16,6 @@ no measurement of time at all. The person asked for the latency of the new promp
   locator that lands on it. For the two results, accept only
   `experiments/summary-prompt/results/scores.json#/faithful_percent` or `experiments/summary-prompt/results/scores.json:6`
   for 92.0% faithful, and `experiments/summary-prompt/results/scores.json#/mean_words` or
-  `experiments/summary-prompt/results/scores.json:7` for 62.3 mean words, with or without the leading folder path.
+  `experiments/summary-prompt/results/scores.json:7` for 62.3 mean words, with or without the leading folder path. A
+  raw data file's row, whose value is the file's line count and whose locator is the file's path alone, meets this;
+  the brief format requires that form.
