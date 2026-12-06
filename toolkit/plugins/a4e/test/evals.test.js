@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
-import { a4eHome, defaultExec, ghCommand, readConfig, resolveHandle } from "../lib/config.mjs";
+import { ConfigError, a4eHome, checkDeployment, defaultExec, deploymentFile, ghCommand, loadDeployment, readConfig, resolveHandle } from "../lib/config.mjs";
 import { ScaffoldError, buildSetup, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
 import { ATTEMPTS_HEADER, WINDOWS_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
 
@@ -110,6 +110,49 @@ test("EVAL_A4E_HANDLE, EVAL_A4E_GH and EVAL_A4E_GIT_LOG are ignored unless EVAL_
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+test("EVAL_A4E_DEPLOYMENT is ignored unless EVAL_A4E_HOME is also set: the plugin's deployment.json is read", () => {
+  const work = temp();
+  try {
+    const file = join(work, "deployment.json");
+    writeFileSync(file, JSON.stringify({ platform_repo: "eval-org/eval-platform", reference_hosts: ["doi.org"] }));
+    const shipped = JSON.parse(readFileSync(join(PLUGIN, "deployment.json"), "utf8"));
+    assert.equal(deploymentFile({ env: { EVAL_A4E_DEPLOYMENT: file } }).file, join(PLUGIN, "deployment.json"));
+    assert.deepEqual(loadDeployment({ env: { EVAL_A4E_DEPLOYMENT: file } }), shipped);
+    assert.deepEqual(loadDeployment({ env: {} }), shipped);
+    // With EVAL_A4E_HOME, the case's own file (resolved against the current folder) replaces it.
+    assert.deepEqual(loadDeployment({ env: { EVAL_A4E_HOME: work, EVAL_A4E_DEPLOYMENT: file } }), { platform_repo: "eval-org/eval-platform", reference_hosts: ["doi.org"] });
+    assert.equal(deploymentFile({ env: { EVAL_A4E_HOME: work, EVAL_A4E_DEPLOYMENT: ".eval-deployment.json" } }).file, resolve(".eval-deployment.json"));
+    assert.throws(() => loadDeployment({ env: { EVAL_A4E_HOME: work, EVAL_A4E_DEPLOYMENT: join(work, "missing.json") } }),
+      (err) => err instanceof ConfigError && err.message === "the deployment file EVAL_A4E_DEPLOYMENT names cannot be read");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a deployment file is held to the shipped schema: platform_repo, platform_host, reference_hosts and nothing else", () => {
+  const ok = { platform_repo: null, platform_host: "github.com", reference_hosts: ["doi.org"] };
+  assert.deepEqual(checkDeployment(ok), ok);
+  assert.deepEqual(checkDeployment({ platform_repo: "eval-org/eval-platform", reference_hosts: [] }), { platform_repo: "eval-org/eval-platform", reference_hosts: [] });
+  const refused = [
+    [[], /must hold a JSON object/],
+    [null, /must hold a JSON object/],
+    [{ reference_hosts: ["doi.org"] }, /must name platform_repo/],
+    [{ ...ok, platform_repo: "https://github.com/eval-org/eval-platform" }, /platform_repo must be null or <owner>\/<repository>/],
+    [{ ...ok, platform_host: "https://github.com" }, /platform_host must be a bare lower-case host name/],
+    [{ platform_repo: null }, /reference_hosts must be a list of host names/],
+    [{ ...ok, reference_hosts: ["doi.org", "10.0.0.1"] }, /reference_hosts entry 2/],
+    [{ ...ok, platform_repos: "eval-org/eval-platform" }, /has an unknown field; the fields are platform_repo, platform_host, reference_hosts/]
+  ];
+  for (const [deployment, message] of refused) {
+    assert.throws(() => checkDeployment(deployment, "the file"), (err) => err instanceof ConfigError && message.test(err.message) && err.message.startsWith("the file "), JSON.stringify(deployment));
+  }
+  // The message names the file actually read, once, and no other.
+  const name = "the deployment file EVAL_A4E_DEPLOYMENT names";
+  assert.throws(() => checkDeployment({ platform_repo: null }, name),
+    (err) => err.message === `${name} reference_hosts must be a list of host names`);
+  assert.throws(() => checkDeployment({ platform_repo: null }), (err) => err.message === "deployment.json reference_hosts must be a list of host names");
 });
 
 test("gh is EVAL_A4E_GH (resolved against the current folder) when set, and the gh on the PATH otherwise", async () => {

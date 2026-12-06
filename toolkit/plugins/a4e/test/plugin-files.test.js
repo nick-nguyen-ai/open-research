@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { checkDeployment } from "../lib/config.mjs";
 
 const plugin = (rel) => fileURLToPath(new URL(`../${rel}`, import.meta.url));
 const read = (rel) => readFileSync(plugin(rel), "utf8");
@@ -61,7 +62,9 @@ test("mcp/server.mjs imports only from inside the plugin folder", () => {
 test("deployment.json names platform_repo, platform_host and a non-empty reference_hosts list", () => {
   const d = JSON.parse(read("deployment.json"));
   assert.ok("platform_repo" in d);
-  assert.equal(d.platform_repo, null);
+  // Owner action 7: this repository is the platform. Tests and evaluation cases bring their own deployment.
+  assert.equal(d.platform_repo, "nick-nguyen-ai/open-research");
+  assert.deepEqual(checkDeployment(d, "deployment.json"), d);
   assert.equal(d.platform_host, "github.com");
   assert.ok(Array.isArray(d.reference_hosts) && d.reference_hosts.length > 0);
   assert.deepEqual(d.reference_hosts, ["api.crossref.org", "api.datacite.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]);

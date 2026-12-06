@@ -476,6 +476,14 @@ test("fraction: a total from 1900 to 2100 before a unit or count noun is no year
   assert.match(g.fix, /list 7 and 2000 among/);
 });
 
+test("fraction: a decade is no total, while a unit glued to a total is read", () => {
+  assertClean("3 of the 2010s papers were retracted.");
+  assertClean("Two of the 2010s' most cited papers used it.");
+  assertClean("3 of the 1990s releases slipped.");
+  assertFlags("7 of 10s were spent waiting.", "7 of 10");
+  assertFlags("7 of 2005s were spent waiting.", "7 of 2005");
+});
+
 test("fraction: run, stage, part and version are no labels, so a count after them is read", () => {
   assertFlags("Run 2 of 3 failed.", "2 of 3");
   assertFlags("Stage 1 of 5 is done.", "1 of 5");
@@ -513,18 +521,39 @@ test("fraction: a decimal is not a side of a phrase", () => {
 test("words: \"one of <n>\" is an idiom: the total is read as it would be alone", () => {
   assertClean("We route each ticket to one of six queues.");
   assertClean("The note comes in one of two forms.");
-  assertFlags("It failed on one of ten runs.", "ten runs");
+  assertFlags("It failed on one of twelve runs.", "twelve runs");
   assertFlags("It failed on one of 12 runs.", "12 runs");
+  // The total alone is "ten runs", exempt as "10 runs" is.
+  assertClean("It failed on one of ten runs.");
   // "one out of <n>" is a count, not the idiom.
   assertFlags("One out of ten runs failed.", "One out of ten");
 });
 
-test("words: a number word before a count noun or a unit is a quantity", () => {
-  assertFlags("We repeated the request on ten runs.", "ten runs");
-  assertFlags("Zero errors appeared.", "Zero errors");
+test("words: a number word before a unit, or above 10 before a count noun, is a quantity", () => {
+  assertFlags("We repeated the request on twelve runs.", "twelve runs");
+  assertFlags("Eleven errors appeared.", "Eleven errors");
   assertFlags("Twenty-one requests timed out.", "Twenty-one requests");
+  // "tokens" is a unit as well as a count noun: a unit wins, as it does for "5 tokens".
+  assertFlags("The reply used five tokens.", "five tokens");
   assertFlags("The cache saved three seconds per call.", "three seconds");
   assertFlags("Five percent of answers changed.", "Five percent");
+});
+
+test("words: a count of 10 or fewer before a count noun is exempt, as its digits are (owner decision 17)", () => {
+  for (const [words, digits] of [["We repeated the request on ten runs.", "We repeated the request on 10 runs."],
+    ["Two runs failed.", "2 runs failed."], ["Zero errors appeared.", "0 errors appeared."], ["We compared three files.", "We compared 3 files."]]) {
+    assertClean(words);
+    assertClean(digits);
+  }
+  // Above 10, both are read.
+  assertFlags("We compared eleven files.", "eleven files");
+  assertFlags("We compared 11 files.", "11 files");
+  // A count out of a total is still read, and so is a word before a unit.
+  assertFlags("Seven of ten runs failed.", "Seven of ten");
+  assertFlags("It took two seconds.", "two seconds");
+  assertFlags("Two percent of answers changed.", "Two percent");
+  // The Review fixture's "two left it out": "left" is no count noun, so the word is not read at all.
+  assertClean("Two left it out without comment.");
 });
 
 test("words: wording that is not a quantity is not read", () => {
@@ -538,7 +567,7 @@ test("words: wording that is not a quantity is not read", () => {
 
 test("words: a count in words is covered like a fraction: both numbers registered", () => {
   assertClean("Seven of ten runs failed [claim:r].", [result("r", [[7], [10]])]);
-  assertClean("It failed on ten runs [claim:r].", [result("r", [[10]])]);
+  assertClean("It failed on twelve runs [claim:r].", [result("r", [[12]])]);
   const f = assertFlags("Seven of ten runs failed [claim:r].", "Seven of ten", [result("r", [[7]])]);
   assert.match(f.message, /it is a count out of a total, written in words/);
   assert.match(f.message, /registers 7 and 10/);
@@ -558,6 +587,20 @@ test("words: an exempt section, inline code and a citing quotation exempt words 
   assertClean("## References\n\nSeven of ten runs failed.");
   assertClean("The flag was `seven of ten` here.");
   assertClean("The source says \"seven of ten runs failed\" [claim:src].", [citation("src", [[1]])]);
+});
+
+test("limit: after step or round, a count with no unit or count noun after it is not read", () => {
+  assertClean("In each round 300 queries ran.");
+  assertClean("At each step 7 of 10 failed.");
+  assertClean("At each step 7 of 10 queries failed.");
+  // Without the label, the same counts are read.
+  assertFlags("Each night we ran 300 queries.", "300");
+  assertFlags("In each round, 7 of 10 failed.", "7 of 10");
+});
+
+test("limit: a count noun used as a verb after a position is read as a count", () => {
+  assertFlags("Step 2 of 5 runs the linter.", "2 of 5");
+  assertFlags("Section 2 of 3 records the setup.", "2 of 3");
 });
 
 // ---- accepted limits, asserted so they stay documented --------------------------------------------------------

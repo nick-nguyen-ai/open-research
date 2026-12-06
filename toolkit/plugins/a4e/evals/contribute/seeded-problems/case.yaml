@@ -23,3 +23,4 @@ execution:
     EVAL_A4E_HANDLE: eval-author
     EVAL_A4E_GH: .eval-bin/gh
     EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+    EVAL_A4E_DEPLOYMENT: .eval-deployment.json

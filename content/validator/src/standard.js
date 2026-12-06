@@ -229,7 +229,7 @@ const name = (type, plural) => (Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[typ
 
 // The one message every skill and the script checks give for a type the standard does not have
 // (spec 6.1, "Available types"), for example "Technical reports are not available in version
-// 2026.12.11 of the A4E standard. Available type: Note." A known type is named in the plural; any
+// 2026.12.12 of the A4E standard. Available type: Note." A known type is named in the plural; any
 // other name is quoted as given ("The type "nosuch" is not available ..."). The list says
 // "Available type" for one and "Available types" for several.
 export function unavailableTypeMessage(standard, type) {

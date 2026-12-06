@@ -21108,7 +21108,8 @@ function wordPatterns(numbers, units) {
     },
     isWord: (s) => !/^\d/.test(s),
     // A unit may be glued to a digit total ("7 of 2000ms"): the phrase ends before it.
-    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}(?:${ends}|(?<=\d)(?=(?:${units})(?![\p{L}\p{N}_])))`, "giu"),
+    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}(?:${ends}|(?<=\d)(?!s(?![\p{L}\p{N}_])(?<=(?<!\p{N})(?:19|20)\d0s))(?=(?:${units})(?![\p{L}\p{N}_])))`, "giu"),
+    wordUnit: new RegExp(String.raw`^(?:${units})$`, "iu"),
     wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
   };
 }
@@ -21151,7 +21152,8 @@ function phraseTokensIn(masked, p) {
     const [raw, w, after] = m;
     const value = p.wordValue(w);
     if (value === 1 || WORDING_UNITS.has(lower(after)) || taken.some(([a, b]) => m.index < b && m.index + raw.length > a)) continue;
-    const kind = p.countNoun.test(` ${after}`) ? "count noun" : "unit";
+    const kind = p.wordUnit.test(after) ? "unit" : "count noun";
+    if (kind === "count noun" && value <= 10) continue;
     tokens.push(token(m.index, raw, value, null, `it is a number written as a word before the ${kind} "${after}"`, `${value} ${after}`, true));
   }
   return { tokens: tokens.sort((x, y) => x.index - y.index), taken };

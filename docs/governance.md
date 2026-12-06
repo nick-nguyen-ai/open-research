@@ -351,11 +351,13 @@ Skill evaluations measure agent behaviour on fixed cases, not real authors. The 
 
 C-S4 is an aid to evidence discipline, not a proof. Reviewers still check that no claim is stronger than its evidence (C-R4).
 
-It reads a number written as a word in two forms only. One is a word before a unit or count noun, such as "ten runs". The other is a count out of a total, such as "seven of ten". Any other number word passes: "errors fell from nine to two", "nine in ten" and "twice as fast" pass. The word "one" before a unit or count noun is read as wording ("one point"). So is "point" or "points" after a number word ("two points stand out").
+It reads a number written as a word in two forms only. One is a word before a unit or count noun, such as "three seconds" or "twelve runs". The other is a count out of a total, such as "seven of ten". Any other number word passes: "errors fell from nine to two", "nine in ten" and "twice as fast" pass. The word "one" before a unit or count noun is read as wording ("one point"). So is "point" or "points" after a number word ("two points stand out").
 
 A count out of a total is a fraction in digits too. "7 of 10" and "7 out of 10" need both numbers registered, as "7/10" does. It is not read after a label, as in "page 2 of 10", unless a count noun follows, or with a year on either side. A total before a count noun is no year: "7 of 2000 samples" needs both numbers. In "one of six queues" the word "one" is an idiom, so only the total is read, as "six queues" would be. "One out of ten" is still a count.
 
-A count in words is held to more than a count in digits: "ten runs" is flagged, and "10 runs" is not.
+After a label, a count with no unit or count noun after it passes: "In each round 300 queries ran" is not read. A count noun used as a verb is still read, so "Step 2 of 5 runs the linter" needs registering.
+
+A count in words is held to the same rule as a count in digits. "Two runs" passes like "2 runs", and "twelve runs" is flagged like "12 runs".
 
 A number written as inline code escapes the check.
 

@@ -15,10 +15,10 @@ test("marketplace.json parses and the plugin source path exists on disk", () => 
   assert.ok(existsSync(toolkit(`${entry.source}/.claude-plugin/plugin.json`)));
 });
 
-test("plugin.json pins version 2026.12.11 (the installer's pinning anchor)", () => {
+test("plugin.json pins version 2026.12.12 (the installer's pinning anchor)", () => {
   const pl = JSON.parse(readFileSync(toolkit("plugins/a4e/.claude-plugin/plugin.json"), "utf8"));
   assert.equal(pl.name, "a4e");
-  assert.equal(pl.version, "2026.12.11");
+  assert.equal(pl.version, "2026.12.12");
   assert.doesNotMatch(pl.description, /openresearch/i);
 });
 
