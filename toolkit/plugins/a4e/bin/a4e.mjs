@@ -70,7 +70,9 @@ usage:
   a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]
                                   create the work folder <project-dir>/.a4e/work/<id>/ with a4e.yaml,
                                   evidence/ and figures/, and add .a4e/ to the project's .gitignore
-                                  in a git repository; prints the folder; an id whose folder
+                                  in a git repository; prints the folder, then on stderr one
+                                  "a4e: note:" line saying whether it added .a4e/ to .gitignore,
+                                  found it there or found no repository; an id whose folder
                                   exists, or a type the standard does not have, exits 1
   a4e work snapshot <work-dir> --to <folder>
                                   copy the draft files (index.md, evidence/claims.yaml,
@@ -607,6 +609,13 @@ async function config(args, { stdout }, { home, exec }) {
 
 // work init <project-dir> --id <id> --type <type> [--paper-kind <kind>]: prints the new work folder. A refusal of
 // a well-formed request (the id exists, the type is not available) exits 1.
+// The note work init prints on stderr after it made the folder, by what happened to the project's .gitignore entry.
+export const GITIGNORE_NOTES = {
+  added: "added .a4e/ to the project's .gitignore, so commits leave the work folders out",
+  listed: ".a4e/ was already in the project's .gitignore, so it was not changed",
+  "no-repository": "the project is not in a git repository, so no .gitignore entry was needed"
+};
+
 async function work(args, { stdout, stderr }) {
   const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder>";
   const [verb, ...rest] = args;
@@ -617,9 +626,12 @@ async function work(args, { stdout, stderr }) {
   const standard = await loadPluginStandard(PLUGIN_DIR);
   const checks = await loadChecks(PLUGIN_DIR);
   try {
-    const dir = initWork({ projectDir: positionals[0], id: values["--id"], type: values["--type"], paperKind: values["--paper-kind"], standard });
-    // The project folder is the person's own: a path the scan flags is still used, and printed withheld.
+    let gitignore = null;
+    const dir = initWork({ projectDir: positionals[0], id: values["--id"], type: values["--type"], paperKind: values["--paper-kind"], standard, onGitignore: (state) => { gitignore = state; } });
+    // The project folder is the person's own: a path the scan flags is still used, and printed withheld. Stdout stays
+    // the one line callers read as the folder's path; what happened to the .gitignore entry is a note on stderr.
     stdout.write(`${withheldLines(dir, checks, standard.safety)}\n`);
+    stderr.write(`a4e: note: ${GITIGNORE_NOTES[gitignore]}\n`);
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;
