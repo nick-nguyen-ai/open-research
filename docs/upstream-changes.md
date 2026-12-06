@@ -1219,3 +1219,16 @@ The bundle is unchanged.
 **Porting steps:** copy the wording, the test and the regenerated bundle (`npm run bundle:checks`).
 
 **Check:** `governance-doc`, `record-schemas` and `rule-numbers` tests pass. `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Stage 2 review fixes: the skills agree with the new refusals and with the Tutorial's Work line
+**What and why:** follow-up to the three Stage 2 review fix entries above, so the skills do not contradict them. No change under `standard/`, so no release.
+- **Write.** `SKILL.md` and `references/drafting.md` say that a run with `dirty: true` gets no commit. Both now name a Tutorial's Tested on `Work:` line as the one exception, and `references/tutorial.md` states it: that line reports what the `run` command read, and a Tutorial's code is the copy under `evidence/code/`. The `Time:` sentence follows M5's wording.
+- **Implement.** `references/record-mode.md`: when `record` refuses the home folder's path in a run input field or `--method`, Implement never rewrites the field. It tells the person, and records the field again only as they give it, as their recollection. `references/clean-run.md`: a file `show` reports a safety finding for is not copied into `evidence/code/` until the person removes the value.
+- **`a4e --help`.** The `run` and `record` entries name the new home-path refusals.
+- **`evals/README.md`.** The `clean-run` paragraph names the `mkdir` and `cp` grants and the byte-copy dry run.
+
+**Contracts affected:** none (skill text, help text, README).
+**Files:** `toolkit/plugins/a4e/skills/write/{SKILL.md,references/drafting.md,references/tutorial.md}`, `toolkit/plugins/a4e/skills/implement/references/{record-mode.md,clean-run.md}`, `toolkit/plugins/a4e/bin/a4e.mjs`, `toolkit/plugins/a4e/evals/README.md`, `toolkit/plugins/a4e/test/{write-skill,implement-skill}.test.js`.
+**Porting steps:** copy the files.
+
+**Check:** `npm test` passes.

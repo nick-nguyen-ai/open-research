@@ -103,15 +103,17 @@ usage:
                                   changed outside the watch paths (not git-ignored, not in the
                                   environment) are listed, never copied; the paths it records are
                                   relative to the project; --work-dir is required; the id, run input,
-                                  command and watch paths are checked before the command runs, and
+                                  command and watch paths are checked before the command runs (the
+                                  path of your home folder in the command, the setup command or a
+                                  run input value refuses the run, exit 1), and
                                   a note (no run input, no lock file) is printed before it starts;
                                   exit 0 when the record is written, whatever the command's exit
                                   code: the line "recorded run ...: the command exited with code
                                   <n>" and observed.exit_code in the record say how the command
                                   ended, so a script reads those, not a4e's own exit status; 1 for
                                   a run id already used (also by another run that finished first:
-                                  its outputs stay where the command wrote them), a scan hit, an
-                                  output over 5 MB or a data file over 200 KB not declared synthetic,
+                                  its outputs stay where the command wrote them), a scan hit (an
+                                  output holding the home folder's path is one), an output over 5 MB or a data file over 200 KB not declared synthetic,
                                   or a command that exits 0 having written nothing (nothing is
                                   copied); 2 for a bad option or run input, or a command that cannot
                                   be started
@@ -122,7 +124,8 @@ usage:
                                   (recorded: after-the-fact) with the input file's fields as given;
                                   --work-dir is required; every output and the input file pass
                                   the safety scan before anything is written; a run id already
-                                  used, a scan hit, an output over 5 MB, or a data file over
+                                  used, a scan hit (the home folder's path in an input field or
+                                  --method is one), an output over 5 MB, or a data file over
                                   200 KB not declared synthetic exits 1 and nothing is copied
                                   (record a summary instead with --derived-from and --method);
                                   a bad option, input file or output name exits 2

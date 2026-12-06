@@ -149,7 +149,10 @@ test("the reference describes the record command as it behaves", () => {
     "The literal `unknown` is accepted only for `command`, `exit_code`, `code`, `runtime`, `started` and `ended`.",
     "A field not given is left out of the record.",
     "A run id already used in the work folder is refused (exit 1)",
-    "a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses"
+    "a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses",
+    // Stage 2 review I2: the home folder's path in the run input is refused; Implement never rewrites the field itself.
+    "`run input field command: the path of your home folder`",
+    "Never rewrite the field yourself, even a command found in a shell history file"
   ]) assert.ok(guide.includes(fact), `record-mode.md: ${fact}`);
   assert.ok(read(GUIDE).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> --from <input.yaml> --output <path>'));
 });
@@ -584,6 +587,7 @@ test("clean-run.md teaches the clean run as the run command behaves", () => {
     "Add `2>&1` only to a step whose expected output is the error message itself",
     "that output holds the home folder's path",
     "a field of `a4e-run.yaml` holds an absolute path in the home folder",
+    "Never copy a file that `show` reports a safety scan finding for",
     // M1: uv.lock is not a lock U3 reads.
     "check U3 does not read `uv sync`",
     "After this command the shell stays in the fresh folder. From here on, give every path in full",

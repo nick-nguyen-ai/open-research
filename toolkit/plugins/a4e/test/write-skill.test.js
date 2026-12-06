@@ -821,6 +821,10 @@ test("stage 2 review I3: tutorial.md expects dirty: true from a clean run made i
     "A lock file the record names under `a4e-clean-runs/` is the copy of the one under `evidence/code/`",
     "(`results/other-01/a4e-clean-runs/<id>/other-01/out/step-2.txt` for a clean run that `a4e:implement` made)"
   ]) assert.ok(text.includes(phrase), phrase);
+  // The Work line is the one stated exception to the code-version rules, in all three files that hold them.
+  assert.ok(text.includes("This line is the one exception to the code-version rules of `SKILL.md` and `references/drafting.md`"));
+  assert.ok(flat(read("skills/write/references/drafting.md")).includes("A Tutorial's Tested on `Work:` line is the one exception: `references/tutorial.md` says how it names the commit of a clean run."));
+  assert.ok(flat(read(SKILL)).includes("(a Tutorial's Tested on line is the exception `references/tutorial.md` gives)"));
   // Write never advises a run from committed code, which the clean-run recipe cannot give.
   assert.doesNotMatch(text, /from committed code|let a reader rebuild/);
   assert.doesNotMatch(text, /`results\/other-01\/out\//, "no output path a recipe run never gives");
