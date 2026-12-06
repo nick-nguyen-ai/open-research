@@ -20946,8 +20946,11 @@ var places = (n) => `${n} decimal place${n === 1 ? "" : "s"}`;
 var clip = (s) => s.length > 40 ? `${s.slice(0, 40)}...` : s;
 var listOf = (items) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 var csvNumber = (raw) => CSV_NUMBER_RE.test(String(raw).trim()) ? Number(String(raw).trim()) : null;
-var cellNumber = (cell) => CELL_NUMBER_RE.test(cell) ? Number(cell.replace(/,/g, "").replace(/%$/, "").replace(/−/g, "-")) : null;
 var nameIn = (cell) => cell.trim().replace(/^(\*\*|__|\*|_)(.+)\1$/, "$2").trim();
+var cellNumber = (cell) => {
+  const text = nameIn(cell);
+  return CELL_NUMBER_RE.test(text) ? Number(text.replace(/,/g, "").replace(/%$/, "").replace(/−/g, "-")) : null;
+};
 var hasDigit = (cell) => /\d/.test(cell ?? "");
 var roundingOf = (claim) => Number.isInteger(claim.rounding) && claim.rounding >= 0 ? claim.rounding : 0;
 function evidenceOf(c) {

@@ -123,9 +123,12 @@ const places = (n) => `${n} decimal place${n === 1 ? "" : "s"}`;
 const clip = (s) => (s.length > 40 ? `${s.slice(0, 40)}...` : s);
 const listOf = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 const csvNumber = (raw) => (CSV_NUMBER_RE.test(String(raw).trim()) ? Number(String(raw).trim()) : null);
-const cellNumber = (cell) => (CELL_NUMBER_RE.test(cell) ? Number(cell.replace(/,/g, "").replace(/%$/, "").replace(/−/g, "-")) : null);
-// The text of a table cell that names a row or a column: emphasis around it is not part of the name.
+// The text of a table cell: emphasis around it (a bolded best row) is not part of the name or number.
 const nameIn = (cell) => cell.trim().replace(/^(\*\*|__|\*|_)(.+)\1$/, "$2").trim();
+const cellNumber = (cell) => {
+  const text = nameIn(cell);
+  return CELL_NUMBER_RE.test(text) ? Number(text.replace(/,/g, "").replace(/%$/, "").replace(/−/g, "-")) : null;
+};
 const hasDigit = (cell) => /\d/.test(cell ?? "");
 const roundingOf = (claim) => (Number.isInteger(claim.rounding) && claim.rounding >= 0 ? claim.rounding : 0);
 

@@ -547,6 +547,10 @@ test("a keyed table claim passes when every cell matches its row and column", ()
   withDir({ body: costTable(HONEST), claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
     assert.deepEqual(run(dir), { findings: [], notices: [] });
   });
+  // A bolded cell or key is the same number or name.
+  withDir({ body: costTable([["**baseline**", "**0.42**", "1.50"], HONEST[1]]), claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    assert.deepEqual(run(dir).findings, []);
+  });
   // Rows in another order than the CSV's, and a CSV written with CRLF, still match by key.
   withDir({ body: costTable([HONEST[1], HONEST[0]]), claims: [costClaim()], files: { "results/cost-01/cost.csv": COST_CSV.replace(/\n/g, "\r\n") }, runs: costRun }, (dir) => {
     assert.deepEqual(run(dir).findings, []);
