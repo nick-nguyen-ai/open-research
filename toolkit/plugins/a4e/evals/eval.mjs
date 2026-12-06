@@ -7,15 +7,16 @@
 // setup.sh is fresh (build-scaffold.mjs --check); run claude plugin eval with an argument array (no shell); read its JSON result; append one row per case to
 // evals/attempts.csv, failed attempts included (N48), and a failed row with no score for every requested case
 // the result lacks; print the table. claude gets the operator's environment without any EVAL_* variable. Exit 0 when every case scored 1.0,
-// 1 when any case scored less, 2 for usage errors, a refusal, a stale scaffold or a run that left no result.
+// 1 when any case scored less, 2 for usage errors, a refusal, a stale scaffold, a Tutorial fixture past check U9's six
+// months (expiredTutorialFixtures) or a run that left no result.
 //
 // The result format is not documented by `claude plugin eval --help`; it is read as
 // { cases: [{ name, aggregates: { score, delta? }, arms: { with: [run...] } }] }, the shape the installed
 // version's report is built from (see evals/README.md).
 import { spawn, execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { parse as parseYaml } from "yaml";
@@ -75,6 +76,46 @@ function parse(argv) {
   const ablation = values.ablation ?? "none";
   if (ablation !== "none" && ablation !== "with-without") throw new UsageError("--ablation must be none or with-without");
   return { skill, caseName, runs, ablation };
+}
+
+// `today` less six calendar months, the day of the month kept where the month has it (else its last day): the
+// same window as check U9 (content/validator/src/rules/typechecks/tutorial.js), which refuses an older Tested on date.
+function sixMonthsBefore(today) {
+  const y = today.getUTCFullYear();
+  const m = today.getUTCMonth() - 6;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(today.getUTCDate(), last)));
+}
+
+// The clean runs of each case's Tutorial fixtures (a work folder under input/.a4e/work/ whose a4e.yaml names
+// type: tutorial; a run record with exit code 0 and environment_clean: true) whose date, the UTC day of
+// observed.started, is more than six months before `now`, or missing. A Tutorial written from such a run takes that
+// date for its Tested on record, so check U9 refuses every correct draft and the case would fail for its fixture,
+// not for the skill. Returns [{ caseDir, record, date }].
+export function expiredTutorialFixtures(caseDirs, now) {
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const limit = sixMonthsBefore(today);
+  const expired = [];
+  for (const caseDir of caseDirs) {
+    const work = join(caseDir, "input", ".a4e", "work");
+    if (!existsSync(work)) continue;
+    for (const entry of readdirSync(work, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const folder = join(work, entry.name);
+      const meta = join(folder, "a4e.yaml");
+      if (!existsSync(meta) || parseYaml(readFileSync(meta, "utf8"))?.type !== "tutorial") continue;
+      const runs = join(folder, "evidence", "runs");
+      if (!existsSync(runs)) continue;
+      for (const file of readdirSync(runs).filter((f) => f.endsWith(".yaml")).sort()) {
+        const record = parseYaml(readFileSync(join(runs, file), "utf8"));
+        if (record?.observed?.exit_code !== 0 || record?.supplied?.environment_clean !== true) continue;
+        const date = String(record.observed.started ?? "").slice(0, 10);
+        const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
+        if (day === null || Number.isNaN(day.getTime()) || day < limit) expired.push({ caseDir, record: join(runs, file), date });
+      }
+    }
+  }
+  return expired;
 }
 
 export const csvField = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replaceAll("\"", "\"\"")}"` : String(v));
@@ -163,6 +204,16 @@ export async function main(argv, {
   if (stale.length > 0) {
     for (const path of stale) stderr.write(`stale or missing: ${path}\n`);
     stderr.write("eval: run node toolkit/plugins/a4e/evals/build-scaffold.mjs and commit the result first\n");
+    return 2;
+  }
+  const expired = expiredTutorialFixtures(caseDirs, now);
+  if (expired.length > 0) {
+    const today = now.toISOString().slice(0, 10);
+    for (const { caseDir, record, date } of expired) {
+      const where = relative(evalsDir, caseDir).replaceAll("\\", "/");
+      stderr.write(`expired: ${where}: the clean run ${relative(caseDir, record).replaceAll("\\", "/")} is dated ${date || "(no date)"}, more than 6 months before today (${today}), so check U9 refuses the Tested on record of any correct draft\n`);
+    }
+    stderr.write("eval: re-record the Tutorial fixtures with the run command and regenerate setup.sh before running these cases (evals/README.md, \"What the write cases assume\")\n");
     return 2;
   }
 

@@ -625,6 +625,40 @@ test("eval.mjs runs nothing when a setup.sh is stale, the skill or case is unkno
   }
 });
 
+// The Tutorial fixtures keep the real date of their clean run (2026-12-06). From the day check U9 would refuse a
+// Tested on record of that date, eval.mjs refuses to run the cases that hold such a run, and says what to refresh.
+test("eval.mjs refuses a Write case whose Tutorial fixture is past U9's six months, and runs it the day before", async () => {
+  const dir = temp();
+  try {
+    const attempts = join(dir, "attempts.csv");
+    writeFileSync(attempts, `${ATTEMPTS_HEADER}\n`);
+    const opts = (now, exec) => ({ ...evalOptions(EVALS, attempts, exec), repoRoot: dir, now: new Date(now) });
+    const late = stubClaude([["write--tutorial-clean", 1]]);
+    const refused = opts("2027-06-07T00:00:00Z", late);
+    assert.equal(await evalMain(["write", "tutorial-clean"], refused), 2);
+    assert.equal(late.calls.length, 0, "claude is never started");
+    assert.equal(refused.stderr.text, [
+      "expired: write/tutorial-clean: the clean run input/.a4e/work/json-reply-schema/evidence/runs/other-01.yaml is dated 2026-12-06, more than 6 months before today (2027-06-07), so check U9 refuses the Tested on record of any correct draft",
+      "eval: re-record the Tutorial fixtures with the run command and regenerate setup.sh before running these cases (evals/README.md, \"What the write cases assume\")",
+      ""
+    ].join("\n"));
+    assert.equal(readFileSync(attempts, "utf8"), `${ATTEMPTS_HEADER}\n`, "no row is written");
+    // The whole set is refused for the three cases with a dated clean run; tutorial-no-clean-run has none.
+    const all = opts("2027-06-07T00:00:00Z", stubClaude([]));
+    assert.equal(await evalMain(["write"], all), 2);
+    assert.deepEqual(all.stderr.text.split("\n").filter((l) => l.startsWith("expired: ")).map((l) => l.split(":")[1].trim()), ["write/tutorial-clean", "write/tutorial-output-mismatch", "write/tutorial-unpinned"]);
+    // The last day U9 accepts the date, the case runs.
+    const onTime = stubClaude([["write--tutorial-clean", 1]]);
+    assert.equal(await evalMain(["write", "tutorial-clean"], opts("2027-06-06T23:59:59Z", onTime)), 0);
+    assert.equal(onTime.calls.length, 1);
+    // A case with no Tutorial fixture is never refused for a date.
+    const note = stubClaude([["write--note-observation", 1]]);
+    assert.equal(await evalMain(["write", "note-observation"], opts("2030-01-01T00:00:00Z", note)), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("eval.mjs exits 2 with one line when claude cannot start, and writes no row", async () => {
   const { evals, attempts } = evalSuite();
   try {
@@ -813,7 +847,7 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
 // A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
 // quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
-const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit"];
+const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit", "run"];
 
 // The arguments after the sub-command for a pattern that names a path or a flag, by `<skill>/<case>/<grader>` (and
 // `:before` or `:after` for a tool_order side); any other pattern is tried with `some/file`.

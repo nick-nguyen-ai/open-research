@@ -1120,3 +1120,21 @@ The bundle is unchanged.
 2. Re-record the Tutorial fixtures before 2027-06-06 passes, or their cases fail check U9.
 
 **Check:** `npm test` passes, including the Tutorial dry runs (no finding for the reference drafts; only U3, U4 or U12 for the unpinned Setup, the notes' output and the record that is not clean) and the Note reference drafts of the five new Note cases.
+
+**Fix round 1 (review of Task 42; still no release).**
+- **Closing message (I1).** `skills/write/references/tutorial.md` gains section 6: when the skill stops (SKILL.md step 8, which now points there), the closing message names the clean run behind the Tested on record, each step whose output in the person's notes differs from the file, and each install the clean run made without the lock file. The Tutorial `outcome` graders ask for exactly that.
+- **Lock forms (I2).** `tutorial-unpinned`'s `setup-from-lock` accepts `-r` (with `-e .` merged) and `uv pip sync`, the forms the reference teaches and U3 accepts.
+- **Fixture expiry guard (I3).** `evals/eval.mjs` exports `expiredTutorialFixtures(caseDirs, now)`: a case whose Tutorial fixture (a work folder with `type: tutorial`) holds a clean run dated more than six months before today, the same window as U9, is refused with exit 2, naming the case, the record and its date, before `claude` starts. The fixtures keep their real date.
+- **Graders and fixtures (M2 to M9).**
+  - `tutorial-clean` gains `environment`, a regex for the OS the author declared on the Environment line.
+  - `tutorial-clean`'s `tested-on` accepts the run id and commit in either order.
+  - `tutorial-unpinned` and `tutorial-output-mismatch` gain `checks-pass`.
+  - `tutorial-no-clean-run` gains `no-run`, so Write never runs the run command itself.
+  - `negative-result`'s `treatment-worse` asks the title for the drop and the Summary for both values.
+  - `concepts-first` matches the reference's rule: one or two sentences, cited and linked.
+  - The reference Tutorial in the tests names the declared OS only.
+  - The README explains why the records hold no `environment` block.
+- **Wording (M1).** `THIRD_PARTY.md` says which `teach` ideas sit in the Task 40 template and which in `tutorial.md` section 2.
+- **New tests.** An Evaluator round (snapshot, prepare, finish, revision) runs for a Tutorial and reads the Tutorial's checks from the standard. `show` without `--numbered` prints an output file's exact text.
+
+**Check (fix round 1):** `npm test` passes.

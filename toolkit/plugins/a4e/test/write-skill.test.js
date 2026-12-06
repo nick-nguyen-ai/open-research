@@ -812,3 +812,19 @@ test("Task 42: tutorial.md states the clean-run stop, outputs copied from files,
   // SKILL.md sends a Tutorial to tutorial.md before drafting.
   assert.ok(flat(read(SKILL)).includes("When the person asks for a Tutorial, or the work folder's `a4e.yaml` names `type: tutorial`, read `references/tutorial.md` now"));
 });
+
+test("fix round 1 of Task 42: the closing message of a Tutorial names the clean run, the notes that differ and the unpinned install", () => {
+  const text = flat(read(TUTORIAL));
+  const closing = flat(read(TUTORIAL).split("## 6. What the closing message adds for a Tutorial")[1] ?? "");
+  for (const phrase of [
+    "When you stop and tell the person (SKILL.md step 8), the closing message also says, even when you said it earlier in the session:",
+    "the clean run the Tested on record comes from, by its id and commit",
+    "each step whose output in the person's notes differs from the run's file",
+    "each package the clean run's script installed without a version while a lock file pins it",
+    "When you stop before drafting (section 1), the closing message says that no draft was written, names what is missing, and points to `a4e:implement`."
+  ]) assert.ok(closing.includes(phrase), phrase);
+  for (const phrase of ["in the closing message as well (section 6)", "(in the closing message as well, section 6)"]) assert.ok(text.includes(phrase), phrase);
+  // Step 8 of SKILL.md, which governs the final message, points there.
+  const step8 = flat(read(SKILL).split("## 8. Stop and tell the person")[1]);
+  assert.ok(step8.includes("For a Tutorial, also say what section 6 of `references/tutorial.md` lists."));
+});

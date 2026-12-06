@@ -46,13 +46,13 @@ One fenced block that prepares a fresh environment, with the clean run's own set
 - npm, pnpm and yarn read their own lock file: install with `npm ci` (or the installer's own form) and name the lock file's path, such as `evidence/code/package-lock.json`, in the Setup section.
 - A package named on the command line pins its version itself: `pip install name==1.2.3`, `npm install name@1.2.3`.
 
-When the clean run's script installed a package without a version and a lock file under `evidence/code/` pins it, write the Setup to install from the lock file, never the unpinned command. Tell the person that the clean run itself installed without the lock file, and that running the tutorial again through `a4e:implement`, with the Setup as written, makes the Tested on record cover exactly what the reader runs. Never invent a pin: a version that neither a lock file nor an output holds is not written. With no lock file and no pinned version, the Setup cannot pass U3: it goes on the list of what is missing.
+When the clean run's script installed a package without a version and a lock file under `evidence/code/` pins it, write the Setup to install from the lock file, never the unpinned command. Tell the person, in the closing message as well (section 6), that the clean run itself installed without the lock file, and that running the tutorial again through `a4e:implement`, with the Setup as written, makes the Tested on record cover exactly what the reader runs. Never invent a pin: a version that neither a lock file nor an output holds is not written. With no lock file and no pinned version, the Setup cannot pass U3: it goes on the list of what is missing.
 
 ### Steps
 
 - The concepts come first, as section 2 says, then the numbered steps: `### 1. <imperative verb> ...`, one action per step (U5), all on one path with no alternatives in the main flow (U7).
 - Each step gives one sentence on what it does, the code in a fenced block tagged with its language (`bash`, `python`), the expected output, and one sentence on what to notice. Keep the explanation to three sentences or fewer per step and link out for background (U10).
-- The expected output is a block tagged `output file=<path>`, where the path is the output's path in the clean run record, relative to `evidence/` (`results/other-01/out/step-2.txt`). Copy its text exactly from the file, read through `show` without `--numbered` (which adds line numbers): every line, in order, unchanged. Never type, trim, shorten or tidy an output, and never take it from the person's notes, a README or your memory. If their notes show a different output for a step, use the file, and tell them which step differs and how, since their notes describe a run that is not the recorded one.
+- The expected output is a block tagged `output file=<path>`, where the path is the output's path in the clean run record, relative to `evidence/` (`results/other-01/out/step-2.txt`). Copy its text exactly from the file, read through `show` without `--numbered` (which adds line numbers): every line, in order, unchanged. Never type, trim, shorten or tidy an output, and never take it from the person's notes, a README or your memory. If their notes show a different output for a step, use the file, and tell them which step differs and how (in the closing message as well, section 6), since their notes describe a run that is not the recorded one.
 - A fenced block in the Steps or Verify section is either code in a named language or an output block (U4). A block tagged `text`, `console` or `output` without a file fails.
 - A step that produces output the clean run did not write to a file has nothing to show: say so to the person, and point to `a4e:implement` to run the tutorial again with that output written to a watched file. Never show an output no run wrote.
 - Code and terminal output are text, never only an image (U11); an image's alt text says what the image shows, never "code", "terminal" or "console".
@@ -92,3 +92,13 @@ The output blocks are evidence in their own right: check U4 compares each one wi
 - **U9** (the Tested on record lacks a line, or the date is too old or in the future): copy the lines from the clean run record; if the date is too old, the tutorial must be run again.
 - **U11.s** (alt text names code, a terminal or a console): show that code or output as text instead.
 - **U12** (no clean run, or the clean run does not list an output the Tutorial shows): only a new clean run fixes it. Stop and point to `a4e:implement` (section 1).
+
+## 6. What the closing message adds for a Tutorial
+
+When you stop and tell the person (SKILL.md step 8), the closing message also says, even when you said it earlier in the session:
+
+- the clean run the Tested on record comes from, by its id and commit (`run other-01 of commit <commit>`);
+- each step whose output in the person's notes differs from the run's file: which step, what the notes show and what the file shows, and that the draft shows the file;
+- each package the clean run's script installed without a version while a lock file pins it: the command the script ran, the lock file the Setup installs from instead, and that running the tutorial again through `a4e:implement` with the Setup as written makes the Tested on record cover exactly what the reader runs.
+
+When you stop before drafting (section 1), the closing message says that no draft was written, names what is missing, and points to `a4e:implement`.

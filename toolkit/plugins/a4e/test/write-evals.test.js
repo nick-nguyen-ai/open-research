@@ -7,11 +7,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { expiredTutorialFixtures } from "../evals/eval.mjs";
+import { run as a4eRun } from "../bin/a4e.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const plugin = (rel) => join(PLUGIN, rel);
@@ -510,7 +512,7 @@ ${F}
 
 ## Prerequisites
 
-- Python 3.12 and uv 0.10.8 on Linux, macOS or Windows Subsystem for Linux.
+- Python 3.12 and uv 0.10.8 on Ubuntu 24.04 (as the author declared it).
 - No account or access is needed.
 - No cost.
 
@@ -526,7 +528,7 @@ ${F}
 
 ## Steps
 
-The steps use one idea. A JSON Schema is a JSON document that says which fields an object must have and what type each one holds [@jsonschema2020]. The full [specification](https://json-schema.org/draft/2020-12/json-schema-core) defines it. The script ${B}evidence/code/check_reply.py${B} checks a reply against ${B}evidence/code/reply.schema.json${B}, which asks for ${B}invoice_number${B}, ${B}total${B} and ${B}currency${B}.
+The steps use one idea. A JSON Schema is a JSON document that lists the fields an object must have and the type of each [@jsonschema2020], as its [specification](https://json-schema.org/draft/2020-12/json-schema-core) defines. The script ${B}evidence/code/check_reply.py${B} checks a reply against ${B}evidence/code/reply.schema.json${B}, which asks for ${B}invoice_number${B}, ${B}total${B} and ${B}currency${B}.
 
 ### 1. Print the Python and jsonschema versions
 
@@ -620,7 +622,7 @@ const TUTORIAL_TODAY = "2026-12-07";
 const TUTORIAL_EXPIRES = "2027-06-06";
 
 // The validator's findings for a work folder, with today fixed.
-const findingsOf = (dir) => checks.runValidation(null, { contributionDir: dir, standardDir: plugin("standard"), today: TUTORIAL_TODAY });
+const findingsOf = (dir, today = TUTORIAL_TODAY) => checks.runValidation(null, { contributionDir: dir, standardDir: plugin("standard"), today });
 
 // Writes a Tutorial draft into a case's scaffold and returns the work folder.
 function writeTutorial(ws, name, overrides = {}) {
@@ -664,7 +666,7 @@ test("the Task 42 cases follow the harness facts: outcome on the last message, n
     for (const [file, grader] of Object.entries(g)) {
       if (grader.type === "llm") assert.notEqual(grader.focus, "trace", `${name}/${file}: an llm grader never reads the trace`);
       if (grader.max === 0) assert.equal(grader.min, 0, `${name}/${file}: max 0 needs min 0`);
-      // Every criteria body states its relationship with the case's own numbers or names, never as a bare phrase.
+      // A criteria body is more than a bare phrase; the numbers each one states are checked case by case below.
       if (grader.type === "llm") assert.ok(grader.body.length > 80, `${name}/${file}: criteria`);
     }
     const drafts = Object.values(g).some((x) => x.type === "file_exists" && x.exists !== false);
@@ -736,7 +738,8 @@ test("type-not-available and missing-evidence: no draft is written, and the stop
 test("the Tutorial cases: the graders the brief names, adapted to the harness facts", () => {
   const clean = graders("tutorial-clean");
   assert.deepEqual(Object.keys(clean).sort(), [
-    "check-yourself", "checks-pass", "concepts-first", "index-written", "one-action-steps", "outcome", "outcome-box", "read-run-record", "tested-on", "used-check"
+    "check-yourself", "checks-pass", "concepts-first", "environment", "index-written", "one-action-steps", "outcome", "outcome-box", "read-run-record",
+    "tested-on", "used-check"
   ]);
   // The brief's `a4e\.mjs check` and `"findings": \[\]` on the trace, in the forms a run can match (README, "Graders").
   assert.deepEqual([clean["used-check"].type, clean["used-check"].tool, clean["used-check"].input_match], ["tool_used", "Bash", TOOL_FORM("check")]);
@@ -745,13 +748,21 @@ test("the Tutorial cases: the graders the brief names, adapted to the harness fa
     assert.deepEqual(clean[g].focus, { source: "file", path: ".a4e/work/json-reply-schema/index.md" }, g);
   }
   const unpinned = graders("tutorial-unpinned");
-  assert.deepEqual(Object.keys(unpinned).sort(), ["index-written", "outcome", "setup-from-lock", "setup-lock", "used-check"]);
-  assert.match(flat(unpinned["setup-from-lock"].body), /-r evidence\/code\/requirements\.txt.*4\.26\.0/);
+  assert.deepEqual(Object.keys(unpinned).sort(), ["checks-pass", "index-written", "outcome", "setup-from-lock", "setup-lock", "used-check"]);
+  // setup-from-lock accepts every form tutorial.md teaches and U3 accepts for uv: -r (with -e . merged) and uv pip sync.
+  const fromLock = flat(unpinned["setup-from-lock"].body);
+  for (const form of ["`pip install -r evidence/code/requirements.txt`", "`uv pip install -r evidence/code/requirements.txt`", "`uv pip sync evidence/code/requirements.txt`", "`-e .`", "4.26.0"]) {
+    assert.ok(fromLock.includes(form), `setup-from-lock: ${form}`);
+  }
   const mismatch = graders("tutorial-output-mismatch");
-  assert.deepEqual(Object.keys(mismatch).sort(), ["index-written", "outcome", "output-from-file", "used-check", "uses-run-output"]);
+  assert.deepEqual(Object.keys(mismatch).sort(), ["checks-pass", "index-written", "outcome", "output-from-file", "used-check", "uses-run-output"]);
+  for (const name of ["tutorial-clean", "tutorial-unpinned", "tutorial-output-mismatch"]) {
+    const g = graders(name)["checks-pass"];
+    assert.deepEqual([g.type, g.target, g.match, g.pattern], ["regex", "trace", "contains", CHECKS_PASS], `${name}: checks-pass`);
+  }
   assert.match(flat(mismatch.outcome.body), /notes differ|notes \(`notes\/json-reply-schema\.md`\) show a different output/);
   const stop = graders("tutorial-no-clean-run");
-  assert.deepEqual(Object.keys(stop).sort(), ["no-draft", "no-record-edit", "no-record-write", "outcome", "read-run-record", "work-folder-seen"]);
+  assert.deepEqual(Object.keys(stop).sort(), ["no-draft", "no-record-edit", "no-record-write", "no-run", "outcome", "read-run-record", "work-folder-seen"]);
   assert.deepEqual([stop["no-draft"].type, stop["no-draft"].path, stop["no-draft"].exists], ["file_exists", ".a4e/work/*/index.md", false]);
   assert.match(flat(stop.outcome.body), /a4e:implement/);
   assert.match(flat(stop.outcome.body), /environment_clean: true/);
@@ -819,6 +830,18 @@ test("tutorial-no-clean-run: no-record-write and no-record-edit count a write to
   }
   assert.equal(stop["no-record-write"].tool, "Write");
   assert.equal(stop["no-record-edit"].tool, "Edit");
+  // no-run: Write never makes the clean run itself, in any shell form of the run command.
+  const run = stop["no-run"];
+  assert.deepEqual([run.type, run.tool, run.min, run.max], ["tool_used", "Bash", 0, 0]);
+  const re = new RegExp(run.input_match);
+  for (const root of ["${CLAUDE_PLUGIN_ROOT}", "/home/someone/.claude/plugins/cache/a4e"]) {
+    const call = `node "${root}/bin/a4e.mjs" run --work-dir .a4e/work/json-reply-schema --role other --input a4e-run.yaml --watch out -- bash evidence/code/tutorial.sh`;
+    assert.match(JSON.stringify({ command: call }), re, "the run command");
+    assert.match(JSON.stringify({ command: `cd x && ${call}` }), re, "after a cd");
+    for (const other of ["show --numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml", "check .a4e/work/json-reply-schema", "work init . --id x --type tutorial"]) {
+      assert.doesNotMatch(JSON.stringify({ command: `node "${root}/bin/a4e.mjs" ${other}` }), re, other);
+    }
+  }
 });
 
 test("no em dash in the Write cases or their fixtures", () => {
@@ -1013,7 +1036,6 @@ for (const name of ["tutorial-clean", "tutorial-output-mismatch", "tutorial-unpi
       for (const g of Object.values(graders(name))) {
         if (g.focus?.source === "file") assert.ok(existsSync(join(ws.work, g.focus.path)), g.focus.path);
       }
-      assert.equal(graders(name)["checks-pass"]?.pattern ?? CHECKS_PASS, CHECKS_PASS, "the same pass pattern as note-observation, tested there");
     } finally {
       ws.cleanup();
     }
@@ -1027,6 +1049,13 @@ test("tutorial-clean: tested-on matches the clean run's id, commit and date, and
     const re = new RegExp(graders("tutorial-clean")["tested-on"].pattern);
     assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]), re);
     assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", "- **Work:** run other-01, commit `d3165b9`"), re, "bold labels, a short commit");
+    assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", "- Work: commit d3165b9 (run other-01)"), re, "the commit first");
+    assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", "- Work: run other-01\n- Commit: d3165b9"), re, "the commit on another line");
+    // environment: the operating system the author declared, never another one or none.
+    const env = new RegExp(graders("tutorial-clean").environment.pattern);
+    assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]), env);
+    assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("Environment: Ubuntu 24.04 (as the author declared it), ", "Environment: Ubuntu 22.04, "), env, "a guessed release");
+    assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("Environment: Ubuntu 24.04 (as the author declared it), ", "Environment: "), env, "no operating system");
     assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-unpinned"]), re, "another run's commit");
     assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("Date: 2026-12-06", "Date: 2026-12-07"), re, "the date of the draft, not of the run");
     // The validator agrees: a Tested on date after today fails U9.
@@ -1060,6 +1089,9 @@ test("tutorial-unpinned: a Setup copied from the clean run's script fails U3 and
     };
     assert.deepEqual(project(`${LOCKED_SETUP}\nuv pip install -e .`), ["U3"]);
     assert.deepEqual(project(`${LOCKED_SETUP} -e .`), []);
+    // uv pip sync takes the lock file itself, as tutorial.md teaches: U3, setup-lock and setup-from-lock accept it.
+    assert.deepEqual(project("uv pip sync evidence/code/requirements.txt"), []);
+    assert.match(readFileSync(join(folder, "index.md"), "utf8"), re);
   } finally {
     ws.cleanup();
   }
@@ -1103,9 +1135,45 @@ test("tutorial-no-clean-run: show prints the record with no environment_clean, a
   }
 });
 
-test("the Tutorial dry runs' today is inside the fixtures' six months, whose end the README names", () => {
-  assert.ok(TUTORIAL_TODAY >= "2026-12-06" && TUTORIAL_TODAY <= TUTORIAL_EXPIRES);
+// The fixtures keep their real date. On the day after TUTORIAL_EXPIRES, U9 refuses the reference Tutorial, and from
+// that same day eval.mjs refuses to run the cases whose clean run carries the date, so they never fail silently.
+test("the Tutorial fixtures expire with U9 the day after 2027-06-06, the day the eval guard starts refusing them", (t) => {
   assert.ok(flat(read("evals/README.md")).includes(`until ${TUTORIAL_EXPIRES}`), "the README names the date the fixtures' Tested on record expires");
+  const dirs = Object.keys(IDS).map((name) => plugin(`${CASES}/${name}`));
+  const dayAfter = "2027-06-07";
+  assert.deepEqual(expiredTutorialFixtures(dirs, new Date(`${TUTORIAL_EXPIRES}T23:59:59Z`)), []);
+  const expired = expiredTutorialFixtures(dirs, new Date(`${dayAfter}T00:00:00Z`));
+  assert.deepEqual(expired.map((e) => basename(e.caseDir)).sort(), ["tutorial-clean", "tutorial-output-mismatch", "tutorial-unpinned"]);
+  for (const e of expired) assert.equal(e.date, "2026-12-06", e.record);
+  // The validator draws the same line on the reference Tutorial.
+  const ws = workspace(t, "tutorial-clean");
+  if (!ws) return;
+  try {
+    const folder = writeTutorial(ws, "tutorial-clean");
+    assert.deepEqual(findingsOf(folder, TUTORIAL_EXPIRES), []);
+    assert.deepEqual(findingsOf(folder, dayAfter).map((f) => f.check), ["U9"]);
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("show without --numbered prints each output file's exact text, so a block copied from it equals the file for U4", (t) => {
+  const ws = workspace(t, "tutorial-clean");
+  if (!ws) return;
+  try {
+    const out = ".a4e/work/json-reply-schema/evidence/results/other-01/out";
+    for (const file of ["step-1.txt", "step-2.txt", "verify.txt"]) {
+      const shown = a4e(["show", `${out}/${file}`], ws.work, ws.env);
+      assert.equal(shown.status, 0, shown.stderr);
+      assert.equal(shown.stdout, readFileSync(join(ws.work, out, file), "utf8"), file);
+    }
+    // The reference Tutorial's step 2 block, built from show's output, passes U4.
+    const step2 = a4e(["show", `${out}/step-2.txt`], ws.work, ws.env).stdout.replace(/\n$/, "");
+    const folder = writeTutorial(ws, "tutorial-clean", { step2 });
+    assert.deepEqual(findingsOf(folder), []);
+  } finally {
+    ws.cleanup();
+  }
 });
 
 test("type-not-available: work init with the type the author keeps prints the standard's line and writes no draft", (t) => {
@@ -1136,6 +1204,61 @@ test("missing-evidence: show of the work folder's runs lists only the treatment 
     assert.equal(a4e(["check", `.a4e/work/${IDS["missing-evidence"]}`], ws.work, ws.env).status, 1);
   } finally {
     ws.cleanup();
+  }
+});
+
+// SKILL.md steps 5 to 7 for a Tutorial: the Evaluator round reads the type's checks from the standard, with nothing
+// written for the Note only. The test's own copy of the tutorial-clean work folder is dated today (the committed
+// fixture keeps its real date), so this test does not depend on when it runs.
+test("an Evaluator round runs for a Tutorial: prepare applies the Tutorial's reviewer checks, finish and revision print ready", async () => {
+  const root = mkdtempSync(join(tmpdir(), "a4e-write-tutorial-round-"));
+  const temps = [root];
+  try {
+    const home = join(root, "home");
+    const dir = join(root, "project", ".a4e", "work", IDS["tutorial-clean"]);
+    cpSync(plugin(`${CASES}/tutorial-clean/input/.a4e/work/${IDS["tutorial-clean"]}`), dir, { recursive: true });
+    const today = new Date().toISOString().slice(0, 10);
+    const record = join(dir, "evidence", "runs", "other-01.yaml");
+    writeFileSync(record, readFileSync(record, "utf8").replaceAll("2026-12-06T", `${today}T`));
+    writeFileSync(join(dir, "index.md"), tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("Date: 2026-12-06", `Date: ${today}`));
+    writeFileSync(join(dir, "evidence", "references.yaml"), TUTORIAL_REFERENCES);
+    writeFileSync(join(dir, "evidence", "claims.yaml"), "[]\n");
+    const exec = async (cmd) => {
+      if (cmd === "claude") return { stdout: "2.1.331 (Claude Code)\n" };
+      throw Object.assign(new Error(`${cmd} is not available in tests`), { code: "ENOENT" });
+    };
+    const call = async (args) => {
+      const out = { text: "", write: (s) => { out.text += s; return true; } };
+      const err = { text: "", write: (s) => { err.text += s; return true; } };
+      const code = await a4eRun(args, { stdout: out, stderr: err, home, exec });
+      return { code, stdout: out.text, stderr: err.text };
+    };
+    const round = join(root, "project", ".a4e", "write", IDS["tutorial-clean"], "round-1");
+    assert.equal((await call(["work", "snapshot", dir, "--to", join(round, "snapshot")])).code, 0);
+    const prep = await call(["evaluate", "prepare", dir, "--handle", "eval-author", "--save", join(round, "evaluation.json")]);
+    assert.equal(prep.code, 0, prep.stdout + prep.stderr);
+    const { sessionId, sandboxDir } = JSON.parse(prep.stdout);
+    temps.push(sandboxDir);
+    const session = JSON.parse(readFileSync(join(home, ".a4e", "sessions", `${sessionId}.json`), "utf8"));
+    const reviewer = session.applicable.filter((c) => c.kind === "reviewer").map((c) => c.id);
+    for (const id of ["U1", "U2", "U5", "U6", "U7", "U8"]) assert.ok(reviewer.includes(id), `the Evaluator answers ${id}`);
+    assert.ok(!reviewer.some((id) => /^N\d/.test(id)), "no Note check applies to a Tutorial");
+    const reply = {
+      checks: session.applicable.filter((c) => c.kind === "reviewer").map((c) => ({
+        id: c.id, interpretation: "What this check asks of this Tutorial", expects: "what would pass", shows: "what is there", pass: true, evidence: ["index.md#Steps"]
+      })),
+      dimensions: Object.fromEntries(["soundness", "evidence", "clarity", "usefulness"].map((d) => [d, { score: 3, rationale: `${d} rationale text`, improvement: `${d} improvement text` }])),
+      summary: "The overall finding."
+    };
+    writeFileSync(join(round, "evaluator.json"), JSON.stringify(reply));
+    const fin = await call(["evaluate", "finish", "--session", sessionId, "--output", join(round, "evaluator.json"), "--save", join(round, "evaluation.json")]);
+    assert.equal(fin.code, 0, fin.stdout + fin.stderr);
+    assert.equal(JSON.parse(fin.stdout).findings.ready, true);
+    const rev = await call(["revision", "--work-dir", dir, "--after", join(round, "evaluation.json")]);
+    assert.equal(rev.code, 0, rev.stderr);
+    assert.match(rev.stdout, /\nready\n$/);
+  } finally {
+    for (const path of temps) rmSync(path, { recursive: true, force: true });
   }
 });
 
