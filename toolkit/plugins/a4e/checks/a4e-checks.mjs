@@ -21171,6 +21171,7 @@ var EXEMPTIONS = [
   { id: "suffix", text: "A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit." },
   { id: "version", text: "A version with a v prefix or two or more dots is not a number token: v2.1.0, 3.12.1. Nor are digits joined to letters, such as the commit 0e9b8fb9 or the line reference L217." },
   { id: "list-numbering", text: "The number that starts a numbered list item." },
+  { id: "heading-numbering", text: "The number that starts a numbered heading, before a full stop or a closing parenthesis, as each step heading of a Tutorial starts: 11. Check the output." },
   { id: "citation-number", text: "A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
@@ -21179,6 +21180,7 @@ var EXEMPTIONS = [
   { id: "quotation", text: "A number inside quotation marks, or in a block quote, that carries the marker of a citation claim." }
 ];
 var MARKER_RE2 = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
+var HEADING_NUMBER_RE = /^(\d+)[.)][ \t]/;
 var BARE_URL_RE = /\b(?:https?|ftp):\/\/[^\s<>()]+/g;
 var escapeRe2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe2).join("|");
@@ -21459,7 +21461,10 @@ function checkContribution2(c, standardPatterns, findings) {
       }
     };
     if (unit.kind !== "table") {
-      checkText2(unit.text, unit.line + offset, cites ? quotedSpans(unit.text) : []);
+      const spans = cites ? quotedSpans(unit.text) : [];
+      const numbering = unit.kind === "heading" ? HEADING_NUMBER_RE.exec(unit.text) : null;
+      if (numbering) spans.push([0, numbering[1].length]);
+      checkText2(unit.text, unit.line + offset, spans);
       continue;
     }
     const rowLines2 = [];

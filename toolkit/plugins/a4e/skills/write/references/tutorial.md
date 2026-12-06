@@ -94,7 +94,7 @@ One to three links to what the reader can do next with the outcome.
 The output blocks are evidence in their own right: check U4 compares each one with its file, so they need no entry in `evidence/claims.yaml`. The rest of `SKILL.md` and `references/drafting.md` still holds for the prose:
 
 - A measured result written in the prose (a time, a rate, a count from a run) is a registered value, as in a Note. Most Tutorials state none; then `evidence/claims.yaml` holds an empty list, `[]`.
-- Check C-S4 reads numbers in the prose of every section except Prerequisites, Tested on and the Outcome box's `Time:` line. A literal value the reader types or sees, such as a field's value in a sample reply, is not a measured result: write it as inline code (`"120.50"`). Never use inline code to hide a measured result.
+- Check C-S4 reads numbers in the prose of every section except Prerequisites, Tested on and the Outcome box's `Time:` line. The number that starts a step heading (`### 11. Check the output`) is its position, not a measured number, so a Tutorial may have more than ten steps in the template's heading form. A literal value the reader types or sees, such as a field's value in a sample reply, is not a measured result: write it as inline code (`"120.50"`). Never use inline code to hide a measured result.
 - Version numbers in prose follow the tool's name (`Python 3.12`), and the tools in the frontmatter count as names.
 
 ## 5. What `check` reports for a Tutorial, and the honest fix

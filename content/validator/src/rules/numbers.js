@@ -58,6 +58,7 @@ export const EXEMPTIONS = [
   { id: "suffix", text: "A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit." },
   { id: "version", text: "A version with a v prefix or two or more dots is not a number token: v2.1.0, 3.12.1. Nor are digits joined to letters, such as the commit 0e9b8fb9 or the line reference L217." },
   { id: "list-numbering", text: "The number that starts a numbered list item." },
+  { id: "heading-numbering", text: "The number that starts a numbered heading, before a full stop or a closing parenthesis, as each step heading of a Tutorial starts: 11. Check the output." },
   { id: "citation-number", text: "A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
@@ -67,6 +68,8 @@ export const EXEMPTIONS = [
 ];
 
 const MARKER_RE = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
+// The number that starts a numbered heading: digits, then a full stop or a closing parenthesis, then a space.
+const HEADING_NUMBER_RE = /^(\d+)[.)][ \t]/;
 const BARE_URL_RE = /\b(?:https?|ftp):\/\/[^\s<>()]+/g;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
@@ -406,7 +409,12 @@ function checkContribution(c, standardPatterns, findings) {
     };
 
     if (unit.kind !== "table") {
-      checkText(unit.text, unit.line + offset, cites ? quotedSpans(unit.text) : []);
+      const spans = cites ? quotedSpans(unit.text) : [];
+      // A heading's own number ("11. Fingerprint the work folder") is its position, as a list item's is; a number
+      // later in the heading is still read.
+      const numbering = unit.kind === "heading" ? HEADING_NUMBER_RE.exec(unit.text) : null;
+      if (numbering) spans.push([0, numbering[1].length]);
+      checkText(unit.text, unit.line + offset, spans);
       continue;
     }
     // A table: each cell on its own source line, the header row included, exempt columns skipped.

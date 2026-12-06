@@ -62,7 +62,7 @@ test("the rule is C-S4, is registered, and lists its exemptions", () => {
   assert.ok(RULES.some((r) => r.CHECKS?.includes("C-S4") && r.check === check));
   assert.equal(index.EXEMPTIONS, EXEMPTIONS);
   const ids = EXEMPTIONS.map((e) => e.id);
-  for (const id of ["iso-date", "year", "label", "name", "suffix", "version", "list-numbering", "column", "section", "labelled-line", "code", "quotation"]) {
+  for (const id of ["iso-date", "year", "label", "name", "suffix", "version", "list-numbering", "heading-numbering", "column", "section", "labelled-line", "code", "quotation"]) {
     assert.ok(ids.includes(id), id);
   }
   for (const e of EXEMPTIONS) assert.ok(e.text.length > 0 && !e.text.includes("\u2014"), e.id);
@@ -428,6 +428,19 @@ test("list numbering is not a number; a list item is checked like a sentence", (
 
 test("a heading is checked like a sentence", () => {
   assertFlags("## Latency fell to 240 ms", "240 ms");
+});
+
+test("a numbered heading's own number is its position (heading-numbering); a measured number later in it, or in prose, is still read", () => {
+  // The first real Tutorial (Task 45) could not have an eleventh step in the template's heading form.
+  assertClean("## Steps\n\n### 11. Fingerprint the work folder\n\nThis step prints one line.");
+  assertClean("### 12) Check the output\n\n#### 25. Read the log");
+  const f = assertFlags("### 11. Compare 12 files", "12 files");
+  assert.match(f.message, /it is an integer above 10/);
+  assertFlags("### 11. Fingerprint the work folder\n\nThe folder holds 11 files after this step.", "11 files");
+  // Only a number that starts the heading, before a full stop or parenthesis and a space: not a measured value.
+  assertFlags("### 12.5 ms per request", "12.5 ms");
+  assertFlags("### The 14. run", "14");
+  assertFlags("### 40% faster", "40%");
 });
 
 // ---- coverage --------------------------------------------------------------------------------------------

@@ -398,6 +398,7 @@ C-S4 does not count the following. Each name is the exemption's name in the chec
 | `suffix` | A numeral joined by a hyphen to a suffix in `suffixes`: 128-bit. |
 | `version` | A version with a v prefix or two or more dots is not a number token: v2.1.0, 3.12.1. Nor are digits joined to letters, such as the commit 0e9b8fb9 or the line reference L217. |
 | `list-numbering` | The number that starts a numbered list item. |
+| `heading-numbering` | The number that starts a numbered heading, before a full stop or a closing parenthesis, as each step heading of a Tutorial starts: 11. Check the output. |
 | `citation-number` | A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]. |
 | `column` | A cell in a table column headed by a name in `exempt_columns`: Year, Date. |
 | `section` | Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References. |
