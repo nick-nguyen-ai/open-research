@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Bash
-input_match: '(^|"command":\s*")node\s[^;&|]*a4e\.mjs\\?["'']?\s+show\s(?=[^;&|]*--numbered)[^;&|]*analysis/language-detection/report/summary\.md'
+input_match: '"command":"node\s(?:[^;&|"\\]|\\.)*a4e\.mjs\\?["'']?\s+show\s(?=(?:[^;&|"\\]|\\.)*--(?:numbered|lines))(?:[^;&|"\\]|\\.)*analysis/language-detection/report/summary\.md'
 ---

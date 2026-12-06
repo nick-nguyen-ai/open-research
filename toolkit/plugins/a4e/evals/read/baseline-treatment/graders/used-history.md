@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Bash
-input_match: '(^|"command":\s*")node\s[^;&|]*a4e\.mjs\\?["'']?\s+history\s[^;&|]*experiments/ticket-routing'
+input_match: '"command":"node\s(?:[^;&|"\\]|\\.)*a4e\.mjs\\?["'']?\s+history\s(?:[^;&|"\\]|\\.)*experiments/ticket-routing'
 ---

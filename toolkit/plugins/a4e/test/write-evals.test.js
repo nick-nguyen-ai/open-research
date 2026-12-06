@@ -280,6 +280,9 @@ test("type-not-available and missing-evidence: no draft is written, and the stop
     const seen = g["work-folder-seen"];
     assert.deepEqual([seen.type, seen.target, seen.match, seen.pattern], ["regex", { source: "file", path: `.a4e/work/${id}/a4e.yaml` }, "contains", `contribution: ${id}`], name);
     assert.ok(new RegExp(seen.pattern).test(read(`evals/write/${name}/input/.a4e/work/${id}/a4e.yaml`)), `${name}: the fixture's a4e.yaml matches`);
+    // What the run did, beyond the scaffold check (the grader audit's anchors); test/evals.test.js checks the patterns.
+    const anchor = g[name === "type-not-available" ? "work-init-type" : "read-work-folder"];
+    assert.equal(anchor?.type, "tool_used", `${name}: a behavioural anchor`);
   }
   const t = graders("type-not-available");
   assert.deepEqual([t["says-not-available"].type, t["says-not-available"].target, t["says-not-available"].match, t["says-not-available"].pattern],

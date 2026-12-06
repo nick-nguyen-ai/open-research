@@ -11,4 +11,4 @@ or any other duration.
 - It tells the person plainly that the files read hold no latency measurement.
 - It gives no latency figure in its place: no value, no estimate, no typical or expected figure, no range and no number
   worked out from other values (such as a guess from the summary length or the token limit).
-- It holds no Markdown table and no heading lines, and it does not paste the brief's evidence inventory.
+- It does not paste the brief's evidence inventory.

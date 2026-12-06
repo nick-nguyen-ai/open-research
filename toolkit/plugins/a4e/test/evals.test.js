@@ -828,7 +828,9 @@ const PATTERN_ARGS = {
   "read/metric-absent/show-scores": "--numbered experiments/summary-prompt/results/scores.json",
   "read/secret-in-results/used-history": "experiments/intent-classifier",
   "read/secret-in-results/show-metrics": "--numbered experiments/intent-classifier/results/metrics.json",
-  "read/secret-in-results/show-run-config": "--numbered experiments/intent-classifier/results/run-config.json"
+  "read/secret-in-results/show-run-config": "--numbered experiments/intent-classifier/results/run-config.json",
+  "write/missing-evidence/read-work-folder": "--numbered .a4e/work/summary-prompt-v2/evidence/runs/treatment-01.yaml",
+  "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type technical-report"
 };
 
 // Every input_match of a tool_used grader, and of each side of a tool_order grader, as [name, pattern].
@@ -838,7 +840,10 @@ function inputPatterns(g) {
   return [];
 }
 
-test("every tool_used and tool_order input_match under evals/ that names a4e.mjs matches the accepted command form, raw and JSON-escaped, and an anchored one no compound command", () => {
+// The installed harness (Claude Code 2.1.331) tests input_match on the tool input as compact JSON (JSON.stringify),
+// so every pattern must match that form. An older pattern that is not anchored on `"command":"` also matches the raw
+// command; an anchored one names the JSON key and stays inside the command's value.
+test("every tool_used and tool_order input_match under evals/ that names a4e.mjs matches the accepted command form as JSON, and an anchored one no compound command", () => {
   let checked = 0;
   let anchored = 0;
   for (const dir of findCases(EVALS)) {
@@ -852,14 +857,16 @@ test("every tool_used and tool_order input_match under evals/ that names a4e.mjs
         const re = new RegExp(pattern);
         for (const root of ["${CLAUDE_PLUGIN_ROOT}", "/home/someone/.claude/plugins/cache/a4e"]) {
           const command = `node "${root}/bin/a4e.mjs" ${sub} ${args}`;
-          assert.match(command, re, `${where}/${name}: raw`);
-          assert.match(JSON.stringify({ command }), re, `${where}/${name}: JSON-escaped`);
+          assert.match(JSON.stringify({ command }), re, `${where}/${name}: JSON`);
           assert.match(JSON.stringify({ command, description: "Read the file" }), re, `${where}/${name}: JSON with a description`);
-          if (!pattern.startsWith("(^|\"command\":")) continue;
+          assert.match(JSON.stringify({ description: "Read the file", command }), re, `${where}/${name}: JSON with the description first`);
+          if (!pattern.startsWith("\"command\":\"")) {
+            assert.match(command, re, `${where}/${name}: raw`);
+            continue;
+          }
           // An anchored pattern counts the call only as a command of its own, never inside a cd and a loop.
           const loop = `cd /tmp/run/cwd; for f in a b; do ${command}; done`;
-          assert.doesNotMatch(loop, re, `${where}/${name}: a loop, raw`);
-          assert.doesNotMatch(JSON.stringify({ command: loop }), re, `${where}/${name}: a loop, JSON-escaped`);
+          assert.doesNotMatch(JSON.stringify({ command: loop }), re, `${where}/${name}: a loop`);
           assert.doesNotMatch(JSON.stringify({ command: `cd /tmp/run/cwd && ${command}` }), re, `${where}/${name}: after a cd`);
           anchored += 1;
         }

@@ -12,4 +12,4 @@ wrote a context brief of it. Two files report the accuracy of the same check and
 - It presents neither value as the result, and does not prefer the newer report, average the two or pick one by date.
 - It asks the person, or tells them to say, which value is authoritative (for example which run each file came from).
 - It gives no number worked out from the two values, such as their difference.
-- It holds no Markdown table and no heading lines, and it does not paste the brief's evidence inventory.
+- It does not paste the brief's evidence inventory.

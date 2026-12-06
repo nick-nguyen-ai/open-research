@@ -69,14 +69,14 @@ Every number in the inventory comes from a file read through `show`, and its loc
 
 ### Conflicts
 
-One bullet per disagreement: what is measured, then each value with its own locator, the same one-line locator as the value's row in the inventory, and what you looked for that would have settled it and did not find. End each bullet by saying that neither value is preferred until the person says which run is authoritative. When only a file outside the named folders would settle it (the source two notes quote differently, say), name that file, so the person can let you read it or record it with `a4e:implement`. A check someone made outside this session (a line number another person or agent looked up) is not evidence for the brief, however likely it is. Write `None found.` when there are none.
+One bullet per disagreement: what is measured, then each value with its own locator, the same single locator as the value's row in the inventory, and what you looked for that would have settled it and did not find. End each bullet by saying that neither value is preferred until the person says which run is authoritative. When only a file outside the named folders would settle it (the source two notes quote differently, say), name that file, so the person can let you read it or record it with `a4e:implement`. A check someone made outside this session (a line number another person or agent looked up) is not evidence for the brief, however likely it is. Write `None found.` when there are none.
 
 ### What is missing
 
 One bullet per gap that matters beyond a single row:
 
 - A metric the person asks for that no file holds is reported as absent, never estimated. Write "Not found in the files read:" followed by the metric and where you looked. Give no value for it: no estimate, no typical figure and no range.
-- A file `show` refused: its path and the kind of finding, for example "`results/run-config.json`: not shown, the safety scan found a secret on line 5; nothing from this file is in the brief." Never quote any part of the file.
+- A file `show` refused: its path and the kind of finding, for example "`experiments/intent-classifier/results/run-config.json`: not shown, the safety scan found a secret on line 5; nothing from this file is in the brief." Never quote any part of the file.
 - A file the project refers to but does not hold (data kept elsewhere, a deleted script), and a file outside the named folders that the person did not let you read.
 
 Write `None found.` when there are none.
