@@ -45,6 +45,20 @@ test.after(() => rmSync(tmp, { recursive: true, force: true }));
 // A second build of note-v1 alone: the site as a reader sees it with one contribution.
 const oneTmp = join(tmp, "one");
 const oneDist = join(oneTmp, "dist");
+// A third build, of the first Note published on main, frozen as the validator's regression fixture (Task 44): the site
+// must still build with work already published, and its page must render.
+const PUBLISHED = join(SITE, "..", "content", "validator", "test", "fixtures", "published", "paper-orchestra-limitation-instruction");
+const PUBLISHED_NOTE = {
+  slug: "paper-orchestra-limitation-instruction",
+  title: "A paper-revision prompt in google-research/paper-orchestra says \"Never explicitly state a limitation.\"",
+  byline: "Nick @nick-nguyen-ai",
+  sentences: [
+    "The paper-revision system prompt (the standing instructions a model receives) in the public google-research/paper-orchestra repository says",
+    "That bullet asks that every reviewer question be addressed by improving the presentation."
+  ]
+};
+const pubTmp = join(tmp, "published");
+const pubDist = join(pubTmp, "dist");
 
 // The working tree's generated files, to prove the build leaves them alone.
 const watched = [join(SITE, "src", "data"), join(SITE, "public"), join(SITE, "dist")];
@@ -75,16 +89,21 @@ function cached(key, make) {
 }
 const build = () => cached("both", () => {
   const before = snapshot();
-  buildOnce(["note-v1", "note-hostile"], root, data, dist);
+  buildOnce([join(FIXTURES, "note-v1"), join(FIXTURES, "note-hostile")], root, data, dist);
   return { before, after: snapshot() };
 });
 const buildOne = () => cached("one", () => {
-  buildOnce(["note-v1"], join(oneTmp, "content"), join(oneTmp, "data"), oneDist);
+  buildOnce([join(FIXTURES, "note-v1")], join(oneTmp, "content"), join(oneTmp, "data"), oneDist);
   return true;
 });
+const buildPublished = () => cached("published", () => {
+  buildOnce([PUBLISHED], join(pubTmp, "content"), join(pubTmp, "data"), pubDist);
+  return true;
+});
+// fixtures: content roots, each holding a contributions/ folder.
 function buildOnce(fixtures, root, data, dist) {
   for (const fixture of fixtures) {
-    cpSync(join(FIXTURES, fixture, "contributions"), join(root, "contributions"), { recursive: true });
+    cpSync(join(fixture, "contributions"), join(root, "contributions"), { recursive: true });
   }
   // ASTRO_TELEMETRY_DISABLED: astro build would otherwise send usage telemetry; tests make no network requests.
   const env = { ...process.env, A4E_CONTENT_ROOT: root, A4E_SITE_DATA: data, ASTRO_TELEMETRY_DISABLED: "1" };
@@ -255,6 +274,25 @@ test("no built page shows a star total, rank, points, score or verification clai
   // The browse island's cards are rendered on the server from the data the island filters in the browser.
   const browse = elements(fromHtml(readFileSync(join(oneDist, "browse", "index.html"), "utf8")));
   assert.ok(browse.some((e) => e.tagName === "a" && e.properties.href === `/contributions/${NOTE.slug}`), "the browse page shows the card");
+});
+
+test("the site builds with the published Note, check-links passes, and its page renders its title, author, type and body", () => {
+  buildPublished();
+  assert.deepEqual(readdirSync(join(pubDist, "contributions")), [PUBLISHED_NOTE.slug]);
+  assert.deepEqual(readdirSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug)), ["index.html"]);
+  assert.deepEqual(checkDist(pubDist, {
+    requiredRoutes: ["/", "/browse/", "/contribute/", "/digest/", `/contributions/${PUBLISHED_NOTE.slug}/`, "/404.html"]
+  }), []);
+  const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug, "index.html"), "utf8")));
+  assert.ok(els.some((e) => e.tagName === "article"), "the page has an article");
+  assert.equal(textOf(els.find((e) => e.tagName === "h1")), PUBLISHED_NOTE.title);
+  assert.equal(textOf(byClass(els, "byline")[0]).replace(/\s+/g, " ").trim(), PUBLISHED_NOTE.byline);
+  assert.equal(textOf(byClass(els, "typeword")[0]), "Note");
+  const body = textOf(byClass(els, "article-body")[0]).replace(/\s+/g, " ");
+  for (const sentence of PUBLISHED_NOTE.sentences) assert.ok(body.includes(sentence), `"${sentence}" in the body`);
+  for (const heading of ["Summary", "Context", "Evidence", "Limitations", "References"]) {
+    assert.ok(els.some((e) => e.tagName === "h2" && textOf(e).trim() === heading), `the ${heading} heading`);
+  }
 });
 
 test("the build leaves the working tree's generated files untouched", () => {

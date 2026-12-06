@@ -181,6 +181,8 @@ These cases are written, their scaffolds are generated and their fixtures pass t
 
 The Stage 1 boundary (Task 37) asks for every set above to pass, each case in two consecutive invocations, before the stage's final release. They could not run on the build machine, so the final release `2026.12.7` shipped with all of them still owed. They are owed against the current plugin version, not the version their task wrote them for.
 
+The Stage 2 boundary (Task 44) asks the same of every set, the Stage 1 cases included. Under owner decisions 21 and 24 (ruling S2-1) `npm run eval` was not run, so the final release `2026.12.15` shipped with skill evaluations owed (decision 21). No set has two consecutive passing invocations: Read's two runs of 2026-12-06 are above, and every other set's cases need `a4e` to write in the run's read-only workspace. Nothing was added to `attempts.csv`. The strict checks ran instead: `npm test`, `npm run validate`, `build-scaffold.mjs --check` and a fresh `npm run bundle:checks` with no diff.
+
 What the review cases assume beyond the probe, and what was checked without a run:
 
 - Each case's fixture folder `contributions/<id>/` passes `check` with exit 0, and a prepare and finish dry run through the command line (from the workspace, with `EVAL_A4E_HOME=.eval-home`, `EVAL_A4E_HANDLE=eval-author` and a hand-written reviewer output saved under `.a4e/review-outputs/<session id>/`) wrote `contributions/<id>/reviews/round-01.json`. Every regex grader's pattern was matched against that real output: `"decision":\s*"pass"` and `"decision":\s*"fail"`, and a failed check as `"id":\s*"<id>",\s*"kind":\s*"check"`, which only an item of `failed` has (each reviewer answer also carries its `id`, passed or not).

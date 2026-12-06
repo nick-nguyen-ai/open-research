@@ -4,7 +4,7 @@ A4E is in its pilot. The rules are complete, but some machinery that enforces th
 
 ## What you can publish
 
-Only the Note is available in the pilot. A Note makes one claim from your own experience, backed by evidence inside its folder. The skills refuse every other type.
+Only Notes and Tutorials are available. A Note makes one claim from your own experience; a Tutorial teaches an existing tool. Each holds its evidence in its folder. The skills refuse every other type.
 
 ## When a check fails
 

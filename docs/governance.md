@@ -4,7 +4,7 @@ This document holds the rules of the A4E platform: who may publish, what review 
 
 The framework is written in full now, even where this repository enforces a rule simply or not yet. Each rule says how it is enforced today. The document grows with each stage, as a rule moves from a person to a check.
 
-The first release is a pilot. In Stage 1 only the Note is available, and the founding group of editors is not yet complete. What an author meets in the pilot is summarised on one page in `docs/pilot-note.md`.
+The first releases are a pilot. Stage 1 made the Note available and Stage 2 the Tutorial, and the founding group of editors is not yet complete. What an author meets in the pilot is summarised on one page in `docs/pilot-note.md`.
 
 ## How to read this document
 
@@ -78,7 +78,7 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 - Past work is labelled as recorded after the fact, and unknown facts are written as unknown, never invented [here: the Implement skill, Stage 1].
 - Only allowed file types are published, and every submitted file is scanned [here: C-S8 and C-S7, Stage 1].
 
-Until Stage 2, only the Note is available. Until Stage 3, Technical reports are not available. Until Stage 4, Papers are not available.
+Until Stage 2, only the Note was available; Stage 2 made the Tutorial available too. Until Stage 3, Technical reports are not available. Until Stage 4, Papers are not available.
 
 ## The review system and what decides publication
 
@@ -407,9 +407,9 @@ C-S4 does not count the following. Each name is the exemption's name in the chec
 
 ### What has not been run or observed
 
-As of 2026-12-03, no skill has been run by a model under evaluation.
+As of 2026-12-07, only the Read skill has been run by a model under evaluation. It ran twice on 2026-12-06, and no case has two consecutive passes yet (`toolkit/plugins/a4e/evals/attempts.csv`).
 
-The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. The evaluation runs for Review, Read, Implement, Write and Contribute are owed, and need Linux, macOS or WSL. The final Stage 1 release shipped without them.
+The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. Under Linux or WSL its sandbox mounts the workspace read-only, so the cases of Review, Implement, Write and Contribute cannot let `a4e` write (owner decision 21). The final Stage 1 release shipped without these evaluations. The final Stage 2 release, `2026.12.15`, shipped with skill evaluations owed (decision 21).
 
 Until they run, how the skills behave when a model follows them is checked only by reading and by tests on their text and commands. Whether the reviewer's sandbox isolation holds in practice is therefore not observed.
 

@@ -1,6 +1,6 @@
 {
   "name": "@a4e/plugin",
-  "version": "2026.12.14",
+  "version": "2026.12.15",
   "private": true,
   "type": "module",
   "description": "The a4e Claude Code plugin: skills, agents, checks and the standard.",
