@@ -38,7 +38,7 @@ tools:
 
 ## Setup
 
-*One block that prepares a fresh environment. Pin every install to an exact version (`name==1.2.3`), or install from a lock file kept under `evidence/code/` and name its path here. A requirements file counts as a lock file only when every requirement in it pins an exact version.*
+*One block that prepares a fresh environment. Pin every install to an exact version (`name==1.2.3`), or install from a lock file kept under `evidence/code/`. For pip and conda the install command itself takes the lock file (`pip install -r`, `conda install --file`), and a requirements file counts only when every requirement in it pins an exact version. For npm, pnpm and yarn, name their own lock file's path here.*
 
 ```bash
 python -m venv .venv

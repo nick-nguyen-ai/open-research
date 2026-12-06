@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
+import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 import { listFiles, resolveInside } from "../../files.js";
 import { hashFile } from "../../fingerprint.js";
 import { fencedBlocks, imageReferences, sectionOf } from "../../prose.js";
@@ -31,21 +32,23 @@ function sectionParts(body, heading) {
 
 // ---- U3: every install command in the Setup section pins a version ----------------------------------------
 
-// The installers U3 reads (spec 8.5); any other installer is a reviewer matter under U2. A command is found
+/// The installers U3 reads (spec 8.5); any other installer is a reviewer matter under U2. A command is found
 // wherever it starts a word, so `uv pip install`, `sudo pip install`, `RUN pip install` and
-// `conda run -n env pip install` are read too, and so are options before the subcommand (`pip -q install`).
-// `locks`: the lock files of the installer, by name. A pip or conda lock may also be a requirements file
-// whose every requirement is pinned (`requirements: true`); npm, pnpm and yarn install only from their own.
-const OPTIONS = String.raw`(?:\s+--?[A-Za-z][\w-]*(?:=\S+)?)*`;
+// `conda run -n env pip install` are read too, and so are options before the subcommand, with or without a value
+// (`pip -q install`, `npm --prefix ./app install`).
+// `locks`: the lock files npm, pnpm and yarn read by themselves, by name. pip, uv pip and conda read no lock file
+// by themselves (`requirements: true`): their lock is a requirements or environment file whose every requirement
+// is pinned, and it counts only when the install command takes it (`-r`, `-c`, `--file`, `-f`, or the file
+// `uv pip sync` installs). `named`: a command that installs only from the files it names.
+const before = (sub) => String.raw`(?:\s+--?[A-Za-z][\w-]*(?:=\S+|\s+(?!-|(?:${sub})(?:\s|$))\S+)?)*\s+(?:${sub})(?=\s|$)`;
 const INSTALLERS = [
-  {
-    re: new RegExp(String.raw`(?:^|\s)(?:python[\d.]*\s+-m\s+)?pip[\d.]*${OPTIONS}\s+install(?=\s|$)`), kind: "pip", requirements: true,
-    locks: ["uv.lock", "poetry.lock", "Pipfile.lock", "pdm.lock", "pylock.toml"], lockRe: /^pylock\.[^.]+\.toml$/
-  },
-  { re: new RegExp(String.raw`(?:^|\s)npm${OPTIONS}\s+(?:install|i|add)(?=\s|$)`), kind: "npm", locks: ["package-lock.json", "npm-shrinkwrap.json"] },
-  { re: new RegExp(String.raw`(?:^|\s)pnpm${OPTIONS}\s+(?:add|install|i)(?=\s|$)`), kind: "npm", locks: ["pnpm-lock.yaml"] },
-  { re: new RegExp(String.raw`(?:^|\s)yarn${OPTIONS}\s+(?:add|install)(?=\s|$)`), kind: "npm", locks: ["yarn.lock"] },
-  { re: new RegExp(String.raw`(?:^|\s)conda${OPTIONS}\s+install(?=\s|$)`), kind: "conda", requirements: true, locks: ["conda-lock.yml", "conda-lock.yaml"], lockRe: /\.conda-lock\.ya?ml$/ }
+  { re: new RegExp(String.raw`(?:^|\s)(?:python[\d.]*\s+-m\s+)?pip[\d.]*${before("install")}`), kind: "pip", requirements: true, locks: [] },
+  { re: new RegExp(String.raw`(?:^|\s)uv${before("pip")}${before("sync")}`), kind: "pip", requirements: true, locks: [], named: true, sync: true },
+  { re: new RegExp(String.raw`(?:^|\s)npm${before("install|i|add")}`), kind: "npm", locks: ["package-lock.json", "npm-shrinkwrap.json"] },
+  { re: new RegExp(String.raw`(?:^|\s)pnpm${before("add|install|i")}`), kind: "npm", locks: ["pnpm-lock.yaml"] },
+  { re: new RegExp(String.raw`(?:^|\s)yarn${before("add|install")}`), kind: "npm", locks: ["yarn.lock"] },
+  { re: new RegExp(String.raw`(?:^|\s)conda${before("env")}${before("create|update")}`), kind: "condaEnv", requirements: true, locks: [], named: true },
+  { re: new RegExp(String.raw`(?:^|\s)conda${before("install|create")}`), kind: "conda", requirements: true, locks: [] }
 ];
 // Options that take a value, by installer; `FROM_FILE` options name a file the command installs from or is
 // constrained by, and `TARGET` options name what is installed (`pip install -e .`).
@@ -55,19 +58,25 @@ const VALUE_OPTIONS = {
     "--upgrade-strategy", "--cache-dir", "--log", "--proxy", "--retries", "--timeout", "--trusted-host", "--cert", "--client-cert",
     "--no-binary", "--only-binary", "--config-settings", "-C", "--report", "--progress-bar", "--exists-action"],
   npm: ["--prefix", "--registry", "-w", "--workspace", "--filter", "--omit", "--include", "--tag", "--cache", "--userconfig", "-C", "--dir", "--cwd"],
-  conda: ["-c", "--channel", "-n", "--name", "-p", "--prefix", "--file"]
+  conda: ["-c", "--channel", "-n", "--name", "-p", "--prefix", "--file"],
+  condaEnv: ["-f", "--file", "-n", "--name", "-p", "--prefix"]
 };
-const FROM_FILE = { pip: ["-r", "--requirement", "-c", "--constraint"], npm: [], conda: ["--file"] };
-const TARGET = { pip: ["-e", "--editable"], npm: [], conda: [] };
-// A pinned package: `name==1.2`, `name=1.2` or `name@1.2` (scoped npm and conda channel forms included).
-const PINNED_RE = /^(?:[\w.-]+::)?(?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*(?:\[[^\]]*\])?(?:===?|=|@)(\d[\w.+!-]*)(?:=[\w.+-]+)?$/;
+const FROM_FILE = { pip: ["-r", "--requirement", "-c", "--constraint"], npm: [], conda: ["--file"], condaEnv: ["-f", "--file"] };
+const TARGET = { pip: ["-e", "--editable"], npm: [], conda: [], condaEnv: [] };
+// A pinned package, in each installer's own syntax: pip `name==1.2` or `name[extra]===1.2`, npm `name@1.2` or
+// `@scope/name@1.2`, conda `name=1.2`, `name==1.2` or `channel::name=1.2=build`.
+const PINNED_RE = {
+  pip: /^[A-Za-z0-9_][\w.-]*(?:\[[^\]]*\])?===?(\d[\w.+!-]*)$/,
+  npm: /^(?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*@(\d[\w.+-]*)$/,
+  conda: /^(?:[\w.-]+::)?[A-Za-z0-9_][\w.-]*==?(\d[\w.+!-]*)(?:=[\w.+-]+)?$/
+};
 const WILDCARD_RE = /(?:^|\.)[xX*](?:\.|$)|\*/;
 const NAME_RE = /^(?:[\w.-]+::)?((?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*)/;
 const LOCK_PATH_RE = /(?:^|[\s`'"(\[=])(?:\.\/)?(evidence\/code\/[^\s`'")\]]+)/g;
 const CODE_DIR = "evidence/code/";
 
-const pinned = (token) => {
-  const m = PINNED_RE.exec(token);
+const pinned = (token, kind) => {
+  const m = PINNED_RE[kind].exec(token);
   return Boolean(m) && !WILDCARD_RE.test(m[1]);
 };
 const nameOf = (spec) => (NAME_RE.exec(spec)?.[1] ?? "").toLowerCase().replace(/[-_.]+/g, "-");
@@ -95,7 +104,7 @@ function classify(token, kind) {
   const source = local || /:\/\/|\\/.test(target) || /\.(?:whl|tar\.gz|tar\.bz2|tgz|zip|conda)$/i.test(target) ||
     (target.includes("/") && !(kind === "npm" && target.startsWith("@")));
   if (source) return { kind: "source", shown: /:\/\//.test(target) ? "a URL" : target };
-  return { kind: "package", pinned: pinned(token), name: nameOf(token), shown: token };
+  return { kind: "package", pinned: pinned(token, kind), name: nameOf(token), shown: token };
 }
 
 // The shell commands on one line: a prompt, a notebook `!` or `%`, a comment and environment assignments go.
@@ -126,6 +135,12 @@ function parseInstall(command) {
       if (TARGET[kind].includes(flag)) targets.push(classify(value, kind));
       continue;
     }
+    // `uv pip sync` installs exactly the files it is given; `conda env create` and `update` read only `-f`.
+    if (installer.sync) {
+      files.push({ path: t });
+      continue;
+    }
+    if (kind === "condaEnv") continue;
     // pip's direct reference written with spaces: `name @ <url>`.
     if (kind === "pip" && tokens[i + 1] === "@" && tokens[i + 2] !== undefined) t = `${t} @ ${tokens[(i += 2)]}`;
     targets.push(classify(t, kind));
@@ -167,35 +182,65 @@ function codeFile(c, path) {
   }
 }
 
-// Reads a requirements file (pip `-r`/`-c`, conda `--file`) line by line: every requirement must be pinned, and a
-// nested `-r` or `-c` is followed. Comments, blank lines and options (`--hash`, `--index-url`) are skipped, a line
-// ending in `\` continues on the next, and an environment marker after `;` is not part of the version. A local
-// path, an archive or another URL is allowed (the project itself, which the file's pins constrain), but only a pinned
-// package or a VCS URL with a commit or tag counts as a pin. A conda `@EXPLICIT` file lists exact package URLs.
+/// Reads a requirements file (pip `-r`/`-c`, `uv pip sync`, conda `--file`) line by line: every requirement must be
+// pinned, and a nested `-r` or `-c` is followed. Comments, blank lines and options (`--hash`, `--index-url`) are
+// skipped, a line ending in `\` continues on the next, and an environment marker after `;` is not part of the version.
+// A local path, an archive or another URL is allowed (the project itself, which the file's pins constrain), but only a
+// pinned package or a VCS URL with a commit or tag counts as a pin. A conda `@EXPLICIT` file lists exact package URLs.
 // Returns { problem, names, count }: the first problem as a message part, the names pinned and the number of pins.
 function readRequirements(c, path, kind, seen = new Set()) {
-  const out = { problem: null, names: new Set(), count: 0 };
-  if (seen.has(path)) return out;
+  if (seen.has(path)) return { problem: null, names: new Set(), count: 0 };
   seen.add(path);
   let text = "";
   try {
     text = readFileSync(resolveInside(c.dir, path).abs, "utf8");
   } catch {
-    return { ...out, problem: `installs from ${path}, which cannot be read` };
+    return { problem: `installs from ${path}, which cannot be read`, names: new Set(), count: 0 };
   }
   const logical = [];
   toLines(text).forEach((raw, i) => {
     const last = logical[logical.length - 1];
     if (last?.open) last.text += ` ${raw}`;
-    else logical.push({ text: raw, line: i + 1 });
+    else logical.push({ text: raw, line: i + 1, kind });
     const now = logical[logical.length - 1];
-    now.open = /\\\s*$/.test(now.text);
-    now.text = now.text.replace(/\\\s*$/, "");
+    now.open = /\\s*$/.test(now.text);
+    now.text = now.text.replace(/\\s*$/, "");
   });
-  for (const { text: raw, line } of logical) {
+  return readEntries(c, path, logical, seen);
+}
+
+// Reads a conda environment file (`conda env create -f`): each entry of `dependencies` is a conda requirement, and
+// each entry of its `pip:` list a pip requirement, read as in a requirements file, with its line in the file.
+function readEnvironment(c, path) {
+  const none = { names: new Set(), count: 0 };
+  let text = "";
+  try {
+    text = readFileSync(resolveInside(c.dir, path).abs, "utf8");
+  } catch {
+    return { ...none, problem: `installs from ${path}, which cannot be read` };
+  }
+  const doc = parseDocument(text);
+  if (doc.errors.length > 0) return { ...none, problem: `installs from ${path}, which is not a YAML environment file` };
+  const lineAt = (node) => (Array.isArray(node.range) ? text.slice(0, node.range[0]).split("\n").length : 1);
+  const entries = [];
+  const deps = doc.get("dependencies", true);
+  for (const item of isSeq(deps) ? deps.items : []) {
+    if (isScalar(item) && typeof item.value === "string") entries.push({ text: item.value, line: lineAt(item), kind: "conda" });
+    if (isMap(item) && isSeq(item.get("pip", true))) {
+      for (const pip of item.get("pip", true).items) {
+        if (isScalar(pip) && typeof pip.value === "string") entries.push({ text: pip.value, line: lineAt(pip), kind: "pip" });
+      }
+    }
+  }
+  return readEntries(c, path, entries, new Set([path]));
+}
+
+function readEntries(c, path, entries, seen) {
+  const out = { problem: null, names: new Set(), count: 0 };
+  for (const { text: raw, line, kind } of entries) {
     const entry = raw.replace(/(?:^|\s)#.*$/, "").trim();
     if (entry === "") continue;
-    if (kind === "conda" && entry === "@EXPLICIT") return { ...out, count: out.count + 1, explicit: true };
+    if (kind === "conda" && entry === "@EXPLICIT") return { ...out, count: out.count + 1 };
     const at = `${path}, whose line ${line}`;
     if (entry.startsWith("-")) {
       const nested = /^(?:-r|--requirement|-c|--constraint)(?:\s*=\s*|\s+|(?<=^-[rc]))(\S+)$/.exec(entry);
@@ -215,7 +260,9 @@ function readRequirements(c, path, kind, seen = new Set()) {
       continue;
     }
     const spec = entry.replace(/\s--\S+(?:\s+[^-\s]\S*)?/g, "").split(";")[0].trim();
-    const t = classify(/\s@\s/.test(spec) || /:\/\/|^[.\/~]/.test(spec) ? spec : spec.replace(/\s+/g, ""), kind);
+    // conda also writes a version after a space (`numpy 1.26.4`, `numpy 1.26.4 py312_0`).
+    const compact = kind === "conda" && !/[=<>!~@]/.test(spec) ? spec.replace(/\s+/g, "=") : spec.replace(/\s+/g, "");
+    const t = classify(/\s@\s/.test(spec) || /:\/\/|^[.\/~]/.test(spec) ? spec : compact, kind);
     if (t.kind === "vcs" && !t.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
     if (t.kind === "package" && !t.pinned) return { ...out, problem: `installs from ${at} names ${t.name || "a package"} without an exact version` };
     if (t.kind === "package") out.names.add(t.name);
@@ -224,13 +271,19 @@ function readRequirements(c, path, kind, seen = new Set()) {
   return out;
 }
 
-// Whether a file under evidence/code/ is a lock file of the installer: one of its lock files by name, or for pip
-// and conda a requirements file whose every requirement is pinned. Returns { problem, names }.
+// Whether a file under evidence/code/ is a lock file of the installer. For npm, pnpm and yarn: one of their own
+// lock files, by name. For pip, uv pip and conda: a requirements file, a conda `@EXPLICIT` file or (for
+// `conda env create -f`) an environment file, whose every requirement is pinned and which pins something.
+// Returns { problem, names }.
 function lockOf(c, path, installer) {
-  const name = posix.basename(path);
-  if (installer.locks.includes(name) || installer.lockRe?.test(name)) return { problem: null, names: new Set() };
-  if (!installer.requirements) return { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: new Set() };
-  const read = readRequirements(c, path, installer.kind);
+  if (!installer.requirements) {
+    return installer.locks.includes(posix.basename(path))
+      ? { problem: null, names: new Set() }
+      : { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: new Set() };
+  }
+  const read = installer.kind === "condaEnv" && /\.ya?ml$/i.test(path)
+    ? readEnvironment(c, path)
+    : readRequirements(c, path, installer.kind === "condaEnv" ? "conda" : installer.kind);
   if (!read.problem && read.count === 0) return { ...read, problem: `installs from ${path}, which holds no pinned requirement, so it pins nothing` };
   return read;
 }
@@ -248,8 +301,10 @@ function checkInstalls(c, findings, offset) {
     return lockPaths.find((p) => p === f) ?? lockPaths.find((p) => p.endsWith(`/${f}`)) ?? null;
   };
   const FIX = "pin every package to an exact version (pip install name==1.2.3, npm install name@1.2.3, conda install name=1.2.3) and every " +
-    "VCS install to a commit or tag (git+https://host/org/repo@v1.2.3), or install from a lock file kept under evidence/code/ and name its path, " +
-    "evidence/code/<file>, in the Setup section; a requirements file counts as a lock file only when every requirement in it pins an exact version";
+    "VCS install to a commit or tag (git+https://host/org/repo@v1.2.3), or install from a lock file kept under evidence/code/: for pip and conda " +
+    "the install command itself takes it (pip install -r evidence/code/requirements.txt, uv pip sync <file>, conda install --file <file>, " +
+    "conda env create -f <file>), and a requirements or environment file counts only when every requirement in it pins an exact version; " +
+    "for npm, pnpm and yarn, keep their own lock file under evidence/code/ and name its path in the Setup section";
   for (const cmd of commands) {
     const problems = [];
     // The files the command installs from or is constrained by, each of which must be a lock file.
@@ -272,14 +327,19 @@ function checkInstalls(c, findings, offset) {
     if (unpinned.length > 0) problems.push(`installs ${unpinned.map((t) => t.shown).join(", ")} without an exact version`);
     const vcs = cmd.targets.filter((t) => t.kind === "vcs" && !t.pinned);
     if (vcs.length > 0) problems.push(`installs from ${vcs.length === 1 ? "a VCS URL" : `${vcs.length} VCS URLs`} with no commit or tag`);
+    // A command that installs only from the files it names (`uv pip sync`, `conda env create`) must name one.
+    if (cmd.named && cmd.files.length === 0) problems.push("names no file to install from: give it the lock file under evidence/code/");
     // A local path, an archive or a URL, or a manifest install (npm, pnpm, yarn with no package), pins nothing
-    // itself: the command, or the Setup section, must name a lock file of the same installer.
+    // itself. pip, uv pip and conda read no lock file by themselves, so the command must take one (spec 8.5: a lock
+    // file "that the setup installs from"); npm, pnpm and yarn read their own, which the Setup section names.
     const sources = cmd.targets.filter((t) => t.kind === "source");
     const manifest = cmd.kind === "npm" && cmd.targets.length === 0;
-    if ((sources.length > 0 || manifest) && !ownLock && !lockPaths.some((p) => lockOf(c, p, cmd).problem === null)) {
+    const locked = ownLock || (!cmd.requirements && lockPaths.some((p) => lockOf(c, p, cmd).problem === null));
+    if ((sources.length > 0 || manifest) && !locked) {
       const what = manifest ? "from the project's manifest" : sources.map((t) => t.shown).join(", ");
-      const locks = cmd.requirements ? `${cmd.locks.join(", ")} or pinned requirements file` : cmd.locks.join(" or ");
-      problems.push(`installs ${what}, but the Setup section names no lock file (${locks}) under evidence/code/ that the contribution holds`);
+      problems.push(cmd.requirements
+        ? `installs ${what}, but the command itself installs from no lock file under evidence/code/ (${cmd.kind === "pip" ? "-r or -c" : "--file"} with a requirements file that pins every requirement)`
+        : `installs ${what}, but the Setup section names no lock file (${cmd.locks.join(" or ")}) under evidence/code/ that the contribution holds`);
     }
     if (problems.length === 0) continue;
     findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U3", line: cmd.line + offset, message: `the install command on line ${cmd.line + offset} ${problems.join("; and ")}`, fix: FIX });
@@ -448,9 +508,18 @@ function checkAltText(c, findings, offset) {
 
 // ---- U12: code under evidence/code/ and one clean recorded run ------------------------------------------
 
-// A source file is code a reader can run: a script, a notebook, a query or a build file. A lock file, a
-// requirements file or data is not one.
-const SOURCE_RE = /\.(?:py|ipynb|js|mjs|cjs|ts|tsx|jsx|sh|bash|zsh|ps1|r|rmd|qmd|sql|go|rs|java|scala|kt|jl|rb|pl|php|c|cc|cpp|h|hpp|cs|swift|lua)$/i;
+// A source file is code a reader can run: a script, a notebook, a query, a program, or a build, pipeline or
+// infrastructure file. A lock file, a requirements file or data is not one.
+const SOURCE_EXTENSIONS = [
+  "py", "pyx", "ipynb", "r", "rmd", "qmd", "jl", "m", "sas", "do", "ado", "sps", "stan", // analysis
+  "js", "mjs", "cjs", "ts", "tsx", "jsx", // JavaScript
+  "sh", "bash", "zsh", "fish", "ps1", "psm1", "bat", "cmd", "awk", // shells
+  "sql", "hql", // queries
+  "go", "rs", "java", "kt", "kts", "scala", "sc", "groovy", "cs", "fs", "vb", "c", "cc", "cpp", "h", "hpp", "swift", "dart",
+  "rb", "pl", "php", "lua", "ex", "exs", "erl", "hs", "ml", "clj", // programs
+  "tf", "hcl", "nf", "wdl", "smk", "cwl" // infrastructure and pipelines
+];
+const SOURCE_RE = new RegExp(`\\.(?:${SOURCE_EXTENSIONS.join("|")})$`, "i");
 const SOURCE_NAMES = ["Dockerfile", "Containerfile", "Makefile", "Justfile", "Snakefile"];
 
 function hasSource(c) {

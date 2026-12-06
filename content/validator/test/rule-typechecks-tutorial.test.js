@@ -126,7 +126,9 @@ test("U3 flags each unpinned form, one finding per command", () => {
   for (const command of [
     "pip install x", "pip install 'x>=1.2'", "pip install x~=1.2", "uv pip install x", "npm install left-pad", "npm i @scope/pkg",
     "pnpm add left-pad@^1.3.0", "yarn add left-pad@latest", "conda install numpy", "conda install numpy=1.26.*", "pip install x==1.2 y",
-    "sudo -H pip install x", "sudo npm install -g left-pad", "RUN pip install x", "conda run -n env pip install x"
+    "sudo -H pip install x", "sudo npm install -g left-pad", "RUN pip install x", "conda run -n env pip install x",
+    // Another installer's pin syntax pins nothing: pip reads neither `x=1.2` nor `x@1.2`, npm not `x==1.2`.
+    "pip install x=1.2", "pip install x@1.2", "npm install left-pad==1.3.0"
   ]) {
     const f = only(run({ text: body({ setup: fence("bash", command) }) }), "U3");
     assert.equal(f.length, 1, command);
@@ -182,25 +184,65 @@ test("U3 never echoes a URL, which may carry a token", () => {
   for (const x of f) assert.doesNotMatch(`${x.message} ${x.fix}`, /s3cr3t|example\.com/);
 });
 
-test("U3 accepts a local install when the Setup section names a lock file of the same installer", () => {
+// N1b (controller ruling): spec 8.5 "a lock file that the setup installs from". For pip, uv pip and conda the lock
+// counts only when the install command itself takes it; npm, pnpm and yarn read their own lock, so naming it is enough.
+test("U3 accepts a pip or conda local install only when the same command installs from a pinned lock file", () => {
   const pinnedReqs = { ...DEFAULT_FILES, "evidence/code/requirements.txt": "pandas==2.2.3\n" };
-  const withReqs = fence("bash", "pip install -r evidence/code/requirements.txt\npip install -e .");
-  assert.deepEqual(only(run({ text: body({ setup: withReqs }), files: pinnedReqs }), "U3"), []);
-  const constrained = fence("bash", "pip install -c evidence/code/requirements.txt .");
-  assert.deepEqual(only(run({ text: body({ setup: constrained }), files: pinnedReqs }), "U3"), []);
-  const uv = { ...DEFAULT_FILES, "evidence/code/uv.lock": "version = 1\n" };
-  assert.deepEqual(only(run({ text: body({ setup: `The lock file is \`evidence/code/uv.lock\`.\n\n${fence("bash", "uv pip install .")}` }), files: uv }), "U3"), []);
+  const u3 = (setup, files = pinnedReqs) => only(run({ text: body({ setup }), files }), "U3");
+  assert.deepEqual(u3(fence("bash", "pip install -r evidence/code/requirements.txt -e .")), []);
+  assert.deepEqual(u3(fence("bash", "pip install -c evidence/code/requirements.txt .")), []);
+  assert.deepEqual(u3(fence("bash", "conda install --file evidence/code/requirements.txt ./pkg.tar.bz2")), []);
+  // A lock the command does not take does not excuse it: another command, prose, a comment, or a lock pip never reads.
+  const other = u3(fence("bash", "pip install -r evidence/code/requirements.txt\npip install -e ."));
+  assert.equal(other.length, 1);
+  assert.match(other[0].message, /line 16 installs \./);
+  assert.equal(u3(`Versions are pinned in \`evidence/code/requirements.txt\`.\n\n${fence("bash", "pip install .")}`).length, 1);
+  assert.equal(u3(fence("bash", "pip install . # evidence/code/requirements.txt")).length, 1);
+  for (const [lock, command] of [["uv.lock", "uv pip install ."], ["poetry.lock", "pip install -e ."], ["Pipfile.lock", "pip install ."],
+    ["pdm.lock", "pip install ."], ["pylock.toml", "pip install ."], ["conda-lock.yml", "conda install ./pkg.tar.bz2"]]) {
+    const files = { ...DEFAULT_FILES, [`evidence/code/${lock}`]: "version = 1\n" };
+    assert.equal(u3(`The lock file is \`evidence/code/${lock}\`.\n\n${fence("bash", command)}`, files).length, 1, lock);
+  }
+  assert.equal(u3(fence("bash", "pip install -r evidence/code/uv.lock"), { ...DEFAULT_FILES, "evidence/code/uv.lock": "version = 1\n" }).length, 1, "pip does not read uv.lock");
+  // npm, pnpm and yarn read their own lock: naming it in the Setup section is enough.
   const npmLock = { ...DEFAULT_FILES, "evidence/code/package-lock.json": "{}\n" };
-  assert.deepEqual(only(run({ text: body({ setup: fence("bash", "npm install ./local-pkg # evidence/code/package-lock.json") }), files: npmLock }), "U3"), []);
-  // A lock file of another installer, or one that pins nothing, does not count.
-  assert.equal(only(run({ text: body({ setup: `\`evidence/code/package-lock.json\`\n\n${fence("bash", "pip install .")}` }), files: npmLock }), "U3").length, 1);
-  const empty = { ...DEFAULT_FILES, "evidence/code/requirements.txt": "# nothing yet\n\n" };
-  assert.equal(only(run({ text: body({ setup: withReqs }), files: empty }), "U3").length, 2, "an empty requirements file pins nothing");
-  // A requirements file of local paths only pins nothing either, so neither command passes.
-  for (const text of ["-e .\n", "./vendor/pkg\n", "-e .\nhttps://example.com/demo.tar.gz\n"]) {
-    const f = only(run({ text: body({ setup: withReqs }), files: { ...DEFAULT_FILES, "evidence/code/requirements.txt": text } }), "U3");
-    assert.equal(f.length, 2, text);
+  assert.deepEqual(u3(fence("bash", "npm install ./local-pkg # evidence/code/package-lock.json"), npmLock), []);
+  // A lock file of another installer does not count.
+  assert.equal(u3(`\`evidence/code/package-lock.json\`\n\n${fence("bash", "pip install .")}`, npmLock).length, 1);
+  // A requirements file that pins nothing (empty, or local paths only) is no lock file, so the command fails.
+  for (const text of ["# nothing yet\n\n", "-e .\n", "./vendor/pkg\n", "-e .\nhttps://example.com/demo.tar.gz\n"]) {
+    const f = u3(fence("bash", "pip install -r evidence/code/requirements.txt -e ."), { ...DEFAULT_FILES, "evidence/code/requirements.txt": text });
+    assert.equal(f.length, 1, text);
     assert.match(f[0].message, /pins nothing/, text);
+  }
+});
+
+test("U3 reads uv pip sync, conda create --file and conda env create -f, and the lock each takes", () => {
+  const u3 = (command, files) => only(run({ text: body({ setup: fence("bash", command) }), files: { ...DEFAULT_FILES, ...files } }), "U3");
+  const reqs = (text) => ({ "evidence/code/requirements.txt": text });
+  assert.deepEqual(u3("uv pip sync evidence/code/requirements.txt", reqs("pandas==2.2.3\n")), []);
+  assert.match(u3("uv pip sync evidence/code/requirements.txt", reqs("pandas\n"))[0].message, /line 1 names pandas/);
+  assert.equal(u3("uv pip sync", {}).length, 1, "no file named");
+  const conda = (text) => ({ "evidence/code/conda.txt": text });
+  assert.deepEqual(u3("conda create -n demo --file evidence/code/conda.txt", conda("numpy=1.26.4\n")), []);
+  assert.equal(u3("conda create -n demo --file evidence/code/conda.txt", conda("numpy\n")).length, 1);
+  assert.equal(u3("conda create -n demo numpy", {}).length, 1);
+  const env = (deps) => ({ "evidence/code/environment.yml": `name: demo\nchannels: [conda-forge]\ndependencies:\n${deps}` });
+  assert.deepEqual(u3("conda env create -f evidence/code/environment.yml", env("  - python=3.12.3\n  - numpy 1.26.4\n  - pip=24.2\n  - pip:\n      - pandas==2.2.3\n")), []);
+  const unpinned = u3("conda env create --file evidence/code/environment.yml", env("  - python=3.12.3\n  - pip=24.2\n  - pip:\n      - pandas\n"));
+  assert.equal(unpinned.length, 1);
+  assert.match(unpinned[0].message, /environment\.yml, whose line 7 names pandas/);
+  assert.match(u3("conda env create -f evidence/code/environment.yml", env("  - numpy\n"))[0].message, /line 4 names numpy/);
+  assert.equal(u3("conda env create -n demo", {}).length, 1, "no file named");
+});
+
+// N3: an option with a separate value before the subcommand.
+test("U3 reads an option with a separate value before the subcommand", () => {
+  for (const command of ["npm --prefix ./app install left-pad", "pip --cache-dir /tmp/c install requests", "pip --log /tmp/l -q install requests"]) {
+    assert.equal(only(run({ text: body({ setup: fence("bash", command) }) }), "U3").length, 1, command);
+  }
+  for (const command of ["npm --prefix ./app install left-pad@1.3.0", "pip --cache-dir /tmp/c install requests==2.32.3"]) {
+    assert.deepEqual(only(run({ text: body({ setup: fence("bash", command) }) }), "U3"), [], command);
   }
 });
 
@@ -452,7 +494,8 @@ test("U12 needs a source file: a lock or requirements file alone is not one", ()
   const f = only(run({ files }), "U12");
   assert.equal(f.length, 1);
   assert.match(f[0].message, /source file/);
-  for (const name of ["tutorial.sh", "count.R", "Dockerfile", "query.sql", "steps.ipynb"]) {
+  for (const name of ["tutorial.sh", "count.R", "Dockerfile", "query.sql", "steps.ipynb", "run.bat", "run.cmd", "Run.psm1", "model.sas",
+    "fit.do", "fit.m", "main.tf", "main.go", "main.rs", "Main.java", "Main.kt", "Program.cs", "Main.scala", "fit.jl", "run.ps1"]) {
     assert.deepEqual(only(run({ files: { ...files, [`evidence/code/${name}`]: "x\n" } }), "U12"), [], name);
   }
 });

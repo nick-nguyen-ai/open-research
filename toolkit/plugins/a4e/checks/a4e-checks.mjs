@@ -3549,10 +3549,10 @@ var require_identity = __commonJS({
     var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
     var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
-    var isMap = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isMap2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
-    var isScalar = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
-    var isSeq = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
+    var isScalar2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+    var isSeq2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
     function isCollection(node) {
       if (node && typeof node === "object")
         switch (node[NODE_TYPE]) {
@@ -3573,7 +3573,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    var hasAnchor = (node) => (isScalar(node) || isCollection(node)) && !!node.anchor;
+    var hasAnchor = (node) => (isScalar2(node) || isCollection(node)) && !!node.anchor;
     exports2.ALIAS = ALIAS;
     exports2.DOC = DOC;
     exports2.MAP = MAP;
@@ -3585,11 +3585,11 @@ var require_identity = __commonJS({
     exports2.isAlias = isAlias;
     exports2.isCollection = isCollection;
     exports2.isDocument = isDocument;
-    exports2.isMap = isMap;
+    exports2.isMap = isMap2;
     exports2.isNode = isNode;
     exports2.isPair = isPair;
-    exports2.isScalar = isScalar;
-    exports2.isSeq = isSeq;
+    exports2.isScalar = isScalar2;
+    exports2.isSeq = isSeq2;
   }
 });
 
@@ -7695,9 +7695,9 @@ var require_resolve_flow_collection = __commonJS({
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
-      const isMap = fc.start.source === "{";
-      const fcName = isMap ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const isMap2 = fc.start.source === "{";
+      const fcName = isMap2 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap2 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -7733,7 +7733,7 @@ var require_resolve_flow_collection = __commonJS({
             offset = props.end;
             continue;
           }
-          if (!isMap && ctx.options.strict && utilContainsNewline.containsNewline(key))
+          if (!isMap2 && ctx.options.strict && utilContainsNewline.containsNewline(key))
             onError(
               key,
               // checked by containsNewline()
@@ -7773,7 +7773,7 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap && !sep4 && !props.found) {
+        if (!isMap2 && !sep4 && !props.found) {
           const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep4, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
@@ -7796,7 +7796,7 @@ var require_resolve_flow_collection = __commonJS({
             startOnNewline: false
           });
           if (valueProps.found) {
-            if (!isMap && !props.found && ctx.options.strict) {
+            if (!isMap2 && !props.found && ctx.options.strict) {
               if (sep4)
                 for (const st of sep4) {
                   if (st === valueProps.found)
@@ -7828,7 +7828,7 @@ var require_resolve_flow_collection = __commonJS({
           const pair = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
             pair.srcToken = collItem;
-          if (isMap) {
+          if (isMap2) {
             const map = coll;
             if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
@@ -7844,7 +7844,7 @@ var require_resolve_flow_collection = __commonJS({
           offset = valueNode ? valueNode.range[2] : valueProps.end;
         }
       }
-      const expectedEnd = isMap ? "}" : "]";
+      const expectedEnd = isMap2 ? "}" : "]";
       const [ce, ...ee] = fc.end;
       let cePos = offset;
       if (ce?.source === expectedEnd)
@@ -8427,11 +8427,11 @@ var require_compose_scalar = __commonJS({
 var require_util_empty_scalar_position = __commonJS({
   "node_modules/yaml/dist/compose/util-empty-scalar-position.js"(exports2) {
     "use strict";
-    function emptyScalarPosition(offset, before, pos) {
-      if (before) {
-        pos ?? (pos = before.length);
+    function emptyScalarPosition(offset, before2, pos) {
+      if (before2) {
+        pos ?? (pos = before2.length);
         for (let i = pos - 1; i >= 0; --i) {
-          let st = before[i];
+          let st = before2[i];
           switch (st.type) {
             case "space":
             case "comment":
@@ -8439,10 +8439,10 @@ var require_util_empty_scalar_position = __commonJS({
               offset -= st.source.length;
               continue;
           }
-          st = before[++i];
+          st = before2[++i];
           while (st?.type === "space") {
             offset += st.source.length;
-            st = before[++i];
+            st = before2[++i];
           }
           break;
         }
@@ -8520,10 +8520,10 @@ var require_compose_node = __commonJS({
         node.srcToken = token;
       return node;
     }
-    function composeEmptyNode(ctx, offset, before, pos, { spaceBefore, comment, anchor, tag, end }, onError) {
+    function composeEmptyNode(ctx, offset, before2, pos, { spaceBefore, comment, anchor, tag, end }, onError) {
       const token = {
         type: "scalar",
-        offset: utilEmptyScalarPosition.emptyScalarPosition(offset, before, pos),
+        offset: utilEmptyScalarPosition.emptyScalarPosition(offset, before2, pos),
         indent: -1,
         source: ""
       };
@@ -9130,7 +9130,7 @@ var require_cst = __commonJS({
     var FLOW_END = "";
     var SCALAR = "";
     var isCollection = (token) => !!token && "items" in token;
-    var isScalar = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+    var isScalar2 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
     function prettyToken(token) {
       switch (token) {
         case BOM:
@@ -9214,7 +9214,7 @@ var require_cst = __commonJS({
     exports2.FLOW_END = FLOW_END;
     exports2.SCALAR = SCALAR;
     exports2.isCollection = isCollection;
-    exports2.isScalar = isScalar;
+    exports2.isScalar = isScalar2;
     exports2.prettyToken = prettyToken;
     exports2.tokenType = tokenType;
   }
@@ -10744,7 +10744,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument3(source, options2 = {}) {
+    function parseDocument4(source, options2 = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options2);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options2);
@@ -10770,7 +10770,7 @@ var require_public_api = __commonJS({
       } else if (options2 === void 0 && reviver && typeof reviver === "object") {
         options2 = reviver;
       }
-      const doc = parseDocument3(src, options2);
+      const doc = parseDocument4(src, options2);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -10806,7 +10806,7 @@ var require_public_api = __commonJS({
     }
     exports2.parse = parse4;
     exports2.parseAllDocuments = parseAllDocuments;
-    exports2.parseDocument = parseDocument3;
+    exports2.parseDocument = parseDocument4;
     exports2.stringify = stringify2;
   }
 });
@@ -15338,13 +15338,13 @@ var require_core2 = __commonJS({
       RULES2.all[keyword] = rule;
       (_a = definition.implements) === null || _a === void 0 ? void 0 : _a.forEach((kwd) => this.addKeyword(kwd));
     }
-    function addBeforeRule(ruleGroup, rule, before) {
-      const i = ruleGroup.rules.findIndex((_rule) => _rule.keyword === before);
+    function addBeforeRule(ruleGroup, rule, before2) {
+      const i = ruleGroup.rules.findIndex((_rule) => _rule.keyword === before2);
       if (i >= 0) {
         ruleGroup.rules.splice(i, 0, rule);
       } else {
         ruleGroup.rules.push(rule);
-        this.logger.warn(`rule ${before} is not defined`);
+        this.logger.warn(`rule ${before2} is not defined`);
       }
     }
     function keywordMetaschema(def) {
@@ -21794,6 +21794,7 @@ __export(tutorial_exports, {
   CHECKS: () => CHECKS12,
   check: () => check12
 });
+var import_yaml5 = __toESM(require_dist(), 1);
 import { readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
 import { join as join8, posix as posix6 } from "node:path";
 var CHECKS12 = ["U3", "U4", "U9", "U11.s", "U12"];
@@ -21809,19 +21810,15 @@ function sectionParts(body, heading) {
   const prose = toLines(section2.text).map((text, i) => ({ text, line: section2.startLine + i })).filter((l) => !fenced.has(l.line));
   return { blocks, prose };
 }
-var OPTIONS = String.raw`(?:\s+--?[A-Za-z][\w-]*(?:=\S+)?)*`;
+var before = (sub) => String.raw`(?:\s+--?[A-Za-z][\w-]*(?:=\S+|\s+(?!-|(?:${sub})(?:\s|$))\S+)?)*\s+(?:${sub})(?=\s|$)`;
 var INSTALLERS = [
-  {
-    re: new RegExp(String.raw`(?:^|\s)(?:python[\d.]*\s+-m\s+)?pip[\d.]*${OPTIONS}\s+install(?=\s|$)`),
-    kind: "pip",
-    requirements: true,
-    locks: ["uv.lock", "poetry.lock", "Pipfile.lock", "pdm.lock", "pylock.toml"],
-    lockRe: /^pylock\.[^.]+\.toml$/
-  },
-  { re: new RegExp(String.raw`(?:^|\s)npm${OPTIONS}\s+(?:install|i|add)(?=\s|$)`), kind: "npm", locks: ["package-lock.json", "npm-shrinkwrap.json"] },
-  { re: new RegExp(String.raw`(?:^|\s)pnpm${OPTIONS}\s+(?:add|install|i)(?=\s|$)`), kind: "npm", locks: ["pnpm-lock.yaml"] },
-  { re: new RegExp(String.raw`(?:^|\s)yarn${OPTIONS}\s+(?:add|install)(?=\s|$)`), kind: "npm", locks: ["yarn.lock"] },
-  { re: new RegExp(String.raw`(?:^|\s)conda${OPTIONS}\s+install(?=\s|$)`), kind: "conda", requirements: true, locks: ["conda-lock.yml", "conda-lock.yaml"], lockRe: /\.conda-lock\.ya?ml$/ }
+  { re: new RegExp(String.raw`(?:^|\s)(?:python[\d.]*\s+-m\s+)?pip[\d.]*${before("install")}`), kind: "pip", requirements: true, locks: [] },
+  { re: new RegExp(String.raw`(?:^|\s)uv${before("pip")}${before("sync")}`), kind: "pip", requirements: true, locks: [], named: true, sync: true },
+  { re: new RegExp(String.raw`(?:^|\s)npm${before("install|i|add")}`), kind: "npm", locks: ["package-lock.json", "npm-shrinkwrap.json"] },
+  { re: new RegExp(String.raw`(?:^|\s)pnpm${before("add|install|i")}`), kind: "npm", locks: ["pnpm-lock.yaml"] },
+  { re: new RegExp(String.raw`(?:^|\s)yarn${before("add|install")}`), kind: "npm", locks: ["yarn.lock"] },
+  { re: new RegExp(String.raw`(?:^|\s)conda${before("env")}${before("create|update")}`), kind: "condaEnv", requirements: true, locks: [], named: true },
+  { re: new RegExp(String.raw`(?:^|\s)conda${before("install|create")}`), kind: "conda", requirements: true, locks: [] }
 ];
 var VALUE_OPTIONS = {
   pip: [
@@ -21865,17 +21862,22 @@ var VALUE_OPTIONS = {
     "--exists-action"
   ],
   npm: ["--prefix", "--registry", "-w", "--workspace", "--filter", "--omit", "--include", "--tag", "--cache", "--userconfig", "-C", "--dir", "--cwd"],
-  conda: ["-c", "--channel", "-n", "--name", "-p", "--prefix", "--file"]
+  conda: ["-c", "--channel", "-n", "--name", "-p", "--prefix", "--file"],
+  condaEnv: ["-f", "--file", "-n", "--name", "-p", "--prefix"]
 };
-var FROM_FILE = { pip: ["-r", "--requirement", "-c", "--constraint"], npm: [], conda: ["--file"] };
-var TARGET = { pip: ["-e", "--editable"], npm: [], conda: [] };
-var PINNED_RE = /^(?:[\w.-]+::)?(?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*(?:\[[^\]]*\])?(?:===?|=|@)(\d[\w.+!-]*)(?:=[\w.+-]+)?$/;
+var FROM_FILE = { pip: ["-r", "--requirement", "-c", "--constraint"], npm: [], conda: ["--file"], condaEnv: ["-f", "--file"] };
+var TARGET = { pip: ["-e", "--editable"], npm: [], conda: [], condaEnv: [] };
+var PINNED_RE = {
+  pip: /^[A-Za-z0-9_][\w.-]*(?:\[[^\]]*\])?===?(\d[\w.+!-]*)$/,
+  npm: /^(?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*@(\d[\w.+-]*)$/,
+  conda: /^(?:[\w.-]+::)?[A-Za-z0-9_][\w.-]*==?(\d[\w.+!-]*)(?:=[\w.+-]+)?$/
+};
 var WILDCARD_RE = /(?:^|\.)[xX*](?:\.|$)|\*/;
 var NAME_RE = /^(?:[\w.-]+::)?((?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*)/;
 var LOCK_PATH_RE = /(?:^|[\s`'"(\[=])(?:\.\/)?(evidence\/code\/[^\s`'")\]]+)/g;
 var CODE_DIR = "evidence/code/";
-var pinned = (token) => {
-  const m = PINNED_RE.exec(token);
+var pinned = (token, kind) => {
+  const m = PINNED_RE[kind].exec(token);
   return Boolean(m) && !WILDCARD_RE.test(m[1]);
 };
 var nameOf = (spec) => (NAME_RE.exec(spec)?.[1] ?? "").toLowerCase().replace(/[-_.]+/g, "-");
@@ -21896,7 +21898,7 @@ function classify(token, kind) {
   }
   const source = local || /:\/\/|\\/.test(target) || /\.(?:whl|tar\.gz|tar\.bz2|tgz|zip|conda)$/i.test(target) || target.includes("/") && !(kind === "npm" && target.startsWith("@"));
   if (source) return { kind: "source", shown: /:\/\//.test(target) ? "a URL" : target };
-  return { kind: "package", pinned: pinned(token), name: nameOf(token), shown: token };
+  return { kind: "package", pinned: pinned(token, kind), name: nameOf(token), shown: token };
 }
 function commandsOf(line) {
   const text = line.replace(/^\s*(?:\$|>|!|%)\s*/, "");
@@ -21923,6 +21925,11 @@ function parseInstall(command) {
       if (TARGET[kind].includes(flag)) targets.push(classify(value, kind));
       continue;
     }
+    if (installer.sync) {
+      files.push({ path: t });
+      continue;
+    }
+    if (kind === "condaEnv") continue;
     if (kind === "pip" && tokens[i + 1] === "@" && tokens[i + 2] !== void 0) t = `${t} @ ${tokens[i += 2]}`;
     targets.push(classify(t, kind));
   }
@@ -21958,28 +21965,54 @@ function codeFile(c, path) {
   }
 }
 function readRequirements(c, path, kind, seen = /* @__PURE__ */ new Set()) {
-  const out = { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
-  if (seen.has(path)) return out;
+  if (seen.has(path)) return { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
   seen.add(path);
   let text = "";
   try {
     text = readFileSync9(resolveInside(c.dir, path).abs, "utf8");
   } catch {
-    return { ...out, problem: `installs from ${path}, which cannot be read` };
+    return { problem: `installs from ${path}, which cannot be read`, names: /* @__PURE__ */ new Set(), count: 0 };
   }
   const logical = [];
   toLines(text).forEach((raw, i) => {
     const last = logical[logical.length - 1];
     if (last?.open) last.text += ` ${raw}`;
-    else logical.push({ text: raw, line: i + 1 });
+    else logical.push({ text: raw, line: i + 1, kind });
     const now = logical[logical.length - 1];
-    now.open = /\\\s*$/.test(now.text);
-    now.text = now.text.replace(/\\\s*$/, "");
+    now.open = /\\s*$/.test(now.text);
+    now.text = now.text.replace(/\\s*$/, "");
   });
-  for (const { text: raw, line } of logical) {
+  return readEntries(c, path, logical, seen);
+}
+function readEnvironment(c, path) {
+  const none = { names: /* @__PURE__ */ new Set(), count: 0 };
+  let text = "";
+  try {
+    text = readFileSync9(resolveInside(c.dir, path).abs, "utf8");
+  } catch {
+    return { ...none, problem: `installs from ${path}, which cannot be read` };
+  }
+  const doc = (0, import_yaml5.parseDocument)(text);
+  if (doc.errors.length > 0) return { ...none, problem: `installs from ${path}, which is not a YAML environment file` };
+  const lineAt = (node) => Array.isArray(node.range) ? text.slice(0, node.range[0]).split("\n").length : 1;
+  const entries = [];
+  const deps = doc.get("dependencies", true);
+  for (const item of (0, import_yaml5.isSeq)(deps) ? deps.items : []) {
+    if ((0, import_yaml5.isScalar)(item) && typeof item.value === "string") entries.push({ text: item.value, line: lineAt(item), kind: "conda" });
+    if ((0, import_yaml5.isMap)(item) && (0, import_yaml5.isSeq)(item.get("pip", true))) {
+      for (const pip of item.get("pip", true).items) {
+        if ((0, import_yaml5.isScalar)(pip) && typeof pip.value === "string") entries.push({ text: pip.value, line: lineAt(pip), kind: "pip" });
+      }
+    }
+  }
+  return readEntries(c, path, entries, /* @__PURE__ */ new Set([path]));
+}
+function readEntries(c, path, entries, seen) {
+  const out = { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
+  for (const { text: raw, line, kind } of entries) {
     const entry = raw.replace(/(?:^|\s)#.*$/, "").trim();
     if (entry === "") continue;
-    if (kind === "conda" && entry === "@EXPLICIT") return { ...out, count: out.count + 1, explicit: true };
+    if (kind === "conda" && entry === "@EXPLICIT") return { ...out, count: out.count + 1 };
     const at = `${path}, whose line ${line}`;
     if (entry.startsWith("-")) {
       const nested = /^(?:-r|--requirement|-c|--constraint)(?:\s*=\s*|\s+|(?<=^-[rc]))(\S+)$/.exec(entry);
@@ -21999,7 +22032,8 @@ function readRequirements(c, path, kind, seen = /* @__PURE__ */ new Set()) {
       continue;
     }
     const spec = entry.replace(/\s--\S+(?:\s+[^-\s]\S*)?/g, "").split(";")[0].trim();
-    const t = classify(/\s@\s/.test(spec) || /:\/\/|^[.\/~]/.test(spec) ? spec : spec.replace(/\s+/g, ""), kind);
+    const compact = kind === "conda" && !/[=<>!~@]/.test(spec) ? spec.replace(/\s+/g, "=") : spec.replace(/\s+/g, "");
+    const t = classify(/\s@\s/.test(spec) || /:\/\/|^[.\/~]/.test(spec) ? spec : compact, kind);
     if (t.kind === "vcs" && !t.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
     if (t.kind === "package" && !t.pinned) return { ...out, problem: `installs from ${at} names ${t.name || "a package"} without an exact version` };
     if (t.kind === "package") out.names.add(t.name);
@@ -22008,10 +22042,10 @@ function readRequirements(c, path, kind, seen = /* @__PURE__ */ new Set()) {
   return out;
 }
 function lockOf(c, path, installer) {
-  const name2 = posix6.basename(path);
-  if (installer.locks.includes(name2) || installer.lockRe?.test(name2)) return { problem: null, names: /* @__PURE__ */ new Set() };
-  if (!installer.requirements) return { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: /* @__PURE__ */ new Set() };
-  const read2 = readRequirements(c, path, installer.kind);
+  if (!installer.requirements) {
+    return installer.locks.includes(posix6.basename(path)) ? { problem: null, names: /* @__PURE__ */ new Set() } : { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: /* @__PURE__ */ new Set() };
+  }
+  const read2 = installer.kind === "condaEnv" && /\.ya?ml$/i.test(path) ? readEnvironment(c, path) : readRequirements(c, path, installer.kind === "condaEnv" ? "conda" : installer.kind);
   if (!read2.problem && read2.count === 0) return { ...read2, problem: `installs from ${path}, which holds no pinned requirement, so it pins nothing` };
   return read2;
 }
@@ -22026,7 +22060,7 @@ function checkInstalls(c, findings, offset) {
     const f = cleanPath(file);
     return lockPaths.find((p) => p === f) ?? lockPaths.find((p) => p.endsWith(`/${f}`)) ?? null;
   };
-  const FIX2 = "pin every package to an exact version (pip install name==1.2.3, npm install name@1.2.3, conda install name=1.2.3) and every VCS install to a commit or tag (git+https://host/org/repo@v1.2.3), or install from a lock file kept under evidence/code/ and name its path, evidence/code/<file>, in the Setup section; a requirements file counts as a lock file only when every requirement in it pins an exact version";
+  const FIX2 = "pin every package to an exact version (pip install name==1.2.3, npm install name@1.2.3, conda install name=1.2.3) and every VCS install to a commit or tag (git+https://host/org/repo@v1.2.3), or install from a lock file kept under evidence/code/: for pip and conda the install command itself takes it (pip install -r evidence/code/requirements.txt, uv pip sync <file>, conda install --file <file>, conda env create -f <file>), and a requirements or environment file counts only when every requirement in it pins an exact version; for npm, pnpm and yarn, keep their own lock file under evidence/code/ and name its path in the Setup section";
   for (const cmd of commands) {
     const problems = [];
     const constrained = /* @__PURE__ */ new Set();
@@ -22048,12 +22082,13 @@ function checkInstalls(c, findings, offset) {
     if (unpinned.length > 0) problems.push(`installs ${unpinned.map((t) => t.shown).join(", ")} without an exact version`);
     const vcs = cmd.targets.filter((t) => t.kind === "vcs" && !t.pinned);
     if (vcs.length > 0) problems.push(`installs from ${vcs.length === 1 ? "a VCS URL" : `${vcs.length} VCS URLs`} with no commit or tag`);
+    if (cmd.named && cmd.files.length === 0) problems.push("names no file to install from: give it the lock file under evidence/code/");
     const sources = cmd.targets.filter((t) => t.kind === "source");
     const manifest2 = cmd.kind === "npm" && cmd.targets.length === 0;
-    if ((sources.length > 0 || manifest2) && !ownLock && !lockPaths.some((p) => lockOf(c, p, cmd).problem === null)) {
+    const locked = ownLock || !cmd.requirements && lockPaths.some((p) => lockOf(c, p, cmd).problem === null);
+    if ((sources.length > 0 || manifest2) && !locked) {
       const what = manifest2 ? "from the project's manifest" : sources.map((t) => t.shown).join(", ");
-      const locks = cmd.requirements ? `${cmd.locks.join(", ")} or pinned requirements file` : cmd.locks.join(" or ");
-      problems.push(`installs ${what}, but the Setup section names no lock file (${locks}) under evidence/code/ that the contribution holds`);
+      problems.push(cmd.requirements ? `installs ${what}, but the command itself installs from no lock file under evidence/code/ (${cmd.kind === "pip" ? "-r or -c" : "--file"} with a requirements file that pins every requirement)` : `installs ${what}, but the Setup section names no lock file (${cmd.locks.join(" or ")}) under evidence/code/ that the contribution holds`);
     }
     if (problems.length === 0) continue;
     findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U3", line: cmd.line + offset, message: `the install command on line ${cmd.line + offset} ${problems.join("; and ")}`, fix: FIX2 });
@@ -22199,7 +22234,79 @@ function checkAltText(c, findings, offset) {
     });
   }
 }
-var SOURCE_RE = /\.(?:py|ipynb|js|mjs|cjs|ts|tsx|jsx|sh|bash|zsh|ps1|r|rmd|qmd|sql|go|rs|java|scala|kt|jl|rb|pl|php|c|cc|cpp|h|hpp|cs|swift|lua)$/i;
+var SOURCE_EXTENSIONS = [
+  "py",
+  "pyx",
+  "ipynb",
+  "r",
+  "rmd",
+  "qmd",
+  "jl",
+  "m",
+  "sas",
+  "do",
+  "ado",
+  "sps",
+  "stan",
+  // analysis
+  "js",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "jsx",
+  // JavaScript
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "ps1",
+  "psm1",
+  "bat",
+  "cmd",
+  "awk",
+  // shells
+  "sql",
+  "hql",
+  // queries
+  "go",
+  "rs",
+  "java",
+  "kt",
+  "kts",
+  "scala",
+  "sc",
+  "groovy",
+  "cs",
+  "fs",
+  "vb",
+  "c",
+  "cc",
+  "cpp",
+  "h",
+  "hpp",
+  "swift",
+  "dart",
+  "rb",
+  "pl",
+  "php",
+  "lua",
+  "ex",
+  "exs",
+  "erl",
+  "hs",
+  "ml",
+  "clj",
+  // programs
+  "tf",
+  "hcl",
+  "nf",
+  "wdl",
+  "smk",
+  "cwl"
+  // infrastructure and pipelines
+];
+var SOURCE_RE = new RegExp(`\\.(?:${SOURCE_EXTENSIONS.join("|")})$`, "i");
 var SOURCE_NAMES = ["Dockerfile", "Containerfile", "Makefile", "Justfile", "Snakefile"];
 function hasSource(c) {
   const codeDir = join8(c.dir, "evidence", "code");
@@ -22545,13 +22652,13 @@ function verify(c, ctx, findings) {
     if (data.contribution !== c.dirName) findings.push(finding(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
     if (data.run_by?.role !== "author") findings.push(finding(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
     if (r.round >= 2) {
-      const before = valid.get(r.round - 1);
+      const before2 = valid.get(r.round - 1);
       const prev = data.previous_round;
       if (prev?.round !== r.round - 1) {
         findings.push(finding(file, `previous_round.round is ${prev?.round} but this is round ${roundText(r.round)}`, "never edit a scorecard; run the review again"));
-      } else if (before) {
+      } else if (before2) {
         const recorded = [...prev.failed ?? []].sort();
-        const actual = ids(before.data.failed).sort();
+        const actual = ids(before2.data.failed).sort();
         if (!isDeepStrictEqual(recorded, actual)) {
           findings.push(finding(file, `previous_round.failed lists ${recorded.join(", ") || "nothing"} but round ${r.round - 1} failed ${actual.join(", ") || "nothing"}`, "never edit a scorecard; run the review again"));
         }
@@ -22705,7 +22812,7 @@ function autoMerge(changedPaths, rule) {
 
 // content/validator/src/cli.js
 var DEFAULT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-var OPTIONS2 = {
+var OPTIONS = {
   root: { type: "string" },
   contribution: { type: "string" },
   "changed-files": { type: "string" },
@@ -22753,7 +22860,7 @@ function today(value) {
 }
 async function main(argv, { stdout, stderr }) {
   try {
-    const { values, positionals } = parseArgs({ args: argv, options: OPTIONS2, allowPositionals: true });
+    const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
     if (positionals.length > 1) throw new UsageError(`expected at most one content root, got ${positionals.length}`);
     if (positionals.length === 1 && values.root !== void 0) {
       throw new UsageError("give the content root either as an argument or with --root, not both");
@@ -22819,10 +22926,10 @@ ${findings.length} problem(s) found
 }
 
 // content/validator/src/index.js
-var import_yaml5 = __toESM(require_dist(), 1);
-var export_parseYaml = import_yaml5.parse;
-var export_parseYamlDocument = import_yaml5.parseDocument;
-var export_stringifyYaml = import_yaml5.stringify;
+var import_yaml6 = __toESM(require_dist(), 1);
+var export_parseYaml = import_yaml6.parse;
+var export_parseYamlDocument = import_yaml6.parseDocument;
+var export_stringifyYaml = import_yaml6.stringify;
 export {
   BINARY_EXTENSIONS,
   ConfigError,
