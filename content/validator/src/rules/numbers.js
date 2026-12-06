@@ -42,7 +42,7 @@
 //
 // What this rule leaves to C-S3: a marker with no entry in claims.yaml (its numbers are not
 // reported a second time) and a table claim (refused as not supported yet in this version).
-import { CITATION_NUMBERS_RE, proseUnits } from "../prose.js";
+import { CITATION_NUMBERS_RE, linesWithoutCode, proseUnits } from "../prose.js";
 import { lineOffset, sameNumber } from "./claims.js";
 
 export const CHECKS = ["C-S4"];
@@ -61,6 +61,7 @@ export const EXEMPTIONS = [
   { id: "citation-number", text: "A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
+  { id: "labelled-line", text: "The one line that starts with a label named in `exempt_lines` for its `##` section: the Time: line of a Tutorial's Outcome box." },
   { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521." },
   { id: "quotation", text: "A number inside quotation marks, or in a block quote, that carries the marker of a citation claim." }
 ];
@@ -110,6 +111,12 @@ function patterns(numbers) {
     months: [...numbers.months],
     columns: new Set(numbers.exempt_columns.map(lower)),
     sections: new Set(numbers.exempt_sections.map(lower)),
+    // `exempt_lines`, "<section>: <label>": a map from a section to the line labels exempt in it.
+    labelledLines: numbers.exempt_lines.reduce((map, entry) => {
+      const at = entry.indexOf(":");
+      const section = lower(entry.slice(0, at));
+      return map.set(section, [...(map.get(section) ?? []), entry.slice(at + 1).trim()]);
+    }, new Map()),
     ...wordPatterns(numbers, wordUnits)
   };
 }
@@ -287,8 +294,30 @@ export function check(content, ctx) {
   return findings;
 }
 
+// The body with each exempt labelled line (`exempt_lines`) blanked after its label, so no number on it is
+// read. The line stays, with its label and any claim marker, so a block quote is not split and every
+// line number holds. A heading or label inside code is not one.
+function maskLabelledLines(body, p) {
+  if (p.labelledLines.size === 0) return body;
+  const raw = String(body).split(/\r\n|\r|\n/);
+  let labels = null;
+  linesWithoutCode(body).forEach((line, i) => {
+    const heading = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$/.exec(line);
+    if (heading) {
+      if (heading[1].length === 2) labels = p.labelledLines.get(lower(heading[2].replace(/[*_]/g, ""))) ?? null;
+      return;
+    }
+    if (!labels) return;
+    const label = new RegExp(String.raw`^[ \t]{0,3}(?:>[ \t]?)*[ \t]*(?:[-*+][ \t]+)?(?:\*\*|__)?(?:${anyOf(labels)})(?:\*\*|__)?[ \t]*:(?:\*\*|__)?`, "i").exec(raw[i]);
+    if (!label || !label[0].trim()) return;
+    const rest = raw[i].slice(label[0].length).replace(/(\[claim:[a-z0-9][a-z0-9-]*\])|[^]/g, (ch, marker) => marker ?? " ");
+    raw[i] = raw[i].slice(0, label[0].length) + rest;
+  });
+  return raw.join("\n");
+}
+
 function checkContribution(c, standardPatterns, findings) {
-  const body = c.body ?? "";
+  const body = maskLabelledLines(c.body ?? "", standardPatterns);
   // A tool the contribution names in its frontmatter `tools` counts as a name for its versions.
   const tools = (Array.isArray(c.frontmatter?.tools) ? c.frontmatter.tools : [])
     .map((t) => t?.name).filter((n) => typeof n === "string" && n.trim() !== "").map((n) => n.trim());

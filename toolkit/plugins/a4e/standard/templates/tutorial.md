@@ -23,9 +23,10 @@ tools:
 > **You will have:** <the end result, in one sentence>.
 > **Why it matters:** <one line on what this changes in the reader's own work>.
 > **You should already know:** <what the reader needs to know before starting>.
-> **Time:** `<n> min`. **For:** <who this is for>.
+> **Time:** <n> minutes.
+> **For:** <who this is for>.
 
-*Show the end result right after the box: the final output as text, or a figure if text cannot show it. Keep the time in inline code: it is an estimate, and the numbers check reads a number in prose as a measured result.*
+*Show the end result right after the box: the final output as text, or a figure if text cannot show it. Write the time only on the Time: line, as your estimate in minutes.*
 
 ## Prerequisites
 
@@ -37,7 +38,7 @@ tools:
 
 ## Setup
 
-*One block that prepares a fresh environment. Pin every install to an exact version, or install from a lock file kept under `evidence/code/` and name its path here.*
+*One block that prepares a fresh environment. Pin every install to an exact version (`name==1.2.3`), or install from a lock file kept under `evidence/code/` and name its path here. A requirements file counts as a lock file only when every requirement in it pins an exact version.*
 
 ```bash
 python -m venv .venv

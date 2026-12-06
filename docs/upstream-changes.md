@@ -970,3 +970,48 @@ Three rules govern this file:
 3. A test or caller that used `tutorial` as the unavailable type uses `technical-report` or `paper`; an assertion on "Available type: Note." now reads "Available types: Note, Tutorial.".
 4. A caller that builds `ctx` by hand and wants U9 to run passes `contributionDir`, or a scope whose `changed` set holds the id.
 **Check:** `npm test` passes, including "U3 fails an unrelated lockfile with an unpinned install" and "U12 fails when those outputs are split across two clean runs" in `content/validator/test/rule-typechecks-tutorial.test.js`; `a4e check` on a Tutorial whose Setup runs `pip install pandas` gives one U3 finding.
+**Fix round 1 (review of Task 40; same release `2026.12.14`, still not final).** This replaces the U3 and U12 descriptions and the template's time estimate above. U3 now sorts each install argument into one of three kinds:
+- **A package from an index** must be pinned.
+- **A VCS URL** must name a commit or tag. For pip that is `git+<url>@<ref>`, where the ref follows the path and a user name before the host does not count. For npm it is `#<ref>`, for `o/r`, `github:o/r` and `git+<url>`.
+- **Anything else** pins nothing by itself: a local path (`.`, `-e .`, `--editable`), an archive, another URL, or a manifest install (npm, pnpm or yarn with no package). The command must install from a lock file of the same installer, or the Setup section must name one under `evidence/code/`.
+
+What counts as a lock file:
+- A file whose name is the installer's own lock file counts: `uv.lock`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `pylock*.toml`; `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`; `conda-lock.yml` and `*.conda-lock.yml`.
+- For pip (`-r`, `-c`) and conda (`--file`), a requirements file counts only when every requirement in it is pinned, and a conda `@EXPLICIT` file counts. U3 reads such a file:
+  - It skips comments, blank lines and options such as `--hash` and `--index-url`.
+  - It joins `\` continuations and drops environment markers.
+  - It follows a nested `-r` or `-c`, which must stay inside `evidence/code/`.
+  - It allows a local path (the project itself) and requires a VCS line to name a commit or tag.
+  - A file that holds no requirement pins nothing.
+- A package left unpinned on the command line passes when a valid `-c` or `-r` file of the same command pins its name.
+
+Other U3 changes:
+- A lock path counts only when it normalises to a path inside `evidence/code/`.
+- Options before the subcommand (`pip -q install`, `npm --silent install`) and an attached short value (`-rrequirements.txt`) are read.
+- The message names the file, the line and the package, never a URL, which may carry a token.
+
+U4 accepts the file when any successful run that lists it recorded its hash, not only the first.
+
+U12 changes:
+- **Source file:** only a source file counts: a script, notebook, query or build file (`.py`, `.ipynb`, `.sh`, `.R`, `.sql`, `Dockerfile` and the like), not a lock or requirements file.
+- **Matching hash:** the clean run must list each shown file with the hash the file has now ("recorded other content for ...").
+- **After-the-fact records:** when no record is clean, the message says that a record made after the fact does not count.
+
+C-S4 gains the exemption `labelled-line`. The new `numbers.yaml` list `exempt_lines` holds entries written `"<section>: <label>"`, here `"Outcome: Time"`. A line in that `##` section that starts with the label (bold or plain, in a block quote or a list item, not in code) is blanked after its label. Its claim markers are kept, and so is every line number. Only that one line is exempt: the same number on another line of the Outcome box, or on a `Time:` line in another section, is still read. The template's Outcome box now has `> **Time:** <n> minutes.` and `> **For:** ...` on separate lines, with no inline code, and the instruction about inline code is gone. Its Setup instruction says that a requirements file must pin every requirement.
+
+**Contracts affected (fix round 1):**
+- `numbers.yaml` gains `exempt_lines`. `loadStandard` requires it and checks the `"<section>: <label>"` form, and `standard.numbers.exempt_lines` is exposed.
+- `EXEMPTIONS` gains `labelled-line`, and the governance document's exemption table gains its row.
+- Spec 5.3 lists the new exemption and list.
+- `releases.json` 2026.12.14 has the new `standard_sha256` (`d83215af...`).
+- The three fixture scorecards were made again, and the two `setup.sh` scaffolds rebuilt.
+- The bundle was rebuilt.
+
+**Files (fix round 1):** `content/validator/src/{standard.js,rules/numbers.js,rules/typechecks/tutorial.js}`, `content/validator/test/{rule-typechecks-tutorial,rule-numbers,standard}.test.js`, `toolkit/plugins/a4e/standard/{numbers.yaml,releases.json,templates/tutorial.md}`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`, the three fixture scorecards and two `setup.sh` files, `docs/governance.md`, `docs/superpowers/specs/2026-12-02-a4e-plugin-design.md`, `docs/upstream-changes.md`.
+
+**Porting steps (fix round 1):**
+1. Copy the three source files and `numbers.yaml`.
+2. Add `exempt_lines` to any copy of `numbers.yaml`, because `loadStandard` now requires it.
+3. Set the release hash, rebuild the bundle, then make the scorecards and scaffolds again.
+
+**Check (fix round 1):** `npm test` passes, including "U3 fails a requirements file with an unpinned line", "U3 fails a local, archive or unpinned VCS install that names no lock file", "labelled-line: the Time: line of the Outcome box is exempt; the same number elsewhere is not" and "through runValidation, a complete schema-valid Tutorial gives no finding at all". `a4e check` on a Tutorial whose `evidence/code/requirements.txt` holds `pandas` gives one U3 finding naming line 1.

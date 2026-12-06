@@ -62,7 +62,7 @@ test("the rule is C-S4, is registered, and lists its exemptions", () => {
   assert.ok(RULES.some((r) => r.CHECKS?.includes("C-S4") && r.check === check));
   assert.equal(index.EXEMPTIONS, EXEMPTIONS);
   const ids = EXEMPTIONS.map((e) => e.id);
-  for (const id of ["iso-date", "year", "label", "name", "suffix", "version", "list-numbering", "column", "section", "code", "quotation"]) {
+  for (const id of ["iso-date", "year", "label", "name", "suffix", "version", "list-numbering", "column", "section", "labelled-line", "code", "quotation"]) {
     assert.ok(ids.includes(id), id);
   }
   for (const e of EXEMPTIONS) assert.ok(e.text.length > 0 && !e.text.includes("\u2014"), e.id);
@@ -377,6 +377,25 @@ test("section: Prerequisites, Tested on and References are exempt; other section
   assertClean("## Prerequisites\n\nA machine with 16 GB of memory.\n\n## Tested on\n\nWork: 4 runs on 2 GPUs of 80 GB.");
   assertClean("## References\n\n1. Lewis et al., Retrieval-augmented generation, 2020, arXiv:2005.11401");
   assertFlags("## Evidence\n\nA machine with 16 GB of memory.", "16 GB");
+});
+
+test("labelled-line: the Time: line of the Outcome box is exempt; the same number elsewhere is not", () => {
+  const box = (time, more = "") => `## Outcome\n\n> **You will have:** a row count.\n> **Time:** ${time}\n> **For:** analysts.${more}`;
+  assertClean(box("20 minutes."));
+  assertClean(box("about 25 minutes, or forty minutes on a laptop."));
+  assertClean("## Outcome\n\nTime: 20 minutes.\n\n- **Time**: 30 min");
+  // The same number on another line of the same box, in the same section, or on a Time: line elsewhere is read.
+  assertFlags(box("20 minutes.", "\n> **Why it matters:** it takes 20 minutes."), "20 minutes");
+  assertFlags(`${box("20 minutes.")}\n\nThe script reads 1,200 records.`, "1,200 records");
+  assertFlags("## Outcome\n\n> **Time:** 20 minutes. It reads 1,200 records\n\n## Steps\n\nTime: 20 minutes.", "20 minutes");
+  assertFlags("## Steps\n\n> **Time:** 20 minutes.", "20 minutes");
+  // A heading or label inside code is not one: the line after the fence is still in Steps.
+  assertFlags("## Steps\n\n```bash\n## Outcome\n```\n\nTime: 20 minutes.", "20 minutes");
+});
+
+test("labelled-line: a claim marker on the Time: line still belongs to its box", () => {
+  const f = findingsFor("## Outcome\n\n> **Time:** 20 minutes. [claim:speed]\n> **Result:** 3.5x faster.", [result("speed", [[3.5, "x"]])]);
+  assert.deepEqual(f.filter((x) => x.check === "C-S4"), []);
 });
 
 test("quotation: numbers quoted in a unit carrying a citation marker are exempt, not under a result marker", () => {

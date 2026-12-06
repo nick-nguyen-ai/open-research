@@ -401,6 +401,7 @@ C-S4 does not count the following. Each name is the exemption's name in the chec
 | `citation-number` | A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]. |
 | `column` | A cell in a table column headed by a name in `exempt_columns`: Year, Date. |
 | `section` | Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References. |
+| `labelled-line` | The one line that starts with a label named in `exempt_lines` for its `##` section: the Time: line of a Tutorial's Outcome box. |
 | `code` | Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521. |
 | `quotation` | A number inside quotation marks, or in a block quote, that carries the marker of a citation claim. |
 

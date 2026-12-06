@@ -40,7 +40,7 @@ test("the standard loads with its version, the four dimensions and the lists", (
     assert.deepEqual(Object.keys(d.anchors).sort(), ["1", "2", "3", "4"]);
   }
   assert.deepEqual(Object.keys(standard.numbers).sort(), [
-    "comparison_words", "count_nouns", "currency_symbols", "exempt_columns", "exempt_sections", "labels", "months", "multiplier_words", "names", "number_words", "suffixes",
+    "comparison_words", "count_nouns", "currency_symbols", "exempt_columns", "exempt_lines", "exempt_sections", "labels", "months", "multiplier_words", "names", "number_words", "suffixes",
     "unit_forms", "units"
   ]);
   assert.deepEqual(Object.keys(standard.safety).sort(), ["example_email_domains", "restricted_markers"]);
@@ -287,6 +287,16 @@ test("a unit form without {n}, or twice, or an empty list is a ConfigError namin
   USD: ${bad}
 `));
       assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes("numbers.yaml") && err.message.includes("unit_forms.USD"), bad);
+    });
+  }
+});
+
+test("an exempt_lines entry not written \"<section>: <label>\" is a ConfigError naming numbers.yaml", () => {
+  for (const bad of ['["Time"]', '["Outcome:"]', '[": Time"]', '["Outcome: Time: x"]']) {
+    withCopy((dir) => {
+      const file = join(dir, "numbers.yaml");
+      writeFileSync(file, readFileSync(file, "utf8").replace(/^exempt_lines:.*$/m, `exempt_lines: ${bad}`));
+      assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes("numbers.yaml") && err.message.includes("exempt_lines"), bad);
     });
   }
 });

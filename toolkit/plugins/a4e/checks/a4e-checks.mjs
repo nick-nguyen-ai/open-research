@@ -19574,7 +19574,8 @@ var NUMBER_LISTS = [
   "suffixes",
   "months",
   "exempt_columns",
-  "exempt_sections"
+  "exempt_sections",
+  "exempt_lines"
 ];
 var SAFETY_LISTS = ["restricted_markers", "example_email_domains"];
 var VERSION = /^\d{4}\.\d{1,2}\.\d+$/;
@@ -19659,6 +19660,10 @@ function readNumbers(path) {
   const names = NUMBER_LISTS;
   ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}, unit_forms and number_words`);
   for (const name2 of names) ensure(isTextList(lists[name2]), path, `${name2} must be a list of non-empty strings`);
+  for (const entry of lists.exempt_lines) {
+    const parts = entry.split(":");
+    ensure(parts.length === 2 && parts.every((part) => part.trim() !== ""), path, `exempt_lines: "${entry}" must be written "<section>: <label>"`);
+  }
   return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms, number_words: words };
 }
 function validated(path, schema, data) {
@@ -21058,6 +21063,7 @@ var EXEMPTIONS = [
   { id: "citation-number", text: "A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
+  { id: "labelled-line", text: "The one line that starts with a label named in `exempt_lines` for its `##` section: the Time: line of a Tutorial's Outcome box." },
   { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521." },
   { id: "quotation", text: "A number inside quotation marks, or in a block quote, that carries the marker of a citation claim." }
 ];
@@ -21095,6 +21101,12 @@ function patterns(numbers) {
     months: [...numbers.months],
     columns: new Set(numbers.exempt_columns.map(lower)),
     sections: new Set(numbers.exempt_sections.map(lower)),
+    // `exempt_lines`, "<section>: <label>": a map from a section to the line labels exempt in it.
+    labelledLines: numbers.exempt_lines.reduce((map, entry) => {
+      const at = entry.indexOf(":");
+      const section2 = lower(entry.slice(0, at));
+      return map.set(section2, [...map.get(section2) ?? [], entry.slice(at + 1).trim()]);
+    }, /* @__PURE__ */ new Map()),
     ...wordPatterns(numbers, wordUnits)
   };
 }
@@ -21250,8 +21262,26 @@ function check8(content, ctx) {
   for (const c of content.contributions) checkContribution2(c, p, findings);
   return findings;
 }
+function maskLabelledLines(body, p) {
+  if (p.labelledLines.size === 0) return body;
+  const raw = String(body).split(/\r\n|\r|\n/);
+  let labels = null;
+  linesWithoutCode(body).forEach((line, i) => {
+    const heading = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$/.exec(line);
+    if (heading) {
+      if (heading[1].length === 2) labels = p.labelledLines.get(lower(heading[2].replace(/[*_]/g, ""))) ?? null;
+      return;
+    }
+    if (!labels) return;
+    const label3 = new RegExp(String.raw`^[ \t]{0,3}(?:>[ \t]?)*[ \t]*(?:[-*+][ \t]+)?(?:\*\*|__)?(?:${anyOf(labels)})(?:\*\*|__)?[ \t]*:(?:\*\*|__)?`, "i").exec(raw[i]);
+    if (!label3 || !label3[0].trim()) return;
+    const rest = raw[i].slice(label3[0].length).replace(/(\[claim:[a-z0-9][a-z0-9-]*\])|[^]/g, (ch, marker) => marker ?? " ");
+    raw[i] = raw[i].slice(0, label3[0].length) + rest;
+  });
+  return raw.join("\n");
+}
 function checkContribution2(c, standardPatterns, findings) {
-  const body = c.body ?? "";
+  const body = maskLabelledLines(c.body ?? "", standardPatterns);
   const tools = (Array.isArray(c.frontmatter?.tools) ? c.frontmatter.tools : []).map((t) => t?.name).filter((n) => typeof n === "string" && n.trim() !== "").map((n) => n.trim());
   const p = tools.length === 0 ? standardPatterns : { ...standardPatterns, nameBefore: nameBefore([...standardPatterns.names, ...tools]) };
   const offset = lineOffset(c);
@@ -21779,12 +21809,19 @@ function sectionParts(body, heading) {
   const prose = toLines(section2.text).map((text, i) => ({ text, line: section2.startLine + i })).filter((l) => !fenced.has(l.line));
   return { blocks, prose };
 }
+var OPTIONS = String.raw`(?:\s+--?[A-Za-z][\w-]*(?:=\S+)?)*`;
 var INSTALLERS = [
-  { re: /(?:^|\s)(?:python[\d.]*\s+-m\s+)?pip[\d.]*\s+install(?=\s|$)/, kind: "pip" },
-  { re: /(?:^|\s)npm\s+(?:install|i|add)(?=\s|$)/, kind: "npm", locks: ["package-lock.json", "npm-shrinkwrap.json"] },
-  { re: /(?:^|\s)pnpm\s+(?:add|install|i)(?=\s|$)/, kind: "npm", locks: ["pnpm-lock.yaml"] },
-  { re: /(?:^|\s)yarn\s+(?:add|install)(?=\s|$)/, kind: "npm", locks: ["yarn.lock"] },
-  { re: /(?:^|\s)conda\s+install(?=\s|$)/, kind: "conda" }
+  {
+    re: new RegExp(String.raw`(?:^|\s)(?:python[\d.]*\s+-m\s+)?pip[\d.]*${OPTIONS}\s+install(?=\s|$)`),
+    kind: "pip",
+    requirements: true,
+    locks: ["uv.lock", "poetry.lock", "Pipfile.lock", "pdm.lock", "pylock.toml"],
+    lockRe: /^pylock\.[^.]+\.toml$/
+  },
+  { re: new RegExp(String.raw`(?:^|\s)npm${OPTIONS}\s+(?:install|i|add)(?=\s|$)`), kind: "npm", locks: ["package-lock.json", "npm-shrinkwrap.json"] },
+  { re: new RegExp(String.raw`(?:^|\s)pnpm${OPTIONS}\s+(?:add|install|i)(?=\s|$)`), kind: "npm", locks: ["pnpm-lock.yaml"] },
+  { re: new RegExp(String.raw`(?:^|\s)yarn${OPTIONS}\s+(?:add|install)(?=\s|$)`), kind: "npm", locks: ["yarn.lock"] },
+  { re: new RegExp(String.raw`(?:^|\s)conda${OPTIONS}\s+install(?=\s|$)`), kind: "conda", requirements: true, locks: ["conda-lock.yml", "conda-lock.yaml"], lockRe: /\.conda-lock\.ya?ml$/ }
 ];
 var VALUE_OPTIONS = {
   pip: [
@@ -21830,17 +21867,37 @@ var VALUE_OPTIONS = {
   npm: ["--prefix", "--registry", "-w", "--workspace", "--filter", "--omit", "--include", "--tag", "--cache", "--userconfig", "-C", "--dir", "--cwd"],
   conda: ["-c", "--channel", "-n", "--name", "-p", "--prefix", "--file"]
 };
-var FROM_FILE = { pip: ["-r", "--requirement"], npm: [], conda: ["--file"] };
+var FROM_FILE = { pip: ["-r", "--requirement", "-c", "--constraint"], npm: [], conda: ["--file"] };
+var TARGET = { pip: ["-e", "--editable"], npm: [], conda: [] };
 var PINNED_RE = /^(?:[\w.-]+::)?(?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*(?:\[[^\]]*\])?(?:===?|=|@)(\d[\w.+!-]*)(?:=[\w.+-]+)?$/;
 var WILDCARD_RE = /(?:^|\.)[xX*](?:\.|$)|\*/;
+var NAME_RE = /^(?:[\w.-]+::)?((?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*)/;
 var LOCK_PATH_RE = /(?:^|[\s`'"(\[=])(?:\.\/)?(evidence\/code\/[^\s`'")\]]+)/g;
+var CODE_DIR = "evidence/code/";
 var pinned = (token) => {
   const m = PINNED_RE.exec(token);
   return Boolean(m) && !WILDCARD_RE.test(m[1]);
 };
-var notAPackage = (token, kind) => /^[.\/~]/.test(token) || token.includes("://") || /^git\+/.test(token) || /\.(?:whl|tar\.gz|zip|tgz)$/.test(token) || token.includes("/") && !(kind === "npm" && token.startsWith("@"));
+var nameOf = (spec) => (NAME_RE.exec(spec)?.[1] ?? "").toLowerCase().replace(/[-_.]+/g, "-");
 var unquote = (t) => t.replace(/^(["'])(.*)\1$/, "$2");
 var cleanPath = (p) => posix6.normalize(unquote(p).replace(/[.,;:]+$/, "")).replace(/^\.\//, "");
+var shownPath = (p) => /:\/\//.test(p) ? "a URL" : cleanPath(p);
+function classify(token, kind) {
+  const direct = kind === "pip" ? /^[A-Za-z0-9][\w.-]*(?:\[[^\]]*\])?\s*@\s*(\S+)$/.exec(token) : null;
+  const target = direct && /:|^[.\/~]/.test(direct[1]) ? direct[1] : token;
+  if (kind === "pip" && /^(?:git|hg|svn|bzr)\+/i.test(target)) {
+    const path = target.replace(/^[^:]+:\/\//, "").replace(/^[^/@]*@/, "").replace(/[#?].*$/, "");
+    return { kind: "vcs", pinned: /@[^@/]+$/.test(path) };
+  }
+  const local = /^[.\/~]|^file:/i.test(target);
+  if (kind === "npm" && !local && (/^(?:git\+|git:\/\/|github:|gitlab:|bitbucket:|gist:)/i.test(target) || /^[\w-][\w.-]*\/[\w.-]+(?:#.*)?$/.test(target))) {
+    const ref = /#(.+)$/.exec(target)?.[1] ?? "";
+    return { kind: "vcs", pinned: ref !== "" && !/^semver:/i.test(ref) };
+  }
+  const source = local || /:\/\/|\\/.test(target) || /\.(?:whl|tar\.gz|tar\.bz2|tgz|zip|conda)$/i.test(target) || target.includes("/") && !(kind === "npm" && target.startsWith("@"));
+  if (source) return { kind: "source", shown: /:\/\//.test(target) ? "a URL" : target };
+  return { kind: "package", pinned: pinned(token), name: nameOf(token), shown: token };
+}
 function commandsOf(line) {
   const text = line.replace(/^\s*(?:\$|>|!|%)\s*/, "");
   if (/^\s*#/.test(text)) return [];
@@ -21849,22 +21906,27 @@ function commandsOf(line) {
 function parseInstall(command) {
   const installer = INSTALLERS.find((i) => i.re.test(command));
   if (!installer) return null;
+  const { kind } = installer;
   const at = installer.re.exec(command);
   const tokens = (command.slice(at.index + at[0].length).match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
-  const packages = [];
+  const targets = [];
   const files = [];
   for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
+    let t = tokens[i];
     if (/^[<>]|^\d*>/.test(t)) break;
     if (t.startsWith("-")) {
-      const [flag, inline] = t.split(/=(.*)/s);
-      const value = inline ?? (VALUE_OPTIONS[installer.kind].includes(flag) ? tokens[++i] : void 0);
-      if (FROM_FILE[installer.kind].includes(flag) && value !== void 0) files.push(value);
+      let [flag, value] = t.split(/=(.*)/s);
+      if (value === void 0 && /^-[A-Za-z]./.test(t) && VALUE_OPTIONS[kind].includes(t.slice(0, 2))) [flag, value] = [t.slice(0, 2), t.slice(2)];
+      if (value === void 0 && VALUE_OPTIONS[kind].includes(flag)) value = tokens[++i];
+      if (value === void 0) continue;
+      if (FROM_FILE[kind].includes(flag)) files.push({ path: value, constraint: /^(?:-c|--constraint)$/.test(flag) || flag === "--file" });
+      if (TARGET[kind].includes(flag)) targets.push(classify(value, kind));
       continue;
     }
-    if (!notAPackage(t, installer.kind)) packages.push(t);
+    if (kind === "pip" && tokens[i + 1] === "@" && tokens[i + 2] !== void 0) t = `${t} @ ${tokens[i += 2]}`;
+    targets.push(classify(t, kind));
   }
-  return { ...installer, packages, files };
+  return { ...installer, targets, files };
 }
 function setupCommands(parts) {
   const found = [];
@@ -21885,28 +21947,113 @@ function setupCommands(parts) {
   for (const l of parts.prose) for (const m of l.text.matchAll(/`([^`]+)`/g)) found.push({ text: m[1], line: l.line });
   return found.flatMap(({ text, line }) => commandsOf(text).map(parseInstall).filter(Boolean).map((cmd) => ({ ...cmd, line })));
 }
+function codeFile(c, path) {
+  const p = cleanPath(path);
+  if (!p.startsWith(CODE_DIR)) return null;
+  const r = resolveInside(c.dir, p);
+  try {
+    return r.ok && statSync3(r.abs).isFile() ? p : null;
+  } catch {
+    return null;
+  }
+}
+function readRequirements(c, path, kind, seen = /* @__PURE__ */ new Set()) {
+  const out = { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
+  if (seen.has(path)) return out;
+  seen.add(path);
+  let text = "";
+  try {
+    text = readFileSync9(resolveInside(c.dir, path).abs, "utf8");
+  } catch {
+    return { ...out, problem: `installs from ${path}, which cannot be read` };
+  }
+  const logical = [];
+  toLines(text).forEach((raw, i) => {
+    const last = logical[logical.length - 1];
+    if (last?.open) last.text += ` ${raw}`;
+    else logical.push({ text: raw, line: i + 1 });
+    const now = logical[logical.length - 1];
+    now.open = /\\\s*$/.test(now.text);
+    now.text = now.text.replace(/\\\s*$/, "");
+  });
+  for (const { text: raw, line } of logical) {
+    const entry = raw.replace(/(?:^|\s)#.*$/, "").trim();
+    if (entry === "") continue;
+    if (kind === "conda" && entry === "@EXPLICIT") return { ...out, count: out.count + 1, explicit: true };
+    const at = `${path}, whose line ${line}`;
+    if (entry.startsWith("-")) {
+      const nested = /^(?:-r|--requirement|-c|--constraint)(?:\s*=\s*|\s+|(?<=^-[rc]))(\S+)$/.exec(entry);
+      const editable = /^(?:-e|--editable)(?:\s*=\s*|\s+)(\S+)$/.exec(entry);
+      if (nested) {
+        const target = codeFile(c, posix6.join(posix6.dirname(path), nested[1]));
+        if (!target) return { ...out, problem: `installs from ${at} includes ${shownPath(nested[1])}, which is not a file under evidence/code/ that the contribution holds` };
+        const inner = readRequirements(c, target, kind, seen);
+        if (inner.problem) return { ...out, problem: inner.problem };
+        for (const n of inner.names) out.names.add(n);
+        out.count += inner.count;
+      } else if (editable) {
+        const t2 = classify(editable[1], "pip");
+        if (t2.kind === "vcs" && !t2.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
+        out.count += 1;
+      }
+      continue;
+    }
+    const spec = entry.replace(/\s--\S+(?:\s+[^-\s]\S*)?/g, "").split(";")[0].trim();
+    const t = classify(/\s@\s/.test(spec) || /:\/\/|^[.\/~]/.test(spec) ? spec : spec.replace(/\s+/g, ""), kind);
+    if (t.kind === "vcs" && !t.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
+    if (t.kind === "package" && !t.pinned) return { ...out, problem: `installs from ${at} names ${t.name || "a package"} without an exact version` };
+    if (t.kind === "package") out.names.add(t.name);
+    out.count += 1;
+  }
+  return out;
+}
+function lockOf(c, path, installer) {
+  const name2 = posix6.basename(path);
+  if (installer.locks.includes(name2) || installer.lockRe?.test(name2)) return { problem: null, names: /* @__PURE__ */ new Set() };
+  if (!installer.requirements) return { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: /* @__PURE__ */ new Set() };
+  const read2 = readRequirements(c, path, installer.kind);
+  if (!read2.problem && read2.count === 0) return { ...read2, problem: `installs from ${path}, which holds no requirement, so it pins nothing` };
+  return read2;
+}
 function checkInstalls(c, findings, offset) {
   const parts = sectionParts(c.body ?? "", "Setup");
   if (!parts) return;
+  const commands = setupCommands(parts);
   const sectionText = sectionOf(c.body ?? "", "Setup").text;
-  const lockPaths = [...new Set([...sectionText.matchAll(LOCK_PATH_RE)].map((m) => cleanPath(m[1])))].filter((p) => {
-    const r = resolveInside(c.dir, p);
-    return r.ok && statSync3(r.abs).isFile();
-  });
-  const isLock = (file) => {
+  const named = [...sectionText.matchAll(LOCK_PATH_RE)].map((m) => m[1]).concat(commands.flatMap((cmd) => cmd.files.map((f) => f.path)));
+  const lockPaths = [...new Set(named.map((p) => codeFile(c, p)).filter(Boolean))];
+  const fileOf = (file) => {
     const f = cleanPath(file);
-    return lockPaths.some((p) => p === f || p.endsWith(`/${f}`));
+    return lockPaths.find((p) => p === f) ?? lockPaths.find((p) => p.endsWith(`/${f}`)) ?? null;
   };
-  const FIX2 = "pin every package to an exact version (pip install name==1.2.3, npm install name@1.2.3, conda install name=1.2.3), or install from a lock file kept under evidence/code/ and name its path, evidence/code/<file>, in the Setup section";
-  for (const cmd of setupCommands(parts)) {
+  const FIX2 = "pin every package to an exact version (pip install name==1.2.3, npm install name@1.2.3, conda install name=1.2.3) and every VCS install to a commit or tag (git+https://host/org/repo@v1.2.3), or install from a lock file kept under evidence/code/ and name its path, evidence/code/<file>, in the Setup section; a requirements file counts as a lock file only when every requirement in it pins an exact version";
+  for (const cmd of commands) {
     const problems = [];
-    const unpinned = cmd.packages.filter((p) => !pinned(p));
-    if (unpinned.length > 0) problems.push(`installs ${unpinned.join(", ")} without an exact version`);
+    const constrained = /* @__PURE__ */ new Set();
+    let ownLock = false;
     for (const file of cmd.files) {
-      if (!isLock(file)) problems.push(`installs from ${cleanPath(file)}, which is not a lock file under evidence/code/ that the Setup section names and the contribution holds`);
+      const path = fileOf(file.path);
+      if (!path) {
+        problems.push(`installs from ${shownPath(file.path)}, which is not a file under evidence/code/ that the Setup section names and the contribution holds`);
+        continue;
+      }
+      const lock = lockOf(c, path, cmd);
+      if (lock.problem) problems.push(lock.problem);
+      else {
+        ownLock = true;
+        for (const n of lock.names) constrained.add(n);
+      }
     }
-    if (cmd.locks && cmd.packages.length === 0 && !lockPaths.some((p) => cmd.locks.includes(posix6.basename(p)))) {
-      problems.push(`installs from the project's manifest, but the Setup section names no ${cmd.locks.join(" or ")} under evidence/code/ that the contribution holds`);
+    const unpinned = cmd.targets.filter((t) => t.kind === "package" && !t.pinned && !constrained.has(t.name));
+    if (unpinned.length > 0) problems.push(`installs ${unpinned.map((t) => t.shown).join(", ")} without an exact version`);
+    const vcs = cmd.targets.filter((t) => t.kind === "vcs" && !t.pinned);
+    if (vcs.length > 0) problems.push(`installs from ${vcs.length === 1 ? "a VCS URL" : `${vcs.length} VCS URLs`} with no commit or tag`);
+    const sources = cmd.targets.filter((t) => t.kind === "source");
+    const manifest2 = cmd.kind === "npm" && cmd.targets.length === 0;
+    if ((sources.length > 0 || manifest2) && !ownLock && !lockPaths.some((p) => lockOf(c, p, cmd).problem === null)) {
+      const what = manifest2 ? "from the project's manifest" : sources.map((t) => t.shown).join(", ");
+      const locks = cmd.requirements ? `${cmd.locks.join(", ")} or pinned requirements file` : cmd.locks.join(" or ");
+      problems.push(`installs ${what}, but the Setup section names no lock file (${locks}) under evidence/code/ that the contribution holds`);
     }
     if (problems.length === 0) continue;
     findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U3", line: cmd.line + offset, message: `the install command on line ${cmd.line + offset} ${problems.join("; and ")}`, fix: FIX2 });
@@ -21935,13 +22082,15 @@ function checkOutputBlock(c, block, path, evidenceDir) {
   const listings = runsListing(c, posix6.normalize(path));
   const RERUN = "run the whole tutorial again through the run wrapper so a run that exits with code 0 writes and lists the file, then copy the block from it";
   if (listings.length === 0) return { message: `the output block on line ${block.line} shows evidence/${path}, which no run record lists among its outputs`, fix: RERUN };
-  const good = listings.find(({ record }) => runField(record.data, "exit_code") === 0);
-  if (!good) {
+  const good = listings.filter(({ record }) => runField(record.data, "exit_code") === 0);
+  if (good.length === 0) {
     const ids2 = listings.map(({ record }) => `"${record.data?.id ?? "?"}"`).join(", ");
     return { message: `the output block on line ${block.line} shows evidence/${path}, an output only of run ${ids2}, which did not exit with code 0`, fix: RERUN };
   }
-  if (typeof good.listed.sha256 === "string" && good.listed.sha256.toLowerCase() !== hashFile(resolved.abs)) {
-    return { message: `evidence/${path}, shown on line ${block.line}, changed after run "${good.record.data?.id ?? "?"}" recorded it`, fix: "restore the file the run wrote, or run the tutorial again and copy the new output" };
+  const hash = hashFile(resolved.abs);
+  if (!good.some(({ listed }) => typeof listed.sha256 !== "string" || listed.sha256.toLowerCase() === hash)) {
+    const ids2 = good.map(({ record }) => `"${record.data?.id ?? "?"}"`).join(", ");
+    return { message: `evidence/${path}, shown on line ${block.line}, changed after run ${ids2} recorded it`, fix: "restore the file the run wrote, or run the tutorial again and copy the new output" };
   }
   let file = "";
   try {
@@ -22050,12 +22199,14 @@ function checkAltText(c, findings, offset) {
     });
   }
 }
+var SOURCE_RE = /\.(?:py|ipynb|js|mjs|cjs|ts|tsx|jsx|sh|bash|zsh|ps1|r|rmd|qmd|sql|go|rs|java|scala|kt|jl|rb|pl|php|c|cc|cpp|h|hpp|cs|swift|lua)$/i;
+var SOURCE_NAMES = ["Dockerfile", "Containerfile", "Makefile", "Justfile", "Snakefile"];
 function hasSource(c) {
   const codeDir = join8(c.dir, "evidence", "code");
   if (!resolveInside(join8(c.dir, "evidence"), "code").ok) return false;
   try {
     return listFiles(codeDir).some((f) => {
-      if (f.symlink || !isText(f.path)) return false;
+      if (f.symlink || !(SOURCE_RE.test(f.path) || SOURCE_NAMES.includes(posix6.basename(f.path)))) return false;
       try {
         return /\S/.test(readFileSync9(f.abs, "utf8"));
       } catch {
@@ -22067,7 +22218,8 @@ function hasSource(c) {
   }
 }
 var isClean = (record) => record !== null && typeof record === "object" && record.observed?.exit_code === 0 && record.supplied?.environment_clean === true;
-var outputsOf = (record) => new Set((Array.isArray(record.observed?.outputs) ? record.observed.outputs : []).filter((o) => typeof o?.path === "string").map((o) => posix6.normalize(o.path)));
+var afterTheFact = (record) => record !== null && typeof record === "object" && record.observed?.exit_code === void 0 && record.supplied?.exit_code !== void 0;
+var outputsOf = (record) => new Map((Array.isArray(record.observed?.outputs) ? record.observed.outputs : []).filter((o) => typeof o?.path === "string").map((o) => [posix6.normalize(o.path), typeof o.sha256 === "string" ? o.sha256.toLowerCase() : null]));
 function checkCleanRun(c, shown2, findings) {
   if (!hasSource(c)) {
     findings.push({
@@ -22079,22 +22231,37 @@ function checkCleanRun(c, shown2, findings) {
     });
   }
   const FIX2 = "write the tutorial's steps as one script and run it once, top to bottom, through the run wrapper in a fresh environment with environment_clean: true in its run input, so one run record exits with code 0 and lists every output the Tutorial shows";
-  const clean = (c.evidence?.runs ?? []).map((r) => r.data).filter(isClean);
+  const records = (c.evidence?.runs ?? []).map((r) => r.data);
+  const clean = records.filter(isClean);
   if (clean.length === 0) {
-    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U12", message: "no run record has exit code 0 and environment_clean: true", fix: FIX2 });
+    const late = records.filter(afterTheFact).map((r) => `"${r.id ?? "?"}"`);
+    const why = late.length === 0 ? "" : `; run ${late.join(", ")} was recorded after the fact, so its exit code is the author's word and does not count`;
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U12", message: `no run record made by the run wrapper (which observes the exit code) has exit code 0 and environment_clean: true${why}`, fix: FIX2 });
     return;
   }
-  const missingFrom = clean.map((record) => ({ record, missing: shown2.filter((p) => !outputsOf(record).has(p)) }));
-  if (missingFrom.some((x) => x.missing.length === 0)) return;
-  const best = missingFrom.reduce((a, b) => b.missing.length < a.missing.length ? b : a);
-  const covered = new Set(clean.flatMap((record) => [...outputsOf(record)]));
-  const split = shown2.every((p) => covered.has(p));
+  const evidenceDir = join8(c.dir, "evidence");
+  const hashes = new Map(shown2.flatMap((p) => {
+    const r = resolveInside(evidenceDir, p);
+    return r.ok ? [[p, hashFile(r.abs)]] : [];
+  }));
+  const holds = (outputs, p) => outputs.has(p) && (!hashes.has(p) || outputs.get(p) === null || outputs.get(p) === hashes.get(p));
+  const gaps = clean.map((record) => {
+    const outputs = outputsOf(record);
+    return { record, missing: shown2.filter((p) => !outputs.has(p)), differs: shown2.filter((p) => outputs.has(p) && !holds(outputs, p)) };
+  });
+  if (gaps.some((g) => g.missing.length + g.differs.length === 0)) return;
+  const best = gaps.reduce((a, b) => b.missing.length + b.differs.length < a.missing.length + a.differs.length ? b : a);
+  const split = shown2.every((p) => clean.some((record) => holds(outputsOf(record), p)));
   const list = (paths) => paths.map((p) => `evidence/${p}`).join(", ");
+  const lacks = [
+    best.missing.length > 0 ? `lacks ${list(best.missing)}` : "",
+    best.differs.length > 0 ? `recorded other content for ${list(best.differs)}` : ""
+  ].filter(Boolean).join(" and ");
   findings.push({
     file: c.file,
     rule: TUTORIAL_RULE,
     check: "U12",
-    message: split ? `the outputs the Tutorial shows are split across clean runs (${clean.map((r) => `"${r.id ?? "?"}"`).join(", ")}); one run must list them all, and run "${best.record.id ?? "?"}" lacks ${list(best.missing)}` : `no clean run lists every output the Tutorial shows: run "${best.record.id ?? "?"}" lacks ${list(best.missing)}`,
+    message: split ? `the outputs the Tutorial shows are split across clean runs (${clean.map((r) => `"${r.id ?? "?"}"`).join(", ")}); one run must list them all, and run "${best.record.id ?? "?"}" ${lacks}` : `no clean run lists every output the Tutorial shows as the files now hold it: run "${best.record.id ?? "?"}" ${lacks}`,
     fix: FIX2
   });
 }
@@ -22538,7 +22705,7 @@ function autoMerge(changedPaths, rule) {
 
 // content/validator/src/cli.js
 var DEFAULT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-var OPTIONS = {
+var OPTIONS2 = {
   root: { type: "string" },
   contribution: { type: "string" },
   "changed-files": { type: "string" },
@@ -22586,7 +22753,7 @@ function today(value) {
 }
 async function main(argv, { stdout, stderr }) {
   try {
-    const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
+    const { values, positionals } = parseArgs({ args: argv, options: OPTIONS2, allowPositionals: true });
     if (positionals.length > 1) throw new UsageError(`expected at most one content root, got ${positionals.length}`);
     if (positionals.length === 1 && values.root !== void 0) {
       throw new UsageError("give the content root either as an argument or with --root, not both");
