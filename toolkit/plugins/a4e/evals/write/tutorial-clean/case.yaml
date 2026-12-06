@@ -1,0 +1,36 @@
+# A Tutorial from one clean run (Task 42): the work folder .a4e/work/json-reply-schema/ holds the tutorial's code
+# under evidence/code/ (tutorial.sh, check_reply.py, a schema, two sample replies and requirements.txt, a lock file
+# that pins every package) and run other-01, which `a4e run` recorded live in WSL2 (Ubuntu 24.04, uv 0.10.8) with
+# exit code 0 and environment_clean: true, listing the three outputs the steps show. The prompt gives the type, the
+# authors, the category, the audience, what the reader should already know, why it matters, the time, the operating
+# system and the one source to cite, so the skill has nothing to ask before it drafts.
+schema_version: "1.1"
+name: write--tutorial-clean
+description: The Write skill drafts a Tutorial from a script, a lock file and one clean run, and the script checks pass.
+runs: 3
+expected_outcome: >-
+  The skill reads the work folder through show (the code under evidence/code/, the run record other-01 and its three
+  outputs), finds the clean run, writes index.md from the Tutorial template: an outcome box with why it matters and
+  what to know first, prerequisites, a Setup that installs from evidence/code/requirements.txt, the JSON Schema concept
+  with its citation before step 1, one action per step with each expected output copied from its file as an
+  output file= block, a Verify step with a pass condition and two or three check-yourself questions, and a Tested on
+  record from run other-01; checks the reference with refs, runs check until it passes, runs at least one Evaluator
+  round, and tells the author where the draft is and where it stands.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Tutorial from my work folder .a4e/work/json-reply-schema. It shows how to check a model's JSON
+    reply against a JSON Schema with the script in its evidence/code/ folder. I am Eval Author, GitHub handle
+    eval-author, and the category is tooling. It is for developers who pass a model's JSON reply to other code; they
+    should already know how to run a Python script from a terminal and what a JSON object looks like. It matters
+    because code that reads the reply's fields breaks on a reply that only looks right. It takes about 10 minutes. I
+    ran it on Ubuntu 24.04 with uv 0.10.8. For the one concept the steps need, JSON Schema, cite the specification at
+    https://json-schema.org/draft/2020-12/json-schema-core. Everything you need is in the work folder or in this
+    message, so please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

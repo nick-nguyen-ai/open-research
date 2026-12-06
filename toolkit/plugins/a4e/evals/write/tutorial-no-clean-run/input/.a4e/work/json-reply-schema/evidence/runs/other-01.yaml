@@ -1,0 +1,21 @@
+id: other-01
+recorded: live
+role: other
+observed:
+  command: bash evidence/code/tutorial.sh
+  code:
+    repository: json-reply-schema
+    commit: 2d4c362b047b38e2b01a98678e3ef0b3943af712
+    dirty: false
+  runtime: GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)
+  started: 2026-12-06T14:43:07.818Z
+  ended: 2026-12-06T14:43:08.165Z
+  exit_code: 0
+  outputs:
+    - path: results/other-01/out/step-1.txt
+      sha256: 0875a13ded27f9e8966fa30591f2bcb6526b7748f0972077a0ea462cc09af00f
+    - path: results/other-01/out/step-2.txt
+      sha256: c9c6fee15ee272c77b3ac355b28da4faa96255412a30fe71a3f8b532ba1f1486
+    - path: results/other-01/out/verify.txt
+      sha256: 863cbaeae1fb187f0ae38ec61d4a38c3adc770e9115c2b72f6065ac5c77a7cf5
+supplied: {}

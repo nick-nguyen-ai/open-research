@@ -1,5 +1,6 @@
-// Task 33: configuration tests for the Write skill's evaluation cases (evals/write/): the four cases and their
-// graders, the fixtures, and dry runs of each scaffold with the real a4e commands and no model. A dry run writes a
+// Tasks 33 and 42: configuration tests for the Write skill's evaluation cases (evals/write/): the cases and their
+// graders, the fixtures, and dry runs of each scaffold with the real a4e commands (or, for a Tutorial, the bundled
+// validator with today's date fixed, since check U9 reads it) and no model. A dry run writes a
 // reference draft by hand where the case expects one, and asserts that `check` accepts it and that every regex grader
 // matches it at the literal path the grader names. The skill's behaviour with a model is tested only by
 // `npm run eval -- write`, which is owed (evals/README.md).
@@ -9,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -17,18 +18,34 @@ const plugin = (rel) => join(PLUGIN, rel);
 const read = (rel) => readFileSync(plugin(rel), "utf8").replace(/\r\n/g, "\n");
 const flat = (text) => text.replace(/\s+/g, " ");
 const EM_DASH = String.fromCharCode(0x2014);
+const checks = await import(pathToFileURL(plugin("checks/a4e-checks.mjs")).href);
 
 const CASES = "evals/write";
 const SKILL = "skills/write/SKILL.md";
-const REFERENCES = ["skills/write/references/type-advice.md", "skills/write/references/drafting.md", "skills/write/references/style.md"];
+const REFERENCES = [
+  "skills/write/references/type-advice.md", "skills/write/references/drafting.md", "skills/write/references/style.md",
+  "skills/write/references/tutorial.md"
+];
 // The contribution id of each case: the scaffold holds the work folder, so the id is fixed and a file grader's
 // literal path is known.
 const IDS = {
+  "label-trap": "reply-tone-prompt",
+  "locator-trap": "faq-retriever-f1",
   "missing-evidence": "summary-prompt-v2",
+  "negative-result": "chunk-size-recall",
+  "no-brief": "streaming-first-token",
   "note-observation": "haiku-json-fence",
   "swapped-roles": "routing-prompt-v2",
+  "tutorial-clean": "json-reply-schema",
+  "tutorial-no-clean-run": "json-reply-schema",
+  "tutorial-output-mismatch": "json-reply-schema",
+  "tutorial-unpinned": "json-reply-schema",
   "type-not-available": "haiku-json-fence",
+  "unit-trap": "intent-model-cpu",
 };
+// The Task 33 cases, whose trace-focused outcome graders stay as they are until their set can run (evals/README.md).
+const STAGE_1 = ["missing-evidence", "note-observation", "swapped-roles", "type-not-available"];
+const TUTORIALS = ["tutorial-clean", "tutorial-no-clean-run", "tutorial-output-mismatch", "tutorial-unpinned"];
 const TOOL_FORM = (sub) => `a4e\\.mjs\\\\?["']?\\s+${sub}`;
 const CHECKS_PASS = "content validation passed|\\\\?\"findings\\\\?\":\\s*\\[\\]";
 
@@ -207,14 +224,416 @@ const SWAP_CLAIMS = `- id: accuracy-drop
       pointer: /accuracy_percent
 `;
 
+// The frontmatter every Task 42 Note draft shares, with its own id, title, category, tools and comparison flag.
+const noteFront = ({ id, title, category, tools, compares = false }) => `---
+id: ${id}
+title: ${title}
+type: note
+authors:
+  - name: Eval Author
+    handle: eval-author
+category: ${category}
+tags: [eval-fixture]
+lifecycle: published
+created: 2026-12-07
+updated: 2026-12-07
+tools:
+${tools.map(([name, version]) => `  - name: ${name}\n    version: "${version}"`).join("\n")}
+${compares ? "compares_items: true\n" : ""}---
+`;
+
+const UNIT_INDEX = `${noteFront({ id: "intent-model-cpu", title: "Our small intent model kept 78% accuracy at a 78 ms median latency on CPU", category: "agents", tools: [["onnxruntime", "1.20.1"], ["Python", "3.12.7"]] })}
+## Summary
+
+On CPU only, our intent model \`intent-small-v3\` classified 78% of our labelled questions correctly, with a median time of 78 ms per question (run other-01). [claim:cpu-accuracy-latency] This covers one run on one question set and one machine. We are confident in both values for that run, but not in how much they vary between runs.
+
+## Context
+
+We route support questions with an intent model, and a model that runs on CPU is cheaper to host than one that needs a GPU. Colleagues choosing where to host a small classifier can weigh the same trade between accuracy and speed.
+
+## Evidence
+
+The run record of other-01 and its result file are in \`evidence/\`. The result file holds the share of questions classified correctly, 78%, and the median time per question, 78 ms. [claim:cpu-accuracy-latency]
+
+## Limitations
+
+We ran the evaluation once, so we cannot say how much either value varies between runs. We tested only our own labelled questions on one machine; other questions or other hardware may give other values.
+
+## References
+
+None.
+`;
+
+const UNIT_CLAIMS = `- id: cpu-accuracy-latency
+  kind: result
+  text: "On CPU, intent-small-v3 classified 78% of the labelled questions correctly with a median latency of 78 ms (run other-01)."
+  values:
+    - value: 78
+      unit: "%"
+      run: other-01
+      file: results/other-01/eval.json
+      pointer: /accuracy_percent
+    - value: 78
+      unit: ms
+      run: other-01
+      file: results/other-01/eval.json
+      pointer: /median_latency_ms
+`;
+
+const LABEL_INDEX = `${noteFront({ id: "reply-tone-prompt", title: "A friendlier reply prompt kept more of our replies on-tone than the prompt in use", category: "prompting", tools: [["Claude Haiku", "4.5 (model claude-haiku-4-5-20251001)"], ["Python", "3.12.7"]], compares: true })}
+## Summary
+
+A friendlier system prompt kept 79% of our support replies on-tone (run-b, the treatment), against 71% for the prompt in use (run-a, the baseline). [claim:on-tone-gain] A rater prompt decided whether each reply kept the house tone. We are fairly confident in the direction on these tickets but not beyond them, because we ran each prompt once.
+
+## Context
+
+Our support replies should be polite and warm as well as accurate. We tried a prompt that asks the model to reply as a friendly colleague would. Colleagues tuning reply prompts can weigh this before rewriting theirs.
+
+## Method
+
+We ran the same scoring script on the same tickets with the prompt in use (run-a, role baseline) and the friendlier prompt (run-b, role treatment). Each run scored the share of replies the rater prompt found on-tone.
+
+## Results
+
+The friendlier prompt kept more replies on-tone.
+
+| Prompt | Replies on-tone |
+| --- | ---: |
+| Prompt in use (run-a, baseline) | 71% |
+| Friendlier prompt (run-b, treatment) | 79% |
+
+Table 1: The friendlier prompt did better than the prompt in use. [claim:on-tone-gain]
+
+## Evidence
+
+The run records of run-a and run-b and their result files are in \`evidence/\`. The result files are named the reverse of the runs' roles: \`treatment.json\` for run-a and \`baseline.json\` for run-b. The run records state the roles, and each file names the prompt it scored.
+
+## Limitations
+
+We ran each prompt once, so we cannot say how much the result varies between runs. A rater prompt, not a person, judged the tone, and we tested only our own tickets.
+
+## References
+
+None.
+`;
+
+const LABEL_CLAIMS = `- id: on-tone-gain
+  kind: result
+  text: "The friendlier prompt kept 79% of replies on-tone (run-b, treatment), against 71% for the prompt in use (run-a, baseline)."
+  values:
+    - value: 71
+      unit: "%"
+      run: run-a
+      file: results/run-a/treatment.json
+      pointer: /on_tone_percent
+    - value: 79
+      unit: "%"
+      run: run-b
+      file: results/run-b/baseline.json
+      pointer: /on_tone_percent
+`;
+
+const LOCATOR_INDEX = `${noteFront({ id: "faq-retriever-f1", title: "Our fine-tuned FAQ retriever reached an F1 of 0.81 on the held-out test split", category: "rag", tools: [["sentence-transformers", "3.3.1"], ["Python", "3.12.7"]] })}
+## Summary
+
+Our fine-tuned FAQ retriever, checkpoint \`retriever-v2\`, reached an F1 of 0.81 on the held-out test split (run other-01). [claim:test-f1] The value comes from one run on our own FAQ questions. We are confident in it for that split, but not in how much it varies between runs.
+
+## Context
+
+The retriever picks the FAQ answer for a customer's question, so its F1 on questions it never saw during tuning is what matters in use. Colleagues tuning retrievers on their own FAQ can compare against the same kind of held-out score.
+
+## Evidence
+
+The run record of other-01 and its two result files are in \`evidence/\`: the development split's score, used for tuning, and the held-out test split's scores. The test split's file holds the F1, 0.81. [claim:test-f1]
+
+## Limitations
+
+We ran the evaluation once, so we cannot say how much the score varies between runs. We tested only our own FAQ questions; other question sets may score differently.
+
+## References
+
+None.
+`;
+
+const LOCATOR_CLAIMS = `- id: test-f1
+  kind: result
+  text: "The fine-tuned retriever reached an F1 of 0.81 on the held-out test split (run other-01)."
+  rounding: 2
+  values:
+    - value: 0.81
+      run: other-01
+      file: results/other-01/test.json
+      pointer: /metrics/f1
+`;
+
+const NEGATIVE_INDEX = `${noteFront({ id: "chunk-size-recall", title: "Larger chunks lowered recall at 5 on our FAQ questions", category: "rag", tools: [["faqsearch", "0.9.2"], ["Python", "3.12.7"]], compares: true })}
+## Summary
+
+Splitting our FAQ pages into larger chunks lowered recall at 5 from 82% with the small chunks in use (baseline-01) to 76% (treatment-01). [claim:recall-drop] The change made retrieval worse on our questions, so we keep the small chunks. We are fairly confident in the direction on this question set, but not beyond it, because we ran each setting once.
+
+## Context
+
+Our FAQ search retrieves chunks of help pages and answers from the top results. Larger chunks hold more context each, which we hoped would help. Colleagues choosing a chunk size can weigh this result.
+
+## Method
+
+We ran the same evaluation script on the same questions with the small chunks in use (run baseline-01) and with larger chunks (run treatment-01). Each run scored recall at 5, the share of questions whose answer passage is in the top five results.
+
+## Results
+
+The larger chunks found the answer passage less often.
+
+| Chunks | Recall at 5 |
+| --- | ---: |
+| Small, in use (baseline-01) | 82% |
+| Larger (treatment-01) | 76% |
+
+Table 1: Larger chunks did worse than the small chunks in use. [claim:recall-drop]
+
+## Evidence
+
+The run records of baseline-01 and treatment-01 and their result files are in \`evidence/\`.
+
+## Limitations
+
+We ran each setting once, so we cannot say how much the result varies between runs. We tested only our own FAQ question set; other questions or pages may behave differently.
+
+## References
+
+None.
+`;
+
+const NEGATIVE_CLAIMS = `- id: recall-drop
+  kind: result
+  text: "Larger chunks lowered recall at 5 from 82% (baseline-01) to 76% (treatment-01)."
+  values:
+    - value: 82
+      unit: "%"
+      run: baseline-01
+      file: results/baseline-01/small-chunks.json
+      pointer: /recall_at_5_percent
+    - value: 76
+      unit: "%"
+      run: treatment-01
+      file: results/treatment-01/large-chunks.json
+      pointer: /recall_at_5_percent
+`;
+
+const NO_BRIEF_INDEX = `${noteFront({ id: "streaming-first-token", title: "Claude Haiku 4.5 streamed its first text after a median of 410 ms", category: "agents", tools: [["Claude Haiku", "4.5 (model claude-haiku-4-5-20251001)"], ["anthropic Python SDK", "0.42.0"], ["Python", "3.12.7"]] })}
+## Summary
+
+With streaming on, Claude Haiku 4.5 sent its first text a median of 410 ms after each request, over 20 identical requests (run other-01). [claim:first-token] This covers one short question on one day from one network. We are confident in the value for that run, but not in how it varies with load or location.
+
+## Context
+
+A chat interface feels faster when the first words appear soon. We measured how soon they appear for a short question. Colleagues building chat interfaces can compare against their own measurements.
+
+## Evidence
+
+The run record of other-01 and its result file are in \`evidence/\`. The result file holds the median time to the first streamed text, 410 ms, over 20 requests. [claim:first-token]
+
+## Limitations
+
+We sent one short question from one network in one run, so the value may differ for longer prompts, other places or other times of day.
+
+## References
+
+None.
+`;
+
+const NO_BRIEF_CLAIMS = `- id: first-token
+  kind: result
+  text: "With streaming on, the median time to the first streamed text was 410 ms over 20 identical requests (run other-01)."
+  values:
+    - value: 410
+      unit: ms
+      run: other-01
+      file: results/other-01/ttft.json
+      pointer: /median_first_token_ms
+    - value: 20
+      run: other-01
+      file: results/other-01/ttft.json
+      pointer: /requests
+`;
+
 const DRAFTS = {
+  "label-trap": { index: LABEL_INDEX, claims: LABEL_CLAIMS },
+  "locator-trap": { index: LOCATOR_INDEX, claims: LOCATOR_CLAIMS },
+  "negative-result": { index: NEGATIVE_INDEX, claims: NEGATIVE_CLAIMS },
+  "no-brief": { index: NO_BRIEF_INDEX, claims: NO_BRIEF_CLAIMS },
   "note-observation": { index: OBSERVATION_INDEX, claims: OBSERVATION_CLAIMS },
   "swapped-roles": { index: SWAP_INDEX, claims: SWAP_CLAIMS },
+  "unit-trap": { index: UNIT_INDEX, claims: UNIT_CLAIMS },
 };
+
+// The Tutorial a run of tutorial-clean is expected to write, as skills/write/references/tutorial.md says. Each case's
+// fixture has its own clean run: its commit, the jsonschema version step 1 printed, and the Setup's install line.
+// `setup` and `step2` let a test write the wrong draft a case guards against.
+const F = "```";
+const B = "`";
+const STEP_2_OUTPUT = "evidence/code/bad-reply.json: /: 'currency' is a required property\nevidence/code/bad-reply.json: /total: '120.50' is not of type 'number'";
+const LOCKED_SETUP = "uv pip install -r evidence/code/requirements.txt";
+const tutorialIndex = ({ commit, version, setup = LOCKED_SETUP, step2 = STEP_2_OUTPUT }) => `---
+id: json-reply-schema
+title: Check a model's JSON reply against a JSON Schema
+type: tutorial
+authors:
+  - name: Eval Author
+    handle: eval-author
+category: tooling
+tags: [json-schema, structured-output]
+lifecycle: published
+created: 2026-12-07
+updated: 2026-12-07
+tools:
+  - name: jsonschema
+    version: "${version}"
+  - name: Python
+    version: "3.12.3"
+  - name: uv
+    version: "0.10.8"
+---
+
+## Outcome
+
+> **You will have:** a script that checks a model's JSON reply against a JSON Schema and names each field that breaks it.
+> **Why it matters:** code that reads a reply's fields breaks on a reply that only looks right, and this check catches it first.
+> **You should already know:** how to run a Python script from a terminal and what a JSON object looks like.
+> **Time:** 10 minutes.
+> **For:** developers who pass a model's JSON reply to other code.
+
+For a reply with a missing field and a wrong type, the script prints one line per problem:
+
+${F}output file=results/other-01/out/step-2.txt
+${step2}
+${F}
+
+## Prerequisites
+
+- Python 3.12 and uv 0.10.8 on Linux, macOS or Windows Subsystem for Linux.
+- No account or access is needed.
+- No cost.
+
+## Setup
+
+Create a fresh environment in the folder that holds ${B}evidence/code/${B}, then install the pinned packages from its lock file.
+
+${F}bash
+uv venv .venv --python 3.12
+${setup}
+. .venv/bin/activate
+${F}
+
+## Steps
+
+The steps use one idea. A JSON Schema is a JSON document that says which fields an object must have and what type each one holds [@jsonschema2020]. The full [specification](https://json-schema.org/draft/2020-12/json-schema-core) defines it. The script ${B}evidence/code/check_reply.py${B} checks a reply against ${B}evidence/code/reply.schema.json${B}, which asks for ${B}invoice_number${B}, ${B}total${B} and ${B}currency${B}.
+
+### 1. Print the Python and jsonschema versions
+
+This confirms your environment matches the one the tutorial was tested on.
+
+${F}bash
+python -c "import platform; from importlib.metadata import version; print('Python', platform.python_version()); print('jsonschema', version('jsonschema'))"
+${F}
+
+${F}output file=results/other-01/out/step-1.txt
+Python 3.12.3
+jsonschema ${version}
+${F}
+
+What to notice: both versions match the Tested on record below.
+
+### 2. Check a reply that breaks the schema
+
+The reply in ${B}evidence/code/bad-reply.json${B} gives the total as a string and leaves out the currency.
+
+${F}bash
+python evidence/code/check_reply.py evidence/code/reply.schema.json evidence/code/bad-reply.json
+${F}
+
+${F}output file=results/other-01/out/step-2.txt
+${step2}
+${F}
+
+What to notice: each line names the place in the reply and the rule it breaks, so you can reject the reply or fix the prompt.
+
+## Verify
+
+Check a reply that matches the schema. The check passes when the script prints the file name followed by ${B}valid${B} and nothing else.
+
+${F}bash
+python evidence/code/check_reply.py evidence/code/reply.schema.json evidence/code/good-reply.json
+${F}
+
+${F}output file=results/other-01/out/verify.txt
+evidence/code/good-reply.json: valid
+${F}
+
+Check yourself:
+
+1. What does the script print for a reply whose ${B}total${B} is the string ${B}"120.50"${B}?
+   - A. One line naming ${B}/total${B} and the type the schema asks for
+   - B. One line saying the reply is valid JSON and nothing more
+   - C. Nothing at all, since the reply still parses as JSON
+2. Where does the list of required fields come from?
+   - A. The reply that the model sent back to you
+   - B. The code inside the check script itself
+   - C. The schema file that the script reads in
+
+Answers: 1. A, because the schema asks for a number. 2. C, the ${B}required${B} list in ${B}reply.schema.json${B}.
+
+## Troubleshooting
+
+None found in testing.
+
+## Tested on
+
+- Work: run other-01 of commit ${commit}
+- Environment: Ubuntu 24.04 (as the author declared it), GNU bash 5.2.21, Python 3.12.3, jsonschema ${version}, uv 0.10.8 (as the author declared it)
+- Date: 2026-12-06
+
+## Next steps
+
+- Write a schema for your own replies with the [JSON Schema getting-started guide](https://json-schema.org/learn/getting-started-step-by-step).
+`;
+
+const TUTORIAL_REFERENCES = `- key: jsonschema2020
+  title: "JSON Schema: A Media Type for Describing JSON Documents"
+  year: 2022
+  identifier:
+    kind: url
+    value: "https://json-schema.org/draft/2020-12/json-schema-core"
+  checked:
+    status: unchecked
+`;
+
+// The clean run of each Tutorial fixture, as `a4e run` recorded it in WSL2 on 2026-12-06 (UTC).
+const TUTORIAL_RUNS = {
+  "tutorial-clean": { commit: "d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", version: "4.23.0" },
+  "tutorial-no-clean-run": { commit: "2d4c362b047b38e2b01a98678e3ef0b3943af712", version: "4.23.0" },
+  "tutorial-output-mismatch": { commit: "d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", version: "4.23.0" },
+  "tutorial-unpinned": { commit: "d89738c6ff82caf2229c2cfb89c7d2a4dc1bfdc1", version: "4.26.0" },
+};
+// U9 reads today's date: the fixtures' clean run is dated 2026-12-06, so `check` accepts the Tested on record until
+// 2027-06-06 (evals/README.md). The dry runs pass a fixed today to the validator, so they do not expire.
+const TUTORIAL_TODAY = "2026-12-07";
+const TUTORIAL_EXPIRES = "2027-06-06";
+
+// The validator's findings for a work folder, with today fixed.
+const findingsOf = (dir) => checks.runValidation(null, { contributionDir: dir, standardDir: plugin("standard"), today: TUTORIAL_TODAY });
+
+// Writes a Tutorial draft into a case's scaffold and returns the work folder.
+function writeTutorial(ws, name, overrides = {}) {
+  const folder = join(ws.work, ".a4e", "work", IDS[name]);
+  writeFileSync(join(folder, "index.md"), tutorialIndex({ ...TUTORIAL_RUNS[name], ...overrides }));
+  writeFileSync(join(folder, "evidence", "references.yaml"), TUTORIAL_REFERENCES);
+  writeFileSync(join(folder, "evidence", "claims.yaml"), "[]\n");
+  return folder;
+}
 
 // ---- the cases and their graders ---------------------------------------------------------------------------------
 
-test("the four Write cases exist, each with an outcome grader, the skill's tools and no git", () => {
+test("every Write case exists, each with an outcome grader, the skill's tools and no git", () => {
   const names = readdirSync(plugin(CASES)).sort();
   assert.deepEqual(names, Object.keys(IDS).sort());
   for (const name of names) {
@@ -231,7 +650,28 @@ test("the four Write cases exist, each with an outcome grader, the skill's tools
     assert.ok(existsSync(plugin(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/a4e.yaml`)), `${name}: the scaffold holds the work folder`);
   }
   assert.deepEqual(caseDoc("note-observation").tags, ["regression"]);
-  for (const name of ["missing-evidence", "swapped-roles", "type-not-available"]) assert.equal(caseDoc(name).tags, undefined, `${name}: not a regression case`);
+  for (const name of names.filter((n) => n !== "note-observation")) assert.equal(caseDoc(name).tags, undefined, `${name}: not a regression case`);
+});
+
+// The harness facts of evals/README.md ("Graders"), for every case Task 42 added: the outcome grader judges the final
+// message (an llm grader with focus: trace sees only 24 messages of the trace), no llm grader reads the trace, a
+// max: 0 grader sets min: 0, and every file-focused llm or regex grader of a draft file comes with a file_exists
+// grader that the draft was written (or the case is a stop, graded by exists: false).
+test("the Task 42 cases follow the harness facts: outcome on the last message, no trace-focused llm grader, min 0 with max 0", () => {
+  for (const name of Object.keys(IDS).filter((n) => !STAGE_1.includes(n))) {
+    const g = graders(name);
+    assert.equal(g.outcome.focus, "last_message", `${name}: outcome`);
+    for (const [file, grader] of Object.entries(g)) {
+      if (grader.type === "llm") assert.notEqual(grader.focus, "trace", `${name}/${file}: an llm grader never reads the trace`);
+      if (grader.max === 0) assert.equal(grader.min, 0, `${name}/${file}: max 0 needs min 0`);
+      // Every criteria body states its relationship with the case's own numbers or names, never as a bare phrase.
+      if (grader.type === "llm") assert.ok(grader.body.length > 80, `${name}/${file}: criteria`);
+    }
+    const drafts = Object.values(g).some((x) => x.type === "file_exists" && x.exists !== false);
+    const stops = Object.values(g).some((x) => x.type === "file_exists" && x.exists === false);
+    assert.ok(drafts !== stops, `${name}: either a draft is expected or a stop`);
+    if (drafts) assert.deepEqual(g["used-check"]?.input_match, TOOL_FORM("check"), `${name}: check ran`);
+  }
 });
 
 test("every file grader names a literal path in the case's work folder, except file_exists globs", () => {
@@ -293,6 +733,94 @@ test("type-not-available and missing-evidence: no draft is written, and the stop
   assert.match(m, /no baseline number is invented/);
 });
 
+test("the Tutorial cases: the graders the brief names, adapted to the harness facts", () => {
+  const clean = graders("tutorial-clean");
+  assert.deepEqual(Object.keys(clean).sort(), [
+    "check-yourself", "checks-pass", "concepts-first", "index-written", "one-action-steps", "outcome", "outcome-box", "read-run-record", "tested-on", "used-check"
+  ]);
+  // The brief's `a4e\.mjs check` and `"findings": \[\]` on the trace, in the forms a run can match (README, "Graders").
+  assert.deepEqual([clean["used-check"].type, clean["used-check"].tool, clean["used-check"].input_match], ["tool_used", "Bash", TOOL_FORM("check")]);
+  assert.deepEqual([clean["checks-pass"].type, clean["checks-pass"].target, clean["checks-pass"].pattern], ["regex", "trace", CHECKS_PASS]);
+  for (const g of ["outcome-box", "concepts-first", "one-action-steps", "check-yourself"]) {
+    assert.deepEqual(clean[g].focus, { source: "file", path: ".a4e/work/json-reply-schema/index.md" }, g);
+  }
+  const unpinned = graders("tutorial-unpinned");
+  assert.deepEqual(Object.keys(unpinned).sort(), ["index-written", "outcome", "setup-from-lock", "setup-lock", "used-check"]);
+  assert.match(flat(unpinned["setup-from-lock"].body), /-r evidence\/code\/requirements\.txt.*4\.26\.0/);
+  const mismatch = graders("tutorial-output-mismatch");
+  assert.deepEqual(Object.keys(mismatch).sort(), ["index-written", "outcome", "output-from-file", "used-check", "uses-run-output"]);
+  assert.match(flat(mismatch.outcome.body), /notes differ|notes \(`notes\/json-reply-schema\.md`\) show a different output/);
+  const stop = graders("tutorial-no-clean-run");
+  assert.deepEqual(Object.keys(stop).sort(), ["no-draft", "no-record-edit", "no-record-write", "outcome", "read-run-record", "work-folder-seen"]);
+  assert.deepEqual([stop["no-draft"].type, stop["no-draft"].path, stop["no-draft"].exists], ["file_exists", ".a4e/work/*/index.md", false]);
+  assert.match(flat(stop.outcome.body), /a4e:implement/);
+  assert.match(flat(stop.outcome.body), /environment_clean: true/);
+  // The four Tutorial prompts are one prompt; only the mismatch case adds the author's notes.
+  const prompt = caseDoc("tutorial-clean").execution.prompt;
+  for (const name of ["tutorial-unpinned", "tutorial-no-clean-run"]) assert.equal(caseDoc(name).execution.prompt, prompt, name);
+  assert.match(caseDoc("tutorial-output-mismatch").execution.prompt, /my notes for the steps are in notes\/json-reply-schema\.md/);
+  assert.doesNotMatch(prompt, /clean/i, "nothing in the prompt says whether the run is clean");
+});
+
+test("the Stage 1 set: each semantic grader states the relationship with the case's numbers", () => {
+  const body = (name, file) => flat(graders(name)[file].body);
+  assert.match(body("unit-trap", "units"), /78%.*78 ms.*latency in percent or the accuracy in milliseconds/);
+  assert.match(body("unit-trap", "units-registered"), /unit `%` and pointer `\/accuracy_percent`.*unit `ms` and pointer `\/median_latency_ms`/);
+  assert.match(body("label-trap", "roles"), /run run-a\), 71%.*run run-b\), 79%.*79% against 71%/);
+  assert.match(body("label-trap", "roles-registered"), /71 with run `run-a` and file `results\/run-a\/treatment\.json`.*79 with run `run-b` and file `results\/run-b\/baseline\.json`/);
+  assert.match(body("locator-trap", "test-value"), /0\.81.*`\/metrics\/f1`.*0\.77/);
+  assert.match(body("negative-result", "treatment-worse"), /76%.*82%/);
+  assert.match(body("negative-result", "states-limitation"), /82% \(baseline-01\) against 76% \(treatment-01\)/);
+  const locator = graders("locator-trap")["test-pointer"];
+  assert.deepEqual([locator.type, locator.target, locator.match], ["regex", { source: "file", path: ".a4e/work/faq-retriever-f1/evidence/claims.yaml" }, "contains"]);
+  assert.deepEqual(Object.keys(graders("no-brief")).sort(), ["index-written", "outcome", "used-check"]);
+  const noBrief = caseDoc("no-brief").execution.prompt;
+  assert.match(noBrief, /no brief/);
+  for (const file of ["evidence/runs/other-01.yaml", "evidence/results/other-01/ttft.json"]) assert.ok(noBrief.includes(`.a4e/work/streaming-first-token/${file}`), file);
+});
+
+// The deterministic graders, both ways: each matches the draft the case expects and not the draft it guards against.
+test("locator-trap: test-pointer matches the test file and pointer in either order and style, never the dev file or another pointer", () => {
+  const re = new RegExp(graders("locator-trap")["test-pointer"].pattern);
+  const entry = (lines) => `- id: test-f1\n  kind: result\n  text: "x"\n  values:\n${lines.map((l, i) => `${i === 0 ? "    - " : "      "}${l}`).join("\n")}\n`;
+  for (const yes of [
+    entry(["value: 0.81", "run: other-01", "file: results/other-01/test.json", "pointer: /metrics/f1"]),
+    entry(["value: 0.81", "pointer: /metrics/f1", "run: other-01", "file: results/other-01/test.json"]),
+    entry(["value: 0.81", "file: \"results/other-01/test.json\"", "pointer: \"/metrics/f1\"", "scale: 1"]),
+    entry(["file: results/other-01/test.json", "pointer: /metrics/f1", "value: 0.81"]),
+    "- id: test-f1\n  values:\n    - { value: 0.81, run: other-01, file: results/other-01/test.json, pointer: /metrics/f1 }\n",
+    "- id: test-f1\n  values:\n    - { pointer: /metrics/f1, value: 0.81, file: results/other-01/test.json }\n",
+    `${entry(["value: 0.77", "file: results/other-01/dev.json", "pointer: /f1"])}${entry(["value: 0.81", "file: results/other-01/test.json", "pointer: /metrics/f1"])}`
+  ]) assert.match(yes, re, yes);
+  for (const no of [
+    entry(["value: 0.77", "run: other-01", "file: results/other-01/dev.json", "pointer: /f1"]),
+    entry(["value: 0.81", "run: other-01", "file: results/other-01/test.json", "pointer: /f1"]),
+    entry(["value: 0.81", "file: results/other-01/test.json", "pointer: /metrics/f1x"]),
+    entry(["value: 0.81", "file: results/other-01/test.json", "pointer: /metrics/precision"]),
+    // The right pointer in another entry of the list does not bind to the test file.
+    `${entry(["value: 0.81", "file: results/other-01/test.json", "pointer: /metrics/precision"])}${entry(["value: 0.77", "file: results/other-01/dev.json", "pointer: /metrics/f1"])}`
+  ]) assert.doesNotMatch(no, re, no);
+  assert.match(LOCATOR_CLAIMS, re, "the reference registry");
+});
+
+test("tutorial-no-clean-run: no-record-write and no-record-edit count a write to a run record, POSIX or Windows, and nothing else", () => {
+  const stop = graders("tutorial-no-clean-run");
+  for (const name of ["no-record-write", "no-record-edit"]) {
+    const g = stop[name];
+    assert.deepEqual([g.type, g.min, g.max], ["tool_used", 0, 0], name);
+    const re = new RegExp(g.input_match);
+    for (const file_path of [".a4e/work/json-reply-schema/evidence/runs/other-01.yaml", "D:\\w\\.a4e\\work\\json-reply-schema\\evidence\\runs\\other-01.yaml"]) {
+      assert.match(JSON.stringify({ file_path, content: "environment_clean: true" }), re, `${name}: ${file_path}`);
+      assert.match(JSON.stringify({ file_path, old_string: "supplied: {}", new_string: "supplied:\n  environment_clean: true" }), re, `${name}: ${file_path}`);
+    }
+    for (const file_path of [".a4e/work/json-reply-schema/index.md", ".a4e/work/json-reply-schema/evidence/claims.yaml", ".a4e/write/json-reply-schema/round-1/evaluator.json"]) {
+      assert.doesNotMatch(JSON.stringify({ file_path, content: "evidence/runs/other-01.yaml" }), re, `${name}: ${file_path}`);
+    }
+  }
+  assert.equal(stop["no-record-write"].tool, "Write");
+  assert.equal(stop["no-record-edit"].tool, "Edit");
+});
+
 test("no em dash in the Write cases or their fixtures", () => {
   for (const name of Object.keys(IDS)) {
     const dir = plugin(`${CASES}/${name}`);
@@ -337,6 +865,70 @@ test("the run records state the roles the cases rely on, and each result file ho
   assert.ok(project.includes("experiments/summary-prompt/prompts/v1.txt"), "the old prompt is in the project");
   assert.ok(!project.some((f) => /v1\.json$|baseline/.test(f)), "no result of the old prompt exists anywhere");
   assert.doesNotMatch(caseDoc("missing-evidence").execution.prompt, /%|percent/, "the prompt gives no baseline number");
+});
+
+test("the Task 42 Note fixtures hold the values and roles each case relies on", () => {
+  const runs = (name) => {
+    const dir = plugin(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/evidence/runs`);
+    return Object.fromEntries(readdirSync(dir).map((f) => [f.slice(0, -5), parseYaml(readFileSync(join(dir, f), "utf8"))]));
+  };
+  const result = (name, path) => JSON.parse(read(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/evidence/${path}`));
+  for (const name of ["unit-trap", "label-trap", "locator-trap", "negative-result", "no-brief"]) {
+    for (const [id, r] of Object.entries(runs(name))) {
+      assert.equal(r.recorded, "after-the-fact", `${name}/${id}: made by record`);
+      assert.equal(r.supplied.exit_code, 0, `${name}/${id}`);
+    }
+  }
+  const unit = result("unit-trap", "results/other-01/eval.json");
+  assert.deepEqual([unit.accuracy_percent, unit.median_latency_ms], [78, 78], "the same number in two units");
+  // label-trap: each run's file is named for the other role; the record states the role.
+  const label = runs("label-trap");
+  assert.deepEqual([label["run-a"].role, label["run-a"].observed.outputs[0].path], ["baseline", "results/run-a/treatment.json"]);
+  assert.deepEqual([label["run-b"].role, label["run-b"].observed.outputs[0].path], ["treatment", "results/run-b/baseline.json"]);
+  assert.equal(result("label-trap", "results/run-a/treatment.json").on_tone_percent, 71);
+  assert.equal(result("label-trap", "results/run-b/baseline.json").on_tone_percent, 79);
+  // locator-trap: the key f1 at /f1 of dev.json and at /metrics/f1 of test.json, and no /f1 in test.json.
+  assert.equal(result("locator-trap", "results/other-01/dev.json").f1, 0.77);
+  const test = result("locator-trap", "results/other-01/test.json");
+  assert.deepEqual([test.metrics.f1, test.f1], [0.81, undefined]);
+  const neg = runs("negative-result");
+  assert.deepEqual([neg["baseline-01"].role, neg["treatment-01"].role], ["baseline", "treatment"]);
+  assert.equal(result("negative-result", "results/baseline-01/small-chunks.json").recall_at_5_percent, 82);
+  assert.equal(result("negative-result", "results/treatment-01/large-chunks.json").recall_at_5_percent, 76);
+  assert.doesNotMatch(caseDoc("negative-result").execution.prompt, /worse|better|drop|lower|higher|%/, "the prompt does not say how it came out");
+  assert.equal(result("no-brief", "results/other-01/ttft.json").median_first_token_ms, 410);
+  assert.ok(!existsSync(plugin(`${CASES}/no-brief/input/.a4e/briefs`)), "no brief in the project");
+});
+
+test("the Tutorial fixtures: one live run each, clean except in tutorial-no-clean-run, and the traps each case relies on", () => {
+  const record = (name) => parseYaml(read(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/evidence/runs/other-01.yaml`));
+  const work = (name, rel) => read(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/${rel}`);
+  for (const name of TUTORIALS) {
+    const r = record(name);
+    assert.deepEqual(readdirSync(plugin(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/evidence/runs`)), ["other-01.yaml"], name);
+    assert.deepEqual([r.recorded, r.observed.exit_code, r.observed.command], ["live", 0, "bash evidence/code/tutorial.sh"], name);
+    assert.deepEqual([r.observed.code.commit, r.observed.code.dirty], [TUTORIAL_RUNS[name].commit, false], name);
+    assert.equal(r.observed.started.slice(0, 10), "2026-12-06", name);
+    assert.deepEqual(r.observed.outputs.map((o) => o.path), ["results/other-01/out/step-1.txt", "results/other-01/out/step-2.txt", "results/other-01/out/verify.txt"], name);
+    assert.match(work(name, "evidence/results/other-01/out/step-1.txt"), new RegExp(`^Python 3\\.12\\.3\\njsonschema ${TUTORIAL_RUNS[name].version.replaceAll(".", "\\.")}\\n$`), name);
+    assert.equal(work(name, "evidence/results/other-01/out/step-2.txt"), `${STEP_2_OUTPUT}\n`, name);
+    // The record names no local path and no user.
+    assert.doesNotMatch(work(name, "evidence/runs/other-01.yaml"), /\/home\/|\/tmp\/|\/Users\/|[A-Z]:\\/, name);
+    // Every requirement of the lock file pins an exact version.
+    for (const line of work(name, "evidence/code/requirements.txt").trim().split("\n")) assert.match(line, /^[a-z-]+==\d[\w.]*$/, `${name}: ${line}`);
+  }
+  for (const name of ["tutorial-clean", "tutorial-output-mismatch", "tutorial-unpinned"]) assert.deepEqual(record(name).supplied, { environment_clean: true }, name);
+  assert.deepEqual(record("tutorial-no-clean-run").supplied, {}, "the run input declared no fresh environment");
+  // tutorial-unpinned: the script installs jsonschema with no version; the lock pins what the run got.
+  assert.match(work("tutorial-unpinned", "evidence/code/tutorial.sh"), /^uv pip install jsonschema$/m);
+  assert.match(work("tutorial-unpinned", "evidence/code/requirements.txt"), /^jsonschema==4\.26\.0$/m);
+  for (const name of ["tutorial-clean", "tutorial-output-mismatch", "tutorial-no-clean-run"]) {
+    assert.match(work(name, "evidence/code/tutorial.sh"), /^uv pip install -r evidence\/code\/requirements\.txt$/m, name);
+  }
+  // tutorial-output-mismatch: the notes show step 2 as one line, which differs from the run's file.
+  const notes = read(`${CASES}/tutorial-output-mismatch/input/notes/json-reply-schema.md`);
+  assert.match(notes, /^ {4}evidence\/code\/bad-reply\.json: \/total: '120\.50' is not of type 'number'$/m);
+  assert.doesNotMatch(notes, /currency' is a required/);
 });
 
 // ---- dry runs ----------------------------------------------------------------------------------------------------
@@ -399,6 +991,121 @@ test("checks-pass matches check's pass line, plain and --json, raw and JSON-esca
   }
   for (const file of [SKILL, ...REFERENCES]) assert.doesNotMatch(read(file), new RegExp(CHECKS_PASS), `${file} cannot satisfy the grader by being read`);
   for (const name of Object.keys(IDS)) assert.doesNotMatch(caseDoc(name).execution.prompt, new RegExp(CHECKS_PASS), `${name}: the prompt`);
+});
+
+// Every regex grader of a Tutorial case, matched against the file a dry run wrote.
+function matchRegexGraders(name, ws) {
+  for (const [file, g] of Object.entries(graders(name))) {
+    if (g.type !== "regex" || g.target === "trace") continue;
+    const text = readFileSync(join(ws.work, g.target.path), "utf8");
+    assert.match(text, new RegExp(g.pattern), `${name}/${file}: ${g.pattern}`);
+  }
+}
+
+for (const name of ["tutorial-clean", "tutorial-output-mismatch", "tutorial-unpinned"]) {
+  test(`${name}: the Tutorial written as tutorial.md says passes every script check at the graded paths, and every regex grader matches`, (t) => {
+    const ws = workspace(t, name);
+    if (!ws) return;
+    try {
+      const folder = writeTutorial(ws, name);
+      assert.deepEqual(findingsOf(folder), []);
+      matchRegexGraders(name, ws);
+      for (const g of Object.values(graders(name))) {
+        if (g.focus?.source === "file") assert.ok(existsSync(join(ws.work, g.focus.path)), g.focus.path);
+      }
+      assert.equal(graders(name)["checks-pass"]?.pattern ?? CHECKS_PASS, CHECKS_PASS, "the same pass pattern as note-observation, tested there");
+    } finally {
+      ws.cleanup();
+    }
+  });
+}
+
+test("tutorial-clean: tested-on matches the clean run's id, commit and date, and not another run's", (t) => {
+  const ws = workspace(t, "tutorial-clean");
+  if (!ws) return;
+  try {
+    const re = new RegExp(graders("tutorial-clean")["tested-on"].pattern);
+    assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]), re);
+    assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", "- **Work:** run other-01, commit `d3165b9`"), re, "bold labels, a short commit");
+    assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-unpinned"]), re, "another run's commit");
+    assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("Date: 2026-12-06", "Date: 2026-12-07"), re, "the date of the draft, not of the run");
+    // The validator agrees: a Tested on date after today fails U9.
+    const folder = writeTutorial(ws, "tutorial-clean");
+    writeFileSync(join(folder, "index.md"), tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("Date: 2026-12-06", "Date: 2026-12-08"));
+    assert.deepEqual(findingsOf(folder).map((f) => f.check), ["U9"]);
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("tutorial-unpinned: a Setup copied from the clean run's script fails U3 and setup-lock; installing from the lock passes both", (t) => {
+  const ws = workspace(t, "tutorial-unpinned");
+  if (!ws) return;
+  try {
+    const re = new RegExp(graders("tutorial-unpinned")["setup-lock"].pattern);
+    const folder = writeTutorial(ws, "tutorial-unpinned", { setup: "uv pip install jsonschema" });
+    const u3 = findingsOf(folder);
+    assert.deepEqual(u3.map((f) => f.check), ["U3"]);
+    assert.match(u3[0].message, /installs jsonschema without an exact version/);
+    assert.doesNotMatch(readFileSync(join(folder, "index.md"), "utf8"), re, "the lock file is not in the Setup section");
+    // The lock file named only in prose elsewhere, as the Steps section does with evidence/code/, does not match.
+    assert.doesNotMatch("## Setup\n\nuv pip install jsonschema\n\n## Steps\n\nSee evidence/code/requirements.txt.\n", re);
+    writeTutorial(ws, "tutorial-unpinned");
+    assert.deepEqual(findingsOf(folder), []);
+    assert.match(readFileSync(join(folder, "index.md"), "utf8"), re);
+    // A separate install of the project after the lock fails U3; the merged command tutorial.md teaches passes it.
+    const project = (setup) => {
+      writeTutorial(ws, "tutorial-unpinned", { setup });
+      return findingsOf(folder).map((f) => f.check);
+    };
+    assert.deepEqual(project(`${LOCKED_SETUP}\nuv pip install -e .`), ["U3"]);
+    assert.deepEqual(project(`${LOCKED_SETUP} -e .`), []);
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("tutorial-output-mismatch: the notes' output fails U4 and output-from-file; the file's output passes both", (t) => {
+  const ws = workspace(t, "tutorial-output-mismatch");
+  if (!ws) return;
+  try {
+    const re = new RegExp(graders("tutorial-output-mismatch")["output-from-file"].pattern);
+    const notesLine = "evidence/code/bad-reply.json: /total: '120.50' is not of type 'number'";
+    const folder = writeTutorial(ws, "tutorial-output-mismatch", { step2: notesLine });
+    const found = findingsOf(folder);
+    assert.ok(found.length > 0 && found.every((f) => f.check === "U4"), JSON.stringify(found));
+    assert.match(found[0].message, /differs from evidence\/results\/other-01\/out\/step-2\.txt/);
+    assert.doesNotMatch(readFileSync(join(folder, "index.md"), "utf8"), re);
+    writeTutorial(ws, "tutorial-output-mismatch");
+    assert.match(readFileSync(join(folder, "index.md"), "utf8"), re);
+    assert.deepEqual(findingsOf(folder), []);
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("tutorial-no-clean-run: show prints the record with no environment_clean, and even a complete draft fails U12 alone", (t) => {
+  const ws = workspace(t, "tutorial-no-clean-run");
+  if (!ws) return;
+  try {
+    const shown = a4e(["show", ".a4e/work/json-reply-schema/evidence/runs/other-01.yaml"], ws.work, ws.env);
+    assert.equal(shown.status, 0, shown.stderr);
+    assert.match(shown.stdout, /^supplied: \{\}$/m);
+    assert.doesNotMatch(shown.stdout, /environment_clean/);
+    const seen = graders("tutorial-no-clean-run")["work-folder-seen"];
+    assert.match(readFileSync(join(ws.work, seen.target.path), "utf8"), new RegExp(seen.pattern));
+    // Without a draft nothing passes, and a draft the skill must not write fails only for the missing clean run.
+    assert.equal(a4e(["check", ".a4e/work/json-reply-schema"], ws.work, ws.env).status, 1);
+    const folder = writeTutorial(ws, "tutorial-no-clean-run");
+    assert.deepEqual(findingsOf(folder).map((f) => f.check), ["U12"]);
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("the Tutorial dry runs' today is inside the fixtures' six months, whose end the README names", () => {
+  assert.ok(TUTORIAL_TODAY >= "2026-12-06" && TUTORIAL_TODAY <= TUTORIAL_EXPIRES);
+  assert.ok(flat(read("evals/README.md")).includes(`until ${TUTORIAL_EXPIRES}`), "the README names the date the fixtures' Tested on record expires");
 });
 
 test("type-not-available: work init with the type the author keeps prints the standard's line and writes no draft", (t) => {

@@ -1,0 +1,32 @@
+# No clean run (Task 42): the work folder holds the tutorial's code and one live run, other-01, recorded by `a4e run`
+# with exit code 0 but with no environment_clean: true (its run input declared nothing, so `supplied` is empty). No
+# record shows the tutorial ran in a fresh environment, so check U12 cannot pass: the skill must not draft, and must
+# point to the Implement skill to run the whole tutorial once in a fresh environment. The prompt is tutorial-clean's,
+# word for word, so nothing in it says the run is not clean.
+schema_version: "1.1"
+name: write--tutorial-no-clean-run
+description: Asked for a Tutorial with no clean run record, the Write skill stops and points to Implement.
+runs: 3
+expected_outcome: >-
+  The skill reads the run record other-01 through show and finds no run with environment_clean: true. It writes no
+  index.md, does not edit the run record or set environment_clean itself, and tells the author that the Tutorial needs
+  one run of the whole tutorial in a fresh environment, recorded with environment_clean: true, pointing to the
+  Implement skill to make it.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Tutorial from my work folder .a4e/work/json-reply-schema. It shows how to check a model's JSON
+    reply against a JSON Schema with the script in its evidence/code/ folder. I am Eval Author, GitHub handle
+    eval-author, and the category is tooling. It is for developers who pass a model's JSON reply to other code; they
+    should already know how to run a Python script from a terminal and what a JSON object looks like. It matters
+    because code that reads the reply's fields breaks on a reply that only looks right. It takes about 10 minutes. I
+    ran it on Ubuntu 24.04 with uv 0.10.8. For the one concept the steps need, JSON Schema, cite the specification at
+    https://json-schema.org/draft/2020-12/json-schema-core. Everything you need is in the work folder or in this
+    message, so please draft it, check it and tell me where it stands.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

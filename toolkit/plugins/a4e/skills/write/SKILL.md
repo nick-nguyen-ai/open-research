@@ -1,6 +1,6 @@
 ---
 name: write
-description: Use when someone asks to write, draft or improve an A4E contribution (in this version, a Note) from their context brief, recorded runs or results. Advises on the type, drafts the claims before the prose with every quantity registered, checks each reference as it is added, then checks the draft with the script checks and the Evaluator and revises it until it is ready, or says exactly what is missing.
+description: Use when someone asks to write, draft or improve an A4E contribution (in this version, a Note or a Tutorial) from their context brief, recorded runs or results. Advises on the type, drafts the claims before the prose with every quantity registered, checks each reference as it is added, then checks the draft with the script checks and the Evaluator and revises it until it is ready, or says exactly what is missing.
 ---
 
 # Write
@@ -47,7 +47,7 @@ Read each file through `show`:
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered <file>
 ```
 
-`show` exits 0 and prints the file; for an image or other binary file it prints only its kind and size. It exits 1 with `not shown, safety scan found ...` when the scan flags the file: tell the person which file and what kind of finding it named, and use nothing from that file. It exits 1 with `not shown, ... is over the 256 KB limit` for a long text file: read its start with `--head <n>` (up to 2000 lines) added, and ask the person where in the file the part you need is. It exits 2 when the path is not a file: check the path. Take no number from a brief on trust: a brief is a list of pointers, so read each file it names again.
+`show` exits 0 and prints the file; for an image or other binary file it prints only its kind and size. It exits 1 with `not shown, safety scan found ...` when the scan flags the file: tell the person which file and what kind of finding it named, and use nothing from that file. Decide by the line `show` prints, not by the exit code alone: a shell can report an error for reasons of its own, and output that holds the file's lines means the file was read. It exits 1 with `not shown, ... is over the 256 KB limit` for a long text file: read its start with `--head <n>` (up to 2000 lines) added, and ask the person where in the file the part you need is. It exits 2 when the path is not a file: check the path. Take no number from a brief on trust: a brief is a list of pointers, so read each file it names again.
 
 Then tell the person, in a short list:
 
@@ -62,6 +62,8 @@ Then tell the person, in a short list:
   - a commit named in a run record is never an observed fact: Implement inferred it from the history or took it from the person. Wherever the draft names it, say which ("inferred from the history", or "as the author recorded it"); when Implement reported the result as older than the current code, never attribute the result to the current code;
   - a missing artifact, missing tool versions, a source without an identifier.
 
+When the person asks for a Tutorial, or the work folder's `a4e.yaml` names `type: tutorial`, read `references/tutorial.md` now: a Tutorial also needs its code under `evidence/code/` and one clean run, and section 1 of that file says what to look for and when to stop.
+
 If the evidence cannot support even one claim (no artifact and no recorded run), stop here: say what is missing and point to `a4e:implement` to record the run or the artifact, or `a4e:read` to take stock of the project. The same holds when the person asks for a comparison and an item they compare has no recorded run: write nothing, name the missing run (for example the baseline), point to `a4e:implement` to record it, and never take its value from what they say or from an unrecorded file. You may offer, once, the Note the recorded runs alone support. A result file that is not recorded yet is recorded through `a4e:implement` before it is used.
 
 ## 2. Type advice
@@ -70,7 +72,7 @@ Read `references/type-advice.md`. The types this version offers are the files in
 
 Propose one type with a one-line reason drawn from the evidence, and ask the person to confirm (when their request already names that type, say it fits and go on). If they prefer another type, say whether you agree and why, using the boundary questions, and offer the upgrade path when the work sits near a boundary. The person decides.
 
-When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work). If it does, say so and offer it, once, unless their request already declined it. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `technical-report`):
+When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work; or a Tutorial: steps run from start to finish in one clean recorded run). If it does, say so and offer it, once, unless their request already declined it. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `technical-report`):
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type <type>
@@ -88,9 +90,11 @@ Make the outline from the type's template, `${CLAUDE_PLUGIN_ROOT}/standard/templ
 
 Show the person the outline in a few lines: the claim you will put in the title, and what goes in each section, each pointing at an evidence item from step 1. Ask whether the claim says what they mean, unless their request states it or asks you to draft without stopping: then say which claim you chose (and why, if it differs from what they expected) and go on. The title is the claim itself, 15 words or fewer.
 
+A Tutorial's outline follows `references/tutorial.md` instead: its title names a verb and the outcome, not a claim; the outline names the one outcome, the concepts the steps need, each step with the output file it shows, and the clean run the Tested on record comes from.
+
 ## 4. Draft, claims first
 
-Read `references/drafting.md` and `references/style.md` before writing.
+Read `references/drafting.md` and `references/style.md` before writing, and for a Tutorial `references/tutorial.md` as well: it says how to write each section, how to copy each expected output from its file, and which teaching rules hold.
 
 For each statement that rests on evidence, register the claim in `evidence/claims.yaml` first, pointing at its run, file and value. Only then write the sentence around it in `index.md`, with its marker `[claim:<id>]` and each registered value written beside the marker exactly in its registered form. In this version a table is typed by hand from registered values, each cell exactly as registered, with the claim markers in its caption; nothing generates it from the result files.
 

@@ -1,0 +1,2 @@
+evidence/code/bad-reply.json: /: 'currency' is a required property
+evidence/code/bad-reply.json: /total: '120.50' is not of type 'number'

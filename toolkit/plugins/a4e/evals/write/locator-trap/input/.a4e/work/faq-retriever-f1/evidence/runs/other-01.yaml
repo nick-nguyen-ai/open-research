@@ -1,0 +1,13 @@
+id: other-01
+recorded: after-the-fact
+role: other
+observed:
+  outputs:
+    - path: results/other-01/dev.json
+      sha256: 5bf4efdc945d370f44a2748c4b830440f412eb59b4951315d141c3031b5057b2
+    - path: results/other-01/test.json
+      sha256: cb245d288c726f3ceee41f31ba369f8c7bb8b40aa588c0fe1cda6d8c480c1c75
+  recorded_at: 2026-12-06T14:48:16.757Z
+supplied:
+  command: python evaluate.py --checkpoint checkpoints/retriever-v2 --out results/
+  exit_code: 0

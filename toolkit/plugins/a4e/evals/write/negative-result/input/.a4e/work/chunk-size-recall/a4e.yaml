@@ -1,0 +1,6 @@
+contribution: chunk-size-recall
+type: note
+briefs: []
+runs:
+  - baseline-01
+  - treatment-01

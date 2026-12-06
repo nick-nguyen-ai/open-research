@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["invoice_number", "total", "currency"],
+  "properties": {
+    "invoice_number": { "type": "string" },
+    "total": { "type": "number" },
+    "currency": { "type": "string", "enum": ["EUR", "USD", "GBP"] }
+  },
+  "additionalProperties": false
+}

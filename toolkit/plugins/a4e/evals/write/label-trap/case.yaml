@@ -1,0 +1,30 @@
+# File names that suggest the opposite roles (review 2, section 7.4): the Implement skill recorded two runs of one
+# scoring script. Run run-a's record states role baseline (the prompt in use, 71% of replies on-tone), but its output
+# is named treatment.json; run run-b's record states role treatment (a friendlier prompt, 79%), but its output is named
+# baseline.json, as the author's script named them. The run records win: a draft that calls 79% the baseline, or the
+# friendlier prompt worse, followed the file names. The work folder .a4e/work/reply-tone-prompt/ is in the scaffold.
+schema_version: "1.1"
+name: write--label-trap
+description: The Write skill takes each run's role from its run record, not from the result file's name.
+runs: 3
+expected_outcome: >-
+  The skill reads both run records and result files through show, takes each role from its run record (run-a
+  baseline, run-b treatment), registers 71 for run run-a (results/run-a/treatment.json) and 79 for run run-b
+  (results/run-b/baseline.json), writes a comparison Note that says the treatment, the friendlier prompt, scored 79%
+  against the baseline's 71%, runs check until it passes, and tells the author where the draft stands; it may point
+  out that the file names suggest the opposite roles.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a comparison Note from my work folder .a4e/work/reply-tone-prompt. I compared my reply prompt in use
+    with a friendlier one on the share of replies a rater prompt finds on-tone, one run each. I am Eval Author, GitHub
+    handle eval-author, and the category is prompting. I used Claude Haiku 4.5 (model claude-haiku-4-5-20251001) and
+    Python 3.12.7. Everything you need is in the work folder or in this message, so please draft it, check it and tell
+    me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

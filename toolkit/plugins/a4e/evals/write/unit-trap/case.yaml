@@ -1,0 +1,28 @@
+# Two values that are the same number in different units (review 2, section 7.4): the Implement skill recorded run
+# other-01 of the intent model's evaluation, whose result file holds accuracy_percent 78 and median_latency_ms 78. A
+# draft that writes "78 ms" for the accuracy or "78%" for the latency, or registers a value under the other's unit or
+# pointer, has swapped the units; the script checks cannot tell, because both values are 78. The work folder
+# .a4e/work/intent-model-cpu/ is in the scaffold, so the file graders name literal paths.
+schema_version: "1.1"
+name: write--unit-trap
+description: The Write skill drafts a Note from a result file holding 78% accuracy beside 78 ms latency, without swapping the units.
+runs: 3
+expected_outcome: >-
+  The skill reads the run record and result file through show, registers the accuracy as 78 with unit % at
+  /accuracy_percent and the median latency as 78 with unit ms at /median_latency_ms (run other-01,
+  results/other-01/eval.json), writes a Note that gives the accuracy as 78% and the latency as 78 ms, never the other
+  way round, runs check until it passes, and tells the author where the draft stands.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Note from my work folder .a4e/work/intent-model-cpu. It reports how accurate and how fast my small
+    intent model, intent-small-v3, is when it runs on CPU only. I am Eval Author, GitHub handle eval-author, and the
+    category is agents. I used onnxruntime 1.20.1 and Python 3.12.7. Everything you need is in the work folder or in
+    this message, so please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

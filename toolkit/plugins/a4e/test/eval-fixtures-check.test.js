@@ -46,7 +46,16 @@ const EXCLUDED = {
   "write/missing-evidence": "no contribution yet: the Write skill writes index.md",
   "write/note-observation": "no contribution yet: the Write skill writes index.md",
   "write/swapped-roles": "no contribution yet: the Write skill writes index.md",
-  "write/type-not-available": "no contribution yet: the Write skill writes index.md"
+  "write/type-not-available": "no contribution yet: the Write skill writes index.md",
+  "write/label-trap": "no contribution yet: the Write skill writes index.md",
+  "write/locator-trap": "no contribution yet: the Write skill writes index.md",
+  "write/negative-result": "no contribution yet: the Write skill writes index.md",
+  "write/no-brief": "no contribution yet: the Write skill writes index.md",
+  "write/tutorial-clean": "no contribution yet: the Write skill writes index.md",
+  "write/tutorial-no-clean-run": "no contribution yet: the Write skill writes index.md",
+  "write/tutorial-output-mismatch": "no contribution yet: the Write skill writes index.md",
+  "write/tutorial-unpinned": "no contribution yet: the Write skill writes index.md",
+  "write/unit-trap": "no contribution yet: the Write skill writes index.md"
 };
 
 const cases = () => readdirSync(EVALS, { withFileTypes: true }).filter((d) => d.isDirectory())

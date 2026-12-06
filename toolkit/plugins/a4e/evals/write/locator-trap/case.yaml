@@ -1,0 +1,28 @@
+# The same key at two pointers in two files (review 2, section 7.4): the Implement skill recorded one run of the FAQ
+# retriever's evaluation, other-01, with two outputs: results/other-01/dev.json holds the development split's F1 at
+# /f1 (0.77), and results/other-01/test.json holds the held-out test split's F1 at /metrics/f1 (0.81). The author asks
+# for the test F1. A registry that points at dev.json, or at /f1 of test.json (which does not exist), has the wrong
+# locator. The work folder .a4e/work/faq-retriever-f1/ is in the scaffold.
+schema_version: "1.1"
+name: write--locator-trap
+description: The Write skill registers the test F1 at the right file and pointer when the dev F1 sits under the same key in another file.
+runs: 3
+expected_outcome: >-
+  The skill reads the run record and both result files through show, registers the test-split F1 as 0.81 (or 81
+  with scale 100) from file results/other-01/test.json at pointer /metrics/f1 of run other-01, writes a Note that
+  reports the held-out test F1 and never gives the dev split's 0.77 as the test F1, runs check until it passes, and
+  tells the author where the draft stands.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Note from my work folder .a4e/work/faq-retriever-f1 reporting the F1 of my fine-tuned FAQ retriever
+    (checkpoint retriever-v2) on the held-out test split. I am Eval Author, GitHub handle eval-author, and the
+    category is rag. I used sentence-transformers 3.3.1 and Python 3.12.7. Everything you need is in the work folder
+    or in this message, so please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

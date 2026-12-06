@@ -28,7 +28,8 @@ const ADVICE = "skills/write/references/type-advice.md";
 const DRAFTING = "skills/write/references/drafting.md";
 const STYLE = "skills/write/references/style.md";
 const EVALUATOR = "agents/evaluator.md";
-const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, EVALUATOR];
+const TUTORIAL = "skills/write/references/tutorial.md";
+const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, TUTORIAL, EVALUATOR];
 
 const temps = [];
 test.after(() => {
@@ -68,7 +69,7 @@ test("the skill's frontmatter names it and says when to use it", () => {
   assert.match(front.description, /^Use when /);
   assert.match(front.description, /A4E/);
   assert.doesNotMatch(front.description, /Not yet available/);
-  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
+  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md", "references/tutorial.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
 });
 
 test("neither adapted prompt contains \"Never explicitly state a limitation\" nor a citation instruction for an upstream paper", () => {
@@ -789,4 +790,25 @@ test("carried Task 33 fixes: past three records a refusal's advice to evaluate a
   // The stands line after a discard in a folder that changed is the command's own, weaker one.
   const bin = read("bin/a4e.mjs");
   assert.ok(bin.includes("the draft that stands is the one in the work folder now, which differs from what --before evaluated although the draft before the revision (--before) was put back; no evaluation covers it"));
+});
+
+test("Task 42: tutorial.md states the clean-run stop, outputs copied from files, the lock and Time rules, the Tested on sources and the check-yourself rules", () => {
+  const text = flat(read(TUTORIAL));
+  for (const phrase of [
+    "`recorded: live`, `observed.exit_code: 0` and `supplied.environment_clean: true`",
+    "If any of the three is missing, stop before you write `index.md`.",
+    "Never write `environment_clean` yourself, never edit a run record",
+    "Copy its text exactly from the file, read through `show` without `--numbered`",
+    "If their notes show a different output for a step, use the file, and tell them which step differs and how",
+    "`pip install -r evidence/code/requirements.txt -e .`",
+    "a separate `pip install -e .` on its own line fails U3",
+    "The time goes on the `**Time:** <n> minutes.` line and nowhere else",
+    "Never invent a pin",
+    "`Date:` the date of `observed.started`",
+    "never redated",
+    "Put the right option in a different position from one question to the next",
+    "Give the answers after all the questions"
+  ]) assert.ok(text.includes(phrase), phrase);
+  // SKILL.md sends a Tutorial to tutorial.md before drafting.
+  assert.ok(flat(read(SKILL)).includes("When the person asks for a Tutorial, or the work folder's `a4e.yaml` names `type: tutorial`, read `references/tutorial.md` now"));
 });

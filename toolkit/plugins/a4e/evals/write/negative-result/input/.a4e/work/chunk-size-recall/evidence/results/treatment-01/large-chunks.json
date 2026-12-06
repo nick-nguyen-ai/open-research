@@ -1,0 +1,4 @@
+{
+  "config": "configs/large-chunks.yaml",
+  "recall_at_5_percent": 76
+}

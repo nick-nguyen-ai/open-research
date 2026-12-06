@@ -1,0 +1,5 @@
+contribution: json-reply-schema
+type: tutorial
+briefs: []
+runs:
+  - other-01

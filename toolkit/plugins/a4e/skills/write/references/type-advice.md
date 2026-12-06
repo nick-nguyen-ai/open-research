@@ -8,7 +8,7 @@ Ask these of the evidence from step 1, in this order. The first question answere
 
 1. **Paper.** Does the work introduce something new (a method, a dataset or a finding not known before), with a named baseline run under the same conditions, an ablation and a clear statement of what is new? Or is it a systematic survey of a field? Then it is a Paper.
 2. **Technical report.** Does the work describe a system built from existing tools, with a measurement before and after the change on the same data? Then it is a Technical report.
-3. **Tutorial.** Does the work show how to use an existing tool, with steps that were run from start to finish in one recorded run? Then it is a Tutorial.
+3. **Tutorial.** Does the work show how to use an existing tool to reach one outcome, with steps that were run from start to finish in one clean recorded run (a live run record with a fresh environment) and the script under `evidence/code/`? Then it is a Tutorial. When the steps exist but no clean run does, propose the Tutorial and say that the clean run is missing: `a4e:implement` makes it (see `references/tutorial.md`, section 1).
 4. **Note.** Does the work make one claim from the person's own experience, or compare a few items on one measure? Then it is a Note. A Note that compares two or more items (`compares_items: true`) is a comparison Note; one that reports what was seen is an observation Note.
 
 When no question is answered yes, the evidence does not yet support any type. Say what is missing for the nearest one and point to `a4e:implement` or `a4e:read`.
