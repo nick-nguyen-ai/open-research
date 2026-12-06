@@ -39,8 +39,10 @@ usage:
   a4e fingerprint <dir>           print the content fingerprint of a contribution folder
   a4e scan <path...>              run the safety scan on files or folders; prints kind and line only
                                   for each hit (exit 1), or one line counting the files scanned
-                                  when nothing is found (exit 0)
-  a4e history <dir> [--max <n>]   the commits that touched a folder (or one file), newest first
+                                  when nothing is found (exit 0); images are not read, and the
+                                  line counts them apart
+  a4e history <dir|file> [--max <n>]
+                                  the commits that touched a folder (or one file), newest first
                                   (default 50, at most 500): hash, date, subject and changed files,
                                   then the files not committed (!! marks one git ignores), then
                                   filtered files (Git LFS) whose state it cannot know; runs nothing
@@ -420,7 +422,7 @@ async function uncommittedLines(git, prefix, drivers, pathspec = ".") {
   return lines;
 }
 
-// history <dir> [--max <n>]: the commits that touched one folder, newest first, each with its short hash, date,
+// history <dir|file> [--max <n>]: the commits that touched one folder, newest first, each with its short hash, date,
 // subject and the files it changed with their status, then the folder's files that are not committed. Names,
 // dates and subjects only: no file content, no diff, no author. Every line passes the safety scan first, and a
 // line with a hit is replaced, so a key pasted into a commit subject or a file name is never printed. git runs
@@ -430,7 +432,7 @@ async function uncommittedLines(git, prefix, drivers, pathspec = ".") {
 // literally (a name with * or ? in it is not a pattern).
 async function history(args, { stdout }, checks, exec) {
   const { positionals, values } = parseArgs(args, [], ["--max"]);
-  if (positionals.length !== 1) throw new UsageError("a4e history takes one folder or file: a4e history <dir> [--max <n>]");
+  if (positionals.length !== 1) throw new UsageError("a4e history takes one folder or file: a4e history <dir|file> [--max <n>]");
   const given = resolve(positionals[0]);
   const info = stat(given);
   if (!info?.isDirectory() && !info?.isFile()) throw new UsageError(`${positionals[0]}: ${given} is not a folder or a file`);
@@ -519,6 +521,7 @@ async function scan(args, { stdout }, checks) {
   if (positionals.length === 0) throw new UsageError("a4e scan takes at least one path: a4e scan <path...>");
   let hits = 0;
   let scanned = 0;
+  let images = 0;
   for (const arg of positionals) {
     const path = resolve(arg);
     const info = stat(path);
@@ -533,7 +536,9 @@ async function scan(args, { stdout }, checks) {
     } catch (err) {
       throw new UsageError(err.message);
     }
-    scanned += names.length;
+    const unread = results.filter((r) => r.kind === "unscanned-binary").length;
+    scanned += names.length - unread;
+    images += unread;
     for (const r of results) {
       if (r.kind === "unscanned-binary") continue;
       hits += 1;
@@ -541,7 +546,9 @@ async function scan(args, { stdout }, checks) {
     }
   }
   if (hits > 0) return 1;
-  stdout.write(`safety scan: nothing found in ${scanned} file${scanned === 1 ? "" : "s"}\n`);
+  // Images are not read by the scan, so they are counted apart, never as scanned.
+  const notRead = images === 0 ? "" : `; ${images} image${images === 1 ? "" : "s"} not read (the scan reads text only)`;
+  stdout.write(`safety scan: nothing found in ${scanned} file${scanned === 1 ? "" : "s"}${notRead}\n`);
   return 0;
 }
 

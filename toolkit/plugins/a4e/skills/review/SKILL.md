@@ -13,7 +13,7 @@ Run every command from the folder Claude Code was started in. A command prints o
 
 Use the folder the person names. Otherwise look for a contribution folder: one holding an `index.md` whose frontmatter has `type` and `id`, usually `.a4e/work/<id>/` in their project or `contributions/<id>/` in a clone of the platform repository. If there are several, ask which one. If there is none, say so and stop.
 
-To see the authors without reading the text, show only the start of `index.md` and read no further than the frontmatter's closing `---`:
+To see the authors without reading the text, show only the start of `index.md` and read no further than the frontmatter's closing `---` (if it is not among those lines, run the command again with a larger `--head`):
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered --head 30 <folder>/index.md
@@ -37,7 +37,7 @@ Exit code 0 means `ready` or `cached`, 1 means `script-findings` or `unavailable
   - rule `prepare`: the folder changed while the checks ran, so what was checked is not what would be reviewed. Wait until nothing is editing it, then run the review again.
 
   For other findings, recommend `a4e:write` to fix them, then a new review.
-- `cached`: the latest round already reviewed exactly this content, under this release of the standard, with the same reviewer prompt and model. Its scorecard is returned as `scorecard`, and `file` is where it is. Nothing new is run. Explain the result as in step 5, reading only the fields it names, say that it is the existing round, and stop. A new round needs a change to the content or a new release of the standard.
+- `cached`: the latest round already reviewed exactly this content, under this release of the standard, with the same reviewer prompt and model. Its scorecard is returned as `scorecard`, and `file` is where it is. Nothing new is run. Explain the result as in step 5, reading only the fields it names, say that it is the existing round, and stop. When the Contribute skill runs this one, its step 5 says what to explain for a cached round and what comes next. A new round needs a change to the content or a new release of the standard.
 - `ready`: the session is open. Keep `sessionId`, `sandboxDir`, `promptPath` and `reviewers` (how many reviewers this type needs) and go on.
 
 ## 3. Run the reviewers
@@ -78,7 +78,7 @@ Exit 2 means nothing was written. Read the error line:
 
 ## 5. Explain the result
 
-The scorecard is long (it holds the file manifest and every reviewer's answer to every check). Read only these fields of `scorecard`: `round`, `decision`, `failed` (each item's `id`, `kind`, `what`, `where` and `fix`), `combined.dimensions`, `reviewer_version.claude_code_version`, and for each reviewer `reviewers[<n>].summary` and `reviewers[<n>].dimensions.<name>.rationale` and `.improvement`. From them, tell the person in plain words, without pasting JSON:
+The scorecard is long (it holds the file manifest and every reviewer's answer to every check). Read only these fields of `scorecard`: `round`, `decision`, `failed` (each item's `id`, `kind`, `what`, `where` and `fix`), `combined.dimensions`, `reviewer_version.claude_code_version`, `fingerprint` (when you confirm the content, below), and for each reviewer `reviewers[<n>].summary` and `reviewers[<n>].dimensions.<name>.rationale` and `.improvement`. From them, tell the person in plain words, without pasting JSON:
 
 - the decision (`pass`, `fail`, or `needs-editor` when reviewers split on a check and an editor must settle it), the round number and the scorecard's path (`file`);
 - each item of `failed`, most serious first: the check's id and what it asks (its text is in `${CLAUDE_PLUGIN_ROOT}/standard/common.yaml` or `${CLAUDE_PLUGIN_ROOT}/standard/types/<type>.yaml`), then its `what`, `where` and `fix`. An item of kind `dimension` is a dimension scored below the type's minimum;
@@ -94,6 +94,6 @@ Then compare `scorecard.reviewer_version.claude_code_version` with `claude_code`
 - Decision pass: the scorecard belongs to the contribution. Recommend `a4e:contribute` to submit it with the round files.
 - Decision `needs-editor`: the reviewers split on a check, and only an editor can settle it. A Note has one reviewer, so this cannot happen in Stage 1; if it ever appears, the person should keep the scorecard as it is and ask an editor through the route in `docs/pilot-note.md` in the platform repository.
 - Decision fail: recommend `a4e:write` to fix each failed item, then running this review again, which records a new round. Every round, passed or failed, stays in the contribution's published record, so a round file is never edited, renamed or deleted.
-- After five failed rounds (count the `reviews/round-NN.json` files whose decision is fail, this round included; while `round` is below 5 there cannot be five, so no count is needed, and from round 5 read each earlier round's `decision` with `show`): recommend an appeal, asking an editor to re-examine the checks the person believes were failed wrongly. In Stages 1 and 2, appeals follow the route in `docs/pilot-note.md` in the platform repository.
+- After five failed rounds (count the `reviews/round-NN.json` files whose decision is fail, this round included; while `round` is below 5 there cannot be five, so no count is needed, and from round 5 read each earlier round's `decision` with `show`, which prints the whole file): recommend an appeal, asking an editor to re-examine the checks the person believes were failed wrongly. In Stages 1 and 2, appeals follow the route in `docs/pilot-note.md` in the platform repository.
 
 See `references/output-format.md` for the reviewer output format and what `finish` rejects.

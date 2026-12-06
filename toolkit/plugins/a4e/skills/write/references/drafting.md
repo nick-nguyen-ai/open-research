@@ -57,7 +57,7 @@ The run's role (baseline, treatment or other) comes from its run record, never f
 
 ## Tool versions
 
-Every version in the frontmatter's `tools` is a fact a reviewer checks against the evidence (N4). A run record's `runtime` (`gh 2.96.0`, `python 3.12.4`) backs the version of the tool that ran the command. A version only the person states, which no run record holds, is their declaration: keep it in `tools`, and where the text names the tool, say so ("gh 2.96.0, as the author declared it").
+Every version in the frontmatter's `tools` is a fact a reviewer checks against the evidence (N4). A run record's `runtime` (`gh 2.96.0`, `python 3.12.4`) backs the version of the tool that ran the command. In an after-the-fact record `runtime` is under `supplied`, from the author, like a commit there: where the text names that version, say "as the author recorded it". A version only the person states, which no run record holds, is their declaration: keep it in `tools`, and where the text names the tool, say so ("gh 2.96.0, as the author declared it").
 
 ## The code version
 

@@ -39,7 +39,7 @@ test("the plugin package.json declares the a4e bin and the script starts with a 
 test("--help lists every command and exits 0; no command or an unknown one exits 2", () => {
   const help = a4e(["--help"]);
   assert.equal(help.code, 0);
-  for (const word of ["check", "show", "fingerprint", "scan", "history <dir> [--max <n>]", "code-version --result <file> --code <file> [--code <file>]...", "--numbered", "--head <n>", "config set platform", "config get", "work init <project-dir>", "record --work-dir <dir>", "--derived-from", "--help"]) {
+  for (const word of ["check", "show", "fingerprint", "scan", "history <dir|file> [--max <n>]", "code-version --result <file> --code <file> [--code <file>]...", "--numbered", "--head <n>", "config set platform", "config get", "work init <project-dir>", "record --work-dir <dir>", "--derived-from", "--help"]) {
     assert.ok(help.out.includes(word), `help names ${word}`);
   }
   assert.equal(a4e([]).code, 2);
@@ -157,6 +157,21 @@ test("a4e show on a .png prints its type and size only", () => {
     assert.equal(r.code, 0);
     assert.match(r.out, /plot\.png: image\/png, 32 bytes, content not shown/);
     assert.ok(!r.out.includes("\x89"));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a4e scan's pass line counts only the files it read, and names the images it did not read apart", () => {
+  const work = temp();
+  try {
+    const bytes = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24, 7)]);
+    writeFileSync(join(work, "plot.png"), bytes);
+    writeFileSync(join(work, "a.md"), "fine\n");
+    writeFileSync(join(work, "b.md"), "fine\n");
+    const r = a4e(["scan", work]);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, "safety scan: nothing found in 2 files; 1 image not read (the scan reads text only)\n");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
