@@ -259,7 +259,8 @@ const readText = (path) => {
 // both judged one lock stale only one removes it, and neither removes the lock one of them took meanwhile. The lock is
 // renamed aside first (only one waiter's rename succeeds). A lock that turns out to be another one is put back by an
 // exclusive create, which works without hard links and never overwrites a lock taken meanwhile; if that fails, the
-// set-aside file is left in place, never deleted. `beforePutBack` is for tests. Returns true if it removed the lock.
+// set-aside file is left in place, deleted only once it is older than the stale limit (removeStaleAsides).
+// `beforePutBack` is for tests. Returns true if it removed the lock.
 export function removeStaleLock(lock, content, { beforePutBack = () => {} } = {}) {
   const aside = `${lock}.${randomBytes(6).toString("hex")}.stale`;
   try {
@@ -268,6 +269,7 @@ export function removeStaleLock(lock, content, { beforePutBack = () => {} } = {}
     return false; // another waiter moved it first, or it was released
   }
   const moved = readText(aside);
+  if (moved === null) return false; // swept meanwhile as an old set-aside lock (removeStaleAsides): nothing to put back
   if (moved === content) {
     rmSync(aside, { force: true });
     return true;
@@ -283,7 +285,26 @@ export function removeStaleLock(lock, content, { beforePutBack = () => {} } = {}
   return false;
 }
 
-// Runs fn() holding the lock. `waitMs`, `staleMs` and `now` (a clock in milliseconds) are for tests.
+// Removes the set-aside locks (<lock>.<12 hex>.stale files) in `workDir` older than `staleMs`: what a put-back that
+// failed left (removeStaleLock), which would otherwise stay in the work folder. Renaming keeps a file's modification
+// time, so the age is the lock's own; no write takes that long, so no holder still counts on one. An entry another
+// process removes meanwhile, or one that cannot be removed now, is skipped: a stray file never costs a run its record.
+function removeStaleAsides(workDir, now, staleMs) {
+  const pattern = new RegExp(`^${WRITE_LOCK.replaceAll(".", "\\.")}\\.[0-9a-f]{12}\\.stale$`);
+  for (const name of readdirSync(workDir)) {
+    if (!pattern.test(name)) continue;
+    const path = join(workDir, name);
+    try {
+      const info = lstatSync(path);
+      if (info.isFile() && now - info.mtimeMs > staleMs) rmSync(path, { force: true });
+    } catch {
+      // removed meanwhile, or held open elsewhere: left for a later sweep
+    }
+  }
+}
+
+// Runs fn() holding the lock, after sweeping old set-aside locks. `waitMs`, `staleMs` and `now` (a clock in
+// milliseconds) are for tests.
 function withWriteLock(workDir, busy, fn, { waitMs = WRITE_LOCK_WAIT_MS, staleMs = WRITE_LOCK_STALE_MS, now = Date.now } = {}) {
   const lock = join(workDir, WRITE_LOCK);
   const mine = randomBytes(16).toString("hex");
@@ -307,6 +328,7 @@ function withWriteLock(workDir, busy, fn, { waitMs = WRITE_LOCK_WAIT_MS, staleMs
     }
   }
   try {
+    removeStaleAsides(workDir, now(), staleMs);
     return fn();
   } finally {
     // Only this holder's own lock is removed.

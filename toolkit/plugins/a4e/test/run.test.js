@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, parse } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -15,7 +15,9 @@ import { initWork, readWork } from "../lib/work.mjs";
 import {
   RecordError, RunExistsError, SafetyError, TooLargeError, WRITE_LOCK, WRITE_LOCK_STALE_MS, WRITE_LOCK_WAIT_MS, removeStaleLock
 } from "../lib/record.mjs";
-import { DIRTY_UNREBUILDABLE, LOCK_FILES, caseCollision, holdsHome, quoteCommand, repositoryName, runAndRecord, runExec } from "../lib/run.mjs";
+import {
+  DIRTY_UNREBUILDABLE, LOCK_FILES, caseCollision, holdsHome, quoteCommand, repositoryName, runAndRecord, runExec, withoutHome
+} from "../lib/run.mjs";
 import { HELP, run } from "../bin/a4e.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -1062,6 +1064,130 @@ test("removeStaleLock removes a lock only while it holds the content judged stal
     assert.equal(readFileSync(lock, "utf8"), "taken by a third waiter");
     assert.equal(aside().length, 1);
     assert.equal(readFileSync(join(dir, aside()[0]), "utf8"), "taken by the first waiter", "the moved lock is left aside, not deleted");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- fix round 4 -------------------------------------------------------------------------------------------------
+
+test("on Windows the home folder's path is found in its Git Bash, Cygwin and WSL forms too; on macOS without case", () => {
+  const win = "C:\\Users\\Ada";
+  for (const text of [
+    "/c/Users/Ada/proj/eval.py", "pip install -r /c/Users/Ada/proj/requirements.txt", "file:///c/Users/Ada/data", "--config=/C/USERS/ADA/c.yaml",
+    "/cygdrive/c/users/ada/x", "/mnt/c/Users/Ada", "PATH=/c/Users/Ada/bin:/usr/bin"
+  ]) assert.equal(holdsHome(text, win, "win32"), true, text);
+  for (const text of ["/c/Users/Adam/x", "/d/Users/Ada/x", "/mnt/d/users/ada", "/c/Users/Ada.bak"]) assert.equal(holdsHome(text, win, "win32"), false, text);
+  assert.equal(holdsHome("/c/users/ada/x", "/home/ada", "linux"), false, "the drive forms are Windows' only");
+
+  assert.equal(holdsHome("/users/ada/proj/x.py", "/Users/ada", "darwin"), true, "macOS ignores case");
+  assert.equal(holdsHome("/users/adam/x", "/Users/ada", "darwin"), false);
+});
+
+test("a command word, a setup command or a file: URL holding the Git Bash form of the home folder's path is refused before anything runs", async () => {
+  const p = project();
+  try {
+    const home = "C:\\Users\\Ada";
+    const refused = [
+      [{ command: ["python", "/c/Users/Ada/proj/eval.py"] }, /word 2 of the command/],
+      [{ command: ["python", "eval.py", "--data", "file:///c/Users/Ada/data"] }, /word 4 of the command/],
+      [{ setupCommand: "pip install -r /c/Users/Ada/proj/requirements.txt", environmentPath: ".venv" }, /the setup command/]
+    ];
+    for (const [options, what] of refused) {
+      const exec = fakeExec({ git: REPO(p.root) });
+      await assert.rejects(wrap(p, { home, platform: "win32", exec, ...options }), (err) => err instanceof RecordError && err.refusal === true
+        && what.test(err.message) && /holds the path of your home folder/.test(err.message) && !err.message.includes("Ada"), JSON.stringify(options));
+      assert.equal(exec.calls.length, 0, "nothing runs, not even git");
+    }
+    assert.deepEqual(readWork(p.workDir).runs, []);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("a home folder reached through a link is found by its real path too", (t) => {
+  const real = realpathSync(mkdtempSync(join(tmpdir(), "a4e-home-")));
+  const link = `${real}-link`;
+  try {
+    try {
+      symlinkSync(real, link, "junction");
+    } catch {
+      t.skip("this system cannot make a link to a folder");
+      return;
+    }
+    if (realpathSync(link) !== real) {
+      t.skip("realpath does not resolve the link on this system");
+      return;
+    }
+    assert.equal(holdsHome(join(real, "proj", "eval.py"), link), true, "the real path");
+    assert.equal(holdsHome(join(link, "proj", "eval.py"), link), true, "the link's own path");
+    assert.equal(withoutHome(`tool 1.0 at ${join(real, "bin")}`, link), `tool 1.0 at ${join("~", "bin")}`);
+  } finally {
+    rmSync(link, { recursive: true, force: true });
+    rmSync(real, { recursive: true, force: true });
+  }
+});
+
+test("withoutHome writes the home folder's path, in any of its forms, as ~", () => {
+  const win = "C:\\Users\\Ada";
+  for (const [text, want] of [
+    ["pip 24.0 from C:\\Users\\Ada\\.venv\\lib\\pip (python 3.12)", "pip 24.0 from ~\\.venv\\lib\\pip (python 3.12)"],
+    ["at c:/users/ada/bin and /c/Users/Ada/lib", "at ~/bin and ~/lib"],
+    ["at /cygdrive/c/users/ada/x", "at ~/x"],
+    ["at /mnt/c/Users/ADA", "at ~"],
+    ["at /c/Users/Adam/x", "at /c/Users/Adam/x"]
+  ]) assert.equal(withoutHome(text, win, "win32"), want, text);
+  assert.equal(withoutHome("pip 24.0 from /home/ada/.venv/lib/pip (python 3.12)", "/home/ada", "linux"), "pip 24.0 from ~/.venv/lib/pip (python 3.12)");
+  assert.equal(withoutHome("from /home/adam/x", "/home/ada", "linux"), "from /home/adam/x");
+  assert.equal(withoutHome("from /x/y", "/", "linux"), "from /x/y", "a root home is never looked for");
+});
+
+test("the recorded runtime names no home folder: a version line holding its path has it as ~", async () => {
+  const p = project();
+  try {
+    let n = 0;
+    const onRun = () => p.file(`out/v${n++}.json`, "1\n");
+    const pip = await wrap(p, { home: p.root, command: ["pip", "list"],
+      exec: fakeExec({ onRun, versions: { pip: `pip 24.0 from ${p.root}/.venv/lib/site-packages/pip (python 3.12)` } }) });
+    assert.equal(pip.record.observed.runtime, "pip 24.0 from ~/.venv/lib/site-packages/pip (python 3.12)");
+    const bash = await wrap(p, { home: "C:\\Users\\Ada", platform: "win32", command: ["tool", "run"],
+      exec: fakeExec({ onRun, versions: { tool: "tool 1.0 at /c/Users/Ada/bin" } }) });
+    assert.equal(bash.record.observed.runtime, "tool 1.0 at ~/bin");
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("set-aside locks older than the stale limit are swept when the lock is taken; younger ones and other names stay", async () => {
+  const p = project();
+  try {
+    const frozen = Date.now();
+    const made = (name, ms) => {
+      writeFileSync(join(p.workDir, name), "x");
+      utimesSync(join(p.workDir, name), ms / 1000, ms / 1000);
+      return name;
+    };
+    made(`${WRITE_LOCK}.0123456789ab.stale`, frozen);
+    const young = made(`${WRITE_LOCK}.ba9876543210.stale`, frozen + WRITE_LOCK_STALE_MS);
+    const other = made(`${WRITE_LOCK}.my-notes.stale`, frozen);
+    const folder = `${WRITE_LOCK}.abcdefabcdef.stale`;
+    mkdirSync(join(p.workDir, folder));
+    const later = () => frozen + WRITE_LOCK_STALE_MS + 5_000; // the first is 25 s old, the second 5 s
+    await wrap(p, { id: "treat-01", lock: { now: later }, exec: fakeExec({ onRun: () => p.file("out/a.json", "1\n") }) });
+    assert.deepEqual(readdirSync(p.workDir).filter((n) => n.endsWith(".stale")).sort(), [folder, other, young].sort());
+    assert.deepEqual(readWork(p.workDir).runs, ["treat-01"]);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("removeStaleLock puts nothing back when the set-aside lock is gone before it is read", () => {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-lock-"));
+  try {
+    const lock = join(dir, WRITE_LOCK);
+    mkdirSync(lock); // moved aside like a lock, but unreadable, as a lock swept between the move and the read is
+    assert.equal(removeStaleLock(lock, "stale"), false);
+    assert.equal(existsSync(lock), false, "no empty lock is put back to hold up the writers");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

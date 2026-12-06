@@ -1098,3 +1098,11 @@ The bundle is unchanged.
 - **Simpler write lock (R3, R4).** The lock is created exclusively and holds a random token; the pid and host liveness check is gone. A lock is stale by age only (20 s), and a waiter waits 30 s. A stale lock is removed by renaming it aside, so only one waiter removes it. A lock that turns out to be another one is put back by an exclusive create, with no hard link; if that fails, the set-aside file stays and is never deleted. A holder releases only a lock with its own token. `lock` now also takes `now` (a clock), so the tests depend on no pid and no wall-clock race.
 
 **Check (fix round 3):** `npm test` passes; `run.test.js` passed 5 runs in a row. The bundle is unchanged.
+
+**Fix round 4 (Task 41, controller rulings).**
+- **Shell forms of the home path (G1).** On Windows, `holdsHome` also finds the home folder's path as Git Bash (`/c/users/<name>`), Cygwin (`/cygdrive/c/users/<name>`) and WSL (`/mnt/c/users/<name>`) write it, without case and with the same separator-or-end-of-word rule. Git Bash converts a standalone path argument to `C:/...` itself, but not a path inside the one-string `--setup` command or a `file:///c/...` URL, which therefore reached the record before. Both are now refused (exit 1, nothing runs).
+- **Linked home and macOS case (G3).** The home folder's real path (`realpathSync`) is looked for too when it differs, on the system a4e runs on. On macOS the comparison ignores case, as on Windows.
+- **Runtime.** `observed.runtime` holds the first line of `<program> --version`, and some programs print a path there (`pip 24.0 from <home>/...`). Any form of the home path in that line is now written as `~`. The forms live in one place, used by both `holdsHome` and the new export `withoutHome(text, home, platform)`.
+- **Set-aside locks swept (G2).** When a run takes the write lock, it removes `.a4e-write.lock.<12 hex>.stale` files in the work folder older than the stale limit (20 s). These are what a failed put-back leaves. A file that cannot be removed now is left for a later sweep, so the sweep never costs a run its record. A waiter whose set-aside lock was swept meanwhile puts nothing back.
+
+**Check (fix round 4):** `npm test` passes; `run.test.js` passed 3 runs in a row. The bundle is unchanged.

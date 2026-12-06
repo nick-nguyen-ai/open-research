@@ -105,22 +105,43 @@ const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ===
 // a list separator (PATH) or a URL's query or fragment.
 const PATH_END = /[/\s"'`;:,|&<>()?#]/;
 
-// True when `text` holds the home folder's path: the home path, compared with "/" for "\" (and without case on
-// Windows), followed by a path separator or the end of a word, so /home/ada is not found in /home/adam. A home folder
-// that is a filesystem root (some containers) holds every path, so it is never looked for.
-export function holdsHome(text, home, platform = process.platform) {
+// The home folder's path in every form it can take in a word, a command line or a printed line, as one pattern (global),
+// or null for a home folder that is a filesystem root (some containers), which holds every path and so is never looked
+// for. The forms: the home path and, when a link leads to it, its real path (on the system this runs on); on Windows
+// each with "/" or "\" as separator and with its drive as Git Bash (/c/users/ada), Cygwin (/cygdrive/c/...) and WSL
+// (/mnt/c/...) write it. Case is ignored on Windows and macOS, whose file systems ignore it. A form matches only when
+// a path separator or the end of a word follows, so /home/ada is not found in /home/adam.
+function homePattern(home, platform) {
   const win = platform === "win32";
   const paths = win ? win32 : posix;
-  const root = paths.resolve(home);
-  if (paths.dirname(root) === root) return false;
-  const fold = (s) => (win ? s.replaceAll("\\", "/").toLowerCase() : s);
-  const needle = fold(root).replace(/\/+$/, "");
-  const hay = fold(text);
-  for (let at = hay.indexOf(needle); at !== -1; at = hay.indexOf(needle, at + 1)) {
-    const next = hay[at + needle.length];
-    if (next === undefined || PATH_END.test(next)) return true;
+  const resolved = paths.resolve(home);
+  if (paths.dirname(resolved) === resolved) return null;
+  const homes = [resolved];
+  const real = platform === process.platform ? realOrSelf(resolved) : resolved;
+  if (real !== resolved && paths.dirname(real) !== real) homes.push(real);
+  const forms = new Set();
+  for (const path of homes) {
+    const slashed = (win ? path.replaceAll("\\", "/") : path).replace(/\/+$/, "");
+    forms.add(slashed);
+    const drive = win ? /^([a-z]):(\/.*)$/i.exec(slashed) : null;
+    if (drive) for (const mount of ["", "/cygdrive", "/mnt"]) forms.add(`${mount}/${drive[1]}${drive[2]}`);
   }
-  return false;
+  const alternatives = [...forms].sort((a, b) => b.length - a.length)
+    .map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("/", win ? "[\\\\/]" : "/"));
+  const end = win ? `[\\\\${PATH_END.source.slice(1, -1)}]` : PATH_END.source;
+  return new RegExp(`(?:${alternatives.join("|")})(?=${end}|$)`, win || platform === "darwin" ? "gi" : "g");
+}
+
+// True when `text` holds the home folder's path in any of its forms (homePattern).
+export function holdsHome(text, home, platform = process.platform) {
+  const pattern = homePattern(home, platform);
+  return pattern !== null && text.search(pattern) !== -1;
+}
+
+// `text` with the home folder's path, in any of its forms (homePattern), written as ~.
+export function withoutHome(text, home, platform = process.platform) {
+  const pattern = homePattern(home, platform);
+  return pattern === null ? text : text.replace(pattern, "~");
 }
 
 const realOrSelf = (path) => {
@@ -369,8 +390,9 @@ function inFolder(cwd, name, platform = process.platform, env = process.env) {
 // The runtime (observed.runtime): "python <version>" or "node <version>" when the command's program is one of
 // them, else the first line `<program> --version` prints, else "unknown". Any other program named by a path
 // (./run.sh), or a bare name that would start a file in the folder the command runs in, is not asked, since asking
-// would run the author's own program a second time.
-async function runtimeOf(program, cwd, exec, platform) {
+// would run the author's own program a second time. The home folder's path in the line (pip prints
+// "pip 24.0 from <home>/...") is written as ~, since it would name the author.
+async function runtimeOf(program, cwd, exec, platform, home) {
   const name = program.split(/[\\/]/).pop();
   const kind = PYTHON.test(name) ? "python" : NODE.test(name) ? "node" : null;
   if (kind === null && (/[\\/]/.test(program) || inFolder(cwd, program, platform))) return "unknown";
@@ -383,7 +405,7 @@ async function runtimeOf(program, cwd, exec, platform) {
   const line = `${printed?.stdout ?? ""}\n${printed?.stderr ?? ""}`.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
   if (!line) return "unknown";
   const version = kind === "python" ? /^python\s+(\S+)/i.exec(line)?.[1] : kind === "node" ? /^v?(\d+\.\d+\.\d+\S*)/.exec(line)?.[1] : undefined;
-  return (version ? `${kind} ${version}` : line).slice(0, RUNTIME_MAX);
+  return withoutHome(version ? `${kind} ${version}` : line, home, platform).slice(0, RUNTIME_MAX);
 }
 
 // The first lock file of LOCK_FILES in `dir`, by name, or undefined.
@@ -452,10 +474,10 @@ function outsideState(plan, ignored) {
 
 // What can be observed before the run, scanned now (it goes into the record), and the snapshots the outputs are
 // found against.
-async function observeBefore(plan, { exec, checks, safety, note, platform }) {
+async function observeBefore(plan, { exec, checks, safety, note, platform, home }) {
   const git = guardedGit((cmd, args, options) => exec(cmd, args, { ...options, timeout: GIT_TIMEOUT_MS }), plan.cwd);
   const code = await codeOf(plan, git);
-  const runtime = await runtimeOf(plan.command[0], plan.cwd, exec, platform);
+  const runtime = await runtimeOf(plan.command[0], plan.cwd, exec, platform, home);
   let environment;
   if (plan.environment !== undefined) {
     const lock = lockFileIn(plan.cwd);
@@ -558,8 +580,8 @@ async function collectRun(plan, before, exitCode, { checks, safety, note }) {
 // `onNote` as soon as it is known, before the command starts when it can be. `now` is a clock function; `checks` is
 // the plugin's bundle and `safety` the standard's safety configuration (both loaded when not given); `platform`
 // (tests) is the system the program lookup and the home-folder check follow; `home` (tests) is the home folder whose
-// path neither the command nor the setup command may hold,
-// and `lock` (tests) the write lock's { waitMs, staleMs }.
+// path neither the command nor the setup command may hold and the runtime writes as ~,
+// and `lock` (tests) the write lock's { waitMs, staleMs, now }.
 export async function runAndRecord({
   command, cwd = process.cwd(), workDir, id, role, inputFile, watch, setupCommand, environmentPath,
   exec = runExec, now = () => new Date(), checks, safety, onNote = () => {}, platform = process.platform, home = homedir(), lock
@@ -571,7 +593,7 @@ export async function runAndRecord({
     notes.push(text);
     onNote(text);
   };
-  const context = { exec, checks, safety, note, platform };
+  const context = { exec, checks, safety, note, platform, home };
 
   const plan = prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note, home, platform });
   const before = await observeBefore(plan, context);
