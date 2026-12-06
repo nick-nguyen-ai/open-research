@@ -64,6 +64,8 @@ The owner said on 2026-12-06 "Keep going until I can see the 4 papers". The owne
     Cost if wrong: a schema field to migrate later.
 27. **"Two editors" is reworded.** The spec, the plan, `docs/governance.md` and `docs/pilot-note.md` will say: "The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch." The change lands in Task 54, before any record made by the stand-in. Cost if wrong: one more edit if a human editor joins sooner.
 
+28. **A budget for paid runs.** On 2026-12-07 the owner approved up to $200 in total for paid calibration and skill evaluation runs ("Yes, up to $200"), so the build need not stop at each run. Every paid run's cost is logged in `docs/paid-runs.md` with a running total. Nothing past $200 runs without asking again. The two Read evaluation runs of 2026-12-06 were approved separately and are not counted.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.
