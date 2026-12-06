@@ -401,7 +401,7 @@ C-S4 does not count the following. Each name is the exemption's name in the chec
 | `citation-number` | A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]. |
 | `column` | A cell in a table column headed by a name in `exempt_columns`: Year, Date. |
 | `section` | Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References. |
-| `labelled-line` | The one line that starts with a label named in `exempt_lines` for its `##` section: the Time: line of a Tutorial's Outcome box. |
+| `labelled-line` | Each line that starts with a label named in `exempt_lines` for its `##` section, after the label: the Time: line of a Tutorial's Outcome box. |
 | `code` | Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521. |
 | `quotation` | A number inside quotation marks, or in a block quote, that carries the marker of a citation claim. |
 
@@ -421,8 +421,8 @@ The safety scan does not flag a key glued to the letters before it.
 
 The code version of a recorded run is inferred from the git history, or written as unknown. A version the person states is recorded as supplied. Neither is observed.
 
-A Tutorial's clean run is made in a fresh, uncommitted copy of the files published under `evidence/code/`, so its record says `dirty: true`. The copy is made byte for byte, but the record holds the hashes of the lock file and the outputs only, not of the files the script ran. Nothing in the record itself proves that the published code is what ran. A later version records those hashes with the dirty-tree capture.
+A Tutorial's clean run is made in a fresh, uncommitted copy of the files published under `evidence/code/`, so its record says `dirty: true`. The copy is made byte for byte. The record holds the hashes of the lock file and the outputs, but not of the files the script ran. Nothing in the record itself proves that the published code is what ran. A later version records those hashes with the dirty-tree capture.
 
-The run command refuses the path of the author's home folder in the command, the setup command, the run input and the outputs, and record mode refuses it in the run input. It finds the path as it is written, with "/" or "\" (also doubled, as JSON writes it), and in the Git Bash, Cygwin and WSL forms. It does not find a Windows short name (`C:\Users\ADALOV~1`), a path split across lines or encoded another way, or the home path in the content of an output recorded after the fact.
+The run command refuses the path of the author's home folder in the command, the setup command, the run input and the outputs. Record mode refuses it in the run input. It finds the path written with "/" or "\" (also doubled, as JSON writes it), and in the Git Bash, Cygwin and WSL forms. It does not find a Windows short name (`C:\Users\ADALOV~1`) or a path split across lines or encoded another way. Nor does it read the content of an output recorded after the fact.
 
 Reference checking has not yet been tried against the live registries.

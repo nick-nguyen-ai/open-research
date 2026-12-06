@@ -577,3 +577,18 @@ test("a session from round 2 needs previous as an object; a bad handle fails", (
   assert.equal(sessionOk({ ...session, handle: "bad handle" }), false);
   assert.equal(sessionOk({ ...session, handle: "x".repeat(40) }), false);
 });
+
+// Stage 2 review M7: a4e run validates a4e-run.yaml (run-input) before the run and writes the record (run-record)
+// after it. The two schemas repeat the definitions of what the run input supplies; if they drift, a run input that
+// passed could make a record that is refused once the run is over.
+test("the run input's definitions and supplied fields are the run record's, so an accepted run input always makes a valid record", async () => {
+  const { readFileSync } = await import("node:fs");
+  const schema = (name) => JSON.parse(readFileSync(new URL(`../../schemas/${name}.schema.json`, import.meta.url), "utf8"));
+  const input = schema("run-input");
+  const record = schema("run-record");
+  for (const [name, definition] of Object.entries(input.definitions)) assert.deepEqual(definition, record.definitions[name], `definitions.${name}`);
+  for (const [field, definition] of Object.entries(input.properties)) {
+    if (field === "schema" || field === "experiment_plan") continue; // the run input's own header, and the plan the record hashes
+    assert.deepEqual(definition, record.definitions.liveSupplied.properties[field], `supplied.${field}`);
+  }
+});

@@ -1208,3 +1208,14 @@ The bundle is unchanged.
 2. A deployment's own Tutorial fixtures made before the recipe existed (outputs under `results/<run-id>/out/`) still pass every check. Re-make them with the recipe so the Write cases cover the shape real clean runs have.
 
 **Check:** `write-evals`, `write-skill`, `review-evals`, `eval-fixtures-check` and `evals` tests pass. `build-scaffold.mjs --check` is clean.
+
+## 2026-12-07 - Stage 2 review fixes: the labelled-line wording and the run-input schema test
+**What and why:** the Stage 2 whole-branch review, Minor M5 and M7. No change under `standard/`, so no release.
+- **C-S4 `labelled-line` (M5).** The exemption blanks every line of its `##` section that starts with an exempt label, after the label, as the tests always required (two `Time:` forms in one Outcome section are both exempt). Its text in `EXEMPTIONS` (`content/validator/src/rules/numbers.js`) and in `docs/governance.md` said "The one line". It now says "Each line that starts with a label named in `exempt_lines` for its `##` section, after the label". The behaviour is unchanged. The bundle is regenerated because it carries the text.
+- **Run input against run record (M7).** `content/validator/test/record-schemas.test.js` checks that every definition of `run-input.schema.json` equals the run record's, and that every supplied field equals `liveSupplied`'s. A drift would let `a4e run` accept a run input whose record `writeRun` then refuses after a long run.
+
+**Contracts affected:** none (wording and a test).
+**Files:** `content/validator/src/rules/numbers.js`, `content/validator/test/record-schemas.test.js`, `docs/governance.md`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (regenerated).
+**Porting steps:** copy the wording, the test and the regenerated bundle (`npm run bundle:checks`).
+
+**Check:** `governance-doc`, `record-schemas` and `rule-numbers` tests pass. `npm run bundle:checks` leaves no diff.
