@@ -407,7 +407,7 @@ C-S4 does not count the following. Each name is the exemption's name in the chec
 
 ### What has not been run or observed
 
-As of 2026-12-07, only the Read skill has been run by a model under evaluation. It ran twice on 2026-12-06, and no case has two consecutive passes yet (`toolkit/plugins/a4e/evals/attempts.csv`).
+As of 2026-12-07, only the Read skill has been run by a model under evaluation. It ran twice on 2026-12-06, and neither run passed every case (`toolkit/plugins/a4e/evals/attempts.csv`).
 
 The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. Under Linux or WSL its sandbox mounts the workspace read-only, so the cases of Review, Implement, Write and Contribute cannot let `a4e` write (owner decision 21). The final Stage 1 release shipped without these evaluations. The final Stage 2 release, `2026.12.15`, shipped with skill evaluations owed (decision 21).
 
