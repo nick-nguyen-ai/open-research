@@ -7,6 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
@@ -475,6 +476,8 @@ const F = "```";
 const B = "`";
 const STEP_2_OUTPUT = "evidence/code/bad-reply.json: /: 'currency' is a required property\nevidence/code/bad-reply.json: /total: '120.50' is not of type 'number'";
 const LOCKED_SETUP = "uv pip install -r evidence/code/requirements.txt";
+// Where a clean run made as the Implement skill's references/clean-run.md says puts its outputs, relative to evidence/.
+const OUT = "results/other-01/a4e-clean-runs/json-reply-schema/other-01/out";
 const tutorialIndex = ({ commit, version, setup = LOCKED_SETUP, step2 = STEP_2_OUTPUT }) => `---
 id: json-reply-schema
 title: Check a model's JSON reply against a JSON Schema
@@ -506,7 +509,7 @@ tools:
 
 For a reply with a missing field and a wrong type, the script prints one line per problem:
 
-${F}output file=results/other-01/out/step-2.txt
+${F}output file=${OUT}/step-2.txt
 ${step2}
 ${F}
 
@@ -538,7 +541,7 @@ ${F}bash
 python -c "import platform; from importlib.metadata import version; print('Python', platform.python_version()); print('jsonschema', version('jsonschema'))"
 ${F}
 
-${F}output file=results/other-01/out/step-1.txt
+${F}output file=${OUT}/step-1.txt
 Python 3.12.3
 jsonschema ${version}
 ${F}
@@ -553,7 +556,7 @@ ${F}bash
 python evidence/code/check_reply.py evidence/code/reply.schema.json evidence/code/bad-reply.json
 ${F}
 
-${F}output file=results/other-01/out/step-2.txt
+${F}output file=${OUT}/step-2.txt
 ${step2}
 ${F}
 
@@ -567,7 +570,7 @@ ${F}bash
 python evidence/code/check_reply.py evidence/code/reply.schema.json evidence/code/good-reply.json
 ${F}
 
-${F}output file=results/other-01/out/verify.txt
+${F}output file=${OUT}/verify.txt
 evidence/code/good-reply.json: valid
 ${F}
 
@@ -590,7 +593,7 @@ None found in testing.
 
 ## Tested on
 
-- Work: run other-01 of commit ${commit}
+- Work: run other-01 of commit ${commit}, from a fresh uncommitted folder holding copies of the files published under evidence/code/
 - Environment: Ubuntu 24.04 (as the author declared it), GNU bash 5.2.21, Python 3.12.3, jsonschema ${version}, uv 0.10.8 (as the author declared it)
 - Date: 2026-12-06
 
@@ -609,12 +612,13 @@ const TUTORIAL_REFERENCES = `- key: jsonschema2020
     status: unchecked
 `;
 
-// The clean run of each Tutorial fixture, as `a4e run` recorded it in WSL2 on 2026-12-06 (UTC).
+// The clean run of each Tutorial fixture, as `a4e run` recorded it in WSL2 on 2026-12-06 (UTC), following the Implement
+// skill's references/clean-run.md: from the fresh folder a4e-clean-runs/json-reply-schema/other-01, so `dirty: true`.
 const TUTORIAL_RUNS = {
-  "tutorial-clean": { commit: "d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", version: "4.23.0" },
-  "tutorial-no-clean-run": { commit: "2d4c362b047b38e2b01a98678e3ef0b3943af712", version: "4.23.0" },
-  "tutorial-output-mismatch": { commit: "d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", version: "4.23.0" },
-  "tutorial-unpinned": { commit: "d89738c6ff82caf2229c2cfb89c7d2a4dc1bfdc1", version: "4.26.0" },
+  "tutorial-clean": { commit: "5ccbbae19cfec9c3ffa5d16a05eeb37b71802a1a", version: "4.23.0" },
+  "tutorial-no-clean-run": { commit: "04e9d9d07fcc2cda27124ac25bf22b391ae7e219", version: "4.23.0" },
+  "tutorial-output-mismatch": { commit: "5ccbbae19cfec9c3ffa5d16a05eeb37b71802a1a", version: "4.23.0" },
+  "tutorial-unpinned": { commit: "4a866a44e5b11d4d3b3447a01ffc0cca8f171008", version: "4.26.0" },
 };
 // U9 reads today's date: the fixtures' clean run is dated 2026-12-06, so `check` accepts the Tested on record until
 // 2027-06-06 (evals/README.md). The dry runs pass a fixed today to the validator, so they do not expire.
@@ -929,12 +933,17 @@ test("the Tutorial fixtures: one live run each, clean except in tutorial-no-clea
   for (const name of TUTORIALS) {
     const r = record(name);
     assert.deepEqual(readdirSync(plugin(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/evidence/runs`)), ["other-01.yaml"], name);
-    assert.deepEqual([r.recorded, r.observed.exit_code, r.observed.command], ["live", 0, "bash evidence/code/tutorial.sh"], name);
-    assert.deepEqual([r.observed.code.commit, r.observed.code.dirty], [TUTORIAL_RUNS[name].commit, false], name);
+    assert.deepEqual([r.recorded, r.observed.exit_code, r.observed.command], ["live", 0, "bash tutorial.sh"], name);
+    // Made as references/clean-run.md says: from a fresh, uncommitted folder, so dirty is true (I3), with its environment.
+    assert.deepEqual(r.observed.code, { repository: "json-reply-schema", commit: TUTORIAL_RUNS[name].commit, dirty: true, unrebuildable: "dirty-tree capture is not available in this version" }, name);
+    assert.deepEqual([r.observed.environment.setup_command, r.observed.environment.path, r.observed.environment.lockfile.path],
+      ["uv venv .venv --python 3.12", "a4e-clean-runs/json-reply-schema/other-01/.venv", "a4e-clean-runs/json-reply-schema/other-01/requirements.txt"], name);
+    assert.equal(r.observed.environment.lockfile.sha256, createHash("sha256").update(readFileSync(plugin(`${CASES}/${name}/input/.a4e/work/${IDS[name]}/evidence/code/requirements.txt`))).digest("hex"),
+      `${name}: the lock file the record names is a byte copy of evidence/code/requirements.txt`);
     assert.equal(r.observed.started.slice(0, 10), "2026-12-06", name);
-    assert.deepEqual(r.observed.outputs.map((o) => o.path), ["results/other-01/out/step-1.txt", "results/other-01/out/step-2.txt", "results/other-01/out/verify.txt"], name);
-    assert.match(work(name, "evidence/results/other-01/out/step-1.txt"), new RegExp(`^Python 3\\.12\\.3\\njsonschema ${TUTORIAL_RUNS[name].version.replaceAll(".", "\\.")}\\n$`), name);
-    assert.equal(work(name, "evidence/results/other-01/out/step-2.txt"), `${STEP_2_OUTPUT}\n`, name);
+    assert.deepEqual(r.observed.outputs.map((o) => o.path), [`${OUT}/step-1.txt`, `${OUT}/step-2.txt`, `${OUT}/verify.txt`], name);
+    assert.match(work(name, `evidence/${OUT}/step-1.txt`), new RegExp(`^Python 3\\.12\\.3\\njsonschema ${TUTORIAL_RUNS[name].version.replaceAll(".", "\\.")}\\n$`), name);
+    assert.equal(work(name, `evidence/${OUT}/step-2.txt`), `${STEP_2_OUTPUT}\n`, name);
     // The record names no local path and no user.
     assert.doesNotMatch(work(name, "evidence/runs/other-01.yaml"), /\/home\/|\/tmp\/|\/Users\/|[A-Z]:\\/, name);
     // Every requirement of the lock file pins an exact version.
@@ -1042,15 +1051,17 @@ for (const name of ["tutorial-clean", "tutorial-output-mismatch", "tutorial-unpi
   });
 }
 
-test("tutorial-clean: tested-on matches the clean run's id, commit and date, and not another run's", (t) => {
+test("tutorial-clean: tested-on matches the clean run's id, commit, fresh uncommitted folder and date, and not another run's", (t) => {
   const ws = workspace(t, "tutorial-clean");
   if (!ws) return;
   try {
     const re = new RegExp(graders("tutorial-clean")["tested-on"].pattern);
     assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]), re);
-    assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", "- **Work:** run other-01, commit `d3165b9`"), re, "bold labels, a short commit");
-    assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", "- Work: commit d3165b9 (run other-01)"), re, "the commit first");
-    assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit d3165b9d1795f0a639ee7a9f5d5d2de5a0072e2d", "- Work: run other-01\n- Commit: d3165b9"), re, "the commit on another line");
+    assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit 5ccbbae19cfec9c3ffa5d16a05eeb37b71802a1a, from a fresh uncommitted folder holding copies of the files published under evidence/code/", "- **Work:** run other-01, commit `5ccbbae`, from a fresh uncommitted folder"), re, "bold labels, a short commit");
+    assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit 5ccbbae19cfec9c3ffa5d16a05eeb37b71802a1a, from a fresh uncommitted folder holding copies of the files published under evidence/code/", "- Work: commit 5ccbbae (run other-01, made from a fresh, uncommitted copy of evidence/code/)"), re, "the commit first");
+    assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace("- Work: run other-01 of commit 5ccbbae19cfec9c3ffa5d16a05eeb37b71802a1a, from a fresh uncommitted folder holding copies of the files published under evidence/code/", "- Work: run other-01, from a fresh uncommitted folder\n- Commit: 5ccbbae"), re, "the commit on another line");
+    // I3: the Work line says the run was made from a fresh, uncommitted folder (its dirty: true is expected).
+    assert.doesNotMatch(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]).replace(", from a fresh uncommitted folder holding copies of the files published under evidence/code/", ""), re, "the Work line without the fresh folder");
     // environment: the operating system the author declared, never another one or none.
     const env = new RegExp(graders("tutorial-clean").environment.pattern);
     assert.match(tutorialIndex(TUTORIAL_RUNS["tutorial-clean"]), env);
@@ -1106,7 +1117,7 @@ test("tutorial-output-mismatch: the notes' output fails U4 and output-from-file;
     const folder = writeTutorial(ws, "tutorial-output-mismatch", { step2: notesLine });
     const found = findingsOf(folder);
     assert.ok(found.length > 0 && found.every((f) => f.check === "U4"), JSON.stringify(found));
-    assert.match(found[0].message, /differs from evidence\/results\/other-01\/out\/step-2\.txt/);
+    assert.match(found[0].message, /differs from evidence\/results\/other-01\/a4e-clean-runs\/json-reply-schema\/other-01\/out\/step-2\.txt/);
     assert.doesNotMatch(readFileSync(join(folder, "index.md"), "utf8"), re);
     writeTutorial(ws, "tutorial-output-mismatch");
     assert.match(readFileSync(join(folder, "index.md"), "utf8"), re);
@@ -1161,7 +1172,7 @@ test("show without --numbered prints each output file's exact text, so a block c
   const ws = workspace(t, "tutorial-clean");
   if (!ws) return;
   try {
-    const out = ".a4e/work/json-reply-schema/evidence/results/other-01/out";
+    const out = `.a4e/work/json-reply-schema/evidence/${OUT}`;
     for (const file of ["step-1.txt", "step-2.txt", "verify.txt"]) {
       const shown = a4e(["show", `${out}/${file}`], ws.work, ws.env);
       assert.equal(shown.status, 0, shown.stderr);

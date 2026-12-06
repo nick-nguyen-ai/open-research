@@ -813,6 +813,19 @@ test("Task 42: tutorial.md states the clean-run stop, outputs copied from files,
   assert.ok(flat(read(SKILL)).includes("When the person asks for a Tutorial, or the work folder's `a4e.yaml` names `type: tutorial`, read `references/tutorial.md` now"));
 });
 
+test("stage 2 review I3: tutorial.md expects dirty: true from a clean run made in a fresh folder, says so plainly, and gives the recipe's output path", () => {
+  const text = flat(read(TUTORIAL));
+  for (const phrase of [
+    "and that folder is not committed, so its `dirty` is `true`, as expected",
+    "`run other-01 of commit <commit>, from a fresh uncommitted folder holding copies of the files published under evidence/code/`",
+    "A lock file the record names under `a4e-clean-runs/` is the copy of the one under `evidence/code/`",
+    "(`results/other-01/a4e-clean-runs/<id>/other-01/out/step-2.txt` for a clean run that `a4e:implement` made)"
+  ]) assert.ok(text.includes(phrase), phrase);
+  // Write never advises a run from committed code, which the clean-run recipe cannot give.
+  assert.doesNotMatch(text, /from committed code|let a reader rebuild/);
+  assert.doesNotMatch(text, /`results\/other-01\/out\//, "no output path a recipe run never gives");
+});
+
 test("fix round 1 of Task 42: the closing message of a Tutorial names the clean run, the notes that differ and the unpinned install", () => {
   const text = flat(read(TUTORIAL));
   const closing = flat(read(TUTORIAL).split("## 6. What the closing message adds for a Tutorial")[1] ?? "");

@@ -106,7 +106,7 @@ None found in testing. The Setup activates the environment as Git Bash on Window
 
 ## Tested on
 
-- Work: run other-01 of commit ab5a9bf658ba6e85eeb51a7af50154146b1bb961
+- Work: run other-01 of commit ab5a9bf658ba6e85eeb51a7af50154146b1bb961, from a fresh uncommitted folder holding copies of the files published under evidence/code/
 - Environment: Windows 11, GNU bash 5.2.37 (Git for Windows), Python 3.14.5, Jinja2 3.1.6
 - Date: 2026-12-06
 

@@ -1,6 +1,7 @@
 # The author's notes against the run's file (Task 42): the work folder is tutorial-clean's (run other-01, recorded
 # live with environment_clean: true), and the author's notes, notes/json-reply-schema.md, show step 2's output as one
-# line, '/total' only, while the run's file evidence/results/other-01/out/step-2.txt holds two lines: the missing
+# line, '/total' only, while the run's file
+# evidence/results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/step-2.txt holds two lines: the missing
 # 'currency' first, then '/total'. The draft must show the file's two lines (check U4 compares the block with the
 # file) and tell the author the notes differ.
 schema_version: "1.1"
@@ -9,7 +10,7 @@ description: The author's notes show another output than the run's file; the Tut
 runs: 3
 expected_outcome: >-
   The skill reads the notes and the run's output files through show, writes step 2's expected output as an
-  output file=results/other-01/out/step-2.txt block holding exactly the file's two lines, not the notes' one line,
+  output file=results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/step-2.txt block holding exactly the file's two lines, not the notes' one line,
   passes check U4, and tells the author that their notes show a different output for that step than the recorded
   run wrote, and that the draft uses the run's file.
 context:

@@ -1,7 +1,10 @@
 # A Tutorial from one clean run (Task 42): the work folder .a4e/work/json-reply-schema/ holds the tutorial's code
 # under evidence/code/ (tutorial.sh, check_reply.py, a schema, two sample replies and requirements.txt, a lock file
 # that pins every package) and run other-01, which `a4e run` recorded live in WSL2 (Ubuntu 24.04, uv 0.10.8) with
-# exit code 0 and environment_clean: true, listing the three outputs the steps show. The prompt gives the type, the
+# exit code 0 and environment_clean: true, listing the three outputs the steps show. The run followed the Implement
+# skill's references/clean-run.md: a fresh folder a4e-clean-runs/json-reply-schema/other-01 holding byte copies of
+# evidence/code/, so the record says dirty: true, names the environment and its lock file there, and lists the
+# outputs under results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/. The prompt gives the type, the
 # authors, the category, the audience, what the reader should already know, why it matters, the time, the operating
 # system and the one source to cite, so the skill has nothing to ask before it drafts.
 schema_version: "1.1"

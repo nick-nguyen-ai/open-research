@@ -6,7 +6,7 @@ set -euo pipefail
 
 mkdir -p -- '.a4e/work/json-reply-schema'
 mkdir -p -- '.a4e/work/json-reply-schema/evidence/code'
-mkdir -p -- '.a4e/work/json-reply-schema/evidence/results/other-01/out'
+mkdir -p -- '.a4e/work/json-reply-schema/evidence/results/other-01/a4e-clean-runs/json-reply-schema/other-01/out'
 mkdir -p -- '.a4e/work/json-reply-schema/evidence/runs'
 base64 -d > '.a4e/work/json-reply-schema/a4e.yaml' <<'A4E_EOF'
 Y29udHJpYnV0aW9uOiBqc29uLXJlcGx5LXNjaGVtYQp0eXBlOiB0dXRvcmlhbApicmllZnM6IFtd
@@ -65,31 +65,39 @@ IGEgcmVwbHkgdGhhdCBtYXRjaGVzIHRoZSBzY2hlbWEKcHl0aG9uIGV2aWRlbmNlL2NvZGUvY2hl
 Y2tfcmVwbHkucHkgZXZpZGVuY2UvY29kZS9yZXBseS5zY2hlbWEuanNvbiBldmlkZW5jZS9jb2Rl
 L2dvb2QtcmVwbHkuanNvbiA+IG91dC92ZXJpZnkudHh0Cg==
 A4E_EOF
-base64 -d > '.a4e/work/json-reply-schema/evidence/results/other-01/out/step-1.txt' <<'A4E_EOF'
+base64 -d > '.a4e/work/json-reply-schema/evidence/results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/step-1.txt' <<'A4E_EOF'
 UHl0aG9uIDMuMTIuMwpqc29uc2NoZW1hIDQuMjYuMAo=
 A4E_EOF
-base64 -d > '.a4e/work/json-reply-schema/evidence/results/other-01/out/step-2.txt' <<'A4E_EOF'
+base64 -d > '.a4e/work/json-reply-schema/evidence/results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/step-2.txt' <<'A4E_EOF'
 ZXZpZGVuY2UvY29kZS9iYWQtcmVwbHkuanNvbjogLzogJ2N1cnJlbmN5JyBpcyBhIHJlcXVpcmVk
 IHByb3BlcnR5CmV2aWRlbmNlL2NvZGUvYmFkLXJlcGx5Lmpzb246IC90b3RhbDogJzEyMC41MCcg
 aXMgbm90IG9mIHR5cGUgJ251bWJlcicK
 A4E_EOF
-base64 -d > '.a4e/work/json-reply-schema/evidence/results/other-01/out/verify.txt' <<'A4E_EOF'
+base64 -d > '.a4e/work/json-reply-schema/evidence/results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/verify.txt' <<'A4E_EOF'
 ZXZpZGVuY2UvY29kZS9nb29kLXJlcGx5Lmpzb246IHZhbGlkCg==
 A4E_EOF
 base64 -d > '.a4e/work/json-reply-schema/evidence/runs/other-01.yaml' <<'A4E_EOF'
 aWQ6IG90aGVyLTAxCnJlY29yZGVkOiBsaXZlCnJvbGU6IG90aGVyCm9ic2VydmVkOgogIGNvbW1h
-bmQ6IGJhc2ggZXZpZGVuY2UvY29kZS90dXRvcmlhbC5zaAogIGNvZGU6CiAgICByZXBvc2l0b3J5
-OiBqc29uLXJlcGx5LXNjaGVtYQogICAgY29tbWl0OiBkODk3MzhjNmZmODJjYWYyMjI5YzJjZmI4
-OWM3ZDJhNGRjMWJmZGMxCiAgICBkaXJ0eTogZmFsc2UKICBydW50aW1lOiBHTlUgYmFzaCwgdmVy
-c2lvbiA1LjIuMjEoMSktcmVsZWFzZSAoeDg2XzY0LXBjLWxpbnV4LWdudSkKICBzdGFydGVkOiAy
-MDI2LTEyLTA2VDE0OjQzOjM0LjY2M1oKICBlbmRlZDogMjAyNi0xMi0wNlQxNDo0MzozNC45ODRa
-CiAgZXhpdF9jb2RlOiAwCiAgb3V0cHV0czoKICAgIC0gcGF0aDogcmVzdWx0cy9vdGhlci0wMS9v
-dXQvc3RlcC0xLnR4dAogICAgICBzaGEyNTY6IDA2NGQ1YzcwMWI1ZTlhZWVhN2YwZmQ0Y2E0NmQ3
-YzJjZmUwYzk4YzdkNzYyNGNlNzk4ZjYyNTZlNGYzMGEwMGYKICAgIC0gcGF0aDogcmVzdWx0cy9v
-dGhlci0wMS9vdXQvc3RlcC0yLnR4dAogICAgICBzaGEyNTY6IGM5YzZmZWUxNWVlMjcyYzc3YjNh
-YzM1NWIyOGRhNGZhYTk2MjU1NDEyYTMwZmU3MWEzZjhiNTMyYmExZjE0ODYKICAgIC0gcGF0aDog
-cmVzdWx0cy9vdGhlci0wMS9vdXQvdmVyaWZ5LnR4dAogICAgICBzaGEyNTY6IDg2M2NiYWVhZTFm
-YjE4N2YwYWUzOGVjNjFkNGEzOGMzYWRjNzcwZTkxMTVjMmI3MmY2MDY1YWM1Yzc3YTdjZjUKc3Vw
-cGxpZWQ6CiAgZW52aXJvbm1lbnRfY2xlYW46IHRydWUK
+bmQ6IGJhc2ggdHV0b3JpYWwuc2gKICBjb2RlOgogICAgcmVwb3NpdG9yeToganNvbi1yZXBseS1z
+Y2hlbWEKICAgIGNvbW1pdDogNGE4NjZhNDRlNWIxMWQ0ZDNiMzQ0N2EwMWZmYzBjY2E4ZjE3MTAw
+OAogICAgZGlydHk6IHRydWUKICAgIHVucmVidWlsZGFibGU6IGRpcnR5LXRyZWUgY2FwdHVyZSBp
+cyBub3QgYXZhaWxhYmxlIGluIHRoaXMgdmVyc2lvbgogIHJ1bnRpbWU6IEdOVSBiYXNoLCB2ZXJz
+aW9uIDUuMi4yMSgxKS1yZWxlYXNlICh4ODZfNjQtcGMtbGludXgtZ251KQogIGVudmlyb25tZW50
+OgogICAgc2V0dXBfY29tbWFuZDogdXYgdmVudiAudmVudiAtLXB5dGhvbiAzLjEyCiAgICBwYXRo
+OiBhNGUtY2xlYW4tcnVucy9qc29uLXJlcGx5LXNjaGVtYS9vdGhlci0wMS8udmVudgogICAgbG9j
+a2ZpbGU6CiAgICAgIHBhdGg6IGE0ZS1jbGVhbi1ydW5zL2pzb24tcmVwbHktc2NoZW1hL290aGVy
+LTAxL3JlcXVpcmVtZW50cy50eHQKICAgICAgc2hhMjU2OiAzMTA3NDIwZDJiZjYzYzE3MGNlNDcw
+MjVmMzczOGY4YzZkMGY5YTkyN2E3MDkxMmFmZmI1ZTE5NGY1YmExMDQ4CiAgc3RhcnRlZDogMjAy
+Ni0xMi0wNlQxNzowNjoxMi42OThaCiAgZW5kZWQ6IDIwMjYtMTItMDZUMTc6MDY6MTMuMDI2Wgog
+IGV4aXRfY29kZTogMAogIG91dHB1dHM6CiAgICAtIHBhdGg6IHJlc3VsdHMvb3RoZXItMDEvYTRl
+LWNsZWFuLXJ1bnMvanNvbi1yZXBseS1zY2hlbWEvb3RoZXItMDEvb3V0L3N0ZXAtMS50eHQKICAg
+ICAgc2hhMjU2OiAwNjRkNWM3MDFiNWU5YWVlYTdmMGZkNGNhNDZkN2MyY2ZlMGM5OGM3ZDc2MjRj
+ZTc5OGY2MjU2ZTRmMzBhMDBmCiAgICAtIHBhdGg6IHJlc3VsdHMvb3RoZXItMDEvYTRlLWNsZWFu
+LXJ1bnMvanNvbi1yZXBseS1zY2hlbWEvb3RoZXItMDEvb3V0L3N0ZXAtMi50eHQKICAgICAgc2hh
+MjU2OiBjOWM2ZmVlMTVlZTI3MmM3N2IzYWMzNTViMjhkYTRmYWE5NjI1NTQxMmEzMGZlNzFhM2Y4
+YjUzMmJhMWYxNDg2CiAgICAtIHBhdGg6IHJlc3VsdHMvb3RoZXItMDEvYTRlLWNsZWFuLXJ1bnMv
+anNvbi1yZXBseS1zY2hlbWEvb3RoZXItMDEvb3V0L3ZlcmlmeS50eHQKICAgICAgc2hhMjU2OiA4
+NjNjYmFlYWUxZmIxODdmMGFlMzhlYzYxZDRhMzhjM2FkYzc3MGU5MTE1YzJiNzJmNjA2NWFjNWM3
+N2E3Y2Y1CnN1cHBsaWVkOgogIGVudmlyb25tZW50X2NsZWFuOiB0cnVlCg==
 A4E_EOF
 chmod +x -- '.a4e/work/json-reply-schema/evidence/code/tutorial.sh'

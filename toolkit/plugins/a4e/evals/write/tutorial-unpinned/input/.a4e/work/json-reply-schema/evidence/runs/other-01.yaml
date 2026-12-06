@@ -2,21 +2,28 @@ id: other-01
 recorded: live
 role: other
 observed:
-  command: bash evidence/code/tutorial.sh
+  command: bash tutorial.sh
   code:
     repository: json-reply-schema
-    commit: d89738c6ff82caf2229c2cfb89c7d2a4dc1bfdc1
-    dirty: false
+    commit: 4a866a44e5b11d4d3b3447a01ffc0cca8f171008
+    dirty: true
+    unrebuildable: dirty-tree capture is not available in this version
   runtime: GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)
-  started: 2026-12-06T14:43:34.663Z
-  ended: 2026-12-06T14:43:34.984Z
+  environment:
+    setup_command: uv venv .venv --python 3.12
+    path: a4e-clean-runs/json-reply-schema/other-01/.venv
+    lockfile:
+      path: a4e-clean-runs/json-reply-schema/other-01/requirements.txt
+      sha256: 3107420d2bf63c170ce47025f3738f8c6d0f9a927a70912affb5e194f5ba1048
+  started: 2026-12-06T17:06:12.698Z
+  ended: 2026-12-06T17:06:13.026Z
   exit_code: 0
   outputs:
-    - path: results/other-01/out/step-1.txt
+    - path: results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/step-1.txt
       sha256: 064d5c701b5e9aeea7f0fd4ca46d7c2cfe0c98c7d7624ce798f6256e4f30a00f
-    - path: results/other-01/out/step-2.txt
+    - path: results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/step-2.txt
       sha256: c9c6fee15ee272c77b3ac355b28da4faa96255412a30fe71a3f8b532ba1f1486
-    - path: results/other-01/out/verify.txt
+    - path: results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/verify.txt
       sha256: 863cbaeae1fb187f0ae38ec61d4a38c3adc770e9115c2b72f6065ac5c77a7cf5
 supplied:
   environment_clean: true
