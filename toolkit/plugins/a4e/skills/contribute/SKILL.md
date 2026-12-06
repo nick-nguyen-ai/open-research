@@ -39,7 +39,9 @@ If that exits 2, show its line (the folder is not a clone with an origin, or not
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" submit <work folder> --dry-run
 ```
 
-It plans the submission, changes nothing and makes no network call. Exit 0 prints the plan as JSON: `files` (the submission inventory: every file that will be submitted, scorecards included, never `a4e.yaml`), `branch`, `handle` (null when it is found only at submit time), `steps` and `body` (the pull request description). Show the person the files and the branch in a short list.
+It plans the submission, changes nothing and makes no network call. Exit 0 prints the plan as JSON: `files` (the submission inventory: every file that will be submitted, scorecards included, never `a4e.yaml`), `branch`, `handle`, `handle_from`, `steps` and `body` (the pull request description). Show the person the files and the branch in a short list.
+
+A dry run makes no network call, so `handle` comes only from `--handle` or `git config a4e.handle`, and `handle_from` says which. Without either, `handle` is null and `handle_from` says that `submit` will ask the signed-in gh user: that is expected, not a problem. The `@` names in `body` are the authors listed in `index.md`, not the handle.
 
 Exit 1 is a refusal; show its line and act on it:
 
@@ -57,7 +59,7 @@ Exit 2: show the line and explain it in plain words, then stop.
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" scan <work folder>
 ```
 
-It scans every file in the folder, scorecards included, for secrets, personal data, customer data and restricted-data markers, and prints only the file, the kind of finding and the line, never the text found. Exit 0 means nothing was found. Exit 1 means it found something: tell the person each file, line and kind, that a safety scan finding cannot be appealed, and that they must remove it from the file (and from any copy that left the machine, such as a key to revoke). Never open the file, quote the finding or guess what it is. Then stop: no reference check, no review, no submit.
+It scans every file in the folder, scorecards included, for secrets, personal data, customer data and restricted-data markers, and prints only the file, the kind of finding and the line, never the text found. Exit 0 means nothing was found, and it prints one line saying so with the number of files scanned (`safety scan: nothing found in <n> files`): tell the person that line. Exit 1 means it found something: tell the person each file, line and kind, that a safety scan finding cannot be appealed, and that they must remove it from the file (and from any copy that left the machine, such as a key to revoke). Never open the file, quote the finding or guess what it is. Then stop: no reference check, no review, no submit.
 
 ## 3. Reference check
 
@@ -85,7 +87,7 @@ These are the script checks CI runs. Exit 0 (`content validation passed`) means 
 
 ## 5. Review
 
-Run the Review skill (`a4e:review`) on the work folder, from its step 2. When its prepare step prints `cached`, the latest round already reviewed exactly this content under this release of the standard: nothing new runs, and its scorecard is the one submitted. Otherwise the Review skill runs a new round and writes it into the folder.
+Run the Review skill (`a4e:review`) on the work folder, from its step 2, through its step 5 (explain the result). Where the Review skill says to stop or recommends a next step, this step decides instead: Contribute's order wins. When its prepare step prints `cached`, the latest round already reviewed exactly this content under this release of the standard: nothing new runs, and its scorecard is the one submitted. Read only `scorecard.round` and `scorecard.decision` (and `failed` when the decision is not pass), tell the person it is the existing round, and act on the decision below. Otherwise the Review skill runs a new round and writes it into the folder.
 
 - Decision pass: go on.
 - Decision fail: tell the person the failed checks as the Review skill explains them, and recommend `a4e:write` and a new review, or an appeal (after five failed rounds the Review skill suggests one; the route is in the pilot note). They may still submit, and CI will then fail the same checks. Submit only when they say so.
@@ -99,7 +101,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" submit <work folder>
 
 It scans again, checks push access, refuses a clone with uncommitted changes, fetches main, creates the branch `contribute/<id>` from it, copies the files, checks the copy, commits, pushes, opens the pull request, records it in `a4e.yaml` and switches the clone back. See `references/pull-request.md` for each step and every message.
 
-- Exit 0 prints `pull request opened: <address>`. Tell the person the address, that CI runs every check on the pull request and posts the result as a comment, and that when every check passes CI merges it, or says that it waits for an editor or the owner. It is not published until it is merged.
+- Exit 0 prints four lines: `pull request opened: <address>`, `branch contribute/<id>, commit <short hash>`, `recorded in a4e.yaml: pull_request number <n>`, and `the platform clone is back on <branch>`. Tell the person the address, that CI runs every check on the pull request and posts the result as a comment, and that when every check passes CI merges it, or says that it waits for an editor or the owner. It is not published until it is merged.
 - Exit 1 is a refusal; nothing was changed or sent. Show the line, explain it and give its next step (`references/pull-request.md` lists each one). Stop.
 - Exit 2, a line with `nothing was pushed: the branch contribute/<id> was deleted and the platform clone is back on`: a step failed before the push, and the clone is as it was. Show the reason and its next step, then stop.
 - Exit 2, a line with `nothing was pushed, but undoing the local steps did not finish`: nothing left the machine, but the clone may still be on the branch `contribute/<id>`. Show the line and tell the person to look at the platform clone (`git status` there) before running Contribute again. Stop.

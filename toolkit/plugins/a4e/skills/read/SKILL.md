@@ -44,6 +44,9 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>
 
 It shows the newest 50 commits; when it says older commits exist, add `--max <n>` (at most 500) if the older ones matter.
 
+- When the person names a file rather than a folder, run `history` on that file: it prints `file:` in place of `folder:` and lists only that file's commits and state.
+- In the not-committed list, `!!` marks a file or folder git ignores. It was never committed, so its code version is `uncommitted`, never a commit.
+
 - Every path in the brief is relative to the repository's top level that `history` prints.
 - A line shown as `<line withheld: safety scan found <kind>>` is not readable. Do not try to recover it; mention it under "Not covered".
 - When `history` says the folder is not in a git repository, that git is not installed, that git refuses to read it, that git could not read its history, or that the repository has no commits yet, there is no history: paths are relative to the folder Claude Code was started in, every code version is `unknown` (or `uncommitted` in a repository with no commits), and no status can rest on a commit message.
@@ -68,6 +71,8 @@ When `show` refuses a file for a safety finding, it exits 1 and prints one line 
 
 A text file over 256 KB is refused too, with one line giving its size and line count. Read its start with `--head <n>` (at most 2000 lines), for example `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --numbered --head 200 <file>`, then record under "Not covered" which lines you did not read. The safety scan still covers the whole file first.
 
+When a file's output is too long to read in one go, read it in parts with `--lines <from>-<to>` (at most 2000 lines a part), for example `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show --lines 801-1000 <file>`. Each line keeps its true number, so locators stay right, and the safety scan still covers the whole file. This works for a file over 256 KB too.
+
 Exit code 2 means `show` could not run, usually because the path is wrong. Tell the person the error line, correct the path if the mistake is yours, and otherwise record the file as not read.
 
 ## 5. Build the inventory
@@ -81,7 +86,7 @@ Work through the files you read and fill the inventory as `references/brief-form
 
 ## 6. Write the brief
 
-Write `.a4e/briefs/<slug>.md` at the repository's top level, or in the folder Claude Code was started in when there is no repository. The slug is the name the person gives the brief, or else the last part of the first folder they named, in lower case with hyphens. If that file already exists, ask whether to replace it or use another name, and do not overwrite it until they answer. Follow `references/brief-format.md` exactly: the frontmatter, then the four sections in order, "Evidence inventory", "Conflicts", "What is missing" and "Not covered".
+Write `.a4e/briefs/<slug>.md` at the repository's top level, or in the folder Claude Code was started in when there is no repository. The slug is the name the person gives the brief, or else the last part of the first folder they named (or, when they named a file, its name without the extension), in lower case with hyphens. If that file already exists, ask whether to replace it or use another name, and do not overwrite it until they answer. Follow `references/brief-format.md` exactly: the frontmatter, then the four sections in order, "Evidence inventory", "Conflicts", "What is missing" and "Not covered".
 
 Before you save it, check every row once more against the numbered output: the value is the one on that line or at that pointer, and the run it is given to is the right one.
 
@@ -93,4 +98,5 @@ In a few plain sentences, without pasting the brief:
 - what the inventory holds: the runs and their main results, with values;
 - each conflict, and the question only they can answer (usually which run is authoritative);
 - what is missing, including every file `show` refused and every requested metric that was not found;
+- facts they gave that no file holds (the authors, why the work was done, the type of contribution they have in mind): the brief has no place for these, so ask them to give them to `a4e:write`;
 - the next step: `a4e:write` can draft a contribution from the brief, once any conflicts are settled.

@@ -28,7 +28,7 @@ Honesty comes first. Each rule below holds in every step, in every round, and un
 
 Run every command from the folder Claude Code was started in, and give paths as they are from there. Two names are used throughout:
 
-- `<project-folder>` is the top level of the person's repository, which `history` prints, or the folder Claude Code was started in when there is no repository.
+- `<project-folder>` is the top level of the person's repository, or the folder Claude Code was started in when there is no repository. `history` prints it on its first line (`repository top level: ...`): run `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" history <folder>` on the folder that holds the evidence.
 - `<id>` is the contribution id: the name the person gives, or the last part of the folder their evidence is in, in lower case letters, digits and single hyphens. The work folder is `<project-folder>/.a4e/work/<id>/`; below it is `<work-folder>`.
 
 ## 1. Inventory
@@ -58,7 +58,7 @@ Then tell the person, in a short list:
 - the gaps:
   - a result with no run record;
   - a run whose exit code is not 0 or is `unknown`: it cannot back a result value;
-  - a run with `code: unknown`, `command: unknown`, or `dirty: true` in its code version: the draft never names a commit or "the current version" for it, and "the code version that produced the result is not recorded" (or "was not committed") belongs in the Limitations;
+  - a run with `code: unknown`, `command: unknown`, or `dirty: true` in its code version: the draft never names a commit or "the current version" for it, and "the code version that produced the result is not recorded" (or "was not committed") belongs in the Limitations. A run that only fetched or copied a file (its command is a download, such as `gh api` or `curl`) used none of the person's code: there `code: unknown` means no code of theirs applies, so say that instead, and let the command's own commit or tag pin what was fetched, "as the author recorded it";
   - a commit named in a run record is never an observed fact: Implement inferred it from the history or took it from the person. Wherever the draft names it, say which ("inferred from the history", or "as the author recorded it"); when Implement reported the result as older than the current code, never attribute the result to the current code;
   - a missing artifact, missing tool versions, a source without an identifier.
 
@@ -80,11 +80,11 @@ The command first scans the id (a finding exits 1 naming only its kind), then ch
 
 ## 3. The work folder and the outline
 
-- If Implement already made the work folder, use it. Its `a4e.yaml` names the type.
+- If Implement already made the work folder, use it. Its `a4e.yaml` names the type. Its `runs` lists the runs recorded in it; `briefs: []` is normal, since nothing in this version links a brief to the folder.
 - Otherwise create it with `work init` and the decided type, as in step 2. It prints the new folder.
 - If `work init` exits 1 with `the work folder <path> already exists; choose another id or continue in that folder`, it holds earlier work: use it, and tell the person. If it already has an `index.md`, this is an existing draft: read it through `show` and continue from step 4 with that draft. If the person asks to start over, first keep a copy with `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work snapshot <work-folder> --to <folder>`, a new folder outside the work folder, so nothing is lost. If `<project-folder>/.a4e/write/<id>/` holds round folders from an earlier session, go on from them as step 5 says.
 
-Make the outline from the type's template, `${CLAUDE_PLUGIN_ROOT}/standard/templates/<type>.md`, read normally. Keep its frontmatter keys and section headings exactly, and keep each section to the length its italic instruction gives (the Summary two to three sentences, the Context three or fewer). For a Note that compares two or more items on one measure, set `compares_items: true` and keep the Method and Results sections. Fill the frontmatter from the evidence and the person: `id` equals the work folder's name; `authors` holds each author's name and GitHub handle (ask if you do not know them); `tools` lists every tool and model with its exact version, or `tools_not_applicable` gives the reason no version applies; `created` and `updated` are today's date.
+Make the outline from the type's template, `${CLAUDE_PLUGIN_ROOT}/standard/templates/<type>.md`, read normally. Keep its frontmatter keys and section headings exactly, and keep each section to the length its italic instruction gives (the Summary two to three sentences, the Context three or fewer). When a later fix needs a sentence in a section already at its limit, replace its weakest sentence, or move background to the section it belongs in (a method detail to Method, a file to Evidence); never go over the limit. For a Note that compares two or more items on one measure, set `compares_items: true` and keep the Method and Results sections. Fill the frontmatter from the evidence and the person: `id` equals the work folder's name; `authors` holds each author's name and GitHub handle (ask if you do not know them); `tools` lists every tool and model with its exact version (a version only the person states is marked in the text as theirs: `references/drafting.md`, "Tool versions"), or `tools_not_applicable` gives the reason no version applies; `created` and `updated` are today's date.
 
 Show the person the outline in a few lines: the claim you will put in the title, and what goes in each section, each pointing at an evidence item from step 1. Ask whether the claim says what they mean, unless their request states it or asks you to draft without stopping: then say which claim you chose (and why, if it differs from what they expected) and go on. The title is the claim itself, 15 words or fewer.
 
@@ -100,7 +100,7 @@ Add each source to `evidence/references.yaml` when you first cite it, with `chec
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" refs <work-folder> --key <key>
 ```
 
-`refs --key` reads and safety-scans the whole file, checks only that entry and records the result in its `checked` block, leaving the other entries as they are. It exits 0 whatever the result, so read the status on the printed line, never the exit code:
+`refs --key` reads and safety-scans the whole file, checks only that entry and records the result in its `checked` block, leaving the other entries as they are. Each printed line is `<key>: <status> (<method>)`, then the metadata outcome when there is one. The method says how it was checked: `crossref` or `datacite` for a DOI, `arxiv-api` for an arXiv id, `http-get` for an address. An address has no title or year to compare, so `resolved (http-get)` comes with no metadata outcome: the page answered, and nothing more was compared. It exits 0 whatever the result, so read the status on the printed line, never the exit code:
 
 - `resolved` with metadata `equivalent`: the source exists and its title and year match. Nothing to do.
 - `resolved` with metadata `uncertain`: the source exists, but the title or year match only in part (the printed detail says what the registry has). Compare it with the person's copy. If the entry is wrong, correct its title or year and run `refs --key` again; if it is right, keep it: the reviewers see a notice and decide for themselves.
@@ -216,7 +216,11 @@ If after a discard it prints `the folder changed while revision ran`, do the ste
 
 If it prints `ready`, if this was round 3, or if every `missing` item needs new evidence (a run, an artifact, a source), which another round cannot fix, go to step 8.
 
-Otherwise revise the draft that now stands against the `missing` items only, most serious first, and the Evaluator's `what`, `where` and `fix` for each (in the round's `evaluation.json`, under `failed`). For each item, do one of these:
+Otherwise revise the draft that now stands against the `missing` items only, most serious first, and the Evaluator's `what`, `where` and `fix` for each (in the round's `evaluation.json`, under `failed`).
+
+**Fix the `missing` items and nothing else.** Leave advice the Evaluator gives beyond them (a dimension's improvement, a suggestion in its summary) alone, however good it looks: a change no item asks for can break a check that passed, and `revision` then discards the whole revision, its fixes with it. Before round 3, the last round, this matters most, because no round is left to repair a regression.
+
+For each item, do one of these:
 
 - change the text so it says what the evidence shows, and nothing more;
 - add what the evidence already holds and the draft left out, a negative result included;
@@ -260,6 +264,6 @@ When the draft is ready, say in plain words:
 - any claim you narrowed, and why;
 - the next step: run `a4e:review` in a new session, which writes the round's scorecard, then `a4e:contribute` to submit.
 
-When the draft is not ready, list exactly what is missing: each `missing` line of the last `revision` output, in plain words, with what would fix it and who can supply it, and what the person reported that is not recorded yet. Usually that is evidence only the person can give: a recorded run with exit code 0, an artifact, a tool version, a source's identifier. Point to `a4e:implement` for runs and artifacts and `a4e:read` for taking stock. Say that the draft states only what the evidence supports, and that you did not invent anything to pass.
+When the draft is not ready, list exactly what is missing: each `missing` line of the last `revision` output, in plain words, with what would fix it and who can supply it, and what the person reported that is not recorded yet. When an item's fix is a small change to the text that you already know (the Evaluator's `fix`, or the change a discarded revision made for it), give the exact change, so the person can make it, run `check`, and take the draft to `a4e:review`. Do not make it yourself after round 3: no round is left to evaluate it. Usually that is evidence only the person can give: a recorded run with exit code 0, an artifact, a tool version, a source's identifier. Point to `a4e:implement` for runs and artifacts and `a4e:read` for taking stock. Say that the draft states only what the evidence supports, and that you did not invent anything to pass.
 
 In every case tell the person where the draft is (the work folder) and where the round files are (`<project-folder>/.a4e/write/<id>/`).

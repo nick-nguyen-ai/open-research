@@ -9,7 +9,7 @@ import { closeSync, openSync, readFileSync, readSync, readdirSync, realpathSync,
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, checkPlatform, defaultExec, deploymentOrLoaded, loadChecks, loadPluginStandard, platformDir, readConfig, resolveHandle, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, deploymentOrLoaded, findHandle, loadChecks, loadPluginStandard, platformDir, readConfig, writeConfig
 } from "../lib/config.mjs";
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
@@ -30,19 +30,23 @@ prepare and finish reviews, and submit a work folder as a pull request (no netwo
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
-  a4e show <file> [--numbered] [--head <n>]
+  a4e show <file> [--numbered] [--head <n> | --lines <from>-<to>]
                                   print a file after the safety scan of the whole file; refuses a
                                   file the scan flags, and a text file over 256 KB unless --head
-                                  is given; --numbered prefixes each line with its number, --head
-                                  prints the first n lines (1 to 2000)
+                                  or --lines is given; --numbered prefixes each line with its
+                                  number, --head prints the first n lines (1 to 2000), --lines
+                                  prints lines from to to (at most 2000) with their numbers
   a4e fingerprint <dir>           print the content fingerprint of a contribution folder
   a4e scan <path...>              run the safety scan on files or folders; prints kind and line only
-  a4e history <dir> [--max <n>]   the commits that touched a folder, newest first (default 50, at
-                                  most 500): hash, date, subject and changed files, then the files
-                                  not committed, then filtered files (Git LFS) whose state it
-                                  cannot know; runs nothing the project's git settings name; no
-                                  content, no author; a line the safety scan flags is withheld;
-                                  exit 0, also outside a repository
+                                  for each hit (exit 1), or one line counting the files scanned
+                                  when nothing is found (exit 0)
+  a4e history <dir> [--max <n>]   the commits that touched a folder (or one file), newest first
+                                  (default 50, at most 500): hash, date, subject and changed files,
+                                  then the files not committed (!! marks one git ignores), then
+                                  filtered files (Git LFS) whose state it cannot know; runs nothing
+                                  the project's git settings name; no content, no author; a line
+                                  the safety scan flags is withheld; exit 0, also outside a
+                                  repository
   a4e code-version --result <file> --code <file> [--code <file>]...
                                   whether the history establishes which commit of the code produced
                                   a result file (--code for each script, configuration or prompt file
@@ -114,7 +118,10 @@ usage:
                                   nothing and makes no network call: it reads the clone locally
                                   (git rev-parse, remote get-url and ls-tree of origin/main as last
                                   fetched) and git config a4e.handle, never the signed-in gh user
-                                  (handle null: found when submitting); exit 0 opened, 1 refused (a
+                                  (handle null: found when submitting; handle_from says where the
+                                  handle came from); exit 0 opened (it prints the pull request's
+                                  address, the branch and commit, the number recorded in a4e.yaml
+                                  and the branch the clone is back on), 1 refused (a
                                   scan hit, a symbolic link, a4e.yaml and index.md ids that differ,
                                   a dirty clone, an origin that goes elsewhere, an id already on
                                   main, a pull request already recorded, no push access), 2 a
@@ -126,7 +133,8 @@ usage:
   a4e review prepare <dir> [--handle <login>]
                                   freeze a review: session file and sandbox, or the cached round;
                                   prints one JSON object (status ready, cached, script-findings
-                                  or unavailable-type)
+                                  or unavailable-type) with the handle used and handle_from, where
+                                  it came from
   a4e evaluate prepare <dir> [--handle <login>] [--save <file>]
                                   the same for the Write skill's Evaluator (no round, no cache);
                                   --save writes the round's evaluation record to a new file
@@ -169,7 +177,7 @@ usage:
                                   decision; the revision is still in the folder)
   a4e review sessions --clean     remove sessions older than 24 hours with their sandboxes;
                                   prints how many were removed
-  a4e --help                      print this help
+  a4e --help                      print this help (also a4e <command> --help)
 
 --handle defaults to git config a4e.handle, then the signed-in gh user. A path or key given to a command
 that writes (--save, --after, --before, --snapshot, --to, --from, --key, --work-dir) is safety-scanned
@@ -285,12 +293,25 @@ export const SHOW_MAX_HEAD = 2000;
 // lines the same way, so a number printed by --numbered is the line a scan hit names.
 const linesOf = (text) => (text === "" ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/));
 
-// show <file> [--numbered] [--head <n>]: the safety scan runs over the whole file before anything is printed,
-// whatever --head asks for. A text file over SHOW_MAX_BYTES is printed only in part, with --head.
+// The line range of --lines <from>-<to>: whole numbers, from at least 1, to not before from, at most SHOW_MAX_HEAD lines.
+function lineRange(value) {
+  const match = /^(\d+)-(\d+)$/.exec(value);
+  const [from, to] = match ? [Number(match[1]), Number(match[2])] : [0, 0];
+  if (from < 1 || to < from || to - from + 1 > SHOW_MAX_HEAD) {
+    throw new UsageError(`--lines takes <from>-<to>, two whole numbers from 1 with to not before from, at most ${SHOW_MAX_HEAD} lines (for example --lines 801-1000)`);
+  }
+  return { from, to };
+}
+
+// show <file> [--numbered] [--head <n> | --lines <from>-<to>]: the safety scan runs over the whole file before anything
+// is printed, whatever --head or --lines asks for. A text file over SHOW_MAX_BYTES is printed only in part, with --head
+// or --lines; --lines always prints each line's number, so a part of a long file can be read with true locators.
 async function show(args, { stdout, stderr }, checks) {
-  const { positionals, flags, values } = parseArgs(args, ["--numbered"], ["--head"]);
-  if (positionals.length !== 1) throw new UsageError("a4e show takes one file: a4e show <file> [--numbered] [--head <n>]");
+  const { positionals, flags, values } = parseArgs(args, ["--numbered"], ["--head", "--lines"]);
+  if (positionals.length !== 1) throw new UsageError("a4e show takes one file: a4e show <file> [--numbered] [--head <n> | --lines <from>-<to>]");
+  if (values["--head"] !== undefined && values["--lines"] !== undefined) throw new UsageError("give --head or --lines, not both");
   const head = values["--head"] === undefined ? undefined : boundedInteger("--head", values["--head"], 1, SHOW_MAX_HEAD);
+  const range = values["--lines"] === undefined ? undefined : lineRange(values["--lines"]);
   const name = positionals[0];
   const file = resolve(name);
   const info = stat(file);
@@ -314,8 +335,14 @@ async function show(args, { stdout, stderr }, checks) {
     return 0;
   }
   const text = bytes.toString("utf8");
+  if (range !== undefined) {
+    const lines = linesOf(text);
+    if (range.from > lines.length) throw new UsageError(`${name} has ${lines.length} line${lines.length === 1 ? "" : "s"}, so --lines ${values["--lines"]} starts after its end`);
+    stdout.write(lines.slice(range.from - 1, range.to).map((line, i) => `${String(range.from + i).padStart(6)}\t${line}\n`).join(""));
+    return 0;
+  }
   if (head === undefined && bytes.length > SHOW_MAX_BYTES) {
-    stderr.write(`${name}: not shown, ${bytes.length} bytes and ${linesOf(text).length} lines is over the 256 KB limit; print the first lines with --head <n> (at most ${SHOW_MAX_HEAD})\n`);
+    stderr.write(`${name}: not shown, ${bytes.length} bytes and ${linesOf(text).length} lines is over the 256 KB limit; print the first lines with --head <n> (at most ${SHOW_MAX_HEAD}), or a part with --lines <from>-<to>\n`);
     return 1;
   }
   if (head === undefined && !flags.has("--numbered")) {
@@ -350,8 +377,10 @@ export const FILTERED_HEADING = "state not known (stored through a filter such a
 // names go on its standard input, so there is no limit on how many. A staged change or an untracked file is not
 // committed whatever its filter, and stays in the plain list. So does a submodule: no filter applies to it, but
 // check-attr cannot tell it from a file, so it is never asked about (porcelain v2 marks a submodule entry).
-async function uncommittedLines(git, prefix, drivers) {
-  const fields = (await git(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--find-renames=100%", "--ignore-submodules=dirty", "--", "."])).split("\0");
+// Files git ignores are listed too, as "!!" (a folder that an ignore pattern matches is one entry, ending in "/"):
+// an ignored file was never committed, so it is not clean.
+async function uncommittedLines(git, prefix, drivers, pathspec = ".") {
+  const fields = (await git(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignored=matching", "--find-renames=100%", "--ignore-submodules=dirty", "--", pathspec])).split("\0");
   const entries = [];
   for (let i = 0; i < fields.length; i++) {
     const field = fields[i];
@@ -365,6 +394,7 @@ async function uncommittedLines(git, prefix, drivers) {
     };
     let entry;
     if (field[0] === "?") entry = { code: "??", path: field.slice(2) };
+    else if (field[0] === "!") entry = { code: "!!", path: field.slice(2) };
     else if (field[0] === "1" || field[0] === "2" || field[0] === "u") {
       const parts = words({ 1: 8, 2: 9, u: 10 }[field[0]]);
       entry = { code: parts[1].replace(/\./g, " "), submodule: parts[2].startsWith("S"), path: parts.at(-1) };
@@ -396,9 +426,17 @@ async function uncommittedLines(git, prefix, drivers) {
 // line with a hit is replaced, so a key pasted into a commit subject or a file name is never printed. git runs
 // with an argument array, never through a shell, and runs nothing the repository configures (guardedGit).
 // Outside a repository, in one git does not trust, with no commits, or when git fails: one plain line, exit 0.
+// Given one file, the same for that file alone: git runs in its folder and every call is limited to its name, taken
+// literally (a name with * or ? in it is not a pattern).
 async function history(args, { stdout }, checks, exec) {
   const { positionals, values } = parseArgs(args, [], ["--max"]);
-  const dir = folderArg("history", positionals);
+  if (positionals.length !== 1) throw new UsageError("a4e history takes one folder or file: a4e history <dir> [--max <n>]");
+  const given = resolve(positionals[0]);
+  const info = stat(given);
+  if (!info?.isDirectory() && !info?.isFile()) throw new UsageError(`${positionals[0]}: ${given} is not a folder or a file`);
+  const dir = info.isFile() ? dirname(given) : given;
+  const file = info.isFile() ? basename(given) : null;
+  const pathspec = file === null ? "." : `:(literal)${file}`;
   const max = values["--max"] === undefined ? HISTORY_DEFAULT : boundedInteger("--max", values["--max"], 1, HISTORY_MAX);
   const label = positionals[0];
   const git = guardedGit(exec, dir);
@@ -421,7 +459,7 @@ async function history(args, { stdout }, checks, exec) {
   let log;
   try {
     prefix = (await git(["rev-parse", "--show-prefix"])).trim().replace(/\/$/, "");
-    log = await git(["log", `--max-count=${max + 1}`, "--no-show-signature", "-M100%", `--format=${COMMIT_MARK}%h %ad %s`, "--date=short", "--name-status", "--", "."]);
+    log = await git(["log", `--max-count=${max + 1}`, "--no-show-signature", "-M100%", `--format=${COMMIT_MARK}%h %ad %s`, "--date=short", "--name-status", "--", pathspec]);
   } catch {
     stdout.write(`${label}: git could not read the repository's history, so there is no history\n`);
     return 0;
@@ -433,13 +471,15 @@ async function history(args, { stdout }, checks, exec) {
     pendingLines = ["not committed: not listed, because the repository's settings name a file filter that cannot be switched off safely"];
   } else {
     try {
-      pendingLines = await uncommittedLines(git, prefix, drivers);
+      pendingLines = await uncommittedLines(git, prefix, drivers, pathspec);
     } catch {
       pendingLines = ["not committed: not listed, because git could not read the folder's files"];
     }
   }
-  const lines = [`repository top level: ${top}`, `folder: ${prefix === "" ? "." : prefix}`, ""];
-  if (commits.length === 0) lines.push(`no commit touches ${prefix === "" ? "." : prefix}`, "");
+  const folder = prefix === "" ? "." : prefix;
+  const target = file === null ? folder : prefix === "" ? file : `${prefix}/${file}`;
+  const lines = [`repository top level: ${top}`, `${file === null ? "folder" : "file"}: ${target}`, ""];
+  if (commits.length === 0) lines.push(`no commit touches ${target}`, "");
   for (const [subject, ...files] of commits.slice(0, max)) {
     lines.push(subject, ...files.map((f) => `  ${f.replace(/\t/g, "  ")}`), "");
   }
@@ -478,6 +518,7 @@ async function scan(args, { stdout }, checks) {
   const { positionals } = parseArgs(args);
   if (positionals.length === 0) throw new UsageError("a4e scan takes at least one path: a4e scan <path...>");
   let hits = 0;
+  let scanned = 0;
   for (const arg of positionals) {
     const path = resolve(arg);
     const info = stat(path);
@@ -492,13 +533,16 @@ async function scan(args, { stdout }, checks) {
     } catch (err) {
       throw new UsageError(err.message);
     }
+    scanned += names.length;
     for (const r of results) {
       if (r.kind === "unscanned-binary") continue;
       hits += 1;
       stdout.write(`${info.isDirectory() ? join(arg, r.path) : arg}: ${r.kind} on line ${r.line}\n`);
     }
   }
-  return hits === 0 ? 0 : 1;
+  if (hits > 0) return 1;
+  stdout.write(`safety scan: nothing found in ${scanned} file${scanned === 1 ? "" : "s"}\n`);
+  return 0;
 }
 
 async function config(args, { stdout }, { home, exec }) {
@@ -978,13 +1022,14 @@ async function session(command, args, { stdout }, { home, exec }) {
     };
   }
   const dir = folderArg(`${command} prepare`, positionals);
-  const handle = await resolveHandle({ flag: values["--handle"], exec });
+  const { handle, from } = await findHandle({ flag: values["--handle"], exec });
   const result = await prepare({ dir, mode: command === "review" ? "review" : "evaluator", handle, home, pluginDir: PLUGIN_DIR });
   if (saveFile && result.status === "script-findings") {
     saveEvaluation(saveFile, saveRecord(result.findings), "the --save path");
     result.saved = saveFile;
   }
-  stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  // The handle the round runs as, and where it came from, so the skill can say whose round it is without asking.
+  stdout.write(`${JSON.stringify({ ...result, handle, handle_from: from }, null, 2)}\n`);
   return result.status === "ready" || result.status === "cached" ? 0 : 1;
 }
 
@@ -1003,6 +1048,9 @@ export function withheldLines(message, checks, safety) {
   return lines.map((line, i) => (kinds.has(i + 1) ? `<line withheld: safety scan found ${kinds.get(i + 1).join(" and ")}>` : line)).join("\n");
 }
 
+// What a dry run's handle_from says when no handle is found without the network.
+export const NO_HANDLE_OFFLINE = "not found without the network: neither --handle nor git config a4e.handle is set, so submit asks the signed-in gh user";
+
 // submit <work-dir> [--dry-run] [--handle <login>]: the create operation of lib/submit.mjs. The platform clone is the
 // configured one (config set platform); without it, exit 2 naming that command. Every printed line passes the safety
 // lists. A refusal exits 1; a failed step or a configuration problem exits 2 (thrown to run's handler).
@@ -1020,10 +1068,14 @@ async function submitCommand(args, { stdout, stderr }, { home, exec, deployment 
     scanSubmission(workDir, checks, standard.safety);
     const platform = await platformDir({ home, exec });
     // A dry run asks no one over the network: the handle comes from --handle or git config, else submit finds it.
-    const handle = await resolveHandle({ flag: values["--handle"], exec, network: !flags.has("--dry-run") });
+    const { handle, from } = await findHandle({ flag: values["--handle"], exec, network: !flags.has("--dry-run") });
     if (flags.has("--dry-run")) {
       const plan = await planCreate({ workDir, platformDir: platform, handle, exec, deployment });
-      stdout.write(`${withheldLines(JSON.stringify(plan, null, 2), checks, standard.safety)}\n`);
+      // handle_from follows handle, so a null handle is explained where it is read.
+      const shownPlan = Object.fromEntries(Object.entries(plan).flatMap(([key, value]) => (key === "handle"
+        ? [[key, value], ["handle_from", from ?? NO_HANDLE_OFFLINE]]
+        : [[key, value]])));
+      stdout.write(`${withheldLines(JSON.stringify(shownPlan, null, 2), checks, standard.safety)}\n`);
       return 0;
     }
     const result = await submitWork({ workDir, platformDir: platform, handle, exec, deployment });
@@ -1063,7 +1115,9 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
       stderr.write(HELP);
       return 2;
     }
-    if (command === "--help" || command === "-h" || command === "help") {
+    // --help or -h after a command (before any "--") prints the same help: asking for help is never a usage error.
+    const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+    if (command === "--help" || command === "-h" || command === "help" || options.includes("--help") || options.includes("-h")) {
       stdout.write(HELP);
       return 0;
     }
