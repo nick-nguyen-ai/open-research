@@ -18550,6 +18550,116 @@ var review_type_schema_default = {
   }
 };
 
+// content/schemas/run-input.schema.json
+var run_input_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Run input (a4e-run.yaml, a4e/run-input@1)",
+  description: "What the author supplies to a live run. a4e run copies every key except schema and experiment_plan unchanged under the run record's supplied part, and records experiment_plan (a path relative to the work folder's evidence/) as the top-level experiment_plan with the plan's hash. The definitions are the run record's own (run-record.schema.json).",
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "schema"
+  ],
+  properties: {
+    schema: {
+      const: "a4e/run-input@1"
+    },
+    models: {
+      $ref: "#/definitions/models"
+    },
+    settings: {
+      $ref: "#/definitions/settings"
+    },
+    seeds: {
+      $ref: "#/definitions/seeds"
+    },
+    data: {
+      $ref: "#/definitions/data"
+    },
+    hardware: {
+      $ref: "#/definitions/hardware"
+    },
+    environment_clean: {
+      $ref: "#/definitions/environmentClean"
+    },
+    synthetic: {
+      $ref: "#/definitions/synthetic"
+    },
+    experiment_plan: {
+      $ref: "#/definitions/text"
+    }
+  },
+  definitions: {
+    text: {
+      type: "string",
+      minLength: 1
+    },
+    models: {
+      type: "array",
+      items: {
+        $ref: "#/definitions/text"
+      }
+    },
+    settings: {
+      type: "object"
+    },
+    seeds: {
+      type: "array",
+      items: {
+        type: "integer"
+      }
+    },
+    data: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "name",
+          "version",
+          "access",
+          "classification"
+        ],
+        properties: {
+          name: {
+            $ref: "#/definitions/text"
+          },
+          version: {
+            $ref: "#/definitions/text"
+          },
+          access: {
+            $ref: "#/definitions/text"
+          },
+          classification: {
+            $ref: "#/definitions/text"
+          }
+        }
+      }
+    },
+    hardware: {
+      $ref: "#/definitions/text"
+    },
+    environmentClean: {
+      type: "boolean"
+    },
+    synthetic: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "generator"
+      ],
+      properties: {
+        generator: {
+          $ref: "#/definitions/text"
+        },
+        seed: {
+          type: "integer"
+        }
+      }
+    }
+  }
+};
+
 // content/schemas/run-record.schema.json
 var run_record_schema_default = {
   $schema: "http://json-schema.org/draft-07/schema#",
@@ -19513,6 +19623,7 @@ var SCHEMAS = {
   contribution: contribution_schema_default,
   references: references_schema_default,
   "review-type": review_type_schema_default,
+  "run-input": run_input_schema_default,
   "run-record": run_record_schema_default,
   scorecard: scorecard_schema_default,
   session: session_schema_default,

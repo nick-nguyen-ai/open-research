@@ -14,6 +14,9 @@
 // temporary record, which hold only scanned bytes; the next record in the same work folder removes them (see
 // removeLeftovers).
 //
+// The live run wrapper (lib/run.mjs) shares the run id check (claimRunId), the size limits, the scan of an output
+// and the write path (writeRun).
+//
 // No message quotes anything the person gave (an id, a key, a name, a path) before the scan has passed it (shown).
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -40,13 +43,13 @@ export class SafetyError extends RecordError {
   }
 }
 
-// An output too large to copy. `files` is [{ path, size, limit }]. Nothing was written.
+// An output too large to copy. `files` is [{ path, size, limit }]. Nothing was written. `advice` says what to do
+// instead; the default is record mode's.
 export class TooLargeError extends RecordError {
   refusal = true;
-  constructor(problems) {
-    super(`not recorded:\n${problems.map((p) => `  ${p.path}: ${p.reason}`).join("\n")}\n`
-      + "write a summary file holding the numbers you report and record it instead, naming the original and how the "
-      + "summary was made (a4e record --derived-from <summary>=<original> --method <text>); nothing was copied");
+  constructor(problems, advice = "write a summary file holding the numbers you report and record it instead, naming the original and how the "
+      + "summary was made (a4e record --derived-from <summary>=<original> --method <text>); nothing was copied") {
+    super(`not recorded:\n${problems.map((p) => `  ${p.path}: ${p.reason}`).join("\n")}\n${advice}`);
     this.files = problems.map(({ path, size, limit }) => ({ path, size, limit }));
   }
 }
@@ -78,7 +81,7 @@ const inputKeys = (checks) => ["role", ...Object.keys(checks.getValidator("run-r
 // A plain file name that every system can hold: no folder part, nothing that could leave the results folder, and
 // nothing Windows refuses (the characters < > : " / \ | ? *, a control character, a final dot or space, or a device
 // name such as nul or com1), since a contribution must check out on Windows too.
-function checkName(name, safety) {
+export function checkName(name, safety) {
   if (typeof name !== "string" || name === "" || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /[. ]$/.test(name) || isWindowsDeviceName(name)) {
     throw new RecordError(`"${shown(name, safety)}" is not a file name an output can be given: use a plain name without a folder, `
       + "without < > : \" / \\ | ? * or a control character, not ending in a dot or a space, and not a device name such as nul");
@@ -104,7 +107,7 @@ function originalPath(workDir, abs) {
 }
 
 // Hits for one value, by label and kind only.
-const scanValue = (checks, safety, label, value) => checks.scanText(typeof value === "string" ? value : yamlText(value), safety)
+export const scanValue = (checks, safety, label, value) => checks.scanText(typeof value === "string" ? value : yamlText(value), safety)
   .map((h) => ({ path: label, kind: h.kind, line: null }));
 
 function checkInput(input, checks, safety) {
@@ -158,7 +161,7 @@ export function removeLeftovers(evidence, id, now, readdir = readdirSync) {
 }
 
 // The first `cap` + 1 bytes of a file at most: a result longer than `cap` means the file is over the limit.
-function readCapped(abs, cap) {
+export function readCapped(abs, cap) {
   const buffer = Buffer.allocUnsafe(cap + 1);
   const fd = openSync(abs, "r");
   try {
@@ -176,7 +179,7 @@ function readCapped(abs, cap) {
 // printable ASCII characters (text a file holds after or inside the image data), one run per line, with no line
 // number. Scanning an image's compressed data as text would report e-mail addresses that are not there. Every
 // other file is scanned as UTF-8 text, with line numbers.
-function scanOutput(bytes, name, label, checks, safety) {
+export function scanOutput(bytes, name, label, checks, safety) {
   const type = IMAGE_TYPE[extension(name)];
   if (type === undefined) return checks.scanText(bytes.toString("utf8"), safety).map((h) => ({ path: label, kind: h.kind, line: h.line }));
   if (!checks.imageHeaderMatches(name.toLowerCase(), bytes)) {
@@ -195,20 +198,106 @@ export function refuseFlaggedRunId(id, checks, safety) {
   if (hits.length) throw new SafetyError(hits);
 }
 
-// recordAfterTheFact({ workDir, id, input, outputs: [{ from, name?, derivedFrom?: { from, method } }], checks,
-// safety?, now? }) -> the run record written. `checks` is the plugin's bundle; `safety` is the standard's safety
-// configuration (its restricted-data markers), so the scan here finds what C-S7 would.
-export async function recordAfterTheFact({ workDir, id, input, outputs, checks, safety, now = new Date() }) {
+const takenError = (id, safety) => new RunExistsError(`run ${shown(id, safety)} already exists in this work folder; run ids are never reused, so choose another id`);
+
+// Checks that `id` is a run id this work folder can take (N51): scanned first, well formed, not a Windows device
+// name, and not used by a record, a results folder or an entry in a4e.yaml. Returns the work folder's manifest.
+export function claimRunId(workDir, id, checks, safety) {
   refuseFlaggedRunId(id, checks, safety);
   if (typeof id !== "string" || !RUN_ID.test(id)) throw new RecordError(`"${shown(id, safety)}" is not a run id: use lower-case letters, digits and hyphens, starting with a letter or digit`);
   if (isWindowsDeviceName(id)) throw new RecordError(`"${id}" is a Windows device name, which cannot be a file name on Windows; choose another run id`);
   const evidence = join(workDir, "evidence");
+  if (existsSync(join(evidence, "runs", `${id}.yaml`)) || existsSync(join(evidence, "results", id))) throw takenError(id, safety);
+  const manifest = readWork(workDir);
+  if (manifest.runs.includes(id)) throw takenError(id, safety);
+  return manifest;
+}
+
+// The ids a work folder already uses: in a4e.yaml, as records in evidence/runs/ and as folders in evidence/results/.
+export function usedRunIds(workDir) {
+  const evidence = join(workDir, "evidence");
+  const names = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
+  return new Set([
+    ...readWork(workDir).runs,
+    ...names(join(evidence, "runs")).filter((n) => n.endsWith(".yaml")).map((n) => n.slice(0, -".yaml".length)),
+    ...names(join(evidence, "results"))
+  ]);
+}
+
+// The size problem of one output (`label` names it in the message, `name` decides whether it is data), or null:
+// over 5 MB, or a data file over 200 KB that the run input does not declare synthetic.
+export function sizeProblem(checks, label, name, size, synthetic) {
+  if (size > checks.MAX_FILE_BYTES) {
+    return { path: label, size, limit: checks.MAX_FILE_BYTES, reason: `${size} bytes, over the limit of ${checks.MAX_FILE_BYTES} bytes (5 MB) for an output` };
+  }
+  if (!synthetic && checks.DATA_EXTENSIONS.includes(extension(name)) && size > checks.DATA_FILE_BYTES) {
+    return { path: label, size, limit: checks.DATA_FILE_BYTES,
+      reason: `a data file of ${size} bytes, over the limit of ${checks.DATA_FILE_BYTES} bytes (200 KB) for data that is not declared synthetic (synthetic: { generator }) in the run input` };
+  }
+  return null;
+}
+
+// Writes a run whose every part has passed the scan: `files` ([{ path, bytes }], `path` relative and
+// "/"-separated) go into a staging folder in evidence/results/, renamed to evidence/results/<id>/; then the record
+// `makeRecord(copies)` builds from the copies ([{ path, abs }]) is validated, scanned as written, and written to
+// evidence/runs/<id>.yaml through a renamed temporary file; then the run id goes into a4e.yaml (`manifest` is the
+// one claimRunId returned). A thrown error removes what this call created. Returns the record.
+export function writeRun({ workDir, id, manifest, files, makeRecord, checks, safety }) {
+  const evidence = join(workDir, "evidence");
   const resultsDir = join(evidence, "results", id);
   const recordFile = join(evidence, "runs", `${id}.yaml`);
-  const taken = () => new RunExistsError(`run ${shown(id, safety)} already exists in this work folder; run ids are never reused, so choose another id`);
-  if (existsSync(recordFile) || existsSync(resultsDir)) throw taken();
-  const manifest = readWork(workDir);
-  if (manifest.runs.includes(id)) throw taken();
+  removeLeftovers(evidence, id, Date.now());
+  mkdirSync(join(evidence, "results"), { recursive: true });
+  const stage = join(evidence, "results", `.${id}.partial-${randomBytes(6).toString("hex")}`);
+  let placed = false;
+  try {
+    mkdirSync(stage);
+    const copies = files.map((f) => {
+      const abs = join(stage, ...f.path.split("/"));
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, f.bytes, { flag: "wx" });
+      return { path: f.path, abs };
+    });
+    const record = makeRecord(copies);
+    const validate = checks.getValidator("run-record");
+    if (!validate(record)) {
+      throw new RecordError(`the run record would not be valid: ${(validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ")}`);
+    }
+    const text = yamlText(record);
+    // Every part was scanned before; this is a last check of the text as written, with no line of an unwritten file.
+    const recordHits = scanValue(checks, safety, "the run record", text);
+    if (recordHits.length) throw new SafetyError(recordHits);
+
+    renameSync(stage, resultsDir);
+    placed = true;
+    mkdirSync(dirname(recordFile), { recursive: true });
+    const partial = `${recordFile}.${randomBytes(6).toString("hex")}.partial`;
+    writeFileSync(partial, text);
+    try {
+      if (existsSync(recordFile)) throw takenError(id, safety);
+      renameSync(partial, recordFile);
+    } finally {
+      rmSync(partial, { force: true });
+    }
+    try {
+      updateWork(workDir, { runs: [...manifest.runs, id] });
+    } catch (err) {
+      rmSync(recordFile, { force: true });
+      throw err;
+    }
+    return record;
+  } catch (err) {
+    rmSync(stage, { recursive: true, force: true });
+    if (placed && !existsSync(recordFile)) rmSync(resultsDir, { recursive: true, force: true });
+    throw err;
+  }
+}
+
+// recordAfterTheFact({ workDir, id, input, outputs: [{ from, name?, derivedFrom?: { from, method } }], checks,
+// safety?, now? }) -> the run record written. `checks` is the plugin's bundle; `safety` is the standard's safety
+// configuration (its restricted-data markers), so the scan here finds what C-S7 would.
+export async function recordAfterTheFact({ workDir, id, input, outputs, checks, safety, now = new Date() }) {
+  const manifest = claimRunId(workDir, id, checks, safety);
 
   checkInput(input, checks, safety);
   const synthetic = input.synthetic !== undefined;
@@ -242,16 +331,7 @@ export async function recordAfterTheFact({ workDir, id, input, outputs, checks, 
 
   // Sizes come from stat, before anything is read: a large file is refused without loading it. They are checked
   // again on the bytes read, which can differ if a file changed meanwhile.
-  const limits = (p, size) => {
-    if (size > checks.MAX_FILE_BYTES) {
-      return { path: p.label, size, limit: checks.MAX_FILE_BYTES, reason: `${size} bytes, over the limit of ${checks.MAX_FILE_BYTES} bytes (5 MB) for an output` };
-    }
-    if (!synthetic && checks.DATA_EXTENSIONS.includes(extension(p.name)) && size > checks.DATA_FILE_BYTES) {
-      return { path: p.label, size, limit: checks.DATA_FILE_BYTES,
-        reason: `a data file of ${size} bytes, over the limit of ${checks.DATA_FILE_BYTES} bytes (200 KB) for data that is not declared synthetic (synthetic: { generator }) in the run input` };
-    }
-    return null;
-  };
+  const limits = (p, size) => sizeProblem(checks, p.label, p.name, size, synthetic);
   const tooLarge = planned.map((p) => limits(p, p.size)).filter(Boolean);
   if (tooLarge.length) throw new TooLargeError(tooLarge);
   for (const p of planned) p.bytes = readCapped(p.abs, checks.MAX_FILE_BYTES);
@@ -262,61 +342,23 @@ export async function recordAfterTheFact({ workDir, id, input, outputs, checks, 
   if (hits.length) throw new SafetyError(hits);
 
   // Every output and the run input have passed the scan: from here on, files are written.
-  removeLeftovers(evidence, id, Date.now()); // the clock, not `now`, which only stamps recorded_at
-  mkdirSync(join(evidence, "results"), { recursive: true });
-  const stage = join(evidence, "results", `.${id}.partial-${randomBytes(6).toString("hex")}`);
-  let placed = false;
-  try {
-    mkdirSync(stage);
-    for (const p of planned) {
-      p.copy = join(stage, p.name);
-      writeFileSync(p.copy, p.bytes, { flag: "wx" });
-    }
-    const supplied = Object.fromEntries(Object.entries(input).filter(([k]) => k !== "role"));
-    const record = {
+  const supplied = Object.fromEntries(Object.entries(input).filter(([k]) => k !== "role"));
+  return writeRun({
+    workDir, id, manifest, checks, safety,
+    files: planned.map((p) => ({ path: p.name, bytes: p.bytes })),
+    makeRecord: (copies) => ({
       id,
       recorded: "after-the-fact",
       role: input.role,
       observed: {
-        outputs: planned.map((p) => ({
+        outputs: planned.map((p, i) => ({
           path: `results/${id}/${p.name}`,
-          sha256: checks.hashFile(p.copy),
+          sha256: checks.hashFile(copies[i].abs),
           ...(p.derived ? { derived_from: { path: p.derived.path, sha256: checks.hashFile(p.derived.abs), size: statSync(p.derived.abs).size, method: p.derived.method } } : {})
         })),
         recorded_at: now.toISOString()
       },
       supplied
-    };
-    const validate = checks.getValidator("run-record");
-    if (!validate(record)) {
-      throw new RecordError(`the run record would not be valid: ${(validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ")}`);
-    }
-    const text = yamlText(record);
-    // Every part was scanned above; this is a last check of the text as written, with no line of an unwritten file.
-    const recordHits = scanValue(checks, safety, "the run record", text);
-    if (recordHits.length) throw new SafetyError(recordHits);
-
-    renameSync(stage, resultsDir);
-    placed = true;
-    mkdirSync(dirname(recordFile), { recursive: true });
-    const partial = `${recordFile}.${randomBytes(6).toString("hex")}.partial`;
-    writeFileSync(partial, text);
-    try {
-      if (existsSync(recordFile)) throw taken();
-      renameSync(partial, recordFile);
-    } finally {
-      rmSync(partial, { force: true });
-    }
-    try {
-      updateWork(workDir, { runs: [...manifest.runs, id] });
-    } catch (err) {
-      rmSync(recordFile, { force: true });
-      throw err;
-    }
-    return record;
-  } catch (err) {
-    rmSync(stage, { recursive: true, force: true });
-    if (placed && !existsSync(recordFile)) rmSync(resultsDir, { recursive: true, force: true });
-    throw err;
-  }
+    })
+  });
 }

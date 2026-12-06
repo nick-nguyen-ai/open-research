@@ -279,6 +279,54 @@ test("a hash must be 64 lowercase hex characters", () => {
   assert.equal(runOk({ ...liveRecord, experiment_plan: { path: "plan.md", sha256: "A".repeat(64) } }), false);
 });
 
+// ---- run input a4e-run.yaml (spec 5.4, N13) ----------------------------------------------------
+
+const runInput = {
+  schema: "a4e/run-input@1",
+  models: ["claude-opus-5-5"],
+  settings: { temperature: 0 },
+  seeds: [0, 1, 2],
+  data: [{ name: "d", version: "1", access: "ask the data team", classification: "internal" }],
+  hardware: "1 GPU",
+  environment_clean: true,
+  synthetic: { generator: "scripts/make_sample.py", seed: 7 },
+  experiment_plan: "plan.md"
+};
+
+test("a complete run input validates, and so does one with the schema key alone", () => {
+  const v = getValidator("run-input");
+  assert.equal(v(runInput), true);
+  assert.equal(v({ schema: "a4e/run-input@1" }), true);
+});
+
+test("a run input needs its schema key and takes no other key", () => {
+  const v = getValidator("run-input");
+  const { schema, ...noSchema } = runInput;
+  assert.equal(v(noSchema), false);
+  assert.equal(v({ ...runInput, schema: "a4e/run-input@2" }), false);
+  for (const key of ["role", "command", "exit_code", "conversion", "outputs", "color"]) assert.equal(v({ ...runInput, [key]: "x" }), false, key);
+  assert.equal(v({ ...runInput, experiment_plan: "" }), false);
+  assert.equal(v({ ...runInput, experiment_plan: { path: "plan.md" } }), false);
+  assert.equal(v({ ...runInput, seeds: ["one"] }), false);
+  assert.equal(v([runInput]), false);
+});
+
+test("every run input key but schema and experiment_plan is a live record's supplied field, with the same definition", () => {
+  const input = getValidator("run-input").schema;
+  const record = getValidator("run-record").schema;
+  const copied = Object.keys(input.properties).filter((k) => k !== "schema" && k !== "experiment_plan");
+  assert.deepEqual(copied, ["models", "settings", "seeds", "data", "hardware", "environment_clean", "synthetic"]);
+  for (const key of copied) {
+    assert.ok(Object.hasOwn(record.definitions.liveSupplied.properties, key), key);
+    const name = record.definitions.liveSupplied.properties[key].$ref.replace("#/definitions/", "");
+    assert.deepEqual(input.definitions[name], record.definitions[name], key);
+    assert.deepEqual(input.properties[key], record.definitions.liveSupplied.properties[key], key);
+  }
+  // What the wrapper copies validates as a live record's supplied part.
+  const { schema, experiment_plan, ...supplied } = runInput;
+  assert.equal(runOk({ ...liveRecord, supplied }), true);
+});
+
 // ---- scorecard, reviewer output (spec 5.5) -----------------------------------------------------
 
 const answerPass = {

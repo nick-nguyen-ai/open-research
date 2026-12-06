@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // The a4e command: check, fingerprint, scan and safely show files, list a folder's history, decide what the history
-// establishes about a result's code version, create, snapshot and restore work folders, record past runs, check a
+// establishes about a result's code version, create, snapshot and restore work folders, run and record a command
+// (run), record past runs, check a
 // draft's references, prepare and finish reviews, and decide whether a Write revision is kept, using only what ships
 // in the plugin, and open a pull request for a work folder (submit). Only refs and submit use the network.
-// Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is the exception:
-// it exits 0 whatever statuses it records, and 1 only for a safety scan hit.
+// Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is an exception:
+// it exits 0 whatever statuses it records, and 1 only for a safety scan hit. run is another: it exits 0 when the
+// record is written, whatever the command's exit code (the record holds it).
 import { closeSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +17,7 @@ import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
 import { REFERENCES, RefsError, resolveReferences } from "../lib/refs.mjs";
+import { ROLES, runAndRecord, runExec } from "../lib/run.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { SubmitError, planCreate, scanSubmission, submit as submitWork } from "../lib/submit.mjs";
 import { WorkError, initWork, readWork, shown } from "../lib/work.mjs";
@@ -25,7 +28,7 @@ import {
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, record past runs, check references,
+export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, run and record runs, check references,
 prepare and finish reviews, and submit a work folder as a pull request (no network needed, except refs and submit)
 
 usage:
@@ -82,6 +85,29 @@ usage:
                                   restored folder is built beside it and swapped in, so a failure
                                   leaves it as it was; names each reference the restore removes;
                                   a snapshot of another work folder exits 1
+  a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>]
+          [--setup <command> --env-path <path>] --watch <path>... -- <command>
+                                  run the command (no shell; its input and output are the
+                                  terminal's) in the current folder and write a live run record,
+                                  evidence/runs/<id>.yaml: the command, the code version (git
+                                  origin and HEAD; a dirty tree is recorded as not rebuildable),
+                                  the runtime, the environment (--setup and --env-path, with the
+                                  first of package-lock.json, uv.lock, poetry.lock and
+                                  requirements.txt in the folder), the start and end times, the
+                                  exit code and the outputs: the files under the --watch paths
+                                  (inside the folder) that the command wrote, copied to
+                                  evidence/results/<id>/ under their path in the folder;
+                                  supplied fields come from --input (default a4e-run.yaml,
+                                  schema: a4e/run-input@1); the id defaults to <role>-<NN>;
+                                  files changed outside the watch paths are listed, never
+                                  copied; --work-dir is required; the id, run input, command and
+                                  watch paths are checked before the command runs; exit 0 when
+                                  the record is written, whatever the command's exit code (it is
+                                  printed and recorded), 1 for a run id already used, a scan hit,
+                                  an output over 5 MB or a data file over 200 KB not declared
+                                  synthetic, or a command that exits 0 having written nothing
+                                  (nothing is copied), 2 for a bad option or run input, or a
+                                  command that cannot be started
   a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
              [--derived-from <summary>=<original> --method <text>]
                                   record a run done before the plugin was used: copies each output
@@ -878,6 +904,57 @@ async function record(args, { stdout, stderr }, checks) {
   }
 }
 
+// At most this many files changed outside the watch paths are printed by name.
+const UNEXPECTED_SHOWN = 20;
+
+// run --work-dir <dir> --role <role> [--id <id>] [--input <file>] [--setup <command> --env-path <path>]
+// --watch <path>... -- <command>. Everything after the first "--" is the command, run in the current folder; the
+// destination is never inferred (N12). Exit 0 when the record is written, whatever the command's exit code; 1 for a
+// refusal (run id taken, a scan hit, an output too large, a successful command that wrote nothing); 2 for usage
+// and run input errors and a command that cannot be started. Named runCommand: `run` is the dispatcher.
+async function runCommand(args, { stdout, stderr }, checks, exec) {
+  const usage = "usage: a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>] [--setup <command> --env-path <path>] --watch <path>... -- <command>";
+  const at = args.indexOf("--");
+  const command = at < 0 ? [] : args.slice(at + 1);
+  const { positionals, values } = parseArgs(at < 0 ? args : args.slice(0, at), [], ["--work-dir", "--role", "--id", "--input", "--setup", "--env-path"], ["--watch"]);
+  if (positionals.length) throw new UsageError(`the command goes after --\n${usage}`);
+  if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e run never guesses which work folder to write to\n${usage}`);
+  if (!values["--role"]) throw new UsageError(`--role is required: ${ROLES.join(", ")}\n${usage}`);
+  if (!ROLES.includes(values["--role"])) throw new UsageError(`--role is one of ${ROLES.join(", ")}\n${usage}`);
+  if (!values["--watch"]) throw new UsageError(`--watch is required: name each file or folder the command writes its results to\n${usage}`);
+  if (command.length === 0 || command[0] === "") throw new UsageError(`name the command to run after --, for example: -- python eval.py\n${usage}`);
+  if ((values["--setup"] === undefined) !== (values["--env-path"] === undefined)) {
+    throw new UsageError("--setup and --env-path go together: the command that made the environment, and where the environment is");
+  }
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const safety = standard.safety;
+  try {
+    // The run id is scanned before every other check, as in record.
+    refuseFlaggedRunId(values["--id"], checks, safety);
+    const workDir = resolve(values["--work-dir"]);
+    if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
+    const { record: written, unexpected, notes } = await runAndRecord({
+      command, cwd: process.cwd(), workDir, id: values["--id"], role: values["--role"], inputFile: values["--input"], watch: values["--watch"],
+      setupCommand: values["--setup"], environmentPath: values["--env-path"], exec: exec === defaultExec ? runExec : exec, checks, safety
+    });
+    const n = written.observed.outputs.length;
+    // As in record, no ":" or "=" follows the id.
+    const lines = [`recorded run ${written.id} in evidence/runs/${written.id}.yaml: exit code ${written.observed.exit_code}, ${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/`];
+    if (unexpected.length) {
+      lines.push(`changed outside the watch paths and not copied (${unexpected.length}); check that the run was meant to change them:`);
+      lines.push(...unexpected.slice(0, UNEXPECTED_SHOWN).map((p) => `  ${p}`));
+      if (unexpected.length > UNEXPECTED_SHOWN) lines.push(`  and ${unexpected.length - UNEXPECTED_SHOWN} more`);
+    }
+    lines.push(...notes.map((note) => `note: ${note}`));
+    stdout.write(`${withheldLines(lines.join("\n"), checks, safety)}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, safety)}\n`);
+    return 1;
+  }
+}
+
 // code-version --result <file> --code <file> [--code <file>]...: the decision is lib/code-version.mjs's; this prints
 // it. A file name the safety scan flags is withheld where it would be printed, and every line is scanned again before
 // anything is printed: a flagged answer line becomes "not established", so a withheld line never reads as a commit.
@@ -1131,9 +1208,10 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (command === "config") return await config(args, io, { home, exec });
     // These write into a contribution or a session; exit 1 means findings or refusals, so a failure that is not the
     // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
-    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "refs" || command === "revision" || command === "submit") {
+    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "run" || command === "refs" || command === "revision" || command === "submit") {
       try {
         if (command === "submit") return await submitCommand(args, io, { home, exec, deployment });
+        if (command === "run") return await runCommand(args, io, await loadChecks(PLUGIN_DIR), exec);
         if (command === "work") return await work(args, io);
         if (command === "revision") return await revision(args, io);
         if (command === "refs") return await refs(args, io, { fetch, sleep, now, deployment });
