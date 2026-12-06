@@ -1,4 +1,5 @@
 // The work folder (.a4e/work/<id>/) and its manifest a4e.yaml (spec M39). Everything is built in temp folders.
+import { FAKE_KEY_ID } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -221,7 +222,7 @@ test("the walk up for .git stops at the ceiling given, and a .git file (a worktr
 
 test("a contribution id or paper kind the safety scan flags is refused by kind before anything is created", () => {
   const root = temp();
-  const keyId = ["sk", "ant", "api03", "zq7lm2vx9tpr4wyb8nck1hgd5fsj3aue6oixt0bn"].join("-");
+  const keyId = FAKE_KEY_ID;
   const slack = ["xoxb", "1234567890", "abcdefghijkl"].join("-");
   try {
     for (const id of [keyId, slack]) {

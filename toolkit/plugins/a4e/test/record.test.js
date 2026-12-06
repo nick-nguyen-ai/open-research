@@ -1,5 +1,6 @@
 // Record mode: a run record built after the fact from files that already exist (spec 5.4, N50, N51, N53).
 // Everything is built in temp folders; nothing touches a real project or the real home.
+import { FAKE_KEY, FAKE_KEY_ID } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -16,7 +17,7 @@ import { withheldLines } from "../bin/a4e.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const standard = await loadPluginStandard(PLUGIN);
-const KEY = ["sk", "ant", "api03", "Zq7Lm2Vx9TpR4wYb8NcK1hGd5FsJ3aUe6OiXt0Bn"].join("-");
+const KEY = FAKE_KEY;
 const NOW = new Date("2026-12-03T10:00:00Z");
 
 // A project with a work folder and a results folder of files from earlier runs.
@@ -566,7 +567,7 @@ test("a4e record scans the input file before reading it: a key in it, even in br
 // ---------------------------------------------------------------- fix round 2
 
 // Ids that match the id patterns and the scanner's secret patterns.
-const KEY_ID = ["sk", "ant", "api03", "zq7lm2vx9tpr4wyb8nck1hgd5fsj3aue6oixt0bn"].join("-");
+const KEY_ID = FAKE_KEY_ID;
 const SLACK_ID = ["xoxb", "1234567890", "abcdefghijkl"].join("-");
 const everything = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String) : []);
 

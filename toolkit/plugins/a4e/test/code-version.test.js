@@ -1,6 +1,7 @@
 // a4e code-version (Task 30 fix round 4): the one place that decides whether a result's code version can be taken
 // from the history. Each test builds a small repository in a temp folder with fixed commit times and a temp HOME,
 // runs the command in a child process and checks its exact output.
+import { FAKE_KEY } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,7 +15,7 @@ import { defaultExec } from "../lib/config.mjs";
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const hasGit = spawnSync("git", ["--version"]).status === 0;
 const skip = !hasGit && "git is not installed";
-const KEY = ["sk", "ant", "api03", "Zq7Lm2Vx9TpR4wYb8NcK1hGd5FsJ3aUe6OiXt0Bn"].join("-");
+const KEY = FAKE_KEY;
 
 const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$|GIT_)/i.test(k))), ...extra });
 

@@ -1,6 +1,7 @@
 // The a4e command. Most tests run the script with process.execPath, as a user's shell would, against a temp
 // A4E_HOME; nothing here calls the real gh, git config or claude. The commands that need git run in-process
 // with an injected fake exec.
+import { FAKE_KEY } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
@@ -127,7 +128,7 @@ test("a4e check works with only the plugin folder present (N04)", () => {
   }
 });
 
-const KEY = ["sk", "ant", "api03", "Zq7Lm2Vx9TpR4wYb8NcK1hGd5FsJ3aUe6OiXt0Bn"].join("-");
+const KEY = FAKE_KEY;
 
 test("a4e show prints a clean file, and refuses a file with an API key without printing it", () => {
   const work = temp();

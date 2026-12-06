@@ -2,6 +2,7 @@
 // exit code, the files it wrote under the watched paths) and writes a live run record (spec 5.4, B04, M41, M42, N12,
 // N13, N36, N51, N52, N55). Every test but the last builds its project in a temp folder and runs a fake command
 // (`exec`); the last runs the real a4e command on a real node script.
+import { FAKE_KEY } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -24,7 +25,7 @@ const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const BIN = join(PLUGIN, "bin", "a4e.mjs");
 const standard = await loadPluginStandard(PLUGIN);
 const safety = standard.safety;
-const KEY = ["sk", "ant", "api03", "Zq7Lm2Vx9TpR4wYb8NcK1hGd5FsJ3aUe6OiXt0Bn"].join("-");
+const KEY = FAKE_KEY;
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 const hasGit = spawnSync("git", ["--version"]).status === 0;
 

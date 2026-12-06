@@ -4,6 +4,7 @@
 // injected `exec`, which records its arguments. The wrapper refuses any git call outside the temp folder, any fetch
 // or push whose remote is not a local folder, and any command but git and the stub, so nothing here can reach this
 // repository's own clone or the network.
+import { FAKE_KEY } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -561,7 +562,7 @@ test("with push access and platform_repo set, the pull request names the reposit
 test("a safety scan hit in any submitted file, scorecards included, stops everything before git or gh runs", { skip }, async () => {
   const p = platform();
   try {
-    const key = ["sk", "ant", "api03", "Zq7Lm2Vx9TpR4wYb8NcK1hGd5FsJ3aUe6OiXt0Bn"].join("-");
+    const key = FAKE_KEY;
     const card = join(p.workDir, "reviews", "round-01.json");
     writeFileSync(card, readFileSync(card, "utf8").replace("no model ran.", `no model ran. ${key}`));
     const s = stubExec(p);
@@ -994,7 +995,7 @@ test("a4e submit opens the pull request, prints its URL and exits 0; a refusal e
 test("a4e submit refuses a work folder whose files the safety scan flags with kind and line only, exit 1", { skip }, async () => {
   const p = platform();
   try {
-    const key = ["sk", "ant", "api03", "Zq7Lm2Vx9TpR4wYb8NcK1hGd5FsJ3aUe6OiXt0Bn"].join("-");
+    const key = FAKE_KEY;
     writeFileSync(join(p.workDir, "evidence", "observations", "headers.txt"), `x-api-key: ${key}\n`);
     for (const args of [["submit", p.workDir, "--dry-run"], ["submit", p.workDir]]) {
       const s = stubExec(p);
