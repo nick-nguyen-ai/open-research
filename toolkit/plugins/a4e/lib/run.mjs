@@ -327,7 +327,8 @@ export async function runAndRecord({
   const hits = [
     ...scanValue(checks, safety, "the command", quoted),
     ...(setupCommand === undefined ? [] : scanValue(checks, safety, "the setup command", setupCommand)),
-    ...(environmentPath === undefined ? [] : scanValue(checks, safety, "the environment path", environmentPath))
+    ...(environmentPath === undefined ? [] : scanValue(checks, safety, "the environment path", environmentPath)),
+    ...watch.flatMap((w, i) => scanValue(checks, safety, `watch path ${i + 1}`, w))
   ];
   if (hits.length) throw new SafetyError(hits);
 
@@ -352,6 +353,10 @@ export async function runAndRecord({
       environment = { setup_command: setupCommand, path: environmentPath, lockfile: { path: lock, sha256: checks.hashFile(join(cwd, lock)) } };
     }
   }
+  // The observed values read from git and the runtime go into the record too: a hit refuses the run now, so the
+  // scan of the record after the run can only be tripped by what the run wrote.
+  const observedHits = scanValue(checks, safety, "the code version and runtime", { code, runtime });
+  if (observedHits.length) throw new SafetyError(observedHits);
 
   const watchedBefore = new Map();
   for (const w of watched) walk(w.abs, (abs, info) => watchedBefore.set(abs, { size: info.size, mtimeMs: info.mtimeMs, sha256: checks.hashFile(abs) }));

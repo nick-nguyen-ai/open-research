@@ -557,6 +557,21 @@ test("outside a git repository the code is recorded as unrebuildable at the work
   }
 });
 
+test("an ssh origin is recorded as given; an origin or a watch path the scan flags refuses the run before it starts", async () => {
+  const p = project();
+  try {
+    const ssh = await wrap(p, { exec: fakeExec({ git: REPO(p.root, { origin: "git@github.com:team/proj.git" }), onRun: () => p.file("out/s.json", "{}\n") }) });
+    assert.equal(ssh.record.observed.code.repository, "git@github.com:team/proj.git");
+    const exec = fakeExec({ git: REPO(p.root, { origin: `https://example.org/${KEY}/proj.git` }) });
+    await assert.rejects(wrap(p, { exec }), (err) => err instanceof SafetyError && !err.message.includes(KEY));
+    await assert.rejects(wrap(p, { exec: fakeExec(), watch: [`out/${KEY}`] }), (err) => err instanceof SafetyError && !err.message.includes(KEY));
+    assert.equal(exec.ran().length, 0);
+    assert.deepEqual(readWork(p.workDir).runs, [ssh.record.id]);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
 test("a dirty tree records unrebuildable", async () => {
   const p = project();
   try {
