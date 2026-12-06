@@ -91,7 +91,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --
 
 Run only the line for the type you need.
 
-Run every command from the folder Claude Code was started in, and give paths as they are from there: when that folder is the project folder, `<project-folder>` is `.`. `work init` prints the new folder and adds `.a4e/` to the project's `.gitignore` when the project is in a git repository and no entry for it is there yet. It does not say which of the two happened: in a git repository, tell the person that `.a4e/` is now listed in their `.gitignore`, so their commits leave it out. It exits 1 when the folder exists already or the type is not available, and prints why.
+Run every command from the folder Claude Code was started in, and give paths as they are from there: when that folder is the project folder, `<project-folder>` is `.`. `work init` prints the new folder and adds `.a4e/` to the project's `.gitignore` when the project is in a git repository and no entry for it is there yet. Then it prints one `a4e: note:` line on standard error saying which happened: it added `.a4e/` to the `.gitignore`, it found the entry there already and changed nothing, or the project is not in a git repository. Tell the person what the note says (when it was added, that their commits now leave `.a4e/` out); never say it was added when the note says it was already there. It exits 1 when the folder exists already or the type is not available, and prints why.
 
 ## 7. Write the run input and record
 
