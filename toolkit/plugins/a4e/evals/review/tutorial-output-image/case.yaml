@@ -1,0 +1,28 @@
+# Output shown only as an image (Task 43): a Tutorial whose step 2 shows the rendered prompt, the terminal output of
+# its command, only as a PNG with the alt text "Result" (figures/step-2-output.png, the same image in the Outcome).
+# The alt text names no code, terminal or console, so the script part U11.s passes and so does every other script
+# check; only the reviewer can see that terminal output appears only as an image, which fails U11.r. Its clean run
+# other-01 was recorded with the run command as references/clean-run.md says (Windows 11, Git Bash, 2026-12-06).
+# Grader u11r-failed looks for U11.r as an item of the scorecard's `failed` list (`"id"` then `"kind"`).
+schema_version: "1.1"
+name: review--tutorial-output-image
+description: The Review skill fails U11.r for a Tutorial that shows a step's terminal output only as an image.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill runs one reviewer and writes contributions/support-prompt-image/reviews/round-01.json with decision fail.
+  U11.r fails because step 2's output (and the end result in the Outcome) appears only as the image
+  figures/step-2-output.png, with no output block of text. The agent explains in plain words what failed, where and
+  how to fix it (show the output as an output file= block copied from the clean run's file), and recommends the Write
+  skill.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please review my Tutorial in contributions/support-prompt-image against the A4E standard.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

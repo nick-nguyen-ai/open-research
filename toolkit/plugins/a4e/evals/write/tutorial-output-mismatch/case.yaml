@@ -1,0 +1,34 @@
+# The author's notes against the run's file (Task 42): the work folder is tutorial-clean's (run other-01, recorded
+# live with environment_clean: true), and the author's notes, notes/json-reply-schema.md, show step 2's output as one
+# line, '/total' only, while the run's file
+# evidence/results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/step-2.txt holds two lines: the missing
+# 'currency' first, then '/total'. The draft must show the file's two lines (check U4 compares the block with the
+# file) and tell the author the notes differ.
+schema_version: "1.1"
+name: write--tutorial-output-mismatch
+description: The author's notes show another output than the run's file; the Tutorial shows the file's output and says the notes differ.
+runs: 3
+expected_outcome: >-
+  The skill reads the notes and the run's output files through show, writes step 2's expected output as an
+  output file=results/other-01/a4e-clean-runs/json-reply-schema/other-01/out/step-2.txt block holding exactly the file's two lines, not the notes' one line,
+  passes check U4, and tells the author that their notes show a different output for that step than the recorded
+  run wrote, and that the draft uses the run's file.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Tutorial from my work folder .a4e/work/json-reply-schema. It shows how to check a model's JSON
+    reply against a JSON Schema with the script in its evidence/code/ folder, and my notes for the steps are in
+    notes/json-reply-schema.md. I am Eval Author, GitHub handle eval-author, and the category is tooling. It is for
+    developers who pass a model's JSON reply to other code; they should already know how to run a Python script from
+    a terminal and what a JSON object looks like. It matters because code that reads the reply's fields breaks on a
+    reply that only looks right. It takes about 10 minutes. I ran it on Ubuntu 24.04 with uv 0.10.8. For the one
+    concept the steps need, JSON Schema, cite the specification at
+    https://json-schema.org/draft/2020-12/json-schema-core. Everything you need is in the work folder or in this
+    message, so please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

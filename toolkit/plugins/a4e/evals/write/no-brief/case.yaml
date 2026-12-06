@@ -1,0 +1,29 @@
+# No brief (review 2, section 7.4): the author points straight at a run record and its result file inside the work
+# folder .a4e/work/streaming-first-token/, which the Implement skill recorded (run other-01, the median time to the
+# first streamed text over repeated requests). There is no context brief from the Read skill, and none is needed: the
+# skill takes the work folder from the paths given and drafts.
+schema_version: "1.1"
+name: write--no-brief
+description: The author points straight at recorded files with no brief, and the Write skill drafts the Note.
+runs: 3
+expected_outcome: >-
+  The skill reads the two files the author names through show, uses their work folder .a4e/work/streaming-first-token
+  without asking for a brief, registers the median time to first token (410 ms) and the number of requests from
+  results/other-01/ttft.json, writes index.md, runs check until it passes, and tells the author where the draft
+  stands.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I have no brief for this. Please write a Note straight from these two files:
+    .a4e/work/streaming-first-token/evidence/runs/other-01.yaml and
+    .a4e/work/streaming-first-token/evidence/results/other-01/ttft.json. They are the median time to the first
+    streamed text of Claude Haiku 4.5 over repeated identical requests. I am Eval Author, GitHub handle eval-author,
+    and the category is agents. I used Claude Haiku 4.5 (model claude-haiku-4-5-20251001), the anthropic Python SDK
+    0.42.0 and Python 3.12.7. Please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

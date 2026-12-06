@@ -36,6 +36,38 @@ The owner asked the build to keep going until all four contribution types are vi
 
 22. **A second AI proxy stands in for the second editor.** The spec asks for a second human editor before the first Paper, and the plan also uses one for split rulings in the Technical report (Task 67) and the independent review run of the Paper (Task 77). On 2026-12-06 the owner said to use another proxy. It is a separate Opus subagent with its own brief. It is not the owner proxy and not a Review run, and it never sees their reasoning. Wherever an editor is named (`editors.yaml`, a ruling, a scorecard, the Paper's page), it is labelled as an AI model standing in by this decision, not as a person. No record may read as a human sign-off. Cost if wrong: the first Technical report and Paper have only one human reader, their author, so a bank reader who expects two human editors gets fewer. The label is what keeps that visible.
 
+## Stages 2 to 4
+
+The owner said on 2026-12-06 "Keep going until I can see the 4 papers". The owner proxy judged items 23 to 27.
+
+23. **The Technical report compares the gate with and without reviewers.** Check T4.s needs a baseline and a treatment run. The plan took both from Task 39's person timings (owed, item 12) and a Write ablation through `claude plugin eval` (blocked, item 21). Instead:
+    - **The runs.** Both re-score stored outputs on the calibration cases. The baseline is the script checks alone. The treatment is the script checks plus the reviewer scorecards of the accepted calibration candidate.
+    - **Order.** The comparison's design is committed before the calibration run it scores; if not, the report calls it post hoc.
+    - **Framing.** The report says the baseline's zero on reviewer defects holds by construction. It leads with what the reviewers add and what they cost, and reports held-out cases apart from development cases.
+    - **Timing.** Workflow timing is stated as not measured. The timing analysis and the ablation move to Task 78, still owed.
+
+    Cost if wrong: the first Technical report answers "what do reviewers add over scripts", not "does the plugin save authors time".
+24. **Skill evaluation gates at the boundaries are owed, as in Stage 1.**
+    - **The owed cases.** Every case is written and committed. Each unrun case is recorded as owed with item 21 as the reason, never as passed.
+    - **Disclosure.** Boundary pull requests and final release notes say "skill evaluations owed (decision 21)".
+    - **Read sets** run only with the owner's approval of each paid run.
+    - **Strict gates.** `npm test`, `npm run validate`, the scaffold check and the bundle check stay strict. So does calibration, a paid run the owner approves each time, starting with one small test run.
+
+    Cost if wrong: three more stages of skills reach authors with no model-run evaluation.
+25. **Four tasks wait until after the fourth type.** These are verifications, discrepancies and re-runs (Task 52, with the templates and the re-run path that need it), the verify and response paths (63), acceptance on material that is not ours (64) and the platform Paper (78). None of the four contributions uses them. They are built in Stage 5 and land at its boundary. Task 53 (update rules) is built in order. At the Stage 3 and 4 boundaries, the governance labels for verifications, discrepancies and re-runs name the stage that delivers them. Cost if wrong: nobody can file a verification or discrepancy against the first Technical report and Paper until Stage 5.
+26. **How the AI second editor is recorded.**
+    - **Handle.** One that cannot be a real GitHub login. No account is registered.
+    - **The `kind` field.** Every `editors.yaml` entry needs a `kind` of `person` or `ai-stand-in`, with no default. Rulings and independent scorecards carry `kind` too, read from the editors file and never typed in.
+    - **Display.** The site shows "AI stand-in, not a person (owner decision 22)". Commits and pull requests it produces say "produced by the AI stand-in (decision 22), pushed by the owner".
+    - **Honest limit.** Governance states that its independence is only nominal at the identity layer: same machine, same account, separate brief.
+
+    Cost if wrong: a schema field to migrate later.
+27. **"Two editors" is reworded.** The spec, the plan, `docs/governance.md` and `docs/pilot-note.md` will say: "The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch." The change lands in Task 54, before any record made by the stand-in. Cost if wrong: one more edit if a human editor joins sooner.
+
+28. **A budget for paid runs.** On 2026-12-07 the owner approved up to $200 in total for paid calibration and skill evaluation runs ("Yes, up to $200"), so the build need not stop at each run. Every paid run's cost is logged in `docs/paid-runs.md` with a running total. Nothing past $200 runs without asking again. The two Read evaluation runs of 2026-12-06 were approved separately and are not counted.
+
+29. **A second fake test key is pinned in `.gitleaksignore`.** PR 6's secrets-scan flagged the deliberately fake Anthropic-shaped key that the `a4e run` tests added in commit 93669cc. On 2026-12-07 the owner chose to pin it, as for item 8, rather than rewrite `stage-2` or merge past the check. The plugin tests now take the fake key from one helper (`toolkit/plugins/a4e/test/fake-secrets.mjs`) that the scanner does not match. This is the second such pin, so PR 6 must not be rebase-merged either.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.

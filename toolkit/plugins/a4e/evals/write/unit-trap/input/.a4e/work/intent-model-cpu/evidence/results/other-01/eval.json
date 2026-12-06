@@ -1,0 +1,7 @@
+{
+  "model": "intent-small-v3",
+  "device": "cpu",
+  "questions": 400,
+  "accuracy_percent": 78,
+  "median_latency_ms": 78
+}

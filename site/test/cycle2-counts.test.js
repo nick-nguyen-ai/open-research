@@ -54,7 +54,7 @@ test("toolkit.json shape matches plugin.json version and skill roster", () => {
   const plugin = JSON.parse(readFileSync(fileURLToPath(new URL("../../toolkit/plugins/a4e/.claude-plugin/plugin.json", import.meta.url)), "utf8"));
   assert.equal(toolkit.name, "a4e");
   assert.equal(toolkit.version, plugin.version);
-  assert.equal(toolkit.version, "2026.12.13");
+  assert.equal(toolkit.version, "2026.12.15");
   assert.equal(toolkit.skills.length, 5);
   // Review (Task 27), Read (Task 28), Implement (Task 30), Write (Task 32) and Contribute (Task 36) have their full
   // instructions; no skill is a stub any more.

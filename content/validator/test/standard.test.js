@@ -28,9 +28,10 @@ function withCopy(fn) {
 
 const standard = loadStandard(STANDARD_DIR);
 const note = standard.types.note;
+const tutorial = standard.types.tutorial;
 
 test("the standard loads with its version, the four dimensions and the lists", () => {
-  assert.equal(standard.version.criteria_version, "2026.12.13");
+  assert.equal(standard.version.criteria_version, "2026.12.15");
   const agentModel = readFileSync(reviewerAgent, "utf8").match(/^model:\s*(\S+)\s*$/m)[1];
   assert.equal(standard.version.model_id, agentModel);
   assert.deepEqual(standard.dimensions.map((d) => d.id), ["soundness", "evidence", "clarity", "usefulness"]);
@@ -39,14 +40,14 @@ test("the standard loads with its version, the four dimensions and the lists", (
     assert.deepEqual(Object.keys(d.anchors).sort(), ["1", "2", "3", "4"]);
   }
   assert.deepEqual(Object.keys(standard.numbers).sort(), [
-    "comparison_words", "count_nouns", "currency_symbols", "exempt_columns", "exempt_sections", "labels", "months", "multiplier_words", "names", "number_words", "suffixes",
+    "comparison_words", "count_nouns", "currency_symbols", "exempt_columns", "exempt_lines", "exempt_sections", "labels", "months", "multiplier_words", "names", "number_words", "suffixes",
     "unit_forms", "units"
   ]);
   assert.deepEqual(Object.keys(standard.safety).sort(), ["example_email_domains", "restricted_markers"]);
   assert.match(standard.promptSha256, /^[0-9a-f]{64}$/);
   assert.match(standard.sha256, /^[0-9a-f]{64}$/);
   assert.equal(standard.sha256, standardHash(STANDARD_DIR));
-  assert.deepEqual(Object.keys(standard.types), ["note"]);
+  assert.deepEqual(Object.keys(standard.types), ["note", "tutorial"]);
 });
 
 test("the dimension anchors for 3 are spec section 8.6's, word for word", () => {
@@ -69,6 +70,44 @@ test("the Note has one reviewer, no dimension minimums, one star each and its li
     required: ["Summary", "Context", "Evidence", "Limitations", "References"],
     when: [{ applies_when: { compares_items: true }, required: ["Method", "Results"] }]
   });
+});
+
+test("the Tutorial has one reviewer, no dimension minimums, two author stars, one verifier star, its sections and no limits", () => {
+  assert.equal(tutorial.reviewers, 1);
+  assert.equal(tutorial.dimension_minimums, null);
+  assert.equal(tutorial.author_stars, 2);
+  assert.equal(tutorial.verifier_stars, 1);
+  assert.equal(tutorial.limits, undefined);
+  assert.deepEqual(tutorial.sections, {
+    required: ["Outcome", "Prerequisites", "Setup", "Steps", "Verify", "Troubleshooting", "Tested on", "Next steps"]
+  });
+});
+
+test("the Tutorial has 12 logical checks in 13 entries; only U10 is advisory", () => {
+  assert.equal(tutorial.checks.length, 13);
+  assert.deepEqual([...logical(tutorial.checks)], ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8", "U9", "U10", "U11", "U12"]);
+  const kinds = Object.fromEntries(tutorial.checks.map((c) => [c.id, c.kind]));
+  assert.deepEqual(kinds, {
+    U1: "reviewer", U2: "reviewer", U3: "script", U4: "script", U5: "reviewer", U6: "reviewer", U7: "reviewer", U8: "reviewer",
+    U9: "script", U10: "reviewer", "U11.s": "script", "U11.r": "reviewer", U12: "script"
+  });
+  for (const c of tutorial.checks) assert.equal(c.must_pass, c.id !== "U10", c.id);
+  for (const c of tutorial.checks) assert.equal(c.applies_when, undefined, c.id);
+});
+
+test("the Tutorial's check text is the spec's wording", () => {
+  const text = (id) => tutorial.checks.find((c) => c.id === id).text;
+  assert.equal(text("U1"), "The opening states the end result in one sentence and shows it");
+  assert.equal(text("U3"), "Every install command in the Setup section pins a version (`pip`, `uv pip`, `npm`, `pnpm`, `yarn` and `conda` forms), or names a lock file under `evidence/code/` that the setup installs from. Other installers are a reviewer matter under U2");
+  assert.equal(text("U4"), "In the Steps and Verify sections, every fenced block is either code in a named language or an output block tagged `output file=<path>`; each output block equals that file, which is an output of a successful run record");
+  assert.equal(text("U9"), "The Tested on section has `Work:`, `Environment:` and `Date:` lines; the date is not after today and within 6 months of it");
+  assert.equal(text("U10"), "Explanation is 3 sentences or fewer per step, with background linked out");
+  assert.equal(text("U11.s"), "No image's alt text names code, a terminal or a console");
+  assert.equal(text("U11.r"), "No code or terminal output appears only as an image");
+  assert.equal(text("U12"), "`evidence/code/` holds at least one non-empty source file, and one run record with exit code 0 and `environment_clean: true` lists every output file that U4 refers to");
+  for (const c of tutorial.checks) {
+    assert.doesNotMatch(c.text, /\((S|R|N\d+|\d\.\d|design choice|advisory[^)]*)\)|\[added/, `${c.id} keeps a spec annotation`);
+  }
 });
 
 test("check ids are well formed, unique across common and the type, and never both bare and suffixed", () => {
@@ -126,6 +165,7 @@ test("applicableChecks gives common plus the type's checks, with N5 only when it
   assert.ok(!applicableChecks(standard, { type: "note", compares_items: false }).some((c) => c.id === "N5"));
   assert.ok(applicableChecks(standard, { type: "note", compares_items: true }).some((c) => c.id === "N5"));
   assert.throws(() => applicableChecks(standard, { type: "paper" }), /paper/);
+  assert.equal(applicableChecks(standard, { type: "tutorial" }).length, 14 + 13);
 });
 
 test("one byte of the reviewer prompt changes promptSha256 and the standard hash", () => {
@@ -191,7 +231,7 @@ test("runValidation without standardDir throws ConfigError; with it, rules see c
   } finally {
     RULES.pop();
   }
-  assert.equal(seen[0].version.criteria_version, "2026.12.13");
+  assert.equal(seen[0].version.criteria_version, "2026.12.15");
   assert.equal(seen[0].sha256, standard.sha256);
 });
 
@@ -247,6 +287,16 @@ test("a unit form without {n}, or twice, or an empty list is a ConfigError namin
   USD: ${bad}
 `));
       assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes("numbers.yaml") && err.message.includes("unit_forms.USD"), bad);
+    });
+  }
+});
+
+test("an exempt_lines entry not written \"<section>: <label>\" is a ConfigError naming numbers.yaml", () => {
+  for (const bad of ['["Time"]', '["Outcome:"]', '[": Time"]', '["Outcome: Time: x"]']) {
+    withCopy((dir) => {
+      const file = join(dir, "numbers.yaml");
+      writeFileSync(file, readFileSync(file, "utf8").replace(/^exempt_lines:.*$/m, `exempt_lines: ${bad}`));
+      assert.throws(() => loadStandard(dir), (err) => err instanceof ConfigError && err.message.includes("numbers.yaml") && err.message.includes("exempt_lines"), bad);
     });
   }
 });

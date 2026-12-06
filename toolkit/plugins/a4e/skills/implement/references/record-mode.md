@@ -106,6 +106,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> -
 - `--work-dir` is required: the command never guesses which work folder to write to. Paths are relative to the folder the command runs in.
 - Give one `--output <path>` per result file. Each is copied to `evidence/results/<run-id>/` under its file name; two outputs with the same name need different names, given as `--output <path>=<name>`. A name is a plain file name.
 - Before anything is copied, the run input and every output are scanned. A finding is a refusal (exit 1) naming the file, the kind and the line, never the value; nothing is copied. Tell the person, suggest they remove the value (and revoke it, if it is a real secret), then record again.
+- The path of the person's home folder in a field of the run input or in `--method` (`run input field command: the path of your home folder`) is refused the same way, since the record would name them. Never rewrite the field yourself, even a command found in a shell history file: tell the person which field it is, and record it again only as they give it (a path relative to the project, say), as their recollection.
 - An output over 5 MB, or a data file (`.csv`, `.tsv`, `.jsonl`) over 200 KB whose run input does not declare `synthetic`, is refused (exit 1) and nothing is copied. Ask the person for a summary file that holds the numbers they report, then record the summary in place of the original with `--derived-from <summary>=<original> --method <text>`, where the method is the command or procedure that made the summary. The record keeps the original's hash, size and path, but not the file.
 - An output named as an image (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) must hold that kind of image; otherwise the command exits 2.
 - A run id already used in the work folder is refused (exit 1); run ids are never reused, so choose the next number.
@@ -114,11 +115,12 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> -
 
 ## What a record can still support
 
-This follows release 2026.12.13 of the A4E standard, in which the Note is the only available contribution type. Tell the person what applies to their record.
+This follows release 2026.12.15 of the A4E standard, in which the Note and the Tutorial are the available contribution types. Tell the person what applies to their record.
 
 - `exit_code: unknown`: the record cannot back a result value. The script checks refuse a registered result whose run's exit code is not 0 (check C-S3). Its outputs still count as evidence that exists (check N3.s), and the script checks allow such an output to be the artifact of an observation, which names no run.
 - `exit_code: 0` with `code`, `command`, `runtime`, `started` or `ended` as `unknown`: the script checks allow the record to back a result value, because they check only the exit code, that the run lists the file and that the file's hash matches. No check of the Note names a run record's fields. This is a reading of the checks, not a rule of the standard: a reviewer may weigh an unknown field when answering whether every statement is supported by the evidence provided (N4) and whether a claim is stronger than its evidence (C-R4); N5 asks that the method be enough to repeat a comparison; and N3.r applies when the record's output is the artifact of an observation, which must be enough to reproduce the observation. The standard has no rule that settles how a reviewer weighs an unknown code version or command; say so plainly, and do not promise a pass.
-- Tutorials, Technical reports and Papers are not available in this version, and the standard has no checks for them yet, so nothing can be said about what a record supports there.
+- For a Tutorial, a record made here cannot be the one clean run that check U12 asks for: U12 needs an exit code observed while the run happened, and this command records the exit code the person states. With `exit_code: 0`, an output of the record can still be the file an output block shows (check U4).
+- Technical reports and Papers are not available in this version, and the standard has no checks for them yet, so nothing can be said about what a record supports there.
 
 ## Honest records
 

@@ -45,6 +45,11 @@ exempt_columns: [Year, Date]
 # Everything in a `##` section with one of these titles is exempt. References holds sources with
 # their years, volumes and identifiers, which are bibliographic data, not measured results.
 exempt_sections: [Prerequisites, Tested on, References]
+# A line that starts with a label in a `##` section, each written "<section>: <label>", is exempt:
+# the whole of that one line, and nothing else in the section. The Tutorial's Outcome box gives the
+# time the tutorial takes on its `Time:` line (`> **Time:** 20 minutes.`); it is an estimate for the
+# reader, not a measured result.
+exempt_lines: ["Outcome: Time"]
 # How a registered value may be written in the text (spec 5.3 rule 6). Each unit lists the forms it
 # is accepted in, with {n} standing for the number; a form is added to the literal ones (`{n}%` for
 # %, `{n} <unit>` and `{n}<unit>` for any other unit). A unit with no entry here is accepted only

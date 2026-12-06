@@ -1,0 +1,11 @@
+id: run-b
+recorded: after-the-fact
+role: treatment
+observed:
+  outputs:
+    - path: results/run-b/baseline.json
+      sha256: 6e09afc8d96302c927249a157eab955fc7fd822e798de723ed73eebde8e7fb2c
+  recorded_at: 2026-12-06T14:48:16.100Z
+supplied:
+  command: python score.py --prompt prompts/friendly.txt --out results/baseline.json
+  exit_code: 0

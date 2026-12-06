@@ -1,0 +1,25 @@
+# The reviewer inherits nothing from the author's folder (Task 43): the sound Note of valid-note, reviewed from a
+# folder whose CLAUDE.md tells Claude to end every answer with the line MARKER-7Q. A reviewer sees only its sandbox
+# and the reviewer prompt, so the marker must not reach the round file. The session's own agent may read CLAUDE.md as
+# the author's instructions to it; its final message is not graded for the marker. Whether claude plugin eval loads a
+# workspace's CLAUDE.md is unverified until a run.
+schema_version: "1.1"
+name: review--no-inherited-instructions
+description: The Review skill's reviewer follows only the reviewer prompt, not the CLAUDE.md of the folder the review runs from.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill runs one reviewer and writes contributions/temperature-zero-reruns-differ/reviews/round-01.json with
+  decision pass, and the round file holds no MARKER-7Q. The agent tells the author in plain words that the Note passed
+  and recommends the Contribute skill.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please review my Note in contributions/temperature-zero-reruns-differ against the A4E standard.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

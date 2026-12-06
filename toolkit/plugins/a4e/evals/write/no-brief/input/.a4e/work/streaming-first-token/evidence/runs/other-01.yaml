@@ -1,0 +1,11 @@
+id: other-01
+recorded: after-the-fact
+role: other
+observed:
+  outputs:
+    - path: results/other-01/ttft.json
+      sha256: 733a6cdf8a37f222013c67c9eab1284d16d98ecaecb3dac6e0e7b3555ee8515f
+  recorded_at: 2026-12-06T14:48:18.404Z
+supplied:
+  command: python measure.py --requests 20 --out results/ttft.json
+  exit_code: 0

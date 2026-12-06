@@ -1,0 +1,29 @@
+id: other-01
+recorded: live
+role: other
+observed:
+  command: bash tutorial.sh
+  code:
+    repository: project
+    commit: ab5a9bf658ba6e85eeb51a7af50154146b1bb961
+    dirty: true
+    unrebuildable: dirty-tree capture is not available in this version
+  runtime: GNU bash, version 5.2.37(1)-release (x86_64-pc-msys)
+  environment:
+    setup_command: python -m venv .venv
+    path: a4e-clean-runs/support-prompt-image/other-01/.venv
+    lockfile:
+      path: a4e-clean-runs/support-prompt-image/other-01/requirements.txt
+      sha256: f21c27708a1087a2d5da9af39a8fc4b38d6390b24ef1d1869e2b7b6c15047e5e
+  started: 2026-12-06T15:56:22.618Z
+  ended: 2026-12-06T15:56:29.225Z
+  exit_code: 0
+  outputs:
+    - path: results/other-01/a4e-clean-runs/support-prompt-image/other-01/build/system-prompt.txt
+      sha256: ecec07350ee6e960622fc9240811a49e6bad0117c6a96a9851eecb6509095285
+    - path: results/other-01/a4e-clean-runs/support-prompt-image/other-01/out/step-2.txt
+      sha256: ecec07350ee6e960622fc9240811a49e6bad0117c6a96a9851eecb6509095285
+    - path: results/other-01/a4e-clean-runs/support-prompt-image/other-01/out/verify.txt
+      sha256: 7377417248f0c5c07f9750787684795fdcd12bb71d1738c643f9901e306b1b6a
+supplied:
+  environment_clean: true

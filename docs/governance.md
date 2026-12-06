@@ -4,7 +4,7 @@ This document holds the rules of the A4E platform: who may publish, what review 
 
 The framework is written in full now, even where this repository enforces a rule simply or not yet. Each rule says how it is enforced today. The document grows with each stage, as a rule moves from a person to a check.
 
-The first release is a pilot. In Stage 1 only the Note is available, and the founding group of editors is not yet complete. What an author meets in the pilot is summarised on one page in `docs/pilot-note.md`.
+The first releases are a pilot. Stage 1 made the Note available and Stage 2 the Tutorial, and the founding group of editors is not yet complete. What an author meets in the pilot is summarised on one page in `docs/pilot-note.md`.
 
 ## How to read this document
 
@@ -49,7 +49,7 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 |---|---|---|---|---|
 | Paper | Introduces something new, such as a method, framework or finding, or is a systematic survey whose synthesis is the contribution. | 3 | 6 | no |
 | Technical report | A non-trivial workflow or system built from existing tools, with measured results but no new method. | 2 | 4 | no |
-| Tutorial | How to use an existing tool, skill or plugin, tested on internal work, with reproducible steps. | 1 | 2 | no |
+| Tutorial | How to use an existing tool, skill or plugin, tested on internal work, with reproducible steps. | 1 | 2 | yes |
 | Note | A specific claim from experience: one observation, or a small comparison of a few items. | 1 | 1 | yes |
 
 - Each type's reviewer count and author stars are those in the table above [here: the type files of the standard and the governance test, Stage 1].
@@ -78,7 +78,7 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 - Past work is labelled as recorded after the fact, and unknown facts are written as unknown, never invented [here: the Implement skill, Stage 1].
 - Only allowed file types are published, and every submitted file is scanned [here: C-S8 and C-S7, Stage 1].
 
-Until Stage 2, only the Note is available. Until Stage 3, Technical reports are not available. Until Stage 4, Papers are not available.
+Until Stage 2, only the Note was available; Stage 2 made the Tutorial available too. Until Stage 3, Technical reports are not available. Until Stage 4, Papers are not available.
 
 ## The review system and what decides publication
 
@@ -117,7 +117,7 @@ Agreement between reviewers on the same model and prompt is not proof of correct
 
 ### The checks of the available types
 
-The standard in `toolkit/plugins/a4e/standard/` holds the exact wording of each check. These tables say what each one asks. Every check below is must-pass.
+The standard in `toolkit/plugins/a4e/standard/` holds the exact wording of each check. These tables say what each one asks. Every check below is must-pass, except U10, which is advisory: its fail does not block publication.
 
 | Check | Kind | What it asks |
 |---|---|---|
@@ -148,6 +148,22 @@ The standard in `toolkit/plugins/a4e/standard/` holds the exact wording of each 
 | N6 | reviewer | Every factual statement not from the author's own run carries a citation. |
 | N7 | script | The Note is within 1,200 words of prose. |
 | N8 | reviewer | Negative or null results are reported, not left out. |
+
+| Check | Kind | What it asks of a Tutorial |
+|---|---|---|
+| U1 | reviewer | The opening states the end result in one sentence and shows it. |
+| U2 | reviewer | All prerequisites, with versions, access and cost, come before step 1. |
+| U3 | script | Every install command in the Setup section pins a version, or installs from a lock file under `evidence/code/`. |
+| U4 | script | Every block in Steps and Verify is code in a named language, or an output block equal to a file a successful run wrote. |
+| U5 | reviewer | Each numbered step is one action, starting with an imperative verb. |
+| U6 | reviewer | Every step that produces output shows the expected output as text. |
+| U7 | reviewer | The steps follow one path, with no alternatives in the main flow. |
+| U8 | reviewer | A verification step gives a pass condition. |
+| U9 | script | The Tested on section has Work, Environment and Date lines, dated within 6 months and not after today. |
+| U10 | reviewer | Explanation is 3 sentences or fewer per step, with background linked out. Advisory. |
+| U11.s | script | No image's alt text names code, a terminal or a console. |
+| U11.r | reviewer | No code or terminal output appears only as an image. |
+| U12 | script | `evidence/code/` holds a non-empty source file, and one clean run with exit code 0 lists every output U4 shows. |
 
 ## Rounds
 
@@ -385,16 +401,17 @@ C-S4 does not count the following. Each name is the exemption's name in the chec
 | `citation-number` | A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]. |
 | `column` | A cell in a table column headed by a name in `exempt_columns`: Year, Date. |
 | `section` | Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References. |
+| `labelled-line` | Each line that starts with a label named in `exempt_lines` for its `##` section, after the label: the Time: line of a Tutorial's Outcome box. |
 | `code` | Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521. |
 | `quotation` | A number inside quotation marks, or in a block quote, that carries the marker of a citation claim. |
 
 ### What has not been run or observed
 
-As of 2026-12-03, no skill has been run by a model under evaluation.
+As of 2026-12-07, only the Read skill has been run by a model under evaluation. It ran twice on 2026-12-06, and neither run passed every case (`toolkit/plugins/a4e/evals/attempts.csv`).
 
-The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. The evaluation runs for Review, Read, Implement, Write and Contribute are owed, and need Linux, macOS or WSL. The final Stage 1 release shipped without them.
+The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. Under Linux or WSL its sandbox mounts the workspace read-only, so the cases of Review, Implement, Write and Contribute cannot let `a4e` write (owner decision 21). The final Stage 1 release shipped without these evaluations. The final Stage 2 release, `2026.12.15`, shipped with skill evaluations owed (decision 21).
 
-Until they run, how the skills behave when a model follows them is checked only by reading and by tests on their text and commands. Whether the reviewer's sandbox isolation holds in practice is therefore not observed.
+Until the owed evaluations pass, how the skills behave is checked by reading, by tests on their text and commands, and by Read's two runs. Whether the reviewer's sandbox isolation holds in practice is therefore not observed.
 
 ### Other limits found while building
 
@@ -403,5 +420,9 @@ The Evaluator inside the Write skill is an aid for the author, not a publication
 The safety scan does not flag a key glued to the letters before it.
 
 The code version of a recorded run is inferred from the git history, or written as unknown. A version the person states is recorded as supplied. Neither is observed.
+
+A Tutorial's clean run is made in a fresh, uncommitted copy of the files published under `evidence/code/`, so its record says `dirty: true`. The copy is made byte for byte. The record holds the hashes of the lock file and the outputs, but not of the files the script ran. Nothing in the record itself proves that the published code is what ran. A later version records those hashes with the dirty-tree capture.
+
+The run command refuses the path of the author's home folder in the command, the setup command, the run input and the outputs. Record mode refuses it in the run input. It finds the path written with "/" or "\" (also doubled, as JSON writes it), and in the Git Bash, Cygwin and WSL forms. It does not find a Windows short name (`C:\Users\ADALOV~1`) or a path split across lines or encoded another way. Nor does it read the content of an output recorded after the fact.
 
 Reference checking has not yet been tried against the live registries.

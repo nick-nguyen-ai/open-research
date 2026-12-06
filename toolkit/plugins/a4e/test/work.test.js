@@ -1,4 +1,5 @@
 // The work folder (.a4e/work/<id>/) and its manifest a4e.yaml (spec M39). Everything is built in temp folders.
+import { FAKE_KEY_ID } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -88,13 +89,13 @@ test("a second initWork with the same id is refused and leaves the first manifes
   }
 });
 
-test("initWork with type tutorial before Stage 2 is refused with the unavailable-type message and creates nothing", () => {
+test("initWork with a type the standard does not have is refused with the unavailable-type message and creates nothing", () => {
   const root = temp();
   try {
-    assert.throws(() => initWork({ projectDir: root, id: "guide", type: "tutorial", standard }), (err) => {
+    assert.throws(() => initWork({ projectDir: root, id: "guide", type: "technical-report", standard }), (err) => {
       assert.ok(err instanceof UnavailableTypeError);
-      assert.equal(err.message, unavailableTypeMessage(standard, "tutorial"));
-      assert.match(err.message, /Available type: Note\.$/);
+      assert.equal(err.message, unavailableTypeMessage(standard, "technical-report"));
+      assert.match(err.message, /Available types: Note, Tutorial\.$/);
       return true;
     });
     assert.ok(!existsSync(join(root, ".a4e")));
@@ -106,9 +107,9 @@ test("initWork with type tutorial before Stage 2 is refused with the unavailable
 test("the available types come from the standard passed in, not from a fixed list", () => {
   const root = temp();
   try {
-    const withTutorials = { ...standard, types: { ...standard.types, tutorial: standard.types.note } };
-    const dir = initWork({ projectDir: root, id: "guide", type: "tutorial", standard: withTutorials });
-    assert.equal(readWork(dir).type, "tutorial");
+    const withReports = { ...standard, types: { ...standard.types, "technical-report": standard.types.note } };
+    const dir = initWork({ projectDir: root, id: "guide", type: "technical-report", standard: withReports });
+    assert.equal(readWork(dir).type, "technical-report");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -192,7 +193,7 @@ test("a contribution id that is a Windows device name is refused; an existing id
     }
     initWork({ projectDir: root, id: "a", type: "note", standard });
     assert.throws(() => initWork({ projectDir: root, id: "a", type: "note", standard }), (err) => err instanceof WorkError && err.refusal === true);
-    assert.throws(() => initWork({ projectDir: root, id: "b", type: "tutorial", standard }), (err) => err instanceof UnavailableTypeError && err.refusal === true);
+    assert.throws(() => initWork({ projectDir: root, id: "b", type: "technical-report", standard }), (err) => err instanceof UnavailableTypeError && err.refusal === true);
     assert.throws(() => initWork({ projectDir: root, id: "Bad", type: "note", standard }), (err) => err instanceof WorkError && !err.refusal);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -221,7 +222,7 @@ test("the walk up for .git stops at the ceiling given, and a .git file (a worktr
 
 test("a contribution id or paper kind the safety scan flags is refused by kind before anything is created", () => {
   const root = temp();
-  const keyId = ["sk", "ant", "api03", "zq7lm2vx9tpr4wyb8nck1hgd5fsj3aue6oixt0bn"].join("-");
+  const keyId = FAKE_KEY_ID;
   const slack = ["xoxb", "1234567890", "abcdefghijkl"].join("-");
   try {
     for (const id of [keyId, slack]) {

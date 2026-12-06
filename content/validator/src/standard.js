@@ -22,7 +22,7 @@ const REQUIRED_FILES = [
 ];
 const DIMENSIONS = ["soundness", "evidence", "clarity", "usefulness"];
 const NUMBER_LISTS = [
-  "units", "count_nouns", "multiplier_words", "comparison_words", "currency_symbols", "labels", "names", "suffixes", "months", "exempt_columns", "exempt_sections"
+  "units", "count_nouns", "multiplier_words", "comparison_words", "currency_symbols", "labels", "names", "suffixes", "months", "exempt_columns", "exempt_sections", "exempt_lines"
 ];
 const SAFETY_LISTS = ["restricted_markers", "example_email_domains"];
 const VERSION = /^\d{4}\.\d{1,2}\.\d+$/;
@@ -109,6 +109,10 @@ function readNumbers(path) {
   const names = NUMBER_LISTS;
   ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}, unit_forms and number_words`);
   for (const name of names) ensure(isTextList(lists[name]), path, `${name} must be a list of non-empty strings`);
+  for (const entry of lists.exempt_lines) {
+    const parts = entry.split(":");
+    ensure(parts.length === 2 && parts.every((part) => part.trim() !== ""), path, `exempt_lines: "${entry}" must be written "<section>: <label>"`);
+  }
   return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms, number_words: words };
 }
 
@@ -229,9 +233,9 @@ const name = (type, plural) => (Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[typ
 
 // The one message every skill and the script checks give for a type the standard does not have
 // (spec 6.1, "Available types"), for example "Technical reports are not available in version
-// 2026.12.13 of the A4E standard. Available type: Note." A known type is named in the plural; any
-// other name is quoted as given ("The type "nosuch" is not available ..."). The list says
-// "Available type" for one and "Available types" for several.
+// 2026.12.15 of the A4E standard. Available types: Note, Tutorial." A known type is named in the
+// plural; any other name is quoted as given ("The type "nosuch" is not available ..."). The list
+// says "Available type" for one and "Available types" for several.
 export function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => (order.includes(t) ? order.indexOf(t) : order.length);

@@ -64,7 +64,7 @@ Every version in the frontmatter's `tools` is a fact a reviewer checks against t
 A run record's `code` says which version of the code produced its outputs, as Implement recorded it.
 
 - A commit in a run record is never observed: Implement inferred it from the history or took it from the person. Wherever the draft names it, say which: "inferred from the history" when Implement reported it so, otherwise "as the author recorded it".
-- When it is `unknown`, or `command` is `unknown`, or `dirty` is `true`, never name a commit or "the current version" for the result. Say in the Limitations that the code version that produced the result is not recorded (or included changes that were not committed).
+- When it is `unknown`, or `command` is `unknown`, or `dirty` is `true`, never name a commit or "the current version" for the result. Say in the Limitations that the code version that produced the result is not recorded (or included changes that were not committed). A Tutorial's Tested on `Work:` line is the one exception: `references/tutorial.md` says how it names the commit of a clean run.
 - When Implement reported the result's code as older than the current code, never attribute the result to the current code.
 - A run that only fetched or copied a file used none of the person's code, so its `code` is `unknown` with nothing lost. Say that in the Limitations rather than "the code version is not recorded", and let the fetch command's commit or tag, "as the author recorded it", pin what was fetched.
 

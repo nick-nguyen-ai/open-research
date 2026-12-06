@@ -62,9 +62,10 @@ test("rules receive ctx with the documented defaults", () => {
     RULES.pop();
   }
   const ctx = seen[0];
-  assert.equal(ctx.standard.version.criteria_version, "2026.12.13");
+  assert.equal(ctx.standard.version.criteria_version, "2026.12.15");
   assert.equal(ctx.standard.dir, resolve(standardDir));
   assert.equal(ctx.scope, null);
+  assert.equal(ctx.contributionDir, null);
   assert.equal(ctx.today, "2026-01-02");
   assert.equal(ctx.baseContent, null);
   assert.equal(ctx.governance, null);
@@ -108,6 +109,15 @@ test("contributionDir validates just that folder, wherever it is", () => {
     cpSync(join(validRoot, "contributions", "prompt-cache-evals"), folder, { recursive: true });
     assert.deepEqual(runValidation(null, { contributionDir: folder, standardDir }), []);
     assert.deepEqual(runValidation(brokenRoot, { contributionDir: folder, standardDir }), []);
+    // Rules see the folder, so a check that runs only on what is being changed (U9) knows this is one.
+    const seen = [];
+    RULES.push({ CHECKS: [], check: (content, ctx) => (seen.push(ctx.contributionDir), []) });
+    try {
+      runValidation(null, { contributionDir: folder, standardDir });
+    } finally {
+      RULES.pop();
+    }
+    assert.deepEqual(seen, [folder]);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

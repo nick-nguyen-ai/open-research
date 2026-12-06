@@ -1,0 +1,11 @@
+id: baseline-01
+recorded: after-the-fact
+role: baseline
+observed:
+  outputs:
+    - path: results/baseline-01/small-chunks.json
+      sha256: d12b5f986f04ff2cd2c9a20c4b74974c3f1ebeca73716a220bb50d34ab310456
+  recorded_at: 2026-12-06T14:48:17.412Z
+supplied:
+  command: python evaluate.py --config configs/small-chunks.yaml --out results/small-chunks.json
+  exit_code: 0

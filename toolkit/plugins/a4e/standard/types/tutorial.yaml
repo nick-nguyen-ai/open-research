@@ -1,0 +1,62 @@
+# The Tutorial (spec 8.5): a title naming a verb and its outcome, an outcome box, prerequisites, one setup
+# block, numbered steps with their expected output, a verify step, troubleshooting, a Tested on record and
+# next steps. One reviewer; dimension scores are published but do not block. U10 is advisory.
+reviewers: 1
+sections:
+  required: [Outcome, Prerequisites, Setup, Steps, Verify, Troubleshooting, Tested on, Next steps]
+dimension_minimums: null
+author_stars: 2
+verifier_stars: 1
+checks:
+  - id: U1
+    kind: reviewer
+    text: "The opening states the end result in one sentence and shows it"
+    must_pass: true
+  - id: U2
+    kind: reviewer
+    text: "All prerequisites, including versions, access and cost, come before step 1"
+    must_pass: true
+  - id: U3
+    kind: script
+    text: "Every install command in the Setup section pins a version (`pip`, `uv pip`, `npm`, `pnpm`, `yarn` and `conda` forms), or names a lock file under `evidence/code/` that the setup installs from. Other installers are a reviewer matter under U2"
+    must_pass: true
+  - id: U4
+    kind: script
+    text: "In the Steps and Verify sections, every fenced block is either code in a named language or an output block tagged `output file=<path>`; each output block equals that file, which is an output of a successful run record"
+    must_pass: true
+  - id: U5
+    kind: reviewer
+    text: "Each numbered step is one action, starting with an imperative verb"
+    must_pass: true
+  - id: U6
+    kind: reviewer
+    text: "Every step that produces output shows the expected output as text"
+    must_pass: true
+  - id: U7
+    kind: reviewer
+    text: "The steps follow one path, with no alternatives in the main flow"
+    must_pass: true
+  - id: U8
+    kind: reviewer
+    text: "There is a verification step with a pass condition"
+    must_pass: true
+  - id: U9
+    kind: script
+    text: "The Tested on section has `Work:`, `Environment:` and `Date:` lines; the date is not after today and within 6 months of it"
+    must_pass: true
+  - id: U10
+    kind: reviewer
+    text: "Explanation is 3 sentences or fewer per step, with background linked out"
+    must_pass: false
+  - id: U11.s
+    kind: script
+    text: "No image's alt text names code, a terminal or a console"
+    must_pass: true
+  - id: U11.r
+    kind: reviewer
+    text: "No code or terminal output appears only as an image"
+    must_pass: true
+  - id: U12
+    kind: script
+    text: "`evidence/code/` holds at least one non-empty source file, and one run record with exit code 0 and `environment_clean: true` lists every output file that U4 refers to"
+    must_pass: true

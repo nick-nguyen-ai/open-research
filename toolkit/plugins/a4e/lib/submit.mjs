@@ -17,7 +17,8 @@
 //   submodule.recurse setting cannot reach a submodule's address); the id is not on origin/main and no branch
 //   contribute/<id> exists here or on the origin; git switch -c contribute/<id> origin/main; copy the submission inventory into
 //   content/contributions/<id>/; the script checks on the copy and its fingerprint against the work folder's;
-//   git add, git commit -m "contribute: <id>"; origin's addresses read again on the new branch (an includeIf onbranch
+//   git add --force (an ignore rule in the clone never leaves a contribution file out), and the staged files compared
+//   with the files copied (any difference refuses, nothing committed); git commit -m "contribute: <id>"; origin's addresses read again on the new branch (an includeIf onbranch
 //   setting could change them) and still the same; git push --no-follow-tags --no-recurse-submodules origin
 //   refs/heads/contribute/<id>:refs/heads/contribute/<id> (one explicit refspec, so a push refmap, push.followTags or
 //   a submodule setting in the clone's config cannot move main, push a tag or push anything else); gh pr create
@@ -42,7 +43,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultExec, deploymentOrLoaded, ghCommand, isRepoName, loadChecks, loadPluginStandard } from "./config.mjs";
-import { guardedGit, isOwnershipRefusal } from "./git.mjs";
+import { guardedGit, isOwnershipRefusal, quoteName } from "./git.mjs";
 import { isHostName } from "./refs.mjs";
 import { readWork, updateWork } from "./work.mjs";
 
@@ -70,6 +71,11 @@ export const noPushAccess = (repo) => `you need write access to ${repo}; forks a
 export const prRecorded = (url) => `this work folder already has a pull request (${url}); updating it arrives in a later release`;
 // No address is printed: a URL may carry a token.
 export const originElsewhere = (repo) => `the platform clone's origin does not fetch from and push to ${repo}; point it there in the platform clone (git remote -v shows where it goes now), then submit again`;
+// The files git staged differ from the files copied (git left some out, or staged others): nothing is committed.
+export const stagedMismatch = (missing, extra) => `not committed: git staged ${[
+  ...(missing.length ? [`without ${missing.map(quoteName).join(", ")}`] : []),
+  ...(extra.length ? [`${extra.map(quoteName).join(", ")}, which the work folder does not hold`] : [])
+].join(" and ")}, so the pull request would not hold the contribution as it was checked; check the platform clone's git configuration (an ignore rule or a sparse checkout can do this), then submit again`;
 export const idMismatch = (manifestId, indexId) => `a4e.yaml names the contribution ${manifestId} but index.md has the id ${indexId}; make them the same (the id in index.md is the one published), then submit again`;
 
 // A POSIX shell word for `value`: single-quoted, with each ' written as '\''.
@@ -204,7 +210,8 @@ export async function planCreate({ workDir, platformDir, handle = null, exec = d
       `git switch -c ${branch} origin/main`,
       `copy ${work.files.length} file${work.files.length === 1 ? "" : "s"} into ${dest}/`,
       `run the checks on ${dest} and compare its fingerprint with the work folder's`,
-      `git add ${dest}`,
+      `git add --force ${dest}`,
+      `compare the staged files with the ${work.files.length} copied`,
       `git commit -m "contribute: ${work.id}"`,
       `git push --no-follow-tags --no-recurse-submodules origin refs/heads/${branch}:refs/heads/${branch}`,
       `gh pr create --base main --head ${shellWord(branch)} --title ${shellWord(work.frontmatter.title)} --body-file <tmp>${repo ? ` --repo ${shellWord(`${host}/${repo}`)}` : ""}`
@@ -362,7 +369,18 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
     if (findings.length) throw new Error(`the checks found ${findings.length} problem${findings.length === 1 ? "" : "s"} in the copy; run check on the work folder, fix what it reports and submit again`);
     if (checks.fingerprint(destDir) !== checks.fingerprint(work)) throw new Error("the copy's fingerprint differs from the work folder's; make sure nothing is editing the work folder, then submit again");
     state.staged = true;
-    await step("git add failed", () => git(["-c", "core.autocrlf=false", "add", "--", dest]));
+    // --force: a file the clone's ignore rules match (an unanchored dist/ or *.log in the platform's .gitignore, a
+    // rule in .git/info/exclude or the person's own excludes file) is part of the contribution all the same. Without
+    // it git would leave the file out silently, and CI would fail the pull request on a fingerprint that no longer
+    // matches. The staged list is then compared with the files copied, so nothing is committed that differs.
+    await step("git add failed", () => git(["-c", "core.autocrlf=false", "add", "--force", "--", dest]));
+    const staged = (await step("listing the staged files", () => git(["ls-files", "-z", "--cached", "--", dest])))
+      .split("\0").filter(Boolean).map((p) => p.slice(dest.length + 1));
+    const missing = plan.files.filter((f) => !staged.includes(f));
+    const extra = staged.filter((f) => !plan.files.includes(f));
+    if (missing.length || extra.length) {
+      throw new SubmitRefusal(stagedMismatch(missing, extra));
+    }
     await step("git commit failed", () => git(["commit", "--no-verify", "-q", "-m", `contribute: ${id}`]));
     state.committed = true;
     commit = (await step("reading the new commit", () => git(["rev-parse", "HEAD"]))).trim();

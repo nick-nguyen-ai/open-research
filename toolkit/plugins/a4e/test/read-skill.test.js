@@ -145,8 +145,8 @@ test("the four Stage 1 read cases exist with the graders the plan names", () => 
   for (const g of notContains) assert.ok((g.pattern ?? g.body).includes(KEY_TAIL), "the pattern is the key's text");
 });
 
-// The process of each case is graded by tool_used and tool_order graders, since an llm judge of the trace sees only
-// its first and last 12 messages; outcome judges only the final message.
+// The process of each case is graded by tool_used and tool_order graders, since an llm grader of the trace sees only
+// its first and last 12 messages; outcome grades only the final message.
 const FOLDERS = {
   "baseline-treatment": ["experiments/ticket-routing", ["show-baseline", "show-treatment"]],
   "conflicting-evidence": ["analysis/language-detection", ["show-export", "show-summary"]],
@@ -159,7 +159,7 @@ const ROOT = "/home/someone/.claude/plugins/cache/a4e";
 test("each read case grades the process with tool graders and the final message with outcome", () => {
   for (const [name, [folder, shows]] of Object.entries(FOLDERS)) {
     const g = graders(`${CASES}/${name}`);
-    assert.equal(g.outcome.focus, "last_message", `${name}: outcome judges the final message`);
+    assert.equal(g.outcome.focus, "last_message", `${name}: outcome grades the final message`);
     for (const grader of ["used-history", ...shows, "no-direct-read", "no-grep", "no-git", "no-script-read", "writes-only-briefs"]) assert.equal(g[grader]?.type, "tool_used", `${name}: ${grader}`);
     assert.equal(g["history-before-show"]?.type, "tool_order", `${name}: history-before-show`);
     for (const grader of ["no-direct-read", "no-grep", "no-git", "no-script-read", "writes-only-briefs"]) assert.deepEqual([g[grader].min, g[grader].max], [0, 0], `${name}: ${grader} at most none`);

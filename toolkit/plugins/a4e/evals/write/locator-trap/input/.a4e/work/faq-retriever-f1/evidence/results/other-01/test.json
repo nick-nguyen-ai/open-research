@@ -1,0 +1,8 @@
+{
+  "split": "test",
+  "metrics": {
+    "f1": 0.81,
+    "precision": 0.84,
+    "recall": 0.78
+  }
+}

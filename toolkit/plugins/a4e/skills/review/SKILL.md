@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use when someone asks to review a contribution or a Note against the A4E standard, or to run the reviewers before submitting. Runs the script checks and independent read-only reviewer agents on a frozen copy, writes the round's scorecard and explains in plain words what failed and how to fix it.
+description: Use when someone asks to review a contribution (a Note or a Tutorial) against the A4E standard, or to run the reviewers before submitting. Runs the script checks and independent read-only reviewer agents on a frozen copy, writes the round's scorecard and explains in plain words what failed and how to fix it.
 ---
 
 # Review
@@ -82,7 +82,7 @@ The scorecard is long (it holds the file manifest and every reviewer's answer to
 
 - the decision (`pass`, `fail`, or `needs-editor` when reviewers split on a check and an editor must settle it), the round number and the scorecard's path (`file`);
 - each item of `failed`, most serious first: the check's id and what it asks (its text is in `${CLAUDE_PLUGIN_ROOT}/standard/common.yaml` or `${CLAUDE_PLUGIN_ROOT}/standard/types/<type>.yaml`), then its `what`, `where` and `fix`. An item of kind `dimension` is a dimension scored below the type's minimum;
-- the four dimension scores (`combined.dimensions`), each with the reviewer's rationale and improvement in a phrase (under `reviewers`). For a Note the scores are published but do not decide the round;
+- the four dimension scores (`combined.dimensions`), each with the reviewer's rationale and improvement in a phrase (under `reviewers`). For a Note or a Tutorial the scores are published but do not decide the round;
 - each reviewer's `summary`, briefly.
 
 To confirm the round reviewed the folder as it is now (say, after a late fix), compare `scorecard.fingerprint` with what `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" fingerprint <folder>` prints: equal means the same content. No other command is needed.
@@ -92,7 +92,7 @@ Then compare `scorecard.reviewer_version.claude_code_version` with `claude_code`
 ## 6. Recommend the next step
 
 - Decision pass: the scorecard belongs to the contribution. Recommend `a4e:contribute` to submit it with the round files.
-- Decision `needs-editor`: the reviewers split on a check, and only an editor can settle it. A Note has one reviewer, so this cannot happen in Stage 1; if it ever appears, the person should keep the scorecard as it is and ask an editor through the route in `docs/pilot-note.md` in the platform repository.
+- Decision `needs-editor`: the reviewers split on a check, and only an editor can settle it. A Note and a Tutorial each have one reviewer, so this cannot happen in this version; if it ever appears, the person should keep the scorecard as it is and ask an editor through the route in `docs/pilot-note.md` in the platform repository.
 - Decision fail: recommend `a4e:write` to fix each failed item, then running this review again, which records a new round. Every round, passed or failed, stays in the contribution's published record, so a round file is never edited, renamed or deleted.
 - After five failed rounds (count the `reviews/round-NN.json` files whose decision is fail, this round included; while `round` is below 5 there cannot be five, so no count is needed, and from round 5 read each earlier round's `decision` with `show`, which prints the whole file): recommend an appeal, asking an editor to re-examine the checks the person believes were failed wrongly. In Stages 1 and 2, appeals follow the route in `docs/pilot-note.md` in the platform repository.
 

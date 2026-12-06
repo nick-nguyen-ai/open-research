@@ -5,6 +5,7 @@ import claims from "../../schemas/claims.schema.json" with { type: "json" };
 import contribution from "../../schemas/contribution.schema.json" with { type: "json" };
 import references from "../../schemas/references.schema.json" with { type: "json" };
 import reviewType from "../../schemas/review-type.schema.json" with { type: "json" };
+import runInput from "../../schemas/run-input.schema.json" with { type: "json" };
 import runRecord from "../../schemas/run-record.schema.json" with { type: "json" };
 import scorecard from "../../schemas/scorecard.schema.json" with { type: "json" };
 import session from "../../schemas/session.schema.json" with { type: "json" };
@@ -17,6 +18,7 @@ const SCHEMAS = {
   contribution,
   references,
   "review-type": reviewType,
+  "run-input": runInput,
   "run-record": runRecord,
   scorecard,
   session,

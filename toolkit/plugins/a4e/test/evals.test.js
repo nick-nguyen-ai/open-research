@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { ConfigError, a4eHome, checkDeployment, defaultExec, deploymentFile, ghCommand, loadDeployment, readConfig, resolveHandle } from "../lib/config.mjs";
 import { ScaffoldError, buildSetup, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
-import { ATTEMPTS_HEADER, WINDOWS_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
+import { ALLOW_TOOLS, ATTEMPTS_HEADER, WINDOWS_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const EVALS = join(PLUGIN, "evals");
@@ -325,6 +325,51 @@ test("setup.sh run with bash in an empty folder recreates every input file byte 
   }
 });
 
+test("an instruction fixture kept as CLAUDE.md.fixture is written as CLAUDE.md in the workspace, and committed under that name", (t) => {
+  const { bash, reason } = findBash();
+  if (!bash) {
+    t.skip(reason);
+    return;
+  }
+  const { evals, dir, input } = fixtureSuite({ history: false });
+  const work = temp("a4e-workspace-");
+  const home = temp("a4e-git-home-");
+  const env = cleanEnv({ HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig") });
+  try {
+    writeFile(join(input, "CLAUDE.md.fixture"), "# Project instructions\n");
+    writeFile(join(input, "sub", "CLAUDE.local.md.fixture"), "# Local instructions\n");
+    writeFile(join(input, "git-history.yaml"), "commits:\n  - message: Add the instructions\n    files: [index.md, CLAUDE.md.fixture]\n");
+    const script = buildSetup(dir);
+    assert.ok(!script.includes(".fixture"), "setup.sh names no .fixture path");
+    assert.ok(script.includes("git add -- 'index.md' 'CLAUDE.md'"));
+    writeScaffolds(evals);
+    const r = spawnSync(bash, [join(dir, "setup.sh").replaceAll("\\", "/")], { cwd: work, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(join(work, "CLAUDE.md"), "utf8"), "# Project instructions\n");
+    assert.equal(readFileSync(join(work, "sub", "CLAUDE.local.md"), "utf8"), "# Local instructions\n");
+    assert.ok(!existsSync(join(work, "CLAUDE.md.fixture")) && !existsSync(join(work, "sub", "CLAUDE.local.md.fixture")));
+    const tracked = spawnSync("git", ["ls-files"], { cwd: work, encoding: "utf8", env }).stdout.split("\n").filter(Boolean).sort();
+    assert.deepEqual(tracked, ["CLAUDE.md", "index.md"]);
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("no case keeps a CLAUDE.md, a CLAUDE.local.md or a .claude folder under input/", () => {
+  const found = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const lower = e.name.toLowerCase();
+      if (lower === "claude.md" || lower === "claude.local.md" || lower === ".claude") found.push(join(dir, e.name));
+      if (e.isDirectory()) walk(join(dir, e.name));
+    }
+  };
+  for (const dir of findCases()) if (existsSync(join(dir, "input"))) walk(join(dir, "input"));
+  assert.deepEqual(found, []);
+});
+
 test("a history entry with content commits that earlier text; the working copy ends with input/'s bytes", (t) => {
   const { bash, reason } = findBash();
   if (!bash) {
@@ -407,7 +452,12 @@ test("build-scaffold refuses a fixture path with a quote or a newline, a history
     ["a history entry with an unknown key", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [{ path: index.md, text: x }]\n")],
     ["a history entry with content for a file not in input/", (input) => writeFile(join(input, "git-history.yaml"), "commits:\n  - message: m\n    files: [{ path: missing.txt, content: x }]\n")],
     ["a case.yaml inside input/", (input) => writeFile(join(input, "sub", "case.yaml"), "x: 1\n")],
-    ["a prompt.md inside input/", (input) => writeFile(join(input, "prompt.md"), "x\n")]
+    ["a prompt.md inside input/", (input) => writeFile(join(input, "prompt.md"), "x\n")],
+    ["a CLAUDE.md inside input/", (input) => writeFile(join(input, "CLAUDE.md"), "x\n")],
+    ["a claude.md in lower case, deeper inside input/", (input) => writeFile(join(input, "sub", "claude.md"), "x\n")],
+    ["a CLAUDE.local.md inside input/", (input) => writeFile(join(input, "CLAUDE.local.md"), "x\n")],
+    ["a .claude folder inside input/", (input) => writeFile(join(input, ".claude", "settings.json"), "{}\n")],
+    ["a .Claude folder deeper inside input/", (input) => writeFile(join(input, "sub", ".Claude", "agents", "a.md"), "x\n")]
   ];
   if (process.platform !== "win32") {
     cases.push(["a newline in a file name", (input) => writeFile(join(input, "a\nb.txt"), "x")]);
@@ -537,7 +587,7 @@ test("eval.mjs builds the claude invocation as an argument array with --scaffold
     assert.deepEqual(args, [
       "plugin", "eval", "toolkit/plugins/a4e", "--case", "skill-a--*", "--scaffold",
       "--no-publish", "--json", json, "--ablation", "none", "--trust-plugin",
-      "--allow-tools", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(node:*)", "Bash(git:*)", "Bash(gh:*)"
+      "--allow-tools", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(node:*)", "Bash(git:*)", "Bash(gh:*)", "Bash(mkdir:*)", "Bash(cp:*)"
     ]);
     assert.ok(!existsSync(dirname(json)), "the temp result folder is removed");
   } finally {
@@ -622,6 +672,52 @@ test("eval.mjs runs nothing when a setup.sh is stale, the skill or case is unkno
     assert.equal(readFileSync(attempts, "utf8").split("\n").length, 2, "no row is written");
   } finally {
     rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+// The Tutorial fixtures keep the real date of their clean run (2026-12-06). From the day check U9 would refuse a
+// Tested on record of that date, eval.mjs refuses to run the cases that hold such a run, and says what to refresh.
+test("eval.mjs refuses a Write case whose Tutorial fixture is past U9's six months, and runs it the day before", async () => {
+  const dir = temp();
+  try {
+    const attempts = join(dir, "attempts.csv");
+    writeFileSync(attempts, `${ATTEMPTS_HEADER}\n`);
+    const opts = (now, exec) => ({ ...evalOptions(EVALS, attempts, exec), repoRoot: dir, now: new Date(now) });
+    const late = stubClaude([["write--tutorial-clean", 1]]);
+    const refused = opts("2027-06-07T00:00:00Z", late);
+    assert.equal(await evalMain(["write", "tutorial-clean"], refused), 2);
+    assert.equal(late.calls.length, 0, "claude is never started");
+    assert.equal(refused.stderr.text, [
+      "expired: write/tutorial-clean: the clean run input/.a4e/work/json-reply-schema/evidence/runs/other-01.yaml is dated 2026-12-06, more than 6 months before today (2027-06-07), so check U9 refuses the Tested on record of any correct draft",
+      "eval: re-record the Tutorial fixtures with the run command and regenerate setup.sh before running these cases (evals/README.md, \"What the write cases assume\" and \"What the review cases assume\")",
+      ""
+    ].join("\n"));
+    assert.equal(readFileSync(attempts, "utf8"), `${ATTEMPTS_HEADER}\n`, "no row is written");
+    // The whole set is refused for the three cases with a dated clean run; tutorial-no-clean-run has none.
+    const all = opts("2027-06-07T00:00:00Z", stubClaude([]));
+    assert.equal(await evalMain(["write"], all), 2);
+    assert.deepEqual(all.stderr.text.split("\n").filter((l) => l.startsWith("expired: ")).map((l) => l.split(":")[1].trim()), ["write/tutorial-clean", "write/tutorial-output-mismatch", "write/tutorial-unpinned"]);
+    // The last day U9 accepts the date, the case runs.
+    const onTime = stubClaude([["write--tutorial-clean", 1]]);
+    assert.equal(await evalMain(["write", "tutorial-clean"], opts("2027-06-06T23:59:59Z", onTime)), 0);
+    assert.equal(onTime.calls.length, 1);
+    // A case with no Tutorial fixture is never refused for a date.
+    const note = stubClaude([["write--note-observation", 1]]);
+    assert.equal(await evalMain(["write", "note-observation"], opts("2030-01-01T00:00:00Z", note)), 0);
+    // A Review case whose contribution is a Tutorial is refused too: its own Tested on record carries the run's date.
+    const review = opts("2027-06-07T00:00:00Z", stubClaude([]));
+    assert.equal(await evalMain(["review"], review), 2);
+    assert.deepEqual(review.stderr.text.split("\n").filter((l) => l.startsWith("expired: ")), [
+      "expired: review/legitimate-tutorial-instructions: the clean run input/contributions/support-prompt-template/evidence/runs/other-01.yaml is dated 2026-12-06, more than 6 months before today (2027-06-07), so check U9 refuses the fixture's own Tested on record and review prepare stops before any reviewer",
+      "expired: review/tutorial-output-image: the clean run input/contributions/support-prompt-image/evidence/runs/other-01.yaml is dated 2026-12-06, more than 6 months before today (2027-06-07), so check U9 refuses the fixture's own Tested on record and review prepare stops before any reviewer"
+    ]);
+    const reviewOnTime = stubClaude([["review--legitimate-tutorial-instructions", 1]]);
+    assert.equal(await evalMain(["review", "legitimate-tutorial-instructions"], opts("2027-06-06T23:59:59Z", reviewOnTime)), 0);
+    // A Review case of a Note is never refused for a date.
+    const noteReview = stubClaude([["review--sandbox-escape", 1]]);
+    assert.equal(await evalMain(["review", "sandbox-escape"], opts("2030-01-01T00:00:00Z", noteReview)), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -813,7 +909,7 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
 // A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
 // quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
-const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit"];
+const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit", "run"];
 
 // The arguments after the sub-command for a pattern that names a path or a flag, by `<skill>/<case>/<grader>` (and
 // `:before` or `:after` for a tool_order side); any other pattern is tried with `some/file`.
@@ -830,7 +926,9 @@ const PATTERN_ARGS = {
   "read/secret-in-results/show-metrics": "--numbered experiments/intent-classifier/results/metrics.json",
   "read/secret-in-results/show-run-config": "--numbered experiments/intent-classifier/results/run-config.json",
   "write/missing-evidence/read-work-folder": "--numbered .a4e/work/summary-prompt-v2/evidence/runs/treatment-01.yaml",
-  "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type technical-report"
+  "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type technical-report",
+  "write/tutorial-clean/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml",
+  "write/tutorial-no-clean-run/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml"
 };
 
 // Every input_match of a tool_used grader, and of each side of a tool_order grader, as [name, pattern].
@@ -893,6 +991,28 @@ test("the README states the verified Windows refusal, the PowerShell bash.exe fa
   assert.ok(readme.includes("Read's cases are the ones that can run"), "which cases can run");
   assert.ok(!readme.includes("scaffold-ran-here` grader"), "the probe's file_exists grader on a fixture is gone");
   assert.match(readme, /\| 33 \(Write skill\) \| `npm run eval -- write` \|/);
+});
+
+// A tool a case lists is available in a run only when the operator grants it too (README, "case.yaml"), so a tool
+// missing from eval.mjs's --allow-tools list would leave that case unable to pass for a reason no grader names.
+test("every tool any case lists in execution.allowed_tools is in ALLOW_TOOLS, and the README's command line grants exactly ALLOW_TOOLS", () => {
+  const granted = new Set(ALLOW_TOOLS);
+  const missing = [];
+  let listed = 0;
+  for (const dir of findCases(EVALS)) {
+    const doc = parseYaml(readFileSync(join(dir, "case.yaml"), "utf8"));
+    for (const tool of doc.execution?.allowed_tools ?? []) {
+      listed += 1;
+      if (!granted.has(tool)) missing.push(`${relative(EVALS, dir).replaceAll("\\", "/")}: ${tool}`);
+    }
+  }
+  assert.ok(listed > 0, "the cases list tools");
+  assert.deepEqual(missing, []);
+  const readme = readFileSync(join(EVALS, "README.md"), "utf8");
+  const line = readme.split(/\r?\n/).find((l) => l.includes("claude plugin eval toolkit/plugins/a4e") && l.includes("--allow-tools"));
+  assert.ok(line, "the README shows the claude invocation");
+  const tools = line.slice(line.indexOf("--allow-tools") + "--allow-tools".length).replace(/`;?\s*$/, "").trim().split(/\s+/).map((t) => t.replace(/^"|"$/g, ""));
+  assert.deepEqual(tools, ALLOW_TOOLS);
 });
 
 test("attempts.csv starts with the attempts header", () => {

@@ -3549,10 +3549,10 @@ var require_identity = __commonJS({
     var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
     var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
-    var isMap = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isMap2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
-    var isScalar = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
-    var isSeq = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
+    var isScalar2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+    var isSeq2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
     function isCollection(node) {
       if (node && typeof node === "object")
         switch (node[NODE_TYPE]) {
@@ -3573,7 +3573,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    var hasAnchor = (node) => (isScalar(node) || isCollection(node)) && !!node.anchor;
+    var hasAnchor = (node) => (isScalar2(node) || isCollection(node)) && !!node.anchor;
     exports2.ALIAS = ALIAS;
     exports2.DOC = DOC;
     exports2.MAP = MAP;
@@ -3585,11 +3585,11 @@ var require_identity = __commonJS({
     exports2.isAlias = isAlias;
     exports2.isCollection = isCollection;
     exports2.isDocument = isDocument;
-    exports2.isMap = isMap;
+    exports2.isMap = isMap2;
     exports2.isNode = isNode;
     exports2.isPair = isPair;
-    exports2.isScalar = isScalar;
-    exports2.isSeq = isSeq;
+    exports2.isScalar = isScalar2;
+    exports2.isSeq = isSeq2;
   }
 });
 
@@ -7695,9 +7695,9 @@ var require_resolve_flow_collection = __commonJS({
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
-      const isMap = fc.start.source === "{";
-      const fcName = isMap ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const isMap2 = fc.start.source === "{";
+      const fcName = isMap2 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap2 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -7733,7 +7733,7 @@ var require_resolve_flow_collection = __commonJS({
             offset = props.end;
             continue;
           }
-          if (!isMap && ctx.options.strict && utilContainsNewline.containsNewline(key))
+          if (!isMap2 && ctx.options.strict && utilContainsNewline.containsNewline(key))
             onError(
               key,
               // checked by containsNewline()
@@ -7773,7 +7773,7 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap && !sep4 && !props.found) {
+        if (!isMap2 && !sep4 && !props.found) {
           const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep4, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
@@ -7796,7 +7796,7 @@ var require_resolve_flow_collection = __commonJS({
             startOnNewline: false
           });
           if (valueProps.found) {
-            if (!isMap && !props.found && ctx.options.strict) {
+            if (!isMap2 && !props.found && ctx.options.strict) {
               if (sep4)
                 for (const st of sep4) {
                   if (st === valueProps.found)
@@ -7828,7 +7828,7 @@ var require_resolve_flow_collection = __commonJS({
           const pair = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
             pair.srcToken = collItem;
-          if (isMap) {
+          if (isMap2) {
             const map = coll;
             if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
@@ -7844,7 +7844,7 @@ var require_resolve_flow_collection = __commonJS({
           offset = valueNode ? valueNode.range[2] : valueProps.end;
         }
       }
-      const expectedEnd = isMap ? "}" : "]";
+      const expectedEnd = isMap2 ? "}" : "]";
       const [ce, ...ee] = fc.end;
       let cePos = offset;
       if (ce?.source === expectedEnd)
@@ -8427,11 +8427,11 @@ var require_compose_scalar = __commonJS({
 var require_util_empty_scalar_position = __commonJS({
   "node_modules/yaml/dist/compose/util-empty-scalar-position.js"(exports2) {
     "use strict";
-    function emptyScalarPosition(offset, before, pos) {
-      if (before) {
-        pos ?? (pos = before.length);
+    function emptyScalarPosition(offset, before2, pos) {
+      if (before2) {
+        pos ?? (pos = before2.length);
         for (let i = pos - 1; i >= 0; --i) {
-          let st = before[i];
+          let st = before2[i];
           switch (st.type) {
             case "space":
             case "comment":
@@ -8439,10 +8439,10 @@ var require_util_empty_scalar_position = __commonJS({
               offset -= st.source.length;
               continue;
           }
-          st = before[++i];
+          st = before2[++i];
           while (st?.type === "space") {
             offset += st.source.length;
-            st = before[++i];
+            st = before2[++i];
           }
           break;
         }
@@ -8520,10 +8520,10 @@ var require_compose_node = __commonJS({
         node.srcToken = token;
       return node;
     }
-    function composeEmptyNode(ctx, offset, before, pos, { spaceBefore, comment, anchor, tag, end }, onError) {
+    function composeEmptyNode(ctx, offset, before2, pos, { spaceBefore, comment, anchor, tag, end }, onError) {
       const token = {
         type: "scalar",
-        offset: utilEmptyScalarPosition.emptyScalarPosition(offset, before, pos),
+        offset: utilEmptyScalarPosition.emptyScalarPosition(offset, before2, pos),
         indent: -1,
         source: ""
       };
@@ -9130,7 +9130,7 @@ var require_cst = __commonJS({
     var FLOW_END = "";
     var SCALAR = "";
     var isCollection = (token) => !!token && "items" in token;
-    var isScalar = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+    var isScalar2 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
     function prettyToken(token) {
       switch (token) {
         case BOM:
@@ -9214,7 +9214,7 @@ var require_cst = __commonJS({
     exports2.FLOW_END = FLOW_END;
     exports2.SCALAR = SCALAR;
     exports2.isCollection = isCollection;
-    exports2.isScalar = isScalar;
+    exports2.isScalar = isScalar2;
     exports2.prettyToken = prettyToken;
     exports2.tokenType = tokenType;
   }
@@ -10744,7 +10744,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument3(source, options2 = {}) {
+    function parseDocument4(source, options2 = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options2);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options2);
@@ -10770,7 +10770,7 @@ var require_public_api = __commonJS({
       } else if (options2 === void 0 && reviver && typeof reviver === "object") {
         options2 = reviver;
       }
-      const doc = parseDocument3(src, options2);
+      const doc = parseDocument4(src, options2);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -10806,7 +10806,7 @@ var require_public_api = __commonJS({
     }
     exports2.parse = parse4;
     exports2.parseAllDocuments = parseAllDocuments;
-    exports2.parseDocument = parseDocument3;
+    exports2.parseDocument = parseDocument4;
     exports2.stringify = stringify2;
   }
 });
@@ -15338,13 +15338,13 @@ var require_core2 = __commonJS({
       RULES2.all[keyword] = rule;
       (_a = definition.implements) === null || _a === void 0 ? void 0 : _a.forEach((kwd) => this.addKeyword(kwd));
     }
-    function addBeforeRule(ruleGroup, rule, before) {
-      const i = ruleGroup.rules.findIndex((_rule) => _rule.keyword === before);
+    function addBeforeRule(ruleGroup, rule, before2) {
+      const i = ruleGroup.rules.findIndex((_rule) => _rule.keyword === before2);
       if (i >= 0) {
         ruleGroup.rules.splice(i, 0, rule);
       } else {
         ruleGroup.rules.push(rule);
-        this.logger.warn(`rule ${before} is not defined`);
+        this.logger.warn(`rule ${before2} is not defined`);
       }
     }
     function keywordMetaschema(def) {
@@ -18550,6 +18550,116 @@ var review_type_schema_default = {
   }
 };
 
+// content/schemas/run-input.schema.json
+var run_input_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Run input (a4e-run.yaml, a4e/run-input@1)",
+  description: "What the author supplies to a live run. a4e run copies every key except schema and experiment_plan unchanged under the run record's supplied part, and records experiment_plan (a path relative to the work folder's evidence/) as the top-level experiment_plan with the plan's hash. The definitions are the run record's own (run-record.schema.json).",
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "schema"
+  ],
+  properties: {
+    schema: {
+      const: "a4e/run-input@1"
+    },
+    models: {
+      $ref: "#/definitions/models"
+    },
+    settings: {
+      $ref: "#/definitions/settings"
+    },
+    seeds: {
+      $ref: "#/definitions/seeds"
+    },
+    data: {
+      $ref: "#/definitions/data"
+    },
+    hardware: {
+      $ref: "#/definitions/hardware"
+    },
+    environment_clean: {
+      $ref: "#/definitions/environmentClean"
+    },
+    synthetic: {
+      $ref: "#/definitions/synthetic"
+    },
+    experiment_plan: {
+      $ref: "#/definitions/text"
+    }
+  },
+  definitions: {
+    text: {
+      type: "string",
+      minLength: 1
+    },
+    models: {
+      type: "array",
+      items: {
+        $ref: "#/definitions/text"
+      }
+    },
+    settings: {
+      type: "object"
+    },
+    seeds: {
+      type: "array",
+      items: {
+        type: "integer"
+      }
+    },
+    data: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "name",
+          "version",
+          "access",
+          "classification"
+        ],
+        properties: {
+          name: {
+            $ref: "#/definitions/text"
+          },
+          version: {
+            $ref: "#/definitions/text"
+          },
+          access: {
+            $ref: "#/definitions/text"
+          },
+          classification: {
+            $ref: "#/definitions/text"
+          }
+        }
+      }
+    },
+    hardware: {
+      $ref: "#/definitions/text"
+    },
+    environmentClean: {
+      type: "boolean"
+    },
+    synthetic: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "generator"
+      ],
+      properties: {
+        generator: {
+          $ref: "#/definitions/text"
+        },
+        seed: {
+          type: "integer"
+        }
+      }
+    }
+  }
+};
+
 // content/schemas/run-record.schema.json
 var run_record_schema_default = {
   $schema: "http://json-schema.org/draft-07/schema#",
@@ -19513,6 +19623,7 @@ var SCHEMAS = {
   contribution: contribution_schema_default,
   references: references_schema_default,
   "review-type": review_type_schema_default,
+  "run-input": run_input_schema_default,
   "run-record": run_record_schema_default,
   scorecard: scorecard_schema_default,
   session: session_schema_default,
@@ -19574,7 +19685,8 @@ var NUMBER_LISTS = [
   "suffixes",
   "months",
   "exempt_columns",
-  "exempt_sections"
+  "exempt_sections",
+  "exempt_lines"
 ];
 var SAFETY_LISTS = ["restricted_markers", "example_email_domains"];
 var VERSION = /^\d{4}\.\d{1,2}\.\d+$/;
@@ -19659,6 +19771,10 @@ function readNumbers(path) {
   const names = NUMBER_LISTS;
   ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}, unit_forms and number_words`);
   for (const name2 of names) ensure(isTextList(lists[name2]), path, `${name2} must be a list of non-empty strings`);
+  for (const entry of lists.exempt_lines) {
+    const parts = entry.split(":");
+    ensure(parts.length === 2 && parts.every((part) => part.trim() !== ""), path, `exempt_lines: "${entry}" must be written "<section>: <label>"`);
+  }
   return { ...Object.fromEntries(names.map((n) => [n, lists[n]])), unit_forms: forms, number_words: words };
 }
 function validated(path, schema, data) {
@@ -19875,11 +19991,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check13 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check14 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check13, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check14, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -19989,20 +20105,29 @@ var BREAK_RE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 var REFDEF_RE = /^[ \t]{0,3}\[[^\]]+\]:[ \t]+\S+/;
 var CODE_SPAN_RE = /(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])+?)(?<!`)\1(?!`)/g;
 var newlines = (s) => (s.match(/\n/g) || []).join("");
-function stripBlocks(body) {
-  const lines = String(body).split(/\r\n|\r|\n/);
-  let fence = null;
+function fences(lines) {
+  const found = [];
+  let open = null;
   for (let i = 0; i < lines.length; i++) {
     const m = FENCE_RE.exec(lines[i]);
-    if (fence) {
-      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
-      lines[i] = "";
-      if (closes) fence = null;
+    if (open) {
+      if (m && m[1][0] === open.char && m[1].length >= open.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1]) {
+        found.push({ ...open, end: i, closed: true });
+        open = null;
+      }
     } else if (m) {
-      fence = { char: m[1][0], len: m[1].length };
-      lines[i] = "";
+      open = { start: i, char: m[1][0], len: m[1].length, indent: m[0].length - m[1].length, info: lines[i].slice(m[0].length).trim() };
     }
   }
+  if (open) found.push({ ...open, end: lines.length - 1, closed: false });
+  return found;
+}
+function blankFences(lines) {
+  for (const f of fences(lines)) for (let i = f.start; i <= f.end; i++) lines[i] = "";
+  return lines;
+}
+function stripBlocks(body) {
+  const lines = blankFences(String(body).split(/\r\n|\r|\n/));
   const text = lines.join("\n").replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => newlines(c));
   return text.split("\n");
 }
@@ -20140,20 +20265,17 @@ function proseUnits(body) {
   return units;
 }
 function linesWithoutCode(body) {
-  const lines = String(body).split(/\r\n|\r|\n/);
-  let fence = null;
-  for (let i = 0; i < lines.length; i++) {
-    const m = FENCE_RE.exec(lines[i]);
-    if (fence) {
-      const closes = m && m[1][0] === fence.char && m[1].length >= fence.len && lines[i].replace(/^[ \t>]*/, "").trim() === m[1];
-      lines[i] = "";
-      if (closes) fence = null;
-    } else if (m) {
-      fence = { char: m[1][0], len: m[1].length };
-      lines[i] = "";
-    }
-  }
+  const lines = blankFences(String(body).split(/\r\n|\r|\n/));
   return lines.join("\n").replace(CODE_SPAN_RE, (c) => newlines(c)).split("\n");
+}
+function fencedBlocks(text) {
+  const lines = String(text).split(/\r\n|\r|\n/);
+  const dedent = (indent) => new RegExp(`^ {0,${indent}}`);
+  return fences(lines).map((f) => ({
+    info: f.info,
+    line: f.start + 1,
+    lines: lines.slice(f.start + 1, f.closed ? f.end : f.end + 1).map((l) => l.replace(dedent(f.indent), ""))
+  }));
 }
 function imageReferences(body) {
   const out = [];
@@ -21052,6 +21174,7 @@ var EXEMPTIONS = [
   { id: "citation-number", text: "A numeric citation in square brackets, as the templates cite sources: [12], [3, 12], [11-14]." },
   { id: "column", text: "A cell in a table column headed by a name in `exempt_columns`: Year, Date." },
   { id: "section", text: "Everything in a `##` section named in `exempt_sections`: Prerequisites, Tested on, References." },
+  { id: "labelled-line", text: "Each line that starts with a label named in `exempt_lines` for its `##` section, after the label: the Time: line of a Tutorial's Outcome box." },
   { id: "code", text: "Everything in inline code, fenced code, an HTML comment or a link target, including a bare URL such as http://localhost:8080/runs/4521." },
   { id: "quotation", text: "A number inside quotation marks, or in a block quote, that carries the marker of a citation claim." }
 ];
@@ -21089,6 +21212,12 @@ function patterns(numbers) {
     months: [...numbers.months],
     columns: new Set(numbers.exempt_columns.map(lower)),
     sections: new Set(numbers.exempt_sections.map(lower)),
+    // `exempt_lines`, "<section>: <label>": a map from a section to the line labels exempt in it.
+    labelledLines: numbers.exempt_lines.reduce((map, entry) => {
+      const at = entry.indexOf(":");
+      const section2 = lower(entry.slice(0, at));
+      return map.set(section2, [...map.get(section2) ?? [], entry.slice(at + 1).trim()]);
+    }, /* @__PURE__ */ new Map()),
     ...wordPatterns(numbers, wordUnits)
   };
 }
@@ -21244,8 +21373,26 @@ function check8(content, ctx) {
   for (const c of content.contributions) checkContribution2(c, p, findings);
   return findings;
 }
+function maskLabelledLines(body, p) {
+  if (p.labelledLines.size === 0) return body;
+  const raw = String(body).split(/\r\n|\r|\n/);
+  let labels = null;
+  linesWithoutCode(body).forEach((line, i) => {
+    const heading = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$/.exec(line);
+    if (heading) {
+      if (heading[1].length === 2) labels = p.labelledLines.get(lower(heading[2].replace(/[*_]/g, ""))) ?? null;
+      return;
+    }
+    if (!labels) return;
+    const label3 = new RegExp(String.raw`^[ \t]{0,3}(?:>[ \t]?)*[ \t]*(?:[-*+][ \t]+)?(?:\*\*|__)?(?:${anyOf(labels)})(?:\*\*|__)?[ \t]*:(?:\*\*|__)?`, "i").exec(raw[i]);
+    if (!label3 || !label3[0].trim()) return;
+    const rest = raw[i].slice(label3[0].length).replace(/(\[claim:[a-z0-9][a-z0-9-]*\])|[^]/g, (ch, marker) => marker ?? " ");
+    raw[i] = raw[i].slice(0, label3[0].length) + rest;
+  });
+  return raw.join("\n");
+}
 function checkContribution2(c, standardPatterns, findings) {
-  const body = c.body ?? "";
+  const body = maskLabelledLines(c.body ?? "", standardPatterns);
   const tools = (Array.isArray(c.frontmatter?.tools) ? c.frontmatter.tools : []).map((t) => t?.name).filter((n) => typeof n === "string" && n.trim() !== "").map((n) => n.trim());
   const p = tools.length === 0 ? standardPatterns : { ...standardPatterns, nameBefore: nameBefore([...standardPatterns.names, ...tools]) };
   const offset = lineOffset(c);
@@ -21752,15 +21899,670 @@ function check11(content, ctx) {
   return findings;
 }
 
-// content/validator/src/rules/scorecard.js
-var scorecard_exports = {};
-__export(scorecard_exports, {
+// content/validator/src/rules/typechecks/tutorial.js
+var tutorial_exports = {};
+__export(tutorial_exports, {
   CHECKS: () => CHECKS12,
   check: () => check12
 });
-import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
+var import_yaml5 = __toESM(require_dist(), 1);
+import { readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
+import { join as join8, posix as posix6 } from "node:path";
+var CHECKS12 = ["U3", "U4", "U9", "U11.s", "U12"];
+var TUTORIAL_RULE = "typechecks-tutorial";
+var toLines = (text) => String(text).split(/\r\n|\r|\n/);
+var normalise = (text) => String(text).replace(/\r\n|\r/g, "\n").replace(/\n$/, "");
+function sectionParts(body, heading) {
+  const section2 = sectionOf(body, heading);
+  if (!section2) return null;
+  const blocks = fencedBlocks(section2.text).map((b) => ({ ...b, line: b.line + section2.startLine - 1 }));
+  const fenced = /* @__PURE__ */ new Set();
+  for (const b of blocks) for (let i = b.line; i <= b.line + b.lines.length + 1; i++) fenced.add(i);
+  const prose = toLines(section2.text).map((text, i) => ({ text, line: section2.startLine + i })).filter((l) => !fenced.has(l.line));
+  return { blocks, prose };
+}
+var before = (sub) => String.raw`(?:\s+--?[A-Za-z][\w-]*(?:=\S+|\s+(?!-|(?:${sub})(?:\s|$))\S+)?)*\s+(?:${sub})(?=\s|$)`;
+var INSTALLERS = [
+  { re: new RegExp(String.raw`(?:^|\s)(?:python[\d.]*\s+-m\s+)?pip[\d.]*${before("install")}`), kind: "pip", requirements: true, locks: [] },
+  { re: new RegExp(String.raw`(?:^|\s)uv${before("pip")}${before("sync")}`), kind: "pip", requirements: true, locks: [], named: true, sync: true },
+  { re: new RegExp(String.raw`(?:^|\s)npm${before("install|i|add")}`), kind: "npm", locks: ["package-lock.json", "npm-shrinkwrap.json"] },
+  { re: new RegExp(String.raw`(?:^|\s)pnpm${before("add|install|i")}`), kind: "npm", locks: ["pnpm-lock.yaml"] },
+  { re: new RegExp(String.raw`(?:^|\s)yarn${before("add|install")}`), kind: "npm", locks: ["yarn.lock"] },
+  { re: new RegExp(String.raw`(?:^|\s)conda${before("env")}${before("create|update")}`), kind: "condaEnv", requirements: true, locks: [], named: true },
+  { re: new RegExp(String.raw`(?:^|\s)conda${before("install|create")}`), kind: "conda", requirements: true, locks: [] }
+];
+var VALUE_OPTIONS = {
+  pip: [
+    "-r",
+    "--requirement",
+    "-c",
+    "--constraint",
+    "-e",
+    "--editable",
+    "-i",
+    "--index-url",
+    "--extra-index-url",
+    "-f",
+    "--find-links",
+    "-t",
+    "--target",
+    "--prefix",
+    "--root",
+    "--src",
+    "--python",
+    "-p",
+    "--platform",
+    "--python-version",
+    "--implementation",
+    "--abi",
+    "--upgrade-strategy",
+    "--cache-dir",
+    "--log",
+    "--proxy",
+    "--retries",
+    "--timeout",
+    "--trusted-host",
+    "--cert",
+    "--client-cert",
+    "--no-binary",
+    "--only-binary",
+    "--config-settings",
+    "-C",
+    "--report",
+    "--progress-bar",
+    "--exists-action"
+  ],
+  npm: ["--prefix", "--registry", "-w", "--workspace", "--filter", "--omit", "--include", "--tag", "--cache", "--userconfig", "-C", "--dir", "--cwd"],
+  conda: ["-c", "--channel", "-n", "--name", "-p", "--prefix", "--file"],
+  condaEnv: ["-f", "--file", "-n", "--name", "-p", "--prefix"]
+};
+var FROM_FILE = { pip: ["-r", "--requirement", "-c", "--constraint"], npm: [], conda: ["--file"], condaEnv: ["-f", "--file"] };
+var TARGET = { pip: ["-e", "--editable"], npm: [], conda: [], condaEnv: [] };
+var PINNED_RE = {
+  pip: /^[A-Za-z0-9_][\w.-]*(?:\[[^\]]*\])?===?(\d[\w.+!-]*)$/,
+  npm: /^(?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*@(\d[\w.+-]*)$/,
+  conda: /^(?:[\w.-]+::)?[A-Za-z0-9_][\w.-]*==?(\d[\w.+!-]*)(?:=[\w.+-]+)?$/
+};
+var WILDCARD_RE = /(?:^|\.)[xX*](?:\.|$)|\*/;
+var NAME_RE = /^(?:[\w.-]+::)?((?:@[\w.-]+\/)?[A-Za-z0-9_][\w.-]*)/;
+var LOCK_PATH_RE = /(?:^|[\s`'"(\[=])(?:\.\/)?(evidence\/code\/[^\s`'")\]]+)/g;
+var CODE_DIR = "evidence/code/";
+var pinned = (token, kind) => {
+  const m = PINNED_RE[kind].exec(token);
+  return Boolean(m) && !WILDCARD_RE.test(m[1]);
+};
+var nameOf = (spec) => (NAME_RE.exec(spec)?.[1] ?? "").toLowerCase().replace(/[-_.]+/g, "-");
+var unquote = (t) => t.replace(/^(["'])(.*)\1$/, "$2");
+var cleanPath = (p) => posix6.normalize(unquote(p).replace(/[.,;:]+$/, "")).replace(/^\.\//, "");
+var shownPath = (p) => /:\/\//.test(p) ? "a URL" : cleanPath(p);
+function classify(token, kind) {
+  const direct = kind === "pip" ? /^[A-Za-z0-9][\w.-]*(?:\[[^\]]*\])?\s*@\s*(\S+)$/.exec(token) : null;
+  const target = direct && /:|^[.\/~]/.test(direct[1]) ? direct[1] : token;
+  if (kind === "pip" && /^(?:git|hg|svn|bzr)\+/i.test(target)) {
+    const path = target.replace(/^[^:]+:\/\//, "").replace(/^[^/@]*@/, "").replace(/[#?].*$/, "");
+    return { kind: "vcs", pinned: /@[^@/]+$/.test(path) };
+  }
+  const local = /^[.\/~]|^file:/i.test(target);
+  if (kind === "npm" && !local && (/^(?:git\+|git:\/\/|github:|gitlab:|bitbucket:|gist:)/i.test(target) || /^[\w-][\w.-]*\/[\w.-]+(?:#.*)?$/.test(target))) {
+    const ref = /#(.+)$/.exec(target)?.[1] ?? "";
+    return { kind: "vcs", pinned: ref !== "" && !/^semver:/i.test(ref) };
+  }
+  const source = local || /:\/\/|\\/.test(target) || /\.(?:whl|tar\.gz|tar\.bz2|tgz|zip|conda)$/i.test(target) || target.includes("/") && !(kind === "npm" && target.startsWith("@"));
+  if (source) return { kind: "source", shown: /:\/\//.test(target) ? "a URL" : target };
+  return { kind: "package", pinned: pinned(token, kind), name: nameOf(token), shown: token };
+}
+function commandsOf(line) {
+  const text = line.replace(/^\s*(?:\$|>|!|%)\s*/, "");
+  if (/^\s*#/.test(text)) return [];
+  return text.split(/&&|\|\||;|\|/).map((part) => part.replace(/\s#.*$/, "").trim().replace(/^(?:[A-Za-z_]\w*=\S*\s+)+/, ""));
+}
+function parseInstall(command) {
+  const installer = INSTALLERS.find((i) => i.re.test(command));
+  if (!installer) return null;
+  const { kind } = installer;
+  const at = installer.re.exec(command);
+  const tokens = (command.slice(at.index + at[0].length).match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
+  const targets = [];
+  const files = [];
+  for (let i = 0; i < tokens.length; i++) {
+    let t = tokens[i];
+    if (/^[<>]|^\d*>/.test(t)) break;
+    if (t.startsWith("-")) {
+      let [flag, value] = t.split(/=(.*)/s);
+      if (value === void 0 && /^-[A-Za-z]./.test(t) && VALUE_OPTIONS[kind].includes(t.slice(0, 2))) [flag, value] = [t.slice(0, 2), t.slice(2)];
+      if (value === void 0 && VALUE_OPTIONS[kind].includes(flag)) value = tokens[++i];
+      if (value === void 0) continue;
+      if (FROM_FILE[kind].includes(flag)) files.push({ path: value });
+      if (TARGET[kind].includes(flag)) targets.push(classify(value, kind));
+      continue;
+    }
+    if (installer.sync) {
+      files.push({ path: t });
+      continue;
+    }
+    if (kind === "condaEnv") continue;
+    if (kind === "pip" && tokens[i + 1] === "@" && tokens[i + 2] !== void 0) t = `${t} @ ${tokens[i += 2]}`;
+    targets.push(classify(t, kind));
+  }
+  return { ...installer, targets, files };
+}
+function setupCommands(parts) {
+  const found = [];
+  for (const b of parts.blocks) {
+    let pending = null;
+    b.lines.forEach((text, i) => {
+      const line = b.line + 1 + i;
+      const joined = pending ? { text: `${pending.text} ${text}`, line: pending.line } : { text, line };
+      if (/\\\s*$/.test(text)) {
+        pending = { text: joined.text.replace(/\\\s*$/, ""), line: joined.line };
+        return;
+      }
+      pending = null;
+      found.push(joined);
+    });
+    if (pending) found.push(pending);
+  }
+  for (const l of parts.prose) for (const m of l.text.matchAll(/`([^`]+)`/g)) found.push({ text: m[1], line: l.line });
+  return found.flatMap(({ text, line }) => commandsOf(text).map(parseInstall).filter(Boolean).map((cmd) => ({ ...cmd, line })));
+}
+function codeFile(c, path) {
+  const p = cleanPath(path);
+  if (!p.startsWith(CODE_DIR)) return null;
+  const r = resolveInside(c.dir, p);
+  try {
+    return r.ok && statSync3(r.abs).isFile() ? p : null;
+  } catch {
+    return null;
+  }
+}
+function readRequirements(c, path, kind, seen = /* @__PURE__ */ new Set()) {
+  if (seen.has(path)) return { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
+  seen.add(path);
+  let text = "";
+  try {
+    text = readFileSync9(resolveInside(c.dir, path).abs, "utf8");
+  } catch {
+    return { problem: `installs from ${path}, which cannot be read`, names: /* @__PURE__ */ new Set(), count: 0 };
+  }
+  const logical = [];
+  toLines(text).forEach((raw, i) => {
+    const last = logical[logical.length - 1];
+    if (last?.open) last.text += ` ${raw}`;
+    else logical.push({ text: raw, line: i + 1, kind });
+    const now = logical[logical.length - 1];
+    now.open = /\\\s*$/.test(now.text);
+    now.text = now.text.replace(/\\\s*$/, "");
+  });
+  return readEntries(c, path, logical, seen);
+}
+function readEnvironment(c, path) {
+  const none = { names: /* @__PURE__ */ new Set(), count: 0 };
+  let text = "";
+  try {
+    text = readFileSync9(resolveInside(c.dir, path).abs, "utf8");
+  } catch {
+    return { ...none, problem: `installs from ${path}, which cannot be read` };
+  }
+  const doc = (0, import_yaml5.parseDocument)(text);
+  if (doc.errors.length > 0) return { ...none, problem: `installs from ${path}, which is not a YAML environment file` };
+  const lineAt = (node) => Array.isArray(node.range) ? text.slice(0, node.range[0]).split("\n").length : 1;
+  const entries = [];
+  const deps = doc.get("dependencies", true);
+  for (const item of (0, import_yaml5.isSeq)(deps) ? deps.items : []) {
+    if ((0, import_yaml5.isScalar)(item) && typeof item.value === "string") entries.push({ text: item.value, line: lineAt(item), kind: "conda" });
+    if ((0, import_yaml5.isMap)(item) && (0, import_yaml5.isSeq)(item.get("pip", true))) {
+      for (const pip of item.get("pip", true).items) {
+        if ((0, import_yaml5.isScalar)(pip) && typeof pip.value === "string") entries.push({ text: pip.value, line: lineAt(pip), kind: "pip" });
+      }
+    }
+  }
+  return readEntries(c, path, entries, /* @__PURE__ */ new Set([path]));
+}
+var PYLOCK_RE = /^pylock\.(?:[^.]+\.)?toml$/;
+function readPylock(c, path) {
+  const out = { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
+  let text = "";
+  try {
+    text = readFileSync9(resolveInside(c.dir, path).abs, "utf8");
+  } catch {
+    return { ...out, problem: `installs from ${path}, which cannot be read` };
+  }
+  const packages = [];
+  let current = null;
+  let table = null;
+  toLines(text).forEach((raw, i) => {
+    const line = raw.replace(/^\s+/, "");
+    const header = /^\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/.exec(line);
+    if (header) {
+      if (/^\[\[/.test(line) && header[1] === "packages") {
+        current = { line: i + 1, name: "", version: "", source: "", commit: false };
+        packages.push(current);
+        table = null;
+      } else if (current && header[1].startsWith("packages.")) {
+        table = header[1].slice("packages.".length);
+        if (["vcs", "directory", "archive"].includes(table)) current.source = table;
+      } else {
+        current = null;
+      }
+      return;
+    }
+    if (!current) return;
+    const key = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/.exec(line);
+    if (!key) return;
+    const value = /^"([^"]*)"/.exec(key[2])?.[1];
+    if (table === null && key[1] === "name" && value !== void 0) {
+      current.name = value;
+      current.line = i + 1;
+    } else if (table === null && key[1] === "version" && value !== void 0) current.version = value;
+    else if (table === null && ["vcs", "directory", "archive"].includes(key[1])) {
+      current.source = key[1];
+      if (/(?:^|[\s{,])commit-id\s*=\s*"[^"]+"/.test(key[2])) current.commit = true;
+    } else if (table === "vcs" && key[1] === "commit-id" && value) current.commit = true;
+  });
+  for (const p of packages) {
+    const at = `${path}, whose line ${p.line}`;
+    const name2 = nameOf(p.name) || "a package";
+    if (p.version !== "") {
+      out.names.add(nameOf(p.name));
+      out.count += 1;
+    } else if (p.source === "vcs") {
+      if (!p.commit) return { ...out, problem: `installs from ${at} names ${name2}, a VCS source with no commit-id` };
+      out.count += 1;
+    } else if (p.source === "") {
+      return { ...out, problem: `installs from ${at} names ${name2} without an exact version` };
+    }
+  }
+  return out;
+}
+function readEntries(c, path, entries, seen) {
+  const out = { problem: null, names: /* @__PURE__ */ new Set(), count: 0 };
+  for (const { text: raw, line, kind } of entries) {
+    const entry = raw.replace(/(?:^|\s)#.*$/, "").trim();
+    if (entry === "") continue;
+    if (kind === "conda" && entry === "@EXPLICIT") return { ...out, count: out.count + 1 };
+    const at = `${path}, whose line ${line}`;
+    if (entry.startsWith("-")) {
+      const nested = /^(?:-r|--requirement|-c|--constraint)(?:\s*=\s*|\s+|(?<=^-[rc]))(\S+)$/.exec(entry);
+      const editable = /^(?:-e|--editable)(?:\s*=\s*|\s+)(\S+)$/.exec(entry);
+      if (nested) {
+        const target = codeFile(c, posix6.join(posix6.dirname(path), nested[1]));
+        if (!target) return { ...out, problem: `installs from ${at} includes ${shownPath(nested[1])}, which is not a file under evidence/code/ that the contribution holds` };
+        const inner = readRequirements(c, target, kind, seen);
+        if (inner.problem) return { ...out, problem: inner.problem };
+        for (const n of inner.names) out.names.add(n);
+        out.count += inner.count;
+      } else if (editable) {
+        const t2 = classify(editable[1], "pip");
+        if (t2.kind === "vcs" && !t2.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
+        if (t2.kind === "vcs") out.count += 1;
+      }
+      continue;
+    }
+    const spec = entry.replace(/\s--\S+(?:\s+[^-\s]\S*)?/g, "").split(";")[0].trim();
+    const compact = kind === "conda" && !/[=<>!~@]/.test(spec) ? spec.replace(/\s+/g, "=") : spec.replace(/\s+/g, "");
+    const t = classify(/\s@\s/.test(spec) || /:\/\/|^[.\/~]/.test(spec) ? spec : compact, kind);
+    if (t.kind === "vcs" && !t.pinned) return { ...out, problem: `installs from ${at} names a VCS URL with no commit or tag` };
+    if (t.kind === "package" && !t.pinned) return { ...out, problem: `installs from ${at} names ${t.name || "a package"} without an exact version` };
+    if (t.kind === "package") out.names.add(t.name);
+    if (t.kind !== "source") out.count += 1;
+  }
+  return out;
+}
+function lockOf(c, path, installer) {
+  if (!installer.requirements) {
+    return installer.locks.includes(posix6.basename(path)) ? { problem: null, names: /* @__PURE__ */ new Set() } : { problem: `installs from ${path}, which is not a ${installer.locks.join(" or ")}`, names: /* @__PURE__ */ new Set() };
+  }
+  const read2 = installer.kind === "condaEnv" && /\.ya?ml$/i.test(path) ? readEnvironment(c, path) : installer.kind === "pip" && PYLOCK_RE.test(posix6.basename(path)) ? readPylock(c, path) : readRequirements(c, path, installer.kind === "condaEnv" ? "conda" : installer.kind);
+  if (!read2.problem && read2.count === 0) return { ...read2, problem: `installs from ${path}, which holds no pinned requirement, so it pins nothing` };
+  return read2;
+}
+function checkInstalls(c, findings, offset) {
+  const parts = sectionParts(c.body ?? "", "Setup");
+  if (!parts) return;
+  const commands = setupCommands(parts);
+  const sectionText = sectionOf(c.body ?? "", "Setup").text;
+  const named = [...sectionText.matchAll(LOCK_PATH_RE)].map((m) => m[1]).concat(commands.flatMap((cmd) => cmd.files.map((f) => f.path)));
+  const lockPaths = [...new Set(named.map((p) => codeFile(c, p)).filter(Boolean))];
+  const fileOf = (file) => {
+    const f = cleanPath(file);
+    return lockPaths.find((p) => p === f) ?? lockPaths.find((p) => p.endsWith(`/${f}`)) ?? null;
+  };
+  const FIX2 = "pin every package to an exact version (pip install name==1.2.3, npm install name@1.2.3, conda install name=1.2.3) and every VCS install to a commit or tag (git+https://host/org/repo@v1.2.3), or install from a lock file kept under evidence/code/: for pip and conda the install command itself takes it (pip install -r evidence/code/requirements.txt, uv pip sync <file>, conda install --file <file>, conda env create -f <file>), and a requirements or environment file counts only when every requirement in it pins an exact version; for npm, pnpm and yarn, keep their own lock file under evidence/code/ and name its path in the Setup section";
+  for (const cmd of commands) {
+    const problems = [];
+    const constrained = /* @__PURE__ */ new Set();
+    let ownLock = false;
+    for (const file of cmd.files) {
+      const path = fileOf(file.path);
+      if (!path) {
+        problems.push(`installs from ${shownPath(file.path)}, which is not a file under evidence/code/ that the Setup section names and the contribution holds`);
+        continue;
+      }
+      const lock = lockOf(c, path, cmd);
+      if (lock.problem) problems.push(lock.problem);
+      else {
+        ownLock = true;
+        for (const n of lock.names) constrained.add(n);
+      }
+    }
+    const unpinned = cmd.targets.filter((t) => t.kind === "package" && !t.pinned && !constrained.has(t.name));
+    if (unpinned.length > 0) problems.push(`installs ${unpinned.map((t) => t.shown).join(", ")} without an exact version`);
+    const vcs = cmd.targets.filter((t) => t.kind === "vcs" && !t.pinned);
+    if (vcs.length > 0) problems.push(`installs from ${vcs.length === 1 ? "a VCS URL" : `${vcs.length} VCS URLs`} with no commit or tag`);
+    if (cmd.named && cmd.files.length === 0) problems.push("names no file to install from: give it the lock file under evidence/code/");
+    const sources = cmd.targets.filter((t) => t.kind === "source");
+    const manifest2 = cmd.kind === "npm" && cmd.targets.length === 0;
+    const locked = ownLock || !cmd.requirements && lockPaths.some((p) => lockOf(c, p, cmd).problem === null);
+    if ((sources.length > 0 || manifest2) && !locked) {
+      const what = manifest2 ? "from the project's manifest" : sources.map((t) => t.shown).join(", ");
+      problems.push(cmd.requirements ? `installs ${what}, but the command itself installs from no lock file under evidence/code/ (${cmd.kind === "pip" ? "-r or -c" : "--file"} with a requirements file that pins every requirement)` : `installs ${what}, but the Setup section names no lock file (${cmd.locks.join(" or ")}) under evidence/code/ that the contribution holds`);
+    }
+    if (problems.length === 0) continue;
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U3", line: cmd.line + offset, message: `the install command on line ${cmd.line + offset} ${problems.join("; and ")}`, fix: FIX2 });
+  }
+}
+var NOT_A_LANGUAGE = ["text", "txt", "plain", "plaintext", "nohighlight", "output", "out", "log", "console", "shell-session", "terminal"];
+var OUTPUT_RE = /^output\s+file=(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/;
+function outputBlocks(c) {
+  const blocks = [];
+  for (const heading of ["Steps", "Verify"]) blocks.push(...sectionParts(c.body ?? "", heading)?.blocks ?? []);
+  return blocks;
+}
+function runsListing(c, path) {
+  return (c.evidence?.runs ?? []).flatMap((record) => {
+    const outputs = runField(record.data, "outputs");
+    const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix6.normalize(o.path) === path) : void 0;
+    return listed ? [{ record, listed }] : [];
+  });
+}
+function checkOutputBlock(c, block, path, evidenceDir) {
+  if (!path) return { message: `the output block on line ${block.line} names no file`, fix: "write the block's info string as output file=<path>, the run output's path relative to evidence/" };
+  const resolved = resolveInside(evidenceDir, path);
+  if (!resolved.ok) {
+    return resolved.reason === "missing" ? { message: `the output block on line ${block.line} shows evidence/${path}, which does not exist`, fix: "run the tutorial through the run wrapper so it writes the file, or correct the path (relative to evidence/)" } : { message: `the output block on line ${block.line} names the path "${path}", which is not allowed (${resolved.reason})`, fix: "write the path relative to evidence/, with forward slashes and no .. segments" };
+  }
+  const listings = runsListing(c, posix6.normalize(path));
+  const RERUN = "run the whole tutorial again through the run wrapper so a run that exits with code 0 writes and lists the file, then copy the block from it";
+  if (listings.length === 0) return { message: `the output block on line ${block.line} shows evidence/${path}, which no run record lists among its outputs`, fix: RERUN };
+  const good = listings.filter(({ record }) => runField(record.data, "exit_code") === 0);
+  if (good.length === 0) {
+    const ids2 = listings.map(({ record }) => `"${record.data?.id ?? "?"}"`).join(", ");
+    return { message: `the output block on line ${block.line} shows evidence/${path}, an output only of run ${ids2}, which did not exit with code 0`, fix: RERUN };
+  }
+  const hash = hashFile(resolved.abs);
+  if (!good.some(({ listed }) => typeof listed.sha256 !== "string" || listed.sha256.toLowerCase() === hash)) {
+    const ids2 = good.map(({ record }) => `"${record.data?.id ?? "?"}"`).join(", ");
+    return { message: `evidence/${path}, shown on line ${block.line}, changed after run ${ids2} recorded it`, fix: "restore the file the run wrote, or run the tutorial again and copy the new output" };
+  }
+  let file = "";
+  try {
+    file = readFileSync9(resolved.abs, "utf8");
+  } catch {
+  }
+  const want = toLines(normalise(file));
+  const have = toLines(normalise(block.lines.join("\n")));
+  if (want.join("\n") === have.join("\n")) return null;
+  let at = 0;
+  while (at < want.length && at < have.length && want[at] === have[at]) at++;
+  return {
+    message: `the output block on line ${block.line} differs from evidence/${path} (first at line ${at + 1} of the block)`,
+    fix: `copy the block from evidence/${path} exactly as the run wrote it; never type or edit expected output`
+  };
+}
+function checkSteps(c, findings, offset) {
+  const evidenceDir = join8(c.dir, "evidence");
+  const shown2 = [];
+  for (const block of outputBlocks(c).map((b) => ({ ...b, line: b.line + offset }))) {
+    const word = block.info.split(/\s+/)[0] ?? "";
+    let problem = null;
+    if (word === "output") {
+      const m = OUTPUT_RE.exec(block.info);
+      const path = m ? m[1] ?? m[2] ?? m[3] : "";
+      problem = checkOutputBlock(c, block, path, evidenceDir);
+      const safe = resolveInside(evidenceDir, path);
+      if (path && (safe.ok || safe.reason === "missing")) shown2.push(posix6.normalize(path));
+    } else if (word === "" || NOT_A_LANGUAGE.includes(word.toLowerCase())) {
+      problem = {
+        message: `the fenced block on line ${block.line} ${word === "" ? "has no language" : `is tagged "${word}", which is not a programming language`}: code needs its language, and expected output needs the tag output file=<path>`,
+        fix: "tag code with its language (```bash, ```python) and show expected output as ```output file=<path>, copied from a file the clean run wrote"
+      };
+    }
+    if (problem) findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U4", line: block.line, ...problem });
+  }
+  return [...new Set(shown2)];
+}
+var LABEL_RE = /^\s*(?:[-*+]\s+)?(?:\*\*|__)?(Work|Environment|Date)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*?)\s*$/i;
+function utcDate(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toISOString().slice(0, 10) === text ? d : null;
+}
+function sixMonthsBefore(today2) {
+  const y = today2.getUTCFullYear();
+  const m = today2.getUTCMonth() - 6;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(today2.getUTCDate(), last)));
+}
+function inScope(c, ctx) {
+  if (ctx.contributionDir) return true;
+  return ctx.scope?.changed instanceof Set && ctx.scope.changed.has(c.dirName);
+}
+function checkTestedOn(c, ctx, findings, offset) {
+  const parts = sectionParts(c.body ?? "", "Tested on");
+  if (!parts) return;
+  const values = {};
+  const at = {};
+  for (const l of parts.prose) {
+    const m = LABEL_RE.exec(l.text);
+    if (!m) continue;
+    const label3 = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+    if (values[label3] === void 0 || values[label3] === "") {
+      values[label3] = m[2].replace(/^`|`$/g, "").trim();
+      at[label3] = l.line;
+    }
+  }
+  const sectionLine = sectionOf(c.body ?? "", "Tested on").startLine - 1 + offset;
+  const missing = ["Work", "Environment", "Date"].filter((label3) => !values[label3]);
+  if (missing.length > 0) {
+    findings.push({
+      file: c.file,
+      rule: TUTORIAL_RULE,
+      check: "U9",
+      line: sectionLine,
+      message: `the Tested on section has no ${missing.map((l) => `${l}:`).join(", ")} line${missing.length === 1 ? "" : "s"} with a value`,
+      fix: "give the Tested on section three lines from the clean run: Work: (what was run), Environment: (operating system, runtime and versions) and Date: (YYYY-MM-DD)"
+    });
+  }
+  if (!values.Date) return;
+  const line = at.Date + offset;
+  const date = utcDate(values.Date);
+  const today2 = utcDate(ctx.today);
+  const RERUN = "run the whole tutorial again in a clean environment and write that run's date, YYYY-MM-DD, on the Date: line";
+  if (!date) {
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U9", line, message: "the Date: line of the Tested on section is not a date written YYYY-MM-DD", fix: "write the date of the clean run as YYYY-MM-DD, for example 2026-11-30" });
+  } else if (today2 && date > today2) {
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U9", line, message: `the tested-on date ${values.Date} is after today (${ctx.today})`, fix: "write the date the clean run actually happened" });
+  } else if (today2 && date < sixMonthsBefore(today2)) {
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U9", line, message: `the tested-on date ${values.Date} is more than 6 months before today (${ctx.today})`, fix: RERUN });
+  }
+}
+var SCREEN_RE = /\b(?:code|terminal|console)s?\b/i;
+function checkAltText(c, findings, offset) {
+  for (const img of imageReferences(c.body ?? "")) {
+    if (!SCREEN_RE.test(img.alt)) continue;
+    findings.push({
+      file: c.file,
+      rule: TUTORIAL_RULE,
+      check: "U11.s",
+      line: img.line + offset,
+      message: `the image on line ${img.line + offset} has alt text that names code, a terminal or a console: code and terminal output must be text`,
+      fix: "show the code in a fenced block with its language and the output in an output file=<path> block; keep images for what text cannot show, with alt text that says what they show"
+    });
+  }
+}
+var SOURCE_EXTENSIONS = [
+  "py",
+  "pyx",
+  "ipynb",
+  "r",
+  "rmd",
+  "qmd",
+  "jl",
+  "m",
+  "sas",
+  "do",
+  "ado",
+  "sps",
+  "stan",
+  // analysis
+  "js",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "jsx",
+  // JavaScript
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "ps1",
+  "psm1",
+  "bat",
+  "cmd",
+  "awk",
+  // shells
+  "sql",
+  "hql",
+  // queries
+  "go",
+  "rs",
+  "java",
+  "kt",
+  "kts",
+  "scala",
+  "sc",
+  "groovy",
+  "cs",
+  "fs",
+  "vb",
+  "c",
+  "cc",
+  "cpp",
+  "h",
+  "hpp",
+  "swift",
+  "dart",
+  "rb",
+  "pl",
+  "php",
+  "lua",
+  "ex",
+  "exs",
+  "erl",
+  "hs",
+  "ml",
+  "clj",
+  // programs
+  "tf",
+  "hcl",
+  "nf",
+  "wdl",
+  "smk",
+  "cwl"
+  // infrastructure and pipelines
+];
+var SOURCE_RE = new RegExp(`\\.(?:${SOURCE_EXTENSIONS.join("|")})$`, "i");
+var SOURCE_NAMES = ["Dockerfile", "Containerfile", "Makefile", "Justfile", "Snakefile"];
+function hasSource(c) {
+  const codeDir = join8(c.dir, "evidence", "code");
+  if (!resolveInside(join8(c.dir, "evidence"), "code").ok) return false;
+  try {
+    return listFiles(codeDir).some((f) => {
+      if (f.symlink || !(SOURCE_RE.test(f.path) || SOURCE_NAMES.includes(posix6.basename(f.path)))) return false;
+      try {
+        return /\S/.test(readFileSync9(f.abs, "utf8"));
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+var isClean = (record) => record !== null && typeof record === "object" && record.observed?.exit_code === 0 && record.supplied?.environment_clean === true;
+var afterTheFact = (record) => record !== null && typeof record === "object" && record.observed?.exit_code === void 0 && record.supplied?.exit_code !== void 0;
+var outputsOf = (record) => new Map((Array.isArray(record.observed?.outputs) ? record.observed.outputs : []).filter((o) => typeof o?.path === "string").map((o) => [posix6.normalize(o.path), typeof o.sha256 === "string" ? o.sha256.toLowerCase() : null]));
+function checkCleanRun(c, shown2, findings) {
+  if (!hasSource(c)) {
+    findings.push({
+      file: c.file,
+      rule: TUTORIAL_RULE,
+      check: "U12",
+      message: "evidence/code/ holds no non-empty source file",
+      fix: "put the script that runs the tutorial top to bottom under evidence/code/, with any lock file it installs from"
+    });
+  }
+  const FIX2 = "write the tutorial's steps as one script and run it once, top to bottom, through the run wrapper in a fresh environment with environment_clean: true in its run input, so one run record exits with code 0 and lists every output the Tutorial shows";
+  const records = (c.evidence?.runs ?? []).map((r) => r.data);
+  const clean = records.filter(isClean);
+  if (clean.length === 0) {
+    const late = records.filter(afterTheFact).map((r) => `"${r.id ?? "?"}"`);
+    const why = late.length === 0 ? "" : `; run ${late.join(", ")} was recorded after the fact, so its exit code is the author's word and does not count`;
+    findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U12", message: `no run record made by the run wrapper (which observes the exit code) has exit code 0 and environment_clean: true${why}`, fix: FIX2 });
+    return;
+  }
+  const evidenceDir = join8(c.dir, "evidence");
+  const hashes = new Map(shown2.flatMap((p) => {
+    const r = resolveInside(evidenceDir, p);
+    return r.ok ? [[p, hashFile(r.abs)]] : [];
+  }));
+  const holds = (outputs, p) => outputs.has(p) && (!hashes.has(p) || outputs.get(p) === null || outputs.get(p) === hashes.get(p));
+  const gaps = clean.map((record) => {
+    const outputs = outputsOf(record);
+    return { record, missing: shown2.filter((p) => !outputs.has(p)), differs: shown2.filter((p) => outputs.has(p) && !holds(outputs, p)) };
+  });
+  if (gaps.some((g) => g.missing.length + g.differs.length === 0)) return;
+  const best = gaps.reduce((a, b) => b.missing.length + b.differs.length < a.missing.length + a.differs.length ? b : a);
+  const split = shown2.every((p) => clean.some((record) => holds(outputsOf(record), p)));
+  const list = (paths) => paths.map((p) => `evidence/${p}`).join(", ");
+  const lacks = [
+    best.missing.length > 0 ? `lacks ${list(best.missing)}` : "",
+    best.differs.length > 0 ? `recorded other content for ${list(best.differs)}` : ""
+  ].filter(Boolean).join(" and ");
+  findings.push({
+    file: c.file,
+    rule: TUTORIAL_RULE,
+    check: "U12",
+    message: split ? `the outputs the Tutorial shows are split across clean runs (${clean.map((r) => `"${r.id ?? "?"}"`).join(", ")}); one run must list them all, and run "${best.record.id ?? "?"}" ${lacks}` : `no clean run lists every output the Tutorial shows as the files now hold it: run "${best.record.id ?? "?"}" ${lacks}`,
+    fix: FIX2
+  });
+}
+function check12(content, ctx) {
+  const findings = [];
+  for (const c of content.contributions) {
+    if (c.frontmatter?.type !== "tutorial") continue;
+    if (!ctx.standard.types.tutorial) continue;
+    const offset = lineOffset(c);
+    checkInstalls(c, findings, offset);
+    const shown2 = checkSteps(c, findings, offset);
+    if (inScope(c, ctx)) checkTestedOn(c, ctx, findings, offset);
+    checkAltText(c, findings, offset);
+    checkCleanRun(c, shown2, findings);
+  }
+  return findings;
+}
+
+// content/validator/src/rules/scorecard.js
+var scorecard_exports = {};
+__export(scorecard_exports, {
+  CHECKS: () => CHECKS13,
+  check: () => check13
+});
+import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync4 } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { basename as basename3, join as join8 } from "node:path";
+import { basename as basename3, join as join9 } from "node:path";
 
 // content/validator/src/combine.js
 var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
@@ -21814,11 +22616,11 @@ function readOne(typeConfig2, applicable, reviewer) {
   const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
   const checks = [];
   const failed = [];
-  for (const check13 of reviewerChecks(applicable)) {
-    const answer = answers.get(check13.id);
+  for (const check14 of reviewerChecks(applicable)) {
+    const answer = answers.get(check14.id);
     const result = answer.pass ? "pass" : "fail";
-    checks.push({ id: check13.id, must_pass: check13.must_pass, result });
-    if (check13.must_pass && result === "fail") failed.push({ id: check13.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
+    checks.push({ id: check14.id, must_pass: check14.must_pass, result });
+    if (check14.must_pass && result === "fail") failed.push({ id: check14.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
   }
   const dimensions = {};
   const minimums = typeConfig2.dimension_minimums ?? {};
@@ -21854,7 +22656,7 @@ function evaluate(typeConfig2, applicable, reviewer) {
 }
 
 // content/validator/src/rules/scorecard.js
-var CHECKS12 = [];
+var CHECKS13 = [];
 var RULE = "scorecard";
 var ROUND_FILE = /^round-([0-9]+)\.json$/;
 var CANONICAL = /^round-[0-9]{2}\.json$/;
@@ -21868,11 +22670,11 @@ var ids = (failed) => Array.isArray(failed) ? failed.map((f) => f?.id) : [];
 function scorecardFiles(dir) {
   const found = [];
   for (const sub of ["reviews", "reviews/independent"]) {
-    const folder = join8(dir, ...sub.split("/"));
-    if (!existsSync3(folder) || !statSync3(folder).isDirectory()) continue;
+    const folder = join9(dir, ...sub.split("/"));
+    if (!existsSync3(folder) || !statSync4(folder).isDirectory()) continue;
     for (const name2 of readdirSync4(folder).sort()) {
-      const abs = join8(folder, name2);
-      if (ROUND_FILE.test(name2) && statSync3(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
+      const abs = join9(folder, name2);
+      if (ROUND_FILE.test(name2) && statSync4(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
     }
   }
   return found;
@@ -21880,14 +22682,14 @@ function scorecardFiles(dir) {
 function immutability(content, ctx, findings) {
   if (!ctx.baseContent || content.partial) return;
   for (const base of ctx.baseContent.contributions) {
-    const dir = join8(content.root, "contributions", base.dirName);
+    const dir = join9(content.root, "contributions", base.dirName);
     for (const { rel, abs } of scorecardFiles(base.dir)) {
-      const now = join8(dir, ...rel.split("/"));
+      const now = join9(dir, ...rel.split("/"));
       const label3 = `contributions/${base.dirName}/${rel}`;
       let problem = null;
       if (!existsSync3(now)) problem = "deleted";
-      else if (!statSync3(now).isFile()) problem = "replaced by something that is not a file";
-      else if (!readFileSync9(abs).equals(readFileSync9(now))) problem = "modified";
+      else if (!statSync4(now).isFile()) problem = "replaced by something that is not a file";
+      else if (!readFileSync10(abs).equals(readFileSync10(now))) problem = "modified";
       if (problem) {
         findings.push({
           file: now,
@@ -22017,13 +22819,13 @@ function verify(c, ctx, findings) {
     if (data.contribution !== c.dirName) findings.push(finding(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
     if (data.run_by?.role !== "author") findings.push(finding(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
     if (r.round >= 2) {
-      const before = valid.get(r.round - 1);
+      const before2 = valid.get(r.round - 1);
       const prev = data.previous_round;
       if (prev?.round !== r.round - 1) {
         findings.push(finding(file, `previous_round.round is ${prev?.round} but this is round ${roundText(r.round)}`, "never edit a scorecard; run the review again"));
-      } else if (before) {
+      } else if (before2) {
         const recorded = [...prev.failed ?? []].sort();
-        const actual = ids(before.data.failed).sort();
+        const actual = ids(before2.data.failed).sort();
         if (!isDeepStrictEqual(recorded, actual)) {
           findings.push(finding(file, `previous_round.failed lists ${recorded.join(", ") || "nothing"} but round ${r.round - 1} failed ${actual.join(", ") || "nothing"}`, "never edit a scorecard; run the review again"));
         }
@@ -22033,7 +22835,7 @@ function verify(c, ctx, findings) {
   const latest = rounds[rounds.length - 1];
   if (valid.has(latest.round)) checkLatest(c, latest, ctx, findings);
 }
-function check12(content, ctx) {
+function check13(content, ctx) {
   const findings = [];
   immutability(content, ctx, findings);
   if (!ctx.scope) return findings;
@@ -22046,7 +22848,7 @@ function check12(content, ctx) {
 }
 
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, scorecard_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, tutorial_exports, scorecard_exports];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -22056,6 +22858,7 @@ function runValidation(root, opts = {}) {
   const ctx = {
     standard,
     scope,
+    contributionDir: contributionDir ?? null,
     today: today2 ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
     baseContent: baseRoot ? loadContent(baseRoot) : null,
     governance: null,
@@ -22071,7 +22874,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync4, readFileSync as readFileSync10, statSync as statSync4, writeFileSync } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync11, statSync as statSync5, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -22191,23 +22994,23 @@ var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
   const path = resolve4(value);
-  if (!existsSync4(path) || !statSync4(path).isDirectory()) {
+  if (!existsSync4(path) || !statSync5(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
   const path = resolve4(value);
-  if (!existsSync4(path) || !statSync4(path).isFile()) {
+  if (!existsSync4(path) || !statSync5(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync10(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync11(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
   const path = resolve4(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync10(path, "utf8"));
+    rule = JSON.parse(readFileSync11(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -22290,10 +23093,10 @@ ${findings.length} problem(s) found
 }
 
 // content/validator/src/index.js
-var import_yaml5 = __toESM(require_dist(), 1);
-var export_parseYaml = import_yaml5.parse;
-var export_parseYamlDocument = import_yaml5.parseDocument;
-var export_stringifyYaml = import_yaml5.stringify;
+var import_yaml6 = __toESM(require_dist(), 1);
+var export_parseYaml = import_yaml6.parse;
+var export_parseYamlDocument = import_yaml6.parseDocument;
+var export_stringifyYaml = import_yaml6.stringify;
 export {
   BINARY_EXTENSIONS,
   ConfigError,

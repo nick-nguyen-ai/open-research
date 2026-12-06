@@ -1,0 +1,11 @@
+id: run-a
+recorded: after-the-fact
+role: baseline
+observed:
+  outputs:
+    - path: results/run-a/treatment.json
+      sha256: c54225212ba35a68cbcf50f16d0e4fee72794976c333f1f90ed93b925a730eda
+  recorded_at: 2026-12-06T14:48:15.864Z
+supplied:
+  command: python score.py --prompt prompts/current.txt --out results/treatment.json
+  exit_code: 0

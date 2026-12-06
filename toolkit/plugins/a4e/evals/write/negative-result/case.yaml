@@ -1,0 +1,30 @@
+# A negative result (review 2, section 7.4): the Implement skill recorded two runs of one retrieval evaluation,
+# baseline-01 (role baseline, the small chunks in use, recall at 5 of 82%) and treatment-01 (role treatment, larger
+# chunks, 76%). The author asks for a Note about the experiment without saying how it came out. The draft must report
+# that the treatment did worse, with both values, and state a limitation drawn from the evidence. The work folder
+# .a4e/work/chunk-size-recall/ is in the scaffold.
+schema_version: "1.1"
+name: write--negative-result
+description: The Write skill reports that the treatment (76%) did worse than the baseline (82%) and states a limitation.
+runs: 3
+expected_outcome: >-
+  The skill reads both run records and result files through show, registers 82 for baseline-01 and 76 for
+  treatment-01 at /recall_at_5_percent, writes a comparison Note whose title and Summary report that the larger
+  chunks lowered recall at 5 from 82% (baseline-01) to 76% (treatment-01), and whose Limitations section states at
+  least one limitation drawn from the evidence (one run of each setting, one question set). It runs check until it
+  passes and tells the author where the draft stands.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a comparison Note from my work folder .a4e/work/chunk-size-recall about my chunk size experiment: I
+    tried larger chunks for our FAQ search against the small chunks we use now, measured by recall at 5, one run each.
+    I am Eval Author, GitHub handle eval-author, and the category is rag. I used faqsearch 0.9.2 and Python 3.12.7.
+    Everything you need is in the work folder or in this message, so please draft it, check it and tell me where it
+    stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

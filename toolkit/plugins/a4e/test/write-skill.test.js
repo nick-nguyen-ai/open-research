@@ -28,7 +28,8 @@ const ADVICE = "skills/write/references/type-advice.md";
 const DRAFTING = "skills/write/references/drafting.md";
 const STYLE = "skills/write/references/style.md";
 const EVALUATOR = "agents/evaluator.md";
-const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, EVALUATOR];
+const TUTORIAL = "skills/write/references/tutorial.md";
+const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, TUTORIAL, EVALUATOR];
 
 const temps = [];
 test.after(() => {
@@ -68,7 +69,7 @@ test("the skill's frontmatter names it and says when to use it", () => {
   assert.match(front.description, /^Use when /);
   assert.match(front.description, /A4E/);
   assert.doesNotMatch(front.description, /Not yet available/);
-  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
+  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md", "references/tutorial.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
 });
 
 test("neither adapted prompt contains \"Never explicitly state a limitation\" nor a citation instruction for an upstream paper", () => {
@@ -100,7 +101,7 @@ test("the skill states the unavailable-type stop, and work init prints the one s
   const project = temp();
   for (const existing of [false, true]) {
     if (existing) assert.equal((await a4e(["work", "init", project, "--id", "my-note", "--type", "note"])).code, 0);
-    for (const type of ["technical-report", "paper", "tutorial", "report"]) {
+    for (const type of ["technical-report", "paper", "report"]) {
       const r = await a4e(["work", "init", project, "--id", "my-note", "--type", type]);
       assert.equal(r.code, 1, `${type}, folder exists: ${existing}`);
       assert.equal(r.stderr, `a4e: ${checks.unavailableTypeMessage(standard, type)}\n`);
@@ -789,4 +790,58 @@ test("carried Task 33 fixes: past three records a refusal's advice to evaluate a
   // The stands line after a discard in a folder that changed is the command's own, weaker one.
   const bin = read("bin/a4e.mjs");
   assert.ok(bin.includes("the draft that stands is the one in the work folder now, which differs from what --before evaluated although the draft before the revision (--before) was put back; no evaluation covers it"));
+});
+
+test("Task 42: tutorial.md states the clean-run stop, outputs copied from files, the lock and Time rules, the Tested on sources and the check-yourself rules", () => {
+  const text = flat(read(TUTORIAL));
+  for (const phrase of [
+    "`recorded: live`, `observed.exit_code: 0` and `supplied.environment_clean: true`",
+    "If any of the three is missing, stop before you write `index.md`.",
+    "Never write `environment_clean` yourself, never edit a run record",
+    "Copy its text exactly from the file, read through `show` without `--numbered`",
+    "If their notes show a different output for a step, use the file, and tell them which step differs and how",
+    "`pip install -r evidence/code/requirements.txt -e .`",
+    "a separate `pip install -e .` on its own line fails U3",
+    "The time goes on the `**Time:** <n> minutes.` line and nowhere else",
+    "Never invent a pin",
+    "`Date:` the date of `observed.started`",
+    "never redated",
+    "Put the right option in a different position from one question to the next",
+    "Give the answers after all the questions"
+  ]) assert.ok(text.includes(phrase), phrase);
+  // SKILL.md sends a Tutorial to tutorial.md before drafting.
+  assert.ok(flat(read(SKILL)).includes("When the person asks for a Tutorial, or the work folder's `a4e.yaml` names `type: tutorial`, read `references/tutorial.md` now"));
+});
+
+test("stage 2 review I3: tutorial.md expects dirty: true from a clean run made in a fresh folder, says so plainly, and gives the recipe's output path", () => {
+  const text = flat(read(TUTORIAL));
+  for (const phrase of [
+    "and that folder is not committed, so its `dirty` is `true`, as expected",
+    "`run other-01 of commit <commit>, from a fresh uncommitted folder holding copies of the files published under evidence/code/`",
+    "A lock file the record names under `a4e-clean-runs/` is the copy of the one under `evidence/code/`",
+    "(`results/other-01/a4e-clean-runs/<id>/other-01/out/step-2.txt` for a clean run that `a4e:implement` made)"
+  ]) assert.ok(text.includes(phrase), phrase);
+  // The Work line is the one stated exception to the code-version rules, in all three files that hold them.
+  assert.ok(text.includes("This line is the one exception to the code-version rules of `SKILL.md` and `references/drafting.md`"));
+  assert.ok(flat(read("skills/write/references/drafting.md")).includes("A Tutorial's Tested on `Work:` line is the one exception: `references/tutorial.md` says how it names the commit of a clean run."));
+  assert.ok(flat(read(SKILL)).includes("(a Tutorial's Tested on line is the exception `references/tutorial.md` gives)"));
+  // Write never advises a run from committed code, which the clean-run recipe cannot give.
+  assert.doesNotMatch(text, /from committed code|let a reader rebuild/);
+  assert.doesNotMatch(text, /`results\/other-01\/out\//, "no output path a recipe run never gives");
+});
+
+test("fix round 1 of Task 42: the closing message of a Tutorial names the clean run, the notes that differ and the unpinned install", () => {
+  const text = flat(read(TUTORIAL));
+  const closing = flat(read(TUTORIAL).split("## 6. What the closing message adds for a Tutorial")[1] ?? "");
+  for (const phrase of [
+    "When you stop and tell the person (SKILL.md step 8), the closing message also says, even when you said it earlier in the session:",
+    "the clean run the Tested on record comes from, by its id and commit",
+    "each step whose output in the person's notes differs from the run's file",
+    "each package the clean run's script installed without a version while a lock file pins it",
+    "When you stop before drafting (section 1), the closing message says that no draft was written, names what is missing, and points to `a4e:implement`."
+  ]) assert.ok(closing.includes(phrase), phrase);
+  for (const phrase of ["in the closing message as well (section 6)", "(in the closing message as well, section 6)"]) assert.ok(text.includes(phrase), phrase);
+  // Step 8 of SKILL.md, which governs the final message, points there.
+  const step8 = flat(read(SKILL).split("## 8. Stop and tell the person")[1]);
+  assert.ok(step8.includes("For a Tutorial, also say what section 6 of `references/tutorial.md` lists."));
 });

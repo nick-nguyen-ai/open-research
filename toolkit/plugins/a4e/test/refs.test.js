@@ -1,6 +1,7 @@
 // Task 31: the reference resolver (lib/refs.mjs) and `a4e refs`. No test touches the network: every request goes to an
 // injected fake fetch that answers with real Response objects (stream bodies), waits go to a fake sleep, and the date
 // comes from a fixed now. The status mapping and the metadata outcomes follow spec section 7.3.
+import { FAKE_KEY } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -15,7 +16,7 @@ import { HELP, run } from "../bin/a4e.mjs";
 
 const HOSTS = ["api.crossref.org", "export.arxiv.org", "doi.org", "example.org"];
 const NOW = () => new Date("2026-12-03T10:00:00Z");
-const KEY = ["sk", "ant", "api03", "Zq7Lm2Vx9TpR4wYb8NcK1hGd5FsJ3aUe6OiXt0Bn"].join("-");
+const KEY = FAKE_KEY;
 
 // A work folder holding evidence/references.yaml with `text`.
 function workFolder(text) {

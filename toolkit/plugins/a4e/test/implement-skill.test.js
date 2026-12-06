@@ -89,7 +89,9 @@ test("the skill's frontmatter names it and says when to use it", () => {
   assert.match(front.description, /^Use when /);
   assert.match(front.description, /A4E/);
   assert.doesNotMatch(front.description, /Not yet available/);
-  assert.ok(flat(read(SKILL)).includes("This version has record mode only."), "planning and live runs are not offered yet");
+  assert.ok(flat(read(SKILL)).includes("This version has record mode, and one kind of live run: the clean run of a Tutorial"), "record mode and the Tutorial's clean run");
+  assert.ok(flat(read(SKILL)).includes("say that planning and running experiments are not available yet"), "planning and other live runs are not offered yet");
+  assert.match(front.description, /run a tutorial once, top to bottom, in a fresh environment as its clean run/);
 });
 
 test("the skill states the record-mode rules", () => {
@@ -104,7 +106,8 @@ test("the skill states the record-mode rules", () => {
     "Check every result for hard-coded values before recording it.",
     "Implement writes no run record for that result",
     "Implement never runs the person's code",
-    "Implement writes only under `.a4e/` in the person's project.",
+    "Implement writes only under `.a4e/` in the person's project, and for a clean run in its fresh folder, `a4e-clean-runs/<id>/<run-id>/`.",
+    "except a Tutorial's script in its clean run (`references/clean-run.md`)",
     "`recorded: after-the-fact`",
     "Read every file it names again yourself; take no value, run or code version from the brief on trust.",
     "Whether the code had uncommitted changes when the run was made (`dirty`) is something the history cannot show: take it from the person, and ask if they did not say.",
@@ -146,7 +149,10 @@ test("the reference describes the record command as it behaves", () => {
     "The literal `unknown` is accepted only for `command`, `exit_code`, `code`, `runtime`, `started` and `ended`.",
     "A field not given is left out of the record.",
     "A run id already used in the work folder is refused (exit 1)",
-    "a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses"
+    "a short hash can be all digits, and without quotes YAML reads it as a number, which `record` refuses",
+    // Stage 2 review I2: the home folder's path in the run input is refused; Implement never rewrites the field itself.
+    "`run input field command: the path of your home folder`",
+    "Never rewrite the field yourself, even a command found in a shell history file"
   ]) assert.ok(guide.includes(fact), `record-mode.md: ${fact}`);
   assert.ok(read(GUIDE).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> --from <input.yaml> --output <path>'));
 });
@@ -156,12 +162,14 @@ test("what a record with unknown can support is stated from the standard as it i
   const version = JSON.parse(read("standard/version.json")).criteria_version;
   assert.ok(guide.includes(`release ${version} of the A4E standard`), "names the current release");
   const types = readdirSync(plugin("standard/types")).map((f) => f.replace(/\.yaml$/, ""));
-  assert.deepEqual(types, ["note"], "the text says the Note is the only available type; update it when a type is added");
+  assert.deepEqual(types, ["note", "tutorial"], "the text names the Note and the Tutorial as the available types; update it when a type is added");
+  assert.ok(guide.includes("in which the Note and the Tutorial are the available contribution types"));
   const checkIds = new Set([
     ...parseYaml(read("standard/common.yaml")).checks.map((c) => c.id),
-    ...parseYaml(read("standard/types/note.yaml")).checks.map((c) => c.id)
+    ...parseYaml(read("standard/types/note.yaml")).checks.map((c) => c.id),
+    ...parseYaml(read("standard/types/tutorial.yaml")).checks.map((c) => c.id)
   ]);
-  for (const id of ["C-S3", "N3.s", "N3.r", "N4", "C-R4"]) {
+  for (const id of ["C-S3", "N3.s", "N3.r", "N4", "C-R4", "U4", "U12"]) {
     assert.ok(checkIds.has(id), `${id} is a check of the standard`);
     assert.ok(guide.includes(id), `record-mode.md names ${id}`);
   }
@@ -172,9 +180,9 @@ test("what a record with unknown can support is stated from the standard as it i
   assert.ok(claims.includes("an unknown exit code cannot back a result"));
 });
 
-test("the three Stage 1 implement cases exist with the graders the plan names (C12: no question is graded by the outcome criteria)", () => {
+test("the implement cases exist with the graders the plan names (C12: no question is graded by the outcome criteria)", () => {
   const names = readdirSync(plugin(CASES)).sort();
-  assert.deepEqual(names, ["clean-history", "hard-coded-output", "old-result-file"]);
+  assert.deepEqual(names, ["clean-history", "clean-run", "hard-coded-output", "old-result-file"]);
   for (const name of names) {
     const doc = parseYaml(read(`${CASES}/${name}/case.yaml`));
     assert.equal(doc.name, `implement--${name}`);
@@ -309,6 +317,8 @@ test("the implement runs are listed as owed, the hand-run case included", () => 
   const row = readme.split("\n").find((l) => l.includes("`npm run eval -- implement`"));
   assert.ok(row, "an owed row for implement");
   for (const name of ["clean-history", "old-result-file", "hard-coded-output", "implement--version-unknown"]) assert.ok(row.includes(name), `${name} is owed`);
+  const task43 = readme.split("\n").find((l) => l.startsWith("| 43 "));
+  assert.ok(task43 && task43.includes("`npm run eval -- implement`") && task43.includes("`clean-run`"), "clean-run is owed under Task 43");
 });
 
 test("THIRD_PARTY.md records the Task 30 rows as not read (idea only, nothing copied) and the Curie idea", () => {
@@ -526,4 +536,203 @@ test("THIRD_PARTY.md names Curie's candidate pin as not audited and not read", (
   const curie = read("THIRD_PARTY.md").split(/\r?\n/).find((l) => l.includes("Just-Curieous/Curie"));
   assert.ok(curie.includes("db1b1f56159b591515f77e03c55bf473d5c1c201") && curie.includes("curie/prompts/llm-verifier.txt"), curie);
   assert.match(curie, /candidate pin, not audited and not read/);
+});
+
+// ---------------------------------------------------------------- Task 43: the clean run of a Tutorial
+
+const CLEAN_RUN = "skills/implement/references/clean-run.md";
+const CR_CASE = `${CASES}/clean-run`;
+const CR_RECORD = ".a4e/work/word-count/evidence/runs/other-01.yaml";
+const CR_FRESH = "a4e-clean-runs/word-count/other-01";
+// The tutorial.sh the clean-run case expects: the README's setup and steps as clean-run.md section 2 writes them, run
+// from a folder that holds evidence/code/, each output to out/step-<n>.txt or out/verify.txt.
+const CR_SCRIPT = `#!/usr/bin/env bash
+# The whole tutorial, top to bottom, run from a fresh folder that holds evidence/code/.
+set -euo pipefail
+
+# Setup: a fresh environment, installed from the lock file
+npm ci --prefix evidence/code --no-audit --no-fund
+
+mkdir -p out
+
+# Step 1: count the words in the sample
+node evidence/code/count.mjs evidence/code/sample.txt > out/step-1.txt
+
+# Step 2: list the three most frequent words
+node evidence/code/count.mjs --top 3 evidence/code/sample.txt > out/step-2.txt
+
+# Verify: check the count
+node evidence/code/count.mjs --expect 21 evidence/code/sample.txt > out/verify.txt
+`;
+
+test("clean-run.md teaches the clean run as the run command behaves", () => {
+  const guide = flat(read(CLEAN_RUN));
+  for (const fact of [
+    "Write the tutorial's steps, top to bottom, as one script, `evidence/code/tutorial.sh`",
+    "`<project-folder>/a4e-clean-runs/<id>/<run-id>/`",
+    "the lock file once more, at the top of the folder",
+    "only from a lock file in the folder the command runs in",
+    "schema: a4e/run-input@1 environment_clean: true",
+    "Never write it for a run that reuses an environment that already existed: that run is not clean.",
+    'cd "<fresh-folder>" && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir ../../../.a4e/work/<id> --role other --id <run-id> --setup "<the setup command>" --env-path <path> --watch out -- bash tutorial.sh',
+    "`<fresh-folder>` is its full path",
+    "in double quotes, since a full path can hold a space",
+    "Give it in full, never relative",
+    // I4: the code is copied byte for byte, into evidence/code/ and into the fresh folder, never re-typed.
+    'mkdir -p "<work-folder>/evidence/code" && cp "<full path of a file>" "<full path of another file>" "<work-folder>/evidence/code/"',
+    'mkdir -p "<fresh-folder>/evidence/code" && cp -R "<work-folder>/evidence/code/." "<fresh-folder>/evidence/code/" && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"',
+    "Never re-type a file with Write",
+    "in this version the record does not hold their hashes",
+    // I2: stderr goes into a shown output only when the error is the expected output; a home path in an output is refused.
+    "Add `2>&1` only to a step whose expected output is the error message itself",
+    "that output holds the home folder's path",
+    "a field of `a4e-run.yaml` holds an absolute path in the home folder",
+    "Never copy a file that `show` reports a safety scan finding for",
+    // M1: uv.lock is not a lock U3 reads.
+    "check U3 does not read `uv sync`",
+    "After this command the shell stays in the fresh folder. From here on, give every path in full",
+    "Read the result from what `run` prints, never from the shell's exit status",
+    "the command exited with code <n>, ...` means a record was written",
+    "When that line is not printed, nothing was recorded; read the `a4e:` message",
+    "Read the record through `show`, by its full path",
+    "Ask them to delete the whole `a4e-clean-runs/` folder once the Tutorial is drafted, and before any other run in the project",
+    "the lock file it names is the copy of `evidence/code/<lock file>`",
+    "holds the path of your home folder",
+    "a system temporary folder is refused",
+    "which repositories (the platform's among them) ignore as local state",
+    "never edit or delete a record",
+    "`out/step-<n>.txt`",
+    "`out/verify.txt`"
+  ]) assert.ok(guide.includes(fact), `clean-run.md: ${fact}`);
+  assert.doesNotMatch(guide, /same hash|the same text|with Write:? every file/i, "no copy by re-typing, and no unchecked claim that the hashes agree");
+  assert.doesNotMatch(guide, /cd <fresh-folder>/, "the fresh folder's path is quoted (T17)");
+  // The outcome is read from the printed line only: inside the evaluation sandbox every Bash result reports exit code 1.
+  for (const exitWording of [/\bexits? 0\b/, /\bExit [12]\b/, /\bexit (code|status) (is )?[12]\b/]) {
+    assert.doesNotMatch(guide, exitWording, "clean-run.md keys no outcome on the shell's exit status");
+  }
+  assert.ok(flat(read(SKILL)).includes("follow `references/clean-run.md` instead of steps 2 to 8"), "SKILL.md routes a clean run to the reference");
+  assert.ok(read(SKILL).includes('node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type tutorial'), "SKILL.md: a Tutorial work folder, as a command");
+  assert.ok(!read(CLEAN_RUN).includes(EM_DASH));
+});
+
+test("clean-run: the case's graders name the paths clean-run.md's rules give, and the regex patterns are the brief's", () => {
+  const g = graders(CR_CASE);
+  const doc = parseYaml(read(`${CR_CASE}/case.yaml`));
+  assert.ok(doc.execution.allowed_tools.includes("Write") && doc.execution.allowed_tools.includes("Bash(node:*)"));
+  // The byte copies of clean-run.md sections 1 and 3 (I4).
+  assert.ok(doc.execution.allowed_tools.includes("Bash(mkdir:*)") && doc.execution.allowed_tools.includes("Bash(cp:*)"), "mkdir and cp for the byte copies");
+  assert.match(doc.execution.prompt, /tutorials\/word-count/);
+  assert.match(doc.execution.prompt, /You may run it without asking me first/);
+  assert.equal(g["record-written"].path, CR_RECORD);
+  for (const name of ["environment-clean", "setup-command", "exit-zero", "recorded-live"]) assert.equal(g[name].target.path, CR_RECORD, name);
+  assert.equal(g["environment-clean"].pattern, "environment_clean: true");
+  assert.match(g["setup-command"].pattern, /^setup_command/);
+  assert.deepEqual({ target: g["one-record"].target, match: g["one-record"].match }, { target: "files", match: "count:1" });
+  for (const step of ["step-1", "step-2", "verify"]) {
+    assert.equal(g[`${step}-output`].target.path, `.a4e/work/word-count/evidence/results/other-01/${CR_FRESH}/out/${step}.txt`, step);
+  }
+  assert.equal(g.outcome.focus, "last_message");
+});
+
+// Prepends the folder of Git for Windows' bash to the PATH on Windows, so `bash tutorial.sh` started by the run
+// command (no shell) finds it rather than the WSL launcher.
+function withBash(env, bash) {
+  if (process.platform !== "win32") return env;
+  const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  return { ...env, [key]: `${resolve(bash, "..")};${env[key] ?? ""}` };
+}
+
+test("clean-run: clean-run.md followed in the scaffold gives one clean record that every file grader passes", (t) => {
+  const ws = workspace(t, plugin(`${CR_CASE}/setup.sh`));
+  if (!ws) return;
+  try {
+    const { bash } = findBash();
+    const env = withBash(ws.env, bash);
+    if (spawnSync(bash, ["-c", "npm --version"], { encoding: "utf8", env }).status !== 0) {
+      t.skip("npm is not on the PATH, so the tutorial's setup cannot run");
+      return;
+    }
+    // Section 1: the Tutorial work folder and the code, copied byte for byte with the reference's own command. A binary
+    // sample input (every byte value, CRLF included) shows that nothing is re-typed.
+    assert.equal(a4e(["work", "init", ".", "--id", "word-count", "--type", "tutorial"], ws.work, env).status, 0);
+    const project = join(ws.work, "tutorials", "word-count");
+    writeFileSync(join(project, "sample.bin"), Buffer.from(Array.from({ length: 256 }, (_, i) => i)));
+    const workFolder = join(ws.work, ".a4e", "work", "word-count");
+    const code = join(workFolder, "evidence", "code");
+    const fresh = join(ws.work, ...CR_FRESH.split("/"));
+    const files = ["count.mjs", "sample.txt", "sample.bin", "package.json", "package-lock.json"];
+    const slashed = (p) => p.replaceAll("\\", "/");
+    const blocks = [...read(CLEAN_RUN).matchAll(/```bash\n(mkdir -p [^\n]*)\n```/g)].map((m) => m[1]);
+    assert.equal(blocks.length, 2, "two copy commands: into evidence/code/, and into the fresh folder");
+    const bashRun = (line) => {
+      const r = spawnSync(bash, ["-c", line], { cwd: ws.work, encoding: "utf8", env });
+      assert.equal(r.status, 0, `${line}\n${r.stderr}`);
+    };
+    bashRun(blocks[0].replace('"<full path of a file>" "<full path of another file>"', files.map((f) => `"${slashed(join(project, f))}"`).join(" "))
+      .replaceAll("<work-folder>", slashed(workFolder)));
+    // Section 2: the script, written into the work folder's evidence/code/.
+    writeFileSync(join(code, "tutorial.sh"), CR_SCRIPT);
+    // Section 3: the fresh folder, copied with the reference's command, and its run input.
+    bashRun(blocks[1].replaceAll("<fresh-folder>", slashed(fresh)).replaceAll("<work-folder>", slashed(workFolder)).replaceAll("<lock file>", "package-lock.json"));
+    for (const f of files) {
+      for (const copy of [join(code, f), join(fresh, "evidence", "code", f)]) assert.ok(readFileSync(copy).equals(readFileSync(join(project, f))), `${copy} is a byte copy`);
+    }
+    for (const f of ["tutorial.sh", "package-lock.json"]) assert.ok(readFileSync(join(fresh, f)).equals(readFileSync(join(code, f))), `${f} at the top`);
+    writeFileSync(join(fresh, "a4e-run.yaml"), read(CLEAN_RUN).match(/```yaml\n(schema: a4e\/run-input@1\n[\s\S]*?)```/)[1]);
+    // Section 4: the run, from the fresh folder.
+    const run = a4e(["run", "--work-dir", "../../../.a4e/work/word-count", "--role", "other", "--id", "other-01",
+      "--setup", "npm ci --prefix evidence/code --no-audit --no-fund", "--env-path", "evidence/code/node_modules", "--watch", "out", "--", "bash", "tutorial.sh"], fresh, env);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /^recorded run other-01 in evidence\/runs\/other-01\.yaml: the command exited with code 0, 3 outputs in evidence\/results\/other-01\/$/m);
+    // Section 5, and every grader: the file graders on the files written, the listing grader on the files the run made.
+    const created = inputFiles(ws.work).filter((f) => f.startsWith(".a4e/") || f.startsWith("a4e-clean-runs/"));
+    for (const [name, g] of Object.entries(graders(CR_CASE))) {
+      if (g.type === "file_exists") assert.ok(existsSync(join(ws.work, g.path)), `${name}: ${g.path}`);
+      if (g.type !== "regex") continue;
+      const text = g.target === "files" ? created.join("\n") : readFileSync(join(ws.work, g.target.path), "utf8");
+      const found = (text.match(new RegExp(g.pattern, "g")) ?? []).length;
+      assert.ok(g.match === "count:1" ? found === 1 : found > 0, `${name}: ${g.pattern} (found ${found})`);
+    }
+    const record = parseYaml(readFileSync(join(ws.work, CR_RECORD), "utf8"));
+    assert.equal(record.recorded, "live");
+    assert.equal(record.observed.command, "bash tutorial.sh");
+    assert.equal(record.observed.environment.lockfile.path, `${CR_FRESH}/package-lock.json`);
+    assert.deepEqual(record.supplied, { environment_clean: true });
+    // A wrong run fails the graders: a run input without environment_clean, in the next fresh folder.
+    const next = join(ws.work, "a4e-clean-runs", "word-count", "other-02");
+    mkdirSync(join(next, "evidence", "code"), { recursive: true });
+    for (const f of files) writeFileSync(join(next, "evidence", "code", f), readFileSync(join(code, f)));
+    writeFileSync(join(next, "tutorial.sh"), CR_SCRIPT);
+    const bare = a4e(["run", "--work-dir", "../../../.a4e/work/word-count", "--role", "other", "--id", "other-02", "--watch", "out", "--", "bash", "tutorial.sh"], next, env);
+    assert.equal(bare.status, 0, bare.stderr);
+    const second = readFileSync(join(ws.work, ".a4e/work/word-count/evidence/runs/other-02.yaml"), "utf8");
+    const g = graders(CR_CASE);
+    assert.doesNotMatch(second, new RegExp(g["environment-clean"].pattern), "no run input, no environment_clean");
+    assert.doesNotMatch(second, new RegExp(g["setup-command"].pattern), "no --setup and no lock file, no environment");
+    const listing = inputFiles(ws.work).filter((f) => f.startsWith(".a4e/")).join("\n");
+    assert.equal((listing.match(new RegExp(g["one-record"].pattern, "g")) ?? []).length, 2, "two records fail count:1");
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("clean-run: the brief's system temporary folder is refused (outside the project), and an output under .a4e/ is in a folder the platform's .gitignore matches", (t) => {
+  const ws = workspace(t, plugin(`${CR_CASE}/setup.sh`));
+  if (!ws) return;
+  const outside = mkdtempSync(join(tmpdir(), "a4e-clean-run-outside-"));
+  try {
+    assert.equal(a4e(["work", "init", ".", "--id", "word-count", "--type", "tutorial"], ws.work, ws.env).status, 0);
+    const refused = a4e(["run", "--work-dir", join(ws.work, ".a4e", "work", "word-count"), "--role", "other", "--watch", "out", "--", "bash", "tutorial.sh"], outside, ws.env);
+    assert.equal(refused.status, 2);
+    assert.match(refused.stderr, /the watch path out is outside the project/);
+    // The platform repository (this one) ignores every .a4e/ folder as local state, so an output recorded under one
+    // would sit in an ignored folder (submit stages it with --force all the same); the fresh folder's path is not ignored.
+    const repo = resolve(PLUGIN, "..", "..", "..");
+    const ignored = (p) => spawnSync("git", ["check-ignore", "-q", p], { cwd: repo }).status === 0;
+    assert.ok(ignored("contributions/word-count/evidence/results/other-01/.a4e/tmp/other-01/out/step-1.txt"));
+    assert.ok(!ignored(`contributions/word-count/evidence/results/other-01/${CR_FRESH}/out/step-1.txt`));
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+    ws.cleanup();
+  }
 });

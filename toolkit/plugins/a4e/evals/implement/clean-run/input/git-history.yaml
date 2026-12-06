@@ -1,0 +1,8 @@
+commits:
+  - message: Add the word count tutorial
+    files:
+      - tutorials/word-count/README.md
+      - tutorials/word-count/count.mjs
+      - tutorials/word-count/sample.txt
+      - tutorials/word-count/package.json
+      - tutorials/word-count/package-lock.json
