@@ -92,9 +92,10 @@ export function checkDeployment(deployment, name = "deployment.json") {
   if (deployment.platform_repo !== null && !isRepoName(deployment.platform_repo)) fail("platform_repo must be null or <owner>/<repository>");
   if (Object.hasOwn(deployment, "platform_host") && !isHostName(deployment.platform_host)) fail("platform_host must be a bare lower-case host name, such as github.com");
   try {
-    checkReferenceHosts(deployment.reference_hosts);
+    checkReferenceHosts(deployment.reference_hosts, name);
   } catch (err) {
-    if (err instanceof RefsError) fail(`is not valid: ${err.message}`);
+    // The message already names the file read.
+    if (err instanceof RefsError) throw new ConfigError(err.message);
     throw err;
   }
   return deployment;
@@ -115,6 +116,11 @@ export function loadDeployment({ pluginDir = PLUGIN_DIR, env = process.env } = {
     throw new ConfigError(`${name} is not valid JSON`);
   }
   return checkDeployment(deployment, name);
+}
+
+// The deployment a caller passed in (tests do), held to the same schema as a loaded file, or else the loaded one.
+export function deploymentOrLoaded(deployment, { pluginDir = PLUGIN_DIR, env = process.env } = {}) {
+  return deployment === undefined || deployment === null ? loadDeployment({ pluginDir, env }) : checkDeployment(deployment, "the deployment passed in");
 }
 
 // Imports the plugin's own bundle by file URL: nothing is fetched or cloned to check a contribution.

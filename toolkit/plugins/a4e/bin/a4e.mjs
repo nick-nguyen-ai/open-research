@@ -9,7 +9,7 @@ import { closeSync, openSync, readFileSync, readSync, readdirSync, realpathSync,
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, checkPlatform, defaultExec, loadChecks, loadDeployment, loadPluginStandard, platformDir, readConfig, resolveHandle, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, deploymentOrLoaded, loadChecks, loadPluginStandard, platformDir, readConfig, resolveHandle, writeConfig
 } from "../lib/config.mjs";
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
@@ -855,7 +855,7 @@ async function codeVersion(args, { stdout }, checks, exec) {
 }
 
 // refs <dir>: checks every reference of a work folder (lib/refs.mjs decides and writes; this prints). The hosts come
-// from the deployment (loadDeployment in lib/config.mjs: the plugin's deployment.json) only: no option extends them, and
+// from the deployment (deploymentOrLoaded in lib/config.mjs: the plugin's deployment.json) only: no option extends them, and
 // each must be a bare lower-case host name.
 // Exit 0 when the results are recorded, whatever statuses they hold (they are printed, with a last line counting
 // each, and written to references.yaml; check C-S5 is the gate); 1 only when the safety scan refuses the file
@@ -871,7 +871,7 @@ async function refs(args, { stdout, stderr }, { fetch, sleep, now, deployment })
     return 1;
   }
   const dir = folderArg("refs", positionals);
-  const hosts = (deployment ?? loadDeployment({ pluginDir: PLUGIN_DIR })).reference_hosts;
+  const hosts = deploymentOrLoaded(deployment, { pluginDir: PLUGIN_DIR }).reference_hosts;
   let results;
   try {
     results = await resolveReferences(dir, { fetch, hosts, sleep, now, safety: standard.safety, key: values["--key"] });
@@ -1054,7 +1054,7 @@ async function isUserError(err) {
 
 // Returns the exit code. `home`, `exec`, for refs `fetch`, `sleep` and `now`, and for refs and submit `deployment`, are
 // injected by tests; without `home` the A4E home comes from the environment (a4eHome in lib/config.mjs), and without
-// `deployment` it is loadDeployment's (lib/config.mjs).
+// `deployment` it is loadDeployment's (lib/config.mjs); one passed in is held to the same schema.
 export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now, deployment } = {}) {
   const io = { stdout, stderr };
   try {

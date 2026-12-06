@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defaultExec } from "../lib/config.mjs";
+import { ConfigError, defaultExec } from "../lib/config.mjs";
 import { GIT_GUARD_ENV, TRANSFER_OPTIONS, TRANSFER_PROTOCOLS, guardedGit } from "../lib/git.mjs";
 import {
   NO_PLATFORM_REPO, ON_MAIN, SubmitError, SubmitIncomplete, SubmitRefusal, idMismatch, noPushAccess, originElsewhere, planCreate, prBody,
@@ -131,8 +131,8 @@ function stripGuards(args) {
   return args.slice(i);
 }
 
-const LOCAL = { platform_repo: null };
-const PLATFORM = { platform_repo: "eval-org/eval-platform" };
+const LOCAL = { platform_repo: null, reference_hosts: [] };
+const PLATFORM = { platform_repo: "eval-org/eval-platform", reference_hosts: [] };
 const PLATFORM_URL = "https://github.com/eval-org/eval-platform.git";
 // The same repository on a GitHub Enterprise host (deployment.json platform_host).
 const ENTERPRISE_URL = "https://ghe.example.com/eval-org/eval-platform.git";
@@ -695,13 +695,18 @@ test("platform_host: github.com by default; a deployment's host decides the orig
       message: originElsewhere("eval-org/eval-platform")
     });
     assert.equal(repositoryOf(PLATFORM_URL, "ghe.example.com"), null);
-    // A host that is not a bare lower-case host name is a configuration error.
+    // A host that is not a bare lower-case host name is a configuration error, also in a deployment passed in.
     for (const bad of ["https://ghe.example.com", "GHE.example.com", "ghe.example.com:8443", "", 7]) {
       await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: { ...PLATFORM, platform_host: bad } }), (err) => {
-        assert.ok(err instanceof SubmitError && !(err instanceof SubmitRefusal), String(bad));
-        assert.match(err.message, /^platform_host in deployment\.json must be a bare lower-case host name/);
+        assert.ok(err instanceof ConfigError, String(bad));
+        assert.match(err.message, /^the deployment passed in platform_host must be a bare lower-case host name/);
         return true;
       });
+    }
+    // A deployment passed in is held to the whole schema: an unknown field or missing reference_hosts is refused.
+    for (const [bad, message] of [[{ ...PLATFORM, extra: 1 }, /has an unknown field/], [{ platform_repo: "eval-org/eval-platform" }, /reference_hosts must be a list/]]) {
+      await assert.rejects(planCreate({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: stubExec(p).exec, deployment: bad }),
+        (err) => err instanceof ConfigError && message.test(err.message) && err.message.startsWith("the deployment passed in "));
     }
   } finally {
     p.cleanup();

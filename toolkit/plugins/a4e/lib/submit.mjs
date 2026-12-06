@@ -41,7 +41,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defaultExec, ghCommand, isRepoName, loadChecks, loadDeployment, loadPluginStandard } from "./config.mjs";
+import { defaultExec, deploymentOrLoaded, ghCommand, isRepoName, loadChecks, loadPluginStandard } from "./config.mjs";
 import { guardedGit, isOwnershipRefusal } from "./git.mjs";
 import { isHostName } from "./refs.mjs";
 import { readWork, updateWork } from "./work.mjs";
@@ -179,7 +179,7 @@ async function onMain(git, id) {
 
 // planCreate: what submit would do, without doing it. Reads the clone's origin/main as last fetched (git ls-tree in
 // the clone; no fetch, nothing over the network). `handle` may be null: submit finds it then. `deployment` defaults to
-// loadDeployment (lib/config.mjs): the plugin's deployment.json; with platform_repo set, the steps name platform_host as gh is given it.
+// deploymentOrLoaded (lib/config.mjs): the plugin's deployment.json, and one passed in is held to the same schema; with platform_repo set, the steps name platform_host as gh is given it.
 export async function planCreate({ workDir, platformDir, handle = null, exec = defaultExec, pluginDir = PLUGIN_DIR, deployment }) {
   const checks = await loadChecks(pluginDir);
   const standard = await loadPluginStandard(pluginDir);
@@ -187,7 +187,7 @@ export async function planCreate({ workDir, platformDir, handle = null, exec = d
   if (await onMain(guardedGit(exec, platformDir), work.id) === true) throw new SubmitRefusal(ON_MAIN);
   const branch = `contribute/${work.id}`;
   const dest = `content/contributions/${work.id}`;
-  const deployed = deployment ?? loadDeployment({ pluginDir });
+  const deployed = deploymentOrLoaded(deployment, { pluginDir });
   const repo = deployed?.platform_repo ?? null;
   const host = platformHost(deployed);
   return {
@@ -303,7 +303,7 @@ export async function submit({ workDir, platformDir, handle, exec = defaultExec,
   const destDir = join(platformDir, ...dest.split("/"));
 
   // 2. Where origin goes, then push access, before anything reaches the origin.
-  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deployment ?? loadDeployment({ pluginDir }) }));
+  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deploymentOrLoaded(deployment, { pluginDir }) }));
   const { repo, host } = origin;
   await checkPushAccess({ repo, host, platformDir, exec });
 

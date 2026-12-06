@@ -148,6 +148,11 @@ test("a deployment file is held to the shipped schema: platform_repo, platform_h
   for (const [deployment, message] of refused) {
     assert.throws(() => checkDeployment(deployment, "the file"), (err) => err instanceof ConfigError && message.test(err.message) && err.message.startsWith("the file "), JSON.stringify(deployment));
   }
+  // The message names the file actually read, once, and no other.
+  const name = "the deployment file EVAL_A4E_DEPLOYMENT names";
+  assert.throws(() => checkDeployment({ platform_repo: null }, name),
+    (err) => err.message === `${name} reference_hosts must be a list of host names`);
+  assert.throws(() => checkDeployment({ platform_repo: null }), (err) => err.message === "deployment.json reference_hosts must be a list of host names");
 });
 
 test("gh is EVAL_A4E_GH (resolved against the current folder) when set, and the gh on the PATH otherwise", async () => {

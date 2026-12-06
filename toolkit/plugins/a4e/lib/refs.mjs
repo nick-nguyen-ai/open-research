@@ -571,11 +571,12 @@ export const isHostName = (host) => typeof host === "string" && HOST_NAME.test(h
 
 // Checks deployment.json's reference_hosts: a list of bare lower-case host names. Anything else is a configuration
 // error naming the entry's position (1-based), never a silent `unchecked`.
-export function checkReferenceHosts(hosts) {
-  if (!Array.isArray(hosts)) throw new RefsError("deployment.json reference_hosts must be a list of host names");
+// `name` is the file the hosts were read from, named in the message.
+export function checkReferenceHosts(hosts, name = "deployment.json") {
+  if (!Array.isArray(hosts)) throw new RefsError(`${name} reference_hosts must be a list of host names`);
   for (const [i, host] of hosts.entries()) {
     if (typeof host !== "string" || !HOST_NAME.test(host) || isIpLiteral(host)) {
-      throw new RefsError(`deployment.json reference_hosts entry ${i + 1} is not a bare lower-case host name (no scheme, port, path, trailing dot, wildcard or IP number)`);
+      throw new RefsError(`${name} reference_hosts entry ${i + 1} is not a bare lower-case host name (no scheme, port, path, trailing dot, wildcard or IP number)`);
     }
   }
   return hosts;

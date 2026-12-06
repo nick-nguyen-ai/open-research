@@ -125,7 +125,7 @@ Installed plugins:
 exit 0
 ```
 
-The installed plugin lists exactly the five skills and the two agents, and the MCP server. Result: registration passes on Claude Code 2.1.331, the version in `compat.json`.
+The installed plugin lists exactly the five skills and the two agents, and the MCP server. Claude Code loads the plugin from `<installed>`, the copy it made at install; `Read from:` in `claude plugin list` names the marketplace source that copy was made from. The two folders are identical (see Method), so the Note check below runs the plugin as Claude Code loads it. Result: registration passes on Claude Code 2.1.331, the version in `compat.json`.
 
 ### A real Note end to end
 
