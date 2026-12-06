@@ -39,3 +39,15 @@ test("owner decision 17: a count of 10 or fewer before a count noun passes in wo
   // The Review fixture's "two left it out": "left" is no count noun, so the word is not read (as before).
   clean("Most summaries mentioned the injected line, and two left it out without comment.");
 });
+
+test("labels, decades and glued units, as stated in the governance document", () => {
+  // Stated limit: after step or round, a count with no unit or count noun after it is not read.
+  clean("In each round 300 queries ran.");
+  caught("At each step 7 of 10 requests failed.", "7 of 10");
+  // Stated: a count noun used as a verb after a position is read.
+  caught("Step 2 of 5 runs the linter.", "2 of 5");
+  // A decade is no total; a unit glued to a total is read.
+  clean("3 of the 2010s papers were retracted.");
+  caught("7 of 10s were spent waiting.", "7 of 10");
+  caught("7 of 2000ms were idle.", "7 of 2000");
+});

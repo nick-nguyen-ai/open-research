@@ -355,6 +355,8 @@ It reads a number written as a word in two forms only. One is a word before a un
 
 A count out of a total is a fraction in digits too. "7 of 10" and "7 out of 10" need both numbers registered, as "7/10" does. It is not read after a label, as in "page 2 of 10", unless a count noun follows, or with a year on either side. A total before a count noun is no year: "7 of 2000 samples" needs both numbers. In "one of six queues" the word "one" is an idiom, so only the total is read, as "six queues" would be. "One out of ten" is still a count.
 
+After a label, a count with no unit or count noun after it passes: "In each round 300 queries ran" is not read. A count noun used as a verb is still read, so "Step 2 of 5 runs the linter" needs registering.
+
 A count in words is held to the same rule as a count in digits. "Two runs" passes like "2 runs", and "twelve runs" is flagged like "12 runs".
 
 A number written as inline code escapes the check.

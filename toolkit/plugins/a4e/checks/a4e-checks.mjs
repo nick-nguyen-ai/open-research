@@ -21108,7 +21108,7 @@ function wordPatterns(numbers, units) {
     },
     isWord: (s) => !/^\d/.test(s),
     // A unit may be glued to a digit total ("7 of 2000ms"): the phrase ends before it.
-    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}(?:${ends}|(?<=\d)(?=(?:${units})(?![\p{L}\p{N}_])))`, "giu"),
+    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}(?:${ends}|(?<=\d)(?!s(?![\p{L}\p{N}_])(?<=(?<!\p{N})(?:19|20)\d0s))(?=(?:${units})(?![\p{L}\p{N}_])))`, "giu"),
     wordUnit: new RegExp(String.raw`^(?:${units})$`, "iu"),
     wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
   };

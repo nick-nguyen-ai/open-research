@@ -476,6 +476,14 @@ test("fraction: a total from 1900 to 2100 before a unit or count noun is no year
   assert.match(g.fix, /list 7 and 2000 among/);
 });
 
+test("fraction: a decade is no total, while a unit glued to a total is read", () => {
+  assertClean("3 of the 2010s papers were retracted.");
+  assertClean("Two of the 2010s' most cited papers used it.");
+  assertClean("3 of the 1990s releases slipped.");
+  assertFlags("7 of 10s were spent waiting.", "7 of 10");
+  assertFlags("7 of 2005s were spent waiting.", "7 of 2005");
+});
+
 test("fraction: run, stage, part and version are no labels, so a count after them is read", () => {
   assertFlags("Run 2 of 3 failed.", "2 of 3");
   assertFlags("Stage 1 of 5 is done.", "1 of 5");
@@ -579,6 +587,20 @@ test("words: an exempt section, inline code and a citing quotation exempt words 
   assertClean("## References\n\nSeven of ten runs failed.");
   assertClean("The flag was `seven of ten` here.");
   assertClean("The source says \"seven of ten runs failed\" [claim:src].", [citation("src", [[1]])]);
+});
+
+test("limit: after step or round, a count with no unit or count noun after it is not read", () => {
+  assertClean("In each round 300 queries ran.");
+  assertClean("At each step 7 of 10 failed.");
+  assertClean("At each step 7 of 10 queries failed.");
+  // Without the label, the same counts are read.
+  assertFlags("Each night we ran 300 queries.", "300");
+  assertFlags("In each round, 7 of 10 failed.", "7 of 10");
+});
+
+test("limit: a count noun used as a verb after a position is read as a count", () => {
+  assertFlags("Step 2 of 5 runs the linter.", "2 of 5");
+  assertFlags("Section 2 of 3 records the setup.", "2 of 3");
 });
 
 // ---- accepted limits, asserted so they stay documented --------------------------------------------------------

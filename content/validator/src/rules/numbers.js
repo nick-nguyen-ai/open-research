@@ -15,7 +15,8 @@
 //   "point" or "points" after a number word ("two points stand out"); in digits "8 points" is still measured.
 // - "<n> of <n>" or "<n> out of <n>" (also with "the" after "of") is a fraction in digits or words, and both
 //   numbers must be registered. It is not read after a label ("page 2 of 10") unless a unit or count noun follows
-//   it ("step 7 of 10 requests" is read), with a year on either side, or
+//   it ("step 7 of 10 requests" is read; so is a count noun used as a verb: "Step 2 of 5 runs the linter"; and a
+//   noun that is no count noun leaves it unread: "In each round 300 queries ran"), with a year on either side, or
 //   when it is "one of <n>" with the word "one" ("one of six queues"): the total then reads as it would alone;
 //   "one out of ten" is still read. A total from 1900 to 2100 followed by a unit or count noun is no year, so
 //   "7 of 2000 samples" reads both numbers.
@@ -119,7 +120,7 @@ function patterns(numbers) {
 // digits or words ("7 of 10", "seven of the ten", "three out of 5"). A word joined by a hyphen to another word that
 // is not a number ("a one-off", "two-step") is not a number. A tens word and a units word joined by a hyphen
 // ("twenty-one") are one number. A digit side is a whole number not inside a longer number ("0.7 of ten" is no phrase);
-// a unit glued to a digit total ends the phrase ("7 of 2000ms").
+// a unit glued to a digit total ends the phrase ("7 of 2000ms"), but a decade is no total ("3 of the 2010s papers").
 function wordPatterns(numbers, units) {
   const values = new Map(Object.entries(numbers.number_words).map(([w, v]) => [w.toLowerCase(), v]));
   const tens = [...values].filter(([, v]) => v >= 20 && v % 10 === 0).map(([w]) => w);
@@ -136,7 +137,7 @@ function wordPatterns(numbers, units) {
     },
     isWord: (s) => !/^\d/.test(s),
     // A unit may be glued to a digit total ("7 of 2000ms"): the phrase ends before it.
-    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}(?:${ends}|(?<=\d)(?=(?:${units})(?![\p{L}\p{N}_])))`, "giu"),
+    countOf: new RegExp(String.raw`${alone}${side}${gap}(?:out${gap})?of${gap}(?:the${gap})?${side}(?:${ends}|(?<=\d)(?!s(?![\p{L}\p{N}_])(?<=(?<!\p{N})(?:19|20)\d0s))(?=(?:${units})(?![\p{L}\p{N}_])))`, "giu"),
     wordUnit: new RegExp(String.raw`^(?:${units})$`, "iu"),
     wordBefore: new RegExp(String.raw`${alone}(${word})${gap}(${anyOf(numbers.count_nouns)}|${units})${ends}`, "giu")
   };
