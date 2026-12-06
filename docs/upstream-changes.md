@@ -1085,3 +1085,10 @@ C-S4 gains the exemption `labelled-line`. The new `numbers.yaml` list `exempt_li
 - "the unexpected-change walk leaves out the environment folder and what git ignores"
 
 The bundle is unchanged.
+
+**Fix round 2 (Task 41).**
+- **Home-folder paths (controller ruling).** Before anything runs, `a4e run` refuses (exit 1) a command whose words include an absolute path inside the user's home folder, since the record would name the author. The message says to give a path relative to the folder the command runs in, or a program name on the PATH. The command is never rewritten. `runAndRecord` takes `home` (tests).
+- **Write lock.** A waiter now waits 30 s (`WRITE_LOCK_WAIT_MS`) and a lock turns stale after 20 s (`WRITE_LOCK_STALE_MS`), or at once when it names this host and a process that is gone. So a lock left by a crashed writer cannot refuse a finished run. The lock holds `pid`, host and a token. `removeStaleLock(lock, content)` renames the lock aside, removes it only if it still holds the content judged stale, and otherwise puts it back, so of two racing waiters only one removes it. A holder removes only its own lock. `runAndRecord` and `writeRun` take `lock: { waitMs, staleMs }` (tests).
+- **git@ kept.** An scp-style or ssh origin keeps the user `git` (`git@github.com:team/proj.git` stays cloneable). Other user names and any password are still dropped.
+
+**Check (fix round 2):** `npm test` passes, including "a command word that is an absolute path inside the home folder is refused ...", "a lock left by a process that is gone, or older than the stale limit, is removed and the run is recorded" and "removeStaleLock removes a lock only while it holds the content judged stale ...". The bundle is unchanged.

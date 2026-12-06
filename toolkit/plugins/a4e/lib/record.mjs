@@ -19,7 +19,8 @@
 //
 // No message quotes anything the person gave (an id, a key, a name, a path) before the scan has passed it (shown).
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isWindowsDeviceName, readWork, shown, updateWork, yamlText } from "./work.mjs";
 
@@ -237,20 +238,73 @@ export function sizeProblem(checks, label, name, size, synthetic) {
   return null;
 }
 
-// The work folder's write lock: a file created exclusively beside a4e.yaml and held only while a run is written,
-// so two a4e commands writing to one work folder (a baseline and a treatment run side by side) can neither take one
-// run id nor drop each other's entry in a4e.yaml. A lock older than a minute belongs to a process that died.
+// The work folder's write lock: a file created exclusively beside a4e.yaml and held only while a run is written (a
+// few milliseconds), so two a4e commands writing to one work folder (a baseline and a treatment run side by side) can
+// neither take one run id nor drop each other's entry in a4e.yaml. The lock holds its holder's process id, host name
+// and a token of its own. A lock is stale when its holder is a process on this host that no longer runs, or when it
+// is older than WRITE_LOCK_STALE_MS (no write takes that long); a waiter waits longer than that, so a lock left by a
+// writer that died can never refuse a finished run.
 export const WRITE_LOCK = ".a4e-write.lock";
-const WRITE_LOCK_WAIT_MS = 10_000;
-const WRITE_LOCK_STALE_MS = 60_000;
+export const WRITE_LOCK_STALE_MS = 20_000;
+export const WRITE_LOCK_WAIT_MS = 30_000;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-function withWriteLock(workDir, busy, fn) {
+const readText = (path) => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+// True when the process `pid` runs (EPERM: it runs under another user).
+function running(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+function lockIsStale(content, ageMs, staleMs) {
+  if (ageMs > staleMs) return true;
+  const [pid, host] = String(content ?? "").split("\n");
+  return host === hostname() && /^\d+$/.test(pid ?? "") && !running(Number(pid));
+}
+
+// Removes the lock at `lock` only if it still holds `content` (the stale lock a waiter judged), so two waiters that
+// both judged one lock stale cannot remove the lock one of them took meanwhile: the lock is renamed away first (only
+// one waiter's rename succeeds), and a lock that turns out to be another one is put back. Returns true if it removed
+// the stale lock.
+export function removeStaleLock(lock, content) {
+  const aside = `${lock}.${randomBytes(6).toString("hex")}.stale`;
+  try {
+    renameSync(lock, aside);
+  } catch {
+    return false; // another waiter moved it first, or it was released
+  }
+  if (readText(aside) === content) {
+    rmSync(aside, { force: true });
+    return true;
+  }
+  try {
+    linkSync(aside, lock); // a live lock: put it back, unless a new one was taken meanwhile
+  } catch {
+    // a newer lock exists: the moved one's holder finds its lock gone when it releases, and removes nothing
+  }
+  rmSync(aside, { force: true });
+  return false;
+}
+
+// Runs fn() holding the lock. `waitMs` and `staleMs` are for tests.
+function withWriteLock(workDir, busy, fn, { waitMs = WRITE_LOCK_WAIT_MS, staleMs = WRITE_LOCK_STALE_MS } = {}) {
   const lock = join(workDir, WRITE_LOCK);
-  const deadline = Date.now() + WRITE_LOCK_WAIT_MS;
+  const mine = `${process.pid}\n${hostname()}\n${randomBytes(8).toString("hex")}`;
+  const deadline = Date.now() + waitMs;
   for (;;) {
     try {
-      closeSync(openSync(lock, "wx"));
+      writeFileSync(lock, mine, { flag: "wx" });
       break;
     } catch (err) {
       if (err?.code !== "EEXIST") throw err;
@@ -260,15 +314,17 @@ function withWriteLock(workDir, busy, fn) {
       } catch {
         continue; // released meanwhile
       }
-      if (age > WRITE_LOCK_STALE_MS) rmSync(lock, { force: true });
-      else if (Date.now() > deadline) throw busy();
-      else pause(50);
+      const content = readText(lock);
+      if (content !== null && lockIsStale(content, age, staleMs) && removeStaleLock(lock, content)) continue;
+      if (Date.now() > deadline) throw busy();
+      pause(50);
     }
   }
   try {
     return fn();
   } finally {
-    rmSync(lock, { force: true });
+    // Only this holder's own lock is removed.
+    if (readText(lock) === mine) rmSync(lock, { force: true });
   }
 }
 
@@ -285,8 +341,9 @@ function idTaken(workDir, id) {
 // evidence/results/<id>/; the record `makeRecord(copies, id)` builds from the copies ([{ path, abs }]) is
 // validated, scanned as written, and written to evidence/runs/<id>.yaml through a renamed temporary file; and the id
 // is added to a4e.yaml as read under the lock. A thrown error removes what this call created. Returns the record.
-export function writeRun({ workDir, id, files, makeRecord, checks, safety, nextId, whenTaken = (taken) => takenError(taken, safety) }) {
-  const busy = () => Object.assign(new RecordError("another a4e command has been writing to this work folder for over 10 seconds, so nothing was written; "
+// `lock` ({ waitMs, staleMs }) is for tests.
+export function writeRun({ workDir, id, files, makeRecord, checks, safety, nextId, whenTaken = (taken) => takenError(taken, safety), lock }) {
+  const busy = () => Object.assign(new RecordError("another a4e command has held this work folder's write lock for longer than a write takes, so nothing was written; "
     + `if none is running, remove ${WRITE_LOCK} from the work folder and try again`), { refusal: true });
   return withWriteLock(workDir, busy, () => {
     let runId = id;
@@ -343,7 +400,7 @@ export function writeRun({ workDir, id, files, makeRecord, checks, safety, nextI
       if (placed && !existsSync(recordFile)) rmSync(resultsDir, { recursive: true, force: true });
       throw err;
     }
-  });
+  }, lock);
 }
 
 // recordAfterTheFact({ workDir, id, input, outputs: [{ from, name?, derivedFrom?: { from, method } }], checks,

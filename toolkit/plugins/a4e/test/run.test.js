@@ -6,13 +6,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as checks from "../checks/a4e-checks.mjs";
 import { defaultExec, loadPluginStandard } from "../lib/config.mjs";
 import { initWork, readWork } from "../lib/work.mjs";
-import { RecordError, RunExistsError, SafetyError, TooLargeError } from "../lib/record.mjs";
+import {
+  RecordError, RunExistsError, SafetyError, TooLargeError, WRITE_LOCK, WRITE_LOCK_STALE_MS, WRITE_LOCK_WAIT_MS, removeStaleLock
+} from "../lib/record.mjs";
 import { DIRTY_UNREBUILDABLE, LOCK_FILES, caseCollision, quoteCommand, repositoryName, runAndRecord, runExec } from "../lib/run.mjs";
 import { HELP, run } from "../bin/a4e.mjs";
 
@@ -569,11 +571,11 @@ test("outside a git repository the code is recorded as unrebuildable, named by t
   }
 });
 
-test("an ssh origin is recorded without its user name; an origin or a watch path the scan flags refuses the run before it starts", async () => {
+test("an ssh origin keeps its user git, which it needs to stay cloneable; an origin or a watch path the scan flags refuses the run before it starts", async () => {
   const p = project();
   try {
     const ssh = await wrap(p, { exec: fakeExec({ git: REPO(p.root, { origin: "git@github.com:team/proj.git" }), onRun: () => p.file("out/s.json", "{}\n") }) });
-    assert.equal(ssh.record.observed.code.repository, "github.com:team/proj.git");
+    assert.equal(ssh.record.observed.code.repository, "git@github.com:team/proj.git");
     const exec = fakeExec({ git: REPO(p.root, { origin: `https://example.org/${KEY}/proj.git` }) });
     await assert.rejects(wrap(p, { exec }), (err) => err instanceof SafetyError && !err.message.includes(KEY));
     await assert.rejects(wrap(p, { exec: fakeExec(), watch: [`out/${KEY}`] }), (err) => err instanceof SafetyError && !err.message.includes(KEY));
@@ -775,8 +777,11 @@ test("a record names no absolute local path: no remote gives the project folder'
     assert.equal(repositoryName("C:\\Users\\ada\\repos\\proj.git"), "proj.git");
     assert.equal(repositoryName("file:///home/ada/repos/proj.git/"), "proj.git");
     assert.equal(repositoryName("../proj.git"), "proj.git");
-    assert.equal(repositoryName("git@github.com:team/proj.git"), "github.com:team/proj.git");
+    assert.equal(repositoryName("git@github.com:team/proj.git"), "git@github.com:team/proj.git");
+    assert.equal(repositoryName("ada@github.com:team/proj.git"), "github.com:team/proj.git");
+    assert.equal(repositoryName("ssh://git@github.com/team/proj.git"), "ssh://git@github.com/team/proj.git");
     assert.equal(repositoryName("ssh://ada@github.com/team/proj.git"), "ssh://github.com/team/proj.git");
+    assert.equal(repositoryName("https://git:pw@example.org/team/proj.git"), "https://git@example.org/team/proj.git");
     assert.equal(repositoryName("https://ada:pw@example.org/team/proj.git"), "https://example.org/team/proj.git");
     const none = fakeExec();
     const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "a4e-env-")));
@@ -893,7 +898,7 @@ test("a4e run end to end: a real node script writes a file, the record is writte
     p.file("a4e-run.yaml", "schema: a4e/run-input@1\nenvironment_clean: true\n");
     p.file("make.mjs", "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('out', { recursive: true });\nwriteFileSync('out/scores.json', JSON.stringify({ f1: 0.72 }) + '\\n');\nconsole.log('wrote out/scores.json');\n");
     const a4e = (...args) => spawnSync(process.execPath, [BIN, "run", ...args], { cwd: p.root, encoding: "utf8" });
-    const ok = a4e("--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", process.execPath, "make.mjs");
+    const ok = a4e("--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", "node", "make.mjs");
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stdout, /wrote out\/scores\.json/, "the command's own output is shown");
     assert.match(ok.stdout, /recorded run other-01 in evidence\/runs\/other-01\.yaml/);
@@ -904,22 +909,127 @@ test("a4e run end to end: a real node script writes a file, the record is writte
     assert.match(record.observed.runtime, /^node \d+\.\d+\.\d+$/);
     assert.equal(checks.getValidator("run-record")(record), true);
 
-    const bad = a4e("--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", process.execPath, "-e", "process.exit(3)");
+    const bad = a4e("--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", "node", "-e", "process.exit(3)");
     assert.equal(bad.status, 0, bad.stderr);
     assert.match(bad.stdout, /the command exited with code 3/);
     assert.equal(yamlOf(p.workDir, "other-02").observed.exit_code, 3);
 
-    const taken = a4e("--work-dir", p.workDir, "--role", "other", "--id", "other-01", "--watch", "out", "--", process.execPath, "make.mjs");
+    const taken = a4e("--work-dir", p.workDir, "--role", "other", "--id", "other-01", "--watch", "out", "--", "node", "make.mjs");
     assert.equal(taken.status, 1);
     assert.match(taken.stderr, /already exists/);
     assert.deepEqual(readWork(p.workDir).runs, ["other-01", "other-02"]);
 
     rmSync(join(p.root, "a4e-run.yaml"));
-    const bare = a4e("--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", process.execPath, "make.mjs");
+    const bare = a4e("--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", "node", "make.mjs");
     assert.equal(bare.status, 0, bare.stderr);
     assert.match(bare.stderr, /^a4e: note: no run input was read/m);
     assert.doesNotMatch(bare.stdout, /note:/, "the note is printed once, on stderr");
   } finally {
     rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+// ---- fix round 2 ---------------------------------------------------------------------------------------------
+
+test("a command word that is an absolute path inside the home folder is refused before anything runs, never rewritten; relative paths and bare names run", async () => {
+  const p = project();
+  try {
+    const home = p.root;
+    for (const command of [[join(p.root, "tools", "run")], ["python", join(p.root, "eval.py")]]) {
+      const exec = fakeExec({ git: REPO(p.root) });
+      await assert.rejects(wrap(p, { home, command, exec }), (err) => err instanceof RecordError && err.refusal === true
+        && /word \d of the command is an absolute path inside your home folder/.test(err.message)
+        && /relative to the folder the command runs in/.test(err.message) && /on the PATH/.test(err.message)
+        && !err.message.includes(p.root));
+      assert.equal(exec.ran().length, 0, "nothing runs");
+    }
+    assert.deepEqual(readWork(p.workDir).runs, []);
+    assert.deepEqual(listing(join(p.workDir, "evidence", "runs")), []);
+
+    const relative = await wrap(p, { home, command: ["./tools/run", "--fast"], exec: fakeExec({ git: REPO(p.root), onRun: () => p.file("out/a.json", "1\n") }) });
+    assert.equal(relative.record.observed.command, "./tools/run --fast", "the command is recorded as typed");
+    const bare = await wrap(p, { home, command: ["python", "eval.py"], exec: fakeExec({ git: REPO(p.root), onRun: () => p.file("out/b.json", "2\n") }) });
+    assert.equal(bare.record.observed.command, "python eval.py");
+    const elsewhere = join(p.root, "..");
+    const outside = await wrap(p, { home: join(p.root, "home"), command: [join(elsewhere, "tool")], exec: fakeExec({ git: REPO(p.root), onRun: () => p.file("out/c.json", "3\n") }) });
+    assert.equal(outside.record.observed.exit_code, 0, "an absolute path outside the home folder is not this refusal");
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("a4e run: an absolute script path inside the home folder exits 1 and runs nothing", () => {
+  const p = project();
+  try {
+    const script = p.file("make.mjs", "import { writeFileSync } from 'node:fs';\nwriteFileSync('ran.txt', 'yes');\n");
+    const env = { ...process.env, HOME: p.root, USERPROFILE: p.root };
+    const out = spawnSync(process.execPath, [BIN, "run", "--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", "node", script], { cwd: p.root, encoding: "utf8", env });
+    assert.equal(out.status, 1, out.stderr);
+    assert.match(out.stderr, /inside your home folder/);
+    assert.equal(existsSync(join(p.root, "ran.txt")), false, "the script did not run");
+    assert.deepEqual(readWork(p.workDir).runs, []);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("the write lock: a waiter waits past the stale limit, so a crashed writer's lock never refuses a finished run", () => {
+  assert.ok(WRITE_LOCK_WAIT_MS > WRITE_LOCK_STALE_MS, "a lock left behind turns stale before a waiter gives up");
+});
+
+test("a lock left by a process that is gone, or older than the stale limit, is removed and the run is recorded", async () => {
+  const p = project();
+  try {
+    const lock = join(p.workDir, WRITE_LOCK);
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+    writeFileSync(lock, `${gone}\n${hostname()}\nleft-behind`);
+    const first = await wrap(p, { id: "treat-01", lock: { waitMs: 5000 }, exec: fakeExec({ onRun: () => p.file("out/a.json", "1\n") }) });
+    assert.equal(first.record.id, "treat-01");
+    assert.equal(existsSync(lock), false);
+
+    writeFileSync(lock, `${process.pid}\n${hostname()}\nheld-too-long`);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+    const second = await wrap(p, { id: "treat-02", lock: { waitMs: 5000, staleMs: 30_000 }, exec: fakeExec({ onRun: () => p.file("out/b.json", "2\n") }) });
+    assert.equal(second.record.id, "treat-02");
+    assert.equal(existsSync(lock), false);
+    assert.deepEqual(readWork(p.workDir).runs, ["treat-01", "treat-02"]);
+    assert.deepEqual(readdirSync(p.workDir).filter((n) => n.includes(".stale")), [], "no set-aside lock is left");
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("a lock a live process holds refuses the write once the wait is over: nothing is written and the outputs stay", async () => {
+  const p = project();
+  try {
+    const lock = join(p.workDir, WRITE_LOCK);
+    const held = `${process.pid}\n${hostname()}\nheld`;
+    writeFileSync(lock, held);
+    await assert.rejects(wrap(p, { id: "treat-01", lock: { waitMs: 200 }, exec: fakeExec({ onRun: () => p.file("out/a.json", "1\n") }) }),
+      (err) => err instanceof RecordError && err.refusal === true && /write lock/.test(err.message) && /nothing was written/.test(err.message));
+    assert.equal(readFileSync(lock, "utf8"), held, "the live lock is left alone");
+    assert.equal(readFileSync(join(p.root, "out", "a.json"), "utf8"), "1\n");
+    assert.deepEqual(readWork(p.workDir).runs, []);
+    assert.deepEqual(listing(join(p.workDir, "evidence", "runs")), []);
+    assert.deepEqual(listing(join(p.workDir, "evidence", "results")), []);
+  } finally {
+    rmSync(p.root, { recursive: true, force: true });
+  }
+});
+
+test("removeStaleLock removes a lock only while it holds the content judged stale, so of two racing waiters only one removes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-lock-"));
+  try {
+    const lock = join(dir, WRITE_LOCK);
+    writeFileSync(lock, "stale");
+    assert.equal(removeStaleLock(lock, "stale"), true, "the first waiter removes the stale lock");
+    assert.equal(removeStaleLock(lock, "stale"), false, "the second finds it gone");
+    writeFileSync(lock, "taken by the first waiter");
+    assert.equal(removeStaleLock(lock, "stale"), false, "a late waiter judging the old lock leaves the new one");
+    assert.equal(readFileSync(lock, "utf8"), "taken by the first waiter");
+    assert.deepEqual(readdirSync(dir), [WRITE_LOCK], "nothing set aside is left");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

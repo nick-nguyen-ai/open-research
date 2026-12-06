@@ -26,7 +26,7 @@
 // No message quotes anything the person gave (a path, a key, a name) before the scan has passed it (shown).
 import { spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { constants as osConstants } from "node:os";
+import { homedir, constants as osConstants } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { defaultExec, loadChecks, loadPluginStandard } from "./config.mjs";
 import { guardedGit, isOwnershipRefusal } from "./git.mjs";
@@ -121,15 +121,16 @@ export function caseCollision(paths) {
 }
 
 // How the record names the repository: an https or ssh address, or an scp-style one (git@host:owner/repo.git),
-// without the user name and password it may carry (a user name can be the author's own); a local path (a folder
-// used as the remote) by its last part only, since a local path names the author's own folders.
+// without a password, and without a user name other than git (a user name can be the author's own; git is the
+// hosts' shared one, which an ssh address needs to stay cloneable); a local path (a folder used as the remote) by its
+// last part only, since a local path names the author's own folders.
 export function repositoryName(url) {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^file:/i.test(url)) {
     try {
       const parsed = new URL(url);
-      if (parsed.username || parsed.password) {
-        parsed.username = "";
+      if (parsed.password || (parsed.username && parsed.username !== "git")) {
         parsed.password = "";
+        if (parsed.username !== "git") parsed.username = "";
         return parsed.toString();
       }
     } catch {
@@ -139,7 +140,7 @@ export function repositoryName(url) {
   }
   const local = /^file:/i.test(url) || /^[A-Za-z]:[\\/]/.test(url) || /^[./\\~]/.test(url) || !/^[^/\\]+:/.test(url);
   if (local) return url.replace(/^file:\/*/i, "/").split(/[\\/]+/).filter(Boolean).pop() ?? url;
-  return url.replace(/^[^@/\\:]+@/, "");
+  return url.replace(/^([^@/\\:]+)@/, (user, name) => (name === "git" ? user : ""));
 }
 
 // ---- prepare ---------------------------------------------------------------------------------------------------
@@ -189,7 +190,7 @@ function nextRunId(workDir, role) {
 }
 
 // Checks the request and everything given; nothing runs and nothing is written. Returns the plan of the run.
-function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note }) {
+function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note, home }) {
   if (typeof workDir !== "string" || workDir === "") throw new RecordError("a work folder (workDir) is required: a live run never guesses which work folder to write to");
   if (!ROLES.includes(role)) throw new RecordError(`the role must be ${ROLES.join(", ")}`);
   if (!Array.isArray(command) || command.length === 0 || command.some((a) => typeof a !== "string") || command[0] === "") {
@@ -243,6 +244,15 @@ function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCo
     ...watch.flatMap((w, i) => scanValue(checks, safety, `watch path ${i + 1}`, w))
   ];
   if (hits.length) throw new SafetyError(hits);
+
+  // The command goes into the record as typed, and an absolute path inside the home folder would name the author
+  // (C:/Users/<name>, /home/<name>). It is refused, never rewritten: the record keeps the command that ran.
+  const homeAbs = resolve(home);
+  const inHome = command.findIndex((w) => isAbsolute(w) && inside(homeAbs, resolve(w)) !== null);
+  if (inHome !== -1) {
+    throw Object.assign(new RecordError(`word ${inHome + 1} of the command is an absolute path inside your home folder, which the record would name; `
+      + "give it relative to the folder the command runs in (python train.py, ./tools/run), or by a program's name on the PATH (python, node); nothing was run"), { refusal: true });
+  }
 
   // The environment folder, named relative to the project; an absolute path outside it would name the author's
   // own folders.
@@ -525,10 +535,11 @@ async function collectRun(plan, before, exitCode, { checks, safety, note }) {
 // notes for the person (no run input read, an environment that could not be recorded). Each note is also passed to
 // `onNote` as soon as it is known, before the command starts when it can be. `now` is a clock function; `checks` is
 // the plugin's bundle and `safety` the standard's safety configuration (both loaded when not given); `platform`
-// (tests) is the system the program lookup follows.
+// (tests) is the system the program lookup follows; `home` (tests) is the home folder no command word may point into,
+// and `lock` (tests) the write lock's { waitMs, staleMs }.
 export async function runAndRecord({
   command, cwd = process.cwd(), workDir, id, role, inputFile, watch, setupCommand, environmentPath,
-  exec = runExec, now = () => new Date(), checks, safety, onNote = () => {}, platform = process.platform
+  exec = runExec, now = () => new Date(), checks, safety, onNote = () => {}, platform = process.platform, home = homedir(), lock
 }) {
   if (checks === undefined) checks = await loadChecks();
   if (safety === undefined) safety = (await loadPluginStandard()).safety;
@@ -539,7 +550,7 @@ export async function runAndRecord({
   };
   const context = { exec, checks, safety, note, platform };
 
-  const plan = prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note });
+  const plan = prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCommand, environmentPath, checks, safety, note, home });
   const before = await observeBefore(plan, context);
 
   const started = now();
@@ -556,7 +567,7 @@ export async function runAndRecord({
 
   const { outputs, unexpected, watchList } = await collectRun(plan, before, exitCode, context);
   const record = writeRun({
-    workDir: plan.workDir, id: plan.runId, checks, safety,
+    workDir: plan.workDir, id: plan.runId, checks, safety, lock,
     // Another run may have recorded this id while this one ran: without --id another is chosen; with it, the run is
     // refused and says where its outputs are.
     nextId: plan.autoId ? () => nextRunId(plan.workDir, plan.role) : undefined,
