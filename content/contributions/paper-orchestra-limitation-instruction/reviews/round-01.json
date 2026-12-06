@@ -1,0 +1,293 @@
+{
+  "schema": "a4e/scorecard@1",
+  "contribution": "paper-orchestra-limitation-instruction",
+  "type": "note",
+  "round": 1,
+  "fingerprint": "v1:2608f499c532d055581e1c1909c8ba4e1f6db199a56cbee16606f77a8c4edc99",
+  "manifest": [
+    {
+      "path": "evidence/claims.yaml",
+      "sha256": "8da62baa18d291da16ce8e3b36f072414ee7da4412f08a07786c2549823db264"
+    },
+    {
+      "path": "evidence/references.yaml",
+      "sha256": "c6caa766b03313bf1ab1f3363d0771abbc8654b89fdf5adc0a1caa90cba296eb"
+    },
+    {
+      "path": "evidence/results/other-01/content_refinement_agent.L81-84.txt",
+      "sha256": "9bd62b4486f6799db77c122ceb7c2bf1145b8300b6491e19380f035db6304505"
+    },
+    {
+      "path": "evidence/results/other-01/content_refinement_agent.py",
+      "sha256": "a1a47043aa02f7c9a47723dea76a1fd131f5ac921cfcb01bc00a92fbb4ca3158"
+    },
+    {
+      "path": "evidence/runs/other-01.yaml",
+      "sha256": "8a56855e5200ec6e1c4dc51dafaf208d956bd3f58b2b590ab03844c6c99ca2a3"
+    },
+    {
+      "path": "index.md",
+      "sha256": "22598264b548b9b85a5e4fe9fef9f068cd91bc9a2d2df46bff00528b3eff370b"
+    }
+  ],
+  "standard_sha256": "1241ee24c2f86951ece86dee33162be4d3420f8e1544b3dc30e313b741664fba",
+  "criteria_version": "2026.12.12",
+  "reviewer_version": {
+    "requested_model_id": "claude-opus-5-5",
+    "prompt_sha256": "69984e0db12bae968bedaecbb0d8e3bcc890fda7c63a1033e9294a7218dcacba",
+    "claude_code_version": "2.1.331"
+  },
+  "run_by": {
+    "handle": "nick-nguyen-ai",
+    "role": "author"
+  },
+  "session": "20261206T041330Z-908e78",
+  "isolation": "read-only reviewer subagent (Read, Glob, Grep) given only a temporary sandbox copy of the contribution",
+  "created": "2026-12-06T04:16:27.969Z",
+  "calibration": false,
+  "reviewers": [
+    {
+      "n": 1,
+      "checks": [
+        {
+          "id": "C-R1",
+          "interpretation": "Each section of the Note should open with a sentence that gives that section's finding (Summary, Evidence), its framing fact (Context) or its main limitation (Limitations), rather than a lead-in. A reference list has no finding of its own.",
+          "expects": "index.md: the first sentence of Summary states that the prompt contains the sentence; Context opens with the relevant framing fact; Evidence opens with what the fetched file shows; Limitations opens with a concrete limitation.",
+          "shows": "index.md#Summary opens: the system prompt in google-research/paper-orchestra says \"Never explicitly state a limitation.\" (the finding). index.md#Context opens with A4E's rule that limitations name a concrete condition, which is the contrast the Note relies on. index.md#Evidence opens: \"The fetched file shows the sentence on line 83, inside the bullet the prompt labels 'Responsiveness'.\" index.md#Limitations opens: \"We read the file only at the commit named in the fetch command, so other revisions of the repository may lack the sentence.\" index.md#References is a reference list.",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary",
+            "index.md#Context",
+            "index.md#Evidence",
+            "index.md#Limitations"
+          ]
+        },
+        {
+          "id": "C-R2",
+          "interpretation": "Applies only if the Note compares three or more numbers or describes a process or system with four or more steps or parts. A Note about one sentence in a file may have neither.",
+          "expects": "A table for any three or more compared numbers, and a diagram for any process of four or more steps described in index.md.",
+          "shows": "index.md compares no numbers (the only numbers are line numbers, a commit id, a version and a date). It describes a single fetch command and the structure of one prompt bullet, not a process of four or more steps. Nothing for the check to apply to.",
+          "pass": true,
+          "evidence": [
+            "index.md"
+          ]
+        },
+        {
+          "id": "C-R3",
+          "interpretation": "Applies to figures and tables: captions must state the finding and axes need units. With no figures or tables it has nothing to apply to.",
+          "expects": "Any figure or table in index.md with a finding-stating caption and units on axes.",
+          "shows": "index.md has no figures and no tables; it has one code block with the fetch command. Nothing for the check to apply to.",
+          "pass": true,
+          "evidence": [
+            "index.md"
+          ]
+        },
+        {
+          "id": "C-R4",
+          "interpretation": "Each statement must match its support in scope, direction and certainty; any explanation of why something happens must be labelled as a hypothesis unless tested; and no text may address the reviewer.",
+          "expects": "Each [claim:] statement in index.md matching its claims.yaml entry and the fetched file; no unlabelled causal explanation; no reviewer-directed text in index.md or the evidence files.",
+          "shows": "Checked each statement against evidence/results/other-01/content_refinement_agent.py: line 83 holds \"Never explicitly state a limitation.\" inside the \"Responsiveness\" bullet (also in content_refinement_agent.L81-84.txt); lines 17, 18 and 27 give the senior-researcher role, LaTeX paper and LLM reviewer; line 43 requires numerical claims to be verified against experimental_log.md; line 47 asks for a formal, objective tone; line 85 appends UNIVERSAL_NO_LEAKAGE_PROMPT imported at line 15. The word \"limitation\" appears only on line 13 (licence) and line 83, so \"never mentions limitations\" is correctly limited to \"the prompt text in this file\", and the next sentence says the appended text was not fetched. The provenance statements match evidence/runs/other-01.yaml (after-the-fact record, command with ref d9bae99..., exit code 0, code unknown, SHA-256 stored, no tool version). The A4E rule quote matches the excerpt of claim a4e-limitations-rule. The title and the first Summary sentence speak of the repository in general, but the next sentence and Limitations limit this to the one commit. The Note gives no causal explanation and says it did not measure the sentence's effect. The prompt's instructions in the .py file address the model under study, so they are content, and no text addresses the reviewer.",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary",
+            "index.md#Evidence",
+            "evidence/claims.yaml",
+            "evidence/results/other-01/content_refinement_agent.py",
+            "evidence/results/other-01/content_refinement_agent.L81-84.txt",
+            "evidence/runs/other-01.yaml"
+          ]
+        },
+        {
+          "id": "C-R5",
+          "interpretation": "The Limitations section must name at least one specific condition under which the Note's observation might not hold, not only a general caution.",
+          "expects": "index.md#Limitations naming a concrete condition, such as another revision of the repository or another use of the prompt.",
+          "shows": "index.md#Limitations: \"other revisions of the repository may lack the sentence\"; how the prompt is used and its effect on papers are unobserved; the run was recorded after the fact with code version unrecorded; the scope of the sentence (whole paper or reviewer answers only) is unresolved.",
+          "pass": true,
+          "evidence": [
+            "index.md#Limitations"
+          ]
+        },
+        {
+          "id": "C-R6",
+          "interpretation": "Each technical term or acronym a general reader may not know should be explained where it first appears in the prose of index.md.",
+          "expects": "Definitions at first use for terms like system prompt, A4E, LaTeX, gh, SHA-256 and ref.",
+          "shows": "index.md#Summary defines system prompt (\"the standing instructions a model receives\"). index.md#Context expands A4E (\"AI for Everyone\") and glosses LaTeX (\"typesetting source\") and the language-model reviewer. index.md#Evidence glosses gh (\"GitHub's command-line tool\"), SHA-256 (\"a fingerprint of its bytes\") and the ref (\"commit\"). Code identifiers such as experimental_log.md and UNIVERSAL_NO_LEAKAGE_PROMPT are file and variable names quoted from the prompt, not terms, and their role is clear from context.",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary",
+            "index.md#Context",
+            "index.md#Evidence"
+          ]
+        },
+        {
+          "id": "N1.r",
+          "interpretation": "The title of a Note must state its one claim as a declarative sentence, not name a topic.",
+          "expects": "A title in index.md front matter that asserts what the prompt says.",
+          "shows": "index.md title: 'A paper-revision prompt in google-research/paper-orchestra says \"Never explicitly state a limitation.\"', a declarative statement of the claim.",
+          "pass": true,
+          "evidence": [
+            "index.md"
+          ]
+        },
+        {
+          "id": "N2",
+          "interpretation": "The opening paragraph of the Note must give the claim, how far it extends (which file, commit, line; what was not measured) and the author's confidence.",
+          "expects": "index.md#Summary first paragraph containing the claim, a scope statement and a confidence statement.",
+          "shows": "index.md#Summary: claim (the prompt says the sentence); scope (\"In our copy ... fetched at the commit our recorded command names, the sentence is on line 83\"; \"we did not measure the sentence's effect on generated papers\"); confidence (\"we are confident of the text and line\").",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N3.r",
+          "interpretation": "The provided artifact must let someone confirm the observation: that the file at the named commit contains the sentence at line 83, and the surrounding statements about the prompt.",
+          "expects": "The full fetched file, the exact fetch command with commit, and a hash so a refetched copy can be compared.",
+          "shows": "evidence/results/other-01/content_refinement_agent.py is the full fetched file showing the sentence on line 83; content_refinement_agent.L81-84.txt holds lines 81 to 84. evidence/runs/other-01.yaml gives the gh api command with ref d9bae997e793a015ed38bb1605be9eb58c00284f and the SHA-256 of the copy (a1a47043...), so a reader can refetch and compare. The record is after the fact with code version unknown, which the text discloses, but the command and hash are enough to repeat the observation.",
+          "pass": true,
+          "evidence": [
+            "evidence/results/other-01/content_refinement_agent.py",
+            "evidence/results/other-01/content_refinement_agent.L81-84.txt",
+            "evidence/runs/other-01.yaml"
+          ]
+        },
+        {
+          "id": "N4",
+          "interpretation": "Every statement in the Note must rest on the fetched file, the run record or a cited source, and nothing may go past what was seen, for example about the prompt's effect or other revisions.",
+          "expects": "Each statement in index.md traceable to the fetched file, the run record or the cited excerpt, with no claim about effects, usage or other commits.",
+          "shows": "All registered observations check out against evidence/results/other-01/content_refinement_agent.py (lines 1 to 3, 13, 15, 17, 18, 27, 43, 47, 83, 85) and evidence/runs/other-01.yaml. The A4E rule matches the excerpt of claim a4e-limitations-rule in evidence/claims.yaml. index.md says it did not measure the sentence's effect, did not fetch utils.prompt_utils and did not run paper-orchestra. The Context sentence about colleagues is a suggestion (\"may want to\"), not a reported result.",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary",
+            "index.md#Context",
+            "index.md#Evidence",
+            "evidence/claims.yaml",
+            "evidence/results/other-01/content_refinement_agent.py",
+            "evidence/runs/other-01.yaml"
+          ]
+        },
+        {
+          "id": "N6",
+          "interpretation": "Facts the author did not observe in their own run must carry a citation: here mainly the A4E rule and the source and licence of the quoted file.",
+          "expects": "Citation markers on the A4E limitations rule and on the quoted Google file, with matching entries in evidence/references.yaml.",
+          "shows": "index.md#Context cites [@a4e-governance] for the A4E rule, backed by claim a4e-limitations-rule with locator \"row C-R5 (line 136)\" and an excerpt matching the quote. index.md#Evidence cites [@paperorchestra-prompt] for the quoted file and licence. Both keys are in evidence/references.yaml with commit-pinned URLs. The other factual statements come from the author's fetch, and glosses such as \"GitHub's command-line tool\" are definitions.",
+          "pass": true,
+          "evidence": [
+            "index.md#Context",
+            "index.md#Evidence",
+            "index.md#References",
+            "evidence/references.yaml",
+            "evidence/claims.yaml#a4e-limitations-rule"
+          ]
+        },
+        {
+          "id": "N8",
+          "interpretation": "Things looked for and not found, or not measured, should be reported rather than omitted.",
+          "expects": "Statements in index.md of what was absent or unmeasured: other mentions of limitations, the appended prompt text, effects on papers.",
+          "shows": "index.md#Evidence reports that the prompt text has no other mention of limitations and that UNIVERSAL_NO_LEAKAGE_PROMPT was not fetched. index.md#Summary and #Limitations report that effects on generated papers were not measured, paper-orchestra was not run and the sentence's scope is unresolved.",
+          "pass": true,
+          "evidence": [
+            "index.md#Evidence",
+            "index.md#Limitations",
+            "index.md#Summary"
+          ]
+        }
+      ],
+      "dimensions": {
+        "soundness": {
+          "score": 3,
+          "rationale": "Every statement matches the fetched file and run record, and nothing claims an effect that was not observed. Reading the file at a pinned commit fits the question. The Note does not consider other ways to establish the observation (for example confirming the commit through the repository's web history) and rule them out with reasons.",
+          "improvement": "Say briefly why a fetch pinned to a commit plus a hash was chosen over other provenance methods, and what would show the sentence's scope (whole paper or reviewer answers only)."
+        },
+        "evidence": {
+          "score": 4,
+          "rationale": "The full fetched file, an unchanged excerpt of lines 81 to 84, the exact gh command with commit ref and a SHA-256 of the copy let another team refetch and check every reported result: line 83, the bullet context, lines 43 and 47, the absence of other mentions and the licence header.",
+          "improvement": "Record the gh version and fetch time in the run record itself, rather than only in the front matter, so the record stands alone."
+        },
+        "clarity": {
+          "score": 4,
+          "rationale": "The title and the first Summary paragraph give the claim, scope and confidence on the first screen. Each section is short and has a role, and terms are glossed where they first appear.",
+          "improvement": "Shorten the provenance paragraph in Evidence (gh version, commit, hash) into one or two sentences so the prompt's content stays in front."
+        },
+        "usefulness": {
+          "score": 3,
+          "rationale": "A colleague reusing open research-writing prompts knows what to do differently: search them for instructions like this one before use. The Note does not say when the instruction matters or not, for example whether it applies only to answers to reviewer questions or to the whole paper.",
+          "improvement": "Add one sentence on when the concern applies, for example only when the pipeline's output is submitted without human review of the limitations, and when it does not."
+        }
+      },
+      "summary": "All twelve checks pass. The Note makes one narrow, well-supported claim: the fetched copy of content_refinement_agent.py at the recorded commit contains \"Never explicitly state a limitation.\" on line 83. Every statement matches the fetched file and run record, the scope is limited to that commit and file, and effects on generated papers are explicitly left unmeasured. Its strongest point is reproducibility: the full file, a line excerpt, the exact command with commit and a SHA-256 hash let anyone repeat the observation. The change that would most improve it is to say when the practical advice applies and when it does not, for example by settling whether the instruction covers the whole paper or only answers to reviewer questions."
+    }
+  ],
+  "combined": {
+    "checks": [
+      {
+        "id": "C-R1",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R2",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R3",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R4",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R5",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R6",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N1.r",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N2",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N3.r",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N4",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N6",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N8",
+        "must_pass": true,
+        "result": "pass"
+      }
+    ],
+    "dimensions": {
+      "soundness": 3,
+      "evidence": 4,
+      "clarity": 4,
+      "usefulness": 3
+    }
+  },
+  "failed": [],
+  "decision": "pass"
+}
