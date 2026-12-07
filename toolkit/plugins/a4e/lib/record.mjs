@@ -457,13 +457,19 @@ function placeFile(workDir, file, text, taken) {
 const busyError = () => Object.assign(new RecordError("another a4e command has held this work folder's write lock for longer than a write takes, so nothing was written; "
   + `if none is running, remove ${WRITE_LOCK} from the work folder and try again`), { refusal: true });
 
+// Refuses (exit 1) a pending folder reached through a link (fix rounds 4 and 5): checked before anything looks for a
+// pending run in it, so the answer is the same whether or not the folder the link leads to holds one.
+export function checkPendingWay(workDir) {
+  checkFolderWay({ workDir, root: join(workDir, PENDING_DIR), dir: join(workDir, PENDING_DIR), refuse: linkRefusal });
+}
+
 // Removes the pending run `id` (.pending/<id>.json, nothing else) under the work folder's write lock, so it cannot
 // race a run finish. Returns false when there is none. The id must have passed checkRunId.
 export function discardPending(workDir, id, lock) {
   return withWriteLock(workDir, busyError, () => {
     const file = pendingFile(workDir, id);
     // Nothing is removed through a link (fix round 4): a linked .pending/ is refused with exit 1.
-    checkFolderWay({ workDir, root: join(workDir, PENDING_DIR), dir: join(workDir, PENDING_DIR), refuse: linkRefusal });
+    checkPendingWay(workDir);
     if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
     rmSync(file);
     return true;

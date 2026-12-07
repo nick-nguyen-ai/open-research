@@ -44,11 +44,12 @@ import { homedir, constants as osConstants, release as osRelease, type as osType
 import { basename, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { defaultExec, loadChecks, loadPluginStandard } from "./config.mjs";
 import { bytesHash, caseCollision, codeOf, codeRecord, repositoryName } from "./code-state.mjs";
+import { canonicalPath } from "./canonical.mjs";
 import { isPlainFileIn } from "./contained.mjs";
 import { guardedGit } from "./git.mjs";
 import { HOME_KIND, holdsHome, homeLines, realOrSelf, valueHoldsHome, withoutHome } from "./home.mjs";
 import {
-  PENDING_DIR, RecordError, RunExistsError, SafetyError, TooLargeError, checkName, checkRunId, claimRunId, discardPending, isPlainRelPath, outputText, pendingFile,
+  PENDING_DIR, RecordError, RunExistsError, SafetyError, TooLargeError, checkName, checkPendingWay, checkRunId, claimRunId, discardPending, isPlainRelPath, outputText, pendingFile,
   projectOf, readCapped, scanOutput, scanValue, sizeProblem, usedRunIds, writePending, writeRun
 } from "./record.mjs";
 import { shown } from "./work.mjs";
@@ -257,8 +258,10 @@ function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCo
     throw new RecordError("--lock names the lock file the environment was made from: give it with the setup command (--setup) and the environment's path (--env-path)");
   }
   tools = checkTools(tools, safety);
-  cwd = resolve(cwd);
-  workDir = resolve(workDir);
+  // Each folder spelled as the folders list it (lib/canonical.mjs, Task 61 fix round 5): a folder typed in another
+  // case or by its 8.3 short name is the same folder, and every path the record names from these is spelled one way.
+  cwd = canonicalPath(resolve(cwd));
+  workDir = canonicalPath(resolve(workDir));
   if (!statSync(workDir, { throwIfNoEntry: false })?.isDirectory()) throw new RecordError(`the work folder ${shown(workDir, safety)} is not a folder`);
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new RecordError(`the working folder ${shown(cwd, safety)} is not a folder`);
   const root = projectOf(workDir) ?? cwd;
@@ -745,6 +748,8 @@ export async function discardRun({ workDir, id, checks, safety, lock }) {
   if (checks === undefined) checks = await loadChecks();
   if (safety === undefined) safety = (await loadPluginStandard()).safety;
   checkRunId(id, checks, safety);
+  // A linked pending folder is refused first (exit 1), whatever it holds (fix round 5).
+  checkPendingWay(resolve(workDir));
   // Checked before the lock is taken, so a folder with no pending run is left as it is.
   if (!existsSync(pendingFile(resolve(workDir), id)) || !discardPending(resolve(workDir), id, lock)) throw noPending(id);
   return id;
@@ -763,7 +768,9 @@ export async function finishRun({
   if (checks === undefined) checks = await loadChecks();
   if (safety === undefined) safety = (await loadPluginStandard()).safety;
   const context = { checks, safety, home, platform };
-  workDir = resolve(workDir);
+  // Spelled as the folders list them, as the run that left the pending run spelled them (fix round 5).
+  workDir = canonicalPath(resolve(workDir));
+  cwd = canonicalPath(resolve(cwd));
   const pending = readPending(workDir, id, cwd, context);
   if (typeof method !== "string" || method.trim() === "") throw new RecordError("--method is required: say how each summary was made from its original (the command or the procedure)");
   const methodHits = [...scanValue(checks, safety, "the method", method),

@@ -696,23 +696,132 @@ test("a run in an a4e-clean-runs folder less deep than <work id>/<run id> is not
   }
 });
 
-test("a clean run started from its fresh folder typed in another case is still its own clean run: its files are captured, and the tree is dirty (Task 61 fix round 4)", needsGit, async (t) => {
+// Task 61 fix rounds 4 and 5: a clean run is its own fresh folder however the folder was typed. The record must say
+// dirty: true with the fresh folder's files, and spell every path the way the folders list them. The project holds no
+// other untracked file, so the reviewer's false record (dirty: false, nothing captured) cannot hide behind another.
+const FRESH = "a4e-clean-runs/first-tutorial/other-01";
+
+// The 8.3 short form of an existing path (Windows), or null where there is none (8.3 names off on the volume, or
+// another system).
+function shortPathOf(abs) {
+  if (process.platform !== "win32") return null;
+  const r = spawnSync("cmd.exe", ["/d", "/s", "/c", `"for %I in ("${abs}") do @echo %~sI"`], { encoding: "utf8", windowsVerbatimArguments: true });
+  const short = r.status === 0 ? r.stdout.trim() : "";
+  return short && short.toLowerCase() !== abs.toLowerCase() ? short : null;
+}
+
+async function cleanRunTyped(p, typedRoot, typedBelow) {
+  const cwd = join(typedRoot, ...typedBelow);
+  const { record } = await wrap(p, { id: "other-01", role: "other", cwd, workDir: join(cwd, "..", "..", "..", ".a4e", "work", "first-tutorial"),
+    command: ["bash", "tutorial.sh"], exec: fakeExec({ onRun: () => p.file(`${FRESH}/out/step-1.txt`, "1\n") }) });
+  valid(record);
+  assert.equal(record.observed.code.dirty, true, "the fresh folder's files make the tree dirty");
+  assert.equal(record.observed.code.unrebuildable, undefined);
+  assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${FRESH}/tutorial.sh`], "the fresh folder's file, spelled as on disk");
+  assert.equal(record.observed.code.untracked_elsewhere, undefined);
+  assert.deepEqual(record.observed.outputs.map((o) => o.path), [`results/other-01/${FRESH}/out/step-1.txt`], "the output spelled as on disk");
+  assert.ok(existsSync(join(p.workDir, "evidence", "results", "other-01", ...FRESH.split("/"), "out", "step-1.txt")));
+  assert.ok(readdirSync(join(p.workDir, "evidence", "results", "other-01")).includes("a4e-clean-runs"), "the results folder is named as on disk");
+}
+
+test("a clean run started from its fresh folder typed in another case is its own clean run: dirty, its files captured, every path spelled as on disk (Task 61 fix rounds 4 and 5)", needsGit, async (t) => {
   const p = repo();
   try {
-    const fresh = "a4e-clean-runs/first-tutorial/other-01";
-    p.file(`${fresh}/tutorial.sh`, "mkdir -p out\n");
-    p.file("notes.txt", "to do\n");
-    const typed = join(p.root, "A4E-Clean-Runs", "First-Tutorial", "Other-01");
-    if (!existsSync(typed)) {
+    p.file(`${FRESH}/tutorial.sh`, "mkdir -p out\n");
+    if (!existsSync(join(p.root, "A4E-Clean-Runs", "First-Tutorial", "Other-01"))) {
       t.skip("this file system tells names apart by case, so a folder typed in another case is another folder");
       return;
     }
-    const { record } = await wrap(p, { id: "other-01", role: "other", cwd: typed, command: ["bash", "tutorial.sh"],
-      exec: fakeExec({ onRun: () => p.file(`${fresh}/out/step-1.txt`, "1\n") }) });
+    await cleanRunTyped(p, p.root, ["A4E-Clean-Runs", "First-Tutorial", "Other-01"]);
+  } finally {
+    p.done();
+  }
+});
+
+test("a clean run started through an 8.3 short name below the repository's top is its own clean run, spelled with the long names (Task 61 fix round 5)", needsGit, async (t) => {
+  const p = repo();
+  try {
+    p.file(`${FRESH}/tutorial.sh`, "mkdir -p out\n");
+    const short = shortPathOf(join(p.root, "a4e-clean-runs"));
+    if (short === null) {
+      t.skip("no 8.3 short name here (another system, or short names are off on this volume)");
+      return;
+    }
+    await cleanRunTyped(p, p.root, [basename(short), "first-tutorial", "other-01"]);
+  } finally {
+    p.done();
+  }
+});
+
+test("a clean run started through an 8.3 short name above the repository's top (the temporary folder's) is its own clean run (Task 61 fix round 5)", needsGit, async (t) => {
+  const p = repo();
+  try {
+    p.file(`${FRESH}/tutorial.sh`, "mkdir -p out\n");
+    const short = shortPathOf(p.root);
+    if (short === null) {
+      t.skip("the temporary folder has no 8.3 short form here (another system, or short names are off on this volume)");
+      return;
+    }
+    await cleanRunTyped(p, short, FRESH.split("/"));
+  } finally {
+    p.done();
+  }
+});
+
+test("a clean run started with the drive letter in lower case is its own clean run (Task 61 fix round 5)", needsGit, async (t) => {
+  const p = repo();
+  try {
+    p.file(`${FRESH}/tutorial.sh`, "mkdir -p out\n");
+    if (!/^[A-Z]:/.test(p.root)) {
+      t.skip("no drive letter here (another system)");
+      return;
+    }
+    await cleanRunTyped(p, p.root[0].toLowerCase() + p.root.slice(1), FRESH.split("/"));
+  } finally {
+    p.done();
+  }
+});
+
+// Task 61 fix round 5: the fresh folder is a4e-clean-runs/<work id>/<run id>, by the work folder's id and the run's
+// id, never by the text of the folder the command runs in.
+test("a run started inside its own fresh folder, below its top, is its own clean run; a run whose id is not the folder's is not a clean run, and keeps that folder's files like any other (Task 61 fix round 5)", needsGit, async () => {
+  for (const [id, below] of [["other-01", ["sub"]], ["other-02", []]]) {
+    const p = repo();
+    try {
+      p.file("notes.txt", "to do\n");
+      p.file(`${FRESH}/tutorial.sh`, "mkdir -p out\n");
+      p.file(`${FRESH}/sub/step.sh`, "echo 1\n");
+      const { record } = await wrap(p, { id, role: "other", cwd: join(p.root, ...FRESH.split("/"), ...below), command: ["bash", "step.sh"],
+        exec: fakeExec({ onRun: () => p.file([FRESH, ...below, "out", "step-1.txt"].join("/"), "1\n") }) });
+      valid(record);
+      assert.equal(record.observed.code.dirty, true);
+      assert.equal(record.observed.code.unrebuildable, undefined);
+      if (id === "other-01") {
+        assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${FRESH}/sub/step.sh`, `${FRESH}/tutorial.sh`], "the whole fresh folder");
+        assert.equal(record.observed.code.untracked_elsewhere, 1, "notes.txt is outside the fresh folder");
+      } else {
+        assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${FRESH}/sub/step.sh`, `${FRESH}/tutorial.sh`, "notes.txt"], "an ordinary run: every untracked file");
+        assert.equal(record.observed.code.untracked_elsewhere, undefined);
+      }
+    } finally {
+      p.done();
+    }
+  }
+});
+
+test("a fresh folder reached through a junction is not a clean run's own: the run is not a clean run (Task 61 fix round 5)", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("notes.txt", "to do\n");
+    p.file("elsewhere/other-01/tutorial.sh", "mkdir -p out\n");
+    mkdirSync(join(p.root, "a4e-clean-runs", "first-tutorial"), { recursive: true });
+    symlinkSync(join(p.root, "elsewhere", "other-01"), join(p.root, ...FRESH.split("/")), "junction");
+    const { record } = await wrap(p, { id: "other-01", role: "other", cwd: join(p.root, ...FRESH.split("/")), command: ["bash", "tutorial.sh"],
+      exec: fakeExec({ onRun: () => p.file("elsewhere/other-01/out/step-1.txt", "1\n") }) });
     valid(record);
     assert.equal(record.observed.code.dirty, true);
-    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${fresh}/tutorial.sh`], "the fresh folder's file, in its case on disk");
-    assert.equal(record.observed.code.untracked_elsewhere, 1);
+    assert.equal(record.observed.code.untracked_elsewhere, undefined, "not a clean run, so nothing is counted as outside its fresh folder");
+    assert.ok(record.observed.code.untracked.some((u) => u.path === "notes.txt"), JSON.stringify(record.observed.code));
   } finally {
     p.done();
   }
@@ -1432,6 +1541,20 @@ test("run discard removes nothing through a linked pending folder: exit 1, and t
     assert.equal(r.code, 1, r.stderr);
     assert.ok(r.stderr.includes(`a4e: ${PENDING_DIR} is a link (or a junction), so nothing is written through it`), r.stderr);
     assert.ok(existsSync(join(out.away, "treat-01.json")), "the outside file survives");
+  } finally {
+    out.done();
+    p.done();
+  }
+});
+
+test("run discard through a linked pending folder that holds no such run is refused the same way, exit 1, not answered as no pending run (Task 61 fix round 5)", needsGit, async () => {
+  const p = repo();
+  const out = linkOut(p, PENDING_DIR);
+  try {
+    const r = await cli(["run", "discard", "--work-dir", p.workDir, "treat-01"]);
+    assert.equal(r.code, 1, r.stderr);
+    assert.ok(r.stderr.includes(`a4e: ${PENDING_DIR} is a link (or a junction), so nothing is written through it`), r.stderr);
+    assert.deepEqual(readdirSync(out.away), ["keep.txt"]);
   } finally {
     out.done();
     p.done();

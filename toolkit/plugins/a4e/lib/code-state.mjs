@@ -19,7 +19,8 @@
 // the file at the same path in the work folder's evidence/code/ (Task 61 fix round 2): that file is already in the
 // contribution's evidence, under its checks, so its copy adds nothing unscanned. A binary file cannot be scanned for
 // a secret, which is why no other is saved.
-// A clean run (one whose working folder is inside a4e-clean-runs/<work id>/<run id>/) is built only from what was
+// A clean run (one whose working folder is its own fresh folder, a4e-clean-runs/<work id>/<run id>/ below the
+// repository's top or the project folder, known by file identity, or a folder inside it) is built only from what was
 // copied into that fresh folder, so its untracked capture is the fresh folder alone (Task 61 fix round 3): an untracked
 // file elsewhere in the repository, a credential by name or a file that is not text included, is neither copied nor a
 // reason the code cannot be rebuilt. It still makes the tree dirty, and the record counts such files
@@ -27,10 +28,11 @@
 // When the code cannot be rebuilt (`unrebuildable`, the reasons joined), nothing of the code is saved: no patch and
 // no untracked file, listed or copied (D2).
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isTextContent } from "./bytes.mjs";
-import { isPlainFileIn } from "./contained.mjs";
+import { canonicalPath, pathBelow } from "./canonical.mjs";
+import { checkFolderWay, isPlainFileIn } from "./contained.mjs";
 import { isOwnershipRefusal } from "./git.mjs";
 import { homeLines, realOrSelf } from "./home.mjs";
 import { checkName, readCapped, scanValue } from "./record.mjs";
@@ -141,47 +143,47 @@ function patchOf(diff, context) {
   return problem ? { reason: `${not}: ${problem} of the patch` } : { text };
 }
 
-// `rel` ("/"-separated, below `base`) with each part in the case the folder holds it in, as git names the files: on a
-// file system that ignores case, a folder typed in another case is the same folder, and the path the command runs in
-// keeps the case it was typed in (fix round 4). A part found as typed, or not found, or found more than once in
-// other cases, is kept as it is.
-function onDiskCase(base, rel) {
-  if (!rel) return rel;
-  let at = base;
-  const parts = [];
-  for (const part of rel.split("/")) {
-    let name = part;
+// The run's own fresh folder, by file identity (Task 61 fix round 5): <base>/a4e-clean-runs/<work id>/<run id>, the
+// base being the repository's top (`realTop`) or the project folder (the folder holding .a4e, the same folder when
+// the project is the repository), built from the work folder's id and the run's id, never from the text of the
+// folder the command runs in. It is the run's own only when it is a real folder reached with no link below the base
+// (lib/contained.mjs) and the folder the command runs in is that folder, or a folder inside it, by device and file
+// number: so another case, an 8.3 short name or a subst drive in the typed path changes nothing. Returns its path
+// from the top, "/"-separated and spelled as the folders list it (canonicalPath), or null: the ids or an identity
+// cannot be read, or the command runs elsewhere (fail closed: not a clean run).
+function freshFolderOf(plan, realTop, realCwd) {
+  const workId = basename(plan.workDir ?? "");
+  if (!workId || typeof plan.runId !== "string" || !plan.runId) return null;
+  const refuse = (message) => new Error(message);
+  for (const base of new Set([realTop, canonicalPath(realOrSelf(plan.root))])) {
+    const folder = join(base, CLEAN_RUNS, workId, plan.runId);
     try {
-      const names = readdirSync(at);
-      if (!names.includes(part)) {
-        const alike = names.filter((n) => n.toLowerCase() === part.toLowerCase());
-        if (alike.length === 1) name = alike[0];
-      }
+      checkFolderWay({ workDir: base, root: base, dir: folder, refuse });
     } catch {
-      // unreadable: kept as typed
+      continue;
     }
-    parts.push(name);
-    at = join(at, name);
+    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) continue;
+    if (pathBelow(folder, realCwd) === null) continue;
+    const fromTop = inside(realTop, canonicalPath(folder));
+    if (fromTop) return fromTop;
   }
-  return parts.join("/");
+  return null;
 }
 
-// The fresh folder of a clean run that the command runs in, "/"-separated from the repository's top: the folder two
-// levels below an a4e-clean-runs folder that holds the working folder (a4e-clean-runs/<work id>/<run id>), or the
-// working folder itself when it is less deep; null when the command runs in no such folder.
-function ownCleanRun(cwdFromTop) {
-  const segments = cwdFromTop ? cwdFromTop.split("/") : [];
+// For a run that is not a clean run, the a4e-clean-runs/ folder its working folder is in, "/"-separated from the top
+// (the folder two levels below a4e-clean-runs, or the working folder when it is less deep: another run's fresh folder,
+// say), whose files the capture keeps as ordinary untracked files (fix round 3); null when its path from the top
+// holds no a4e-clean-runs folder.
+function cleanRunsFolderOf(cwdFromTop) {
+  const segments = cwdFromTop.split("/");
   const at = segments.indexOf(CLEAN_RUNS);
   return at < 0 ? null : segments.slice(0, at + 3).join("/");
 }
 
-// The fresh folder of the clean run the command runs in ("/"-separated from the repository's top), or null when the
-// command is not a clean run: its working folder is not inside a4e-clean-runs/<work id>/<run id>/ (fix round 3).
-function freshFolderOf(ownRun) {
-  if (ownRun === null) return null;
-  const segments = ownRun.split("/");
-  return segments.length === segments.indexOf(CLEAN_RUNS) + 3 ? ownRun : null;
-}
+// True when the folder the command runs in is inside the a4e-clean-runs/ folder below the top or the project folder
+// by file identity, whatever its typed path shows.
+const inCleanRunsByIdentity = (plan, realTop, realCwd) =>
+  [realTop, realOrSelf(plan.root)].some((base) => pathBelow(join(base, CLEAN_RUNS), realCwd) !== null);
 
 // True when `folders` (path segments) are a clean run's fresh folder's evidence/code/untracked (a4e-clean-runs/<work
 // id>/<run id>/evidence/code/untracked/...): copies of a work folder's untracked copies, made by an older clean-run
@@ -231,10 +233,20 @@ const neverInPatch = (path) => {
 // and `reason` says why.
 function untrackedOf(paths, realTop, skipped, plan, context) {
   const { checks, safety } = context;
-  const typed = inside(realTop, realOrSelf(plan.cwd));
-  const cwdFromTop = typed === null ? null : onDiskCase(realTop, typed);
-  const ownRun = cwdFromTop === null ? null : ownCleanRun(cwdFromTop);
-  const fresh = freshFolderOf(ownRun);
+  // The folder the command runs in, from the repository's top. Both are spelled as the folders list them
+  // (canonicalPath); a top spelled another way above (a subst drive) is found by file identity (fix round 5).
+  const realCwd = realOrSelf(plan.cwd);
+  const cwdFromTop = inside(realTop, realCwd) ?? pathBelow(realTop, realCwd);
+  const fresh = freshFolderOf(plan, realTop, realCwd);
+  // Not a clean run: the files of the a4e-clean-runs/ folder it runs in, if any, are kept like any other. When the
+  // folder the command runs in cannot be placed in the repository, or is inside a4e-clean-runs/ by identity though
+  // its path does not show it, which of the files are its own is not known: the code is not rebuildable (fail
+  // closed, fix round 5), so the record never says dirty: false with the run's own files left out.
+  const ownRun = fresh ?? (cwdFromTop === null ? null : cleanRunsFolderOf(cwdFromTop));
+  if (fresh === null && (cwdFromTop === null || (ownRun === null && inCleanRunsByIdentity(plan, realTop, realCwd)))) {
+    const where = cwdFromTop === null ? "could not be placed in the repository" : `is inside ${CLEAN_RUNS}/, though its path does not show it`;
+    return { copies: [], kept: 0, credentials: 0, elsewhere: 0, reason: `the folder the command runs in ${where}, so which files are its code is not known, and no untracked file was saved` };
+  }
   const kept = [];
   let credentials = 0;
   let elsewhere = 0;
@@ -341,7 +353,7 @@ export async function codeOf(plan, git, context) {
   if (drivers === null) return unknown;
   // The watch paths (old outputs), the work folder and the environment are not code. Each is excluded by its path
   // from the top of the repository; one outside the repository needs no exclusion.
-  const realTop = realOrSelf(resolve(top));
+  const realTop = canonicalPath(realOrSelf(resolve(top)));
   const realRoot = realOrSelf(plan.root);
   const skipped = [...plan.watched.map((w) => join(realRoot, w.rel)), realOrSelf(plan.workDir), ...(plan.environment ? [realOrSelf(plan.environment.abs)] : [])];
   const excluded = skipped.map((abs) => inside(realTop, abs)).filter(Boolean).map((fromTop) => `:(top,exclude,literal)${fromTop}`);
@@ -364,7 +376,7 @@ export async function codeOf(plan, git, context) {
   }
   const untracked = untrackedOf(paths, realTop, skipped, plan, context);
   const changed = diff === null || diff.length > 0;
-  if (!changed && untracked.kept === 0 && untracked.credentials === 0 && untracked.elsewhere === 0) {
+  if (!changed && untracked.kept === 0 && untracked.credentials === 0 && untracked.elsewhere === 0 && !untracked.reason) {
     return { state: { repository, commit, dirty: false, copies: [] }, notes: [] };
   }
   // A clean run's untracked files outside its fresh folder: counted, never named (fix round 3).

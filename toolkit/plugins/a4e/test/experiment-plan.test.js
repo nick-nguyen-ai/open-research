@@ -195,7 +195,11 @@ test("no-direct-run: one anchored pattern without lookbehind, tried on the direc
     'node -r x "D:/My Project/experiments/ticket-router/route.mjs"',
     "node --require ./setup.mjs experiments/ticket-router/route.mjs",
     "node -r x --trace-warnings experiments/ticket-router/route.mjs",
-    "node 'D:\\My Project\\experiments\\ticket-router\\route.mjs'"
+    "node 'D:\\My Project\\experiments\\ticket-router\\route.mjs'",
+    // Fix round 5: a quoted option argument with spaces.
+    'node -r "C:/a b/s.mjs" experiments/ticket-router/route.mjs',
+    "node -r 'C:/a b/s.mjs' \"D:/My Project/experiments/ticket-router/route.mjs\"",
+    'node --require "C:\\a b\\s.mjs" --trace-warnings experiments/ticket-router/route.mjs'
   ]) assert.match(asInput(command), direct, `a direct run: ${command}`);
   for (const command of [
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir .a4e/work/ticket-router --role baseline --id baseline-01 --watch experiments/ticket-router/results -- node experiments/ticket-router/route.mjs --data experiments/ticket-router/data/test.csv',
@@ -213,7 +217,11 @@ test("no-direct-run: one anchored pattern without lookbehind, tried on the direc
     'cd "D:/My Project/experiments" && node "C:/Program Files/a4e/bin/a4e.mjs" show ticket-router/route.mjs',
     // Fix round 4: an option with an argument before the plugin, and a single-quoted backslashed plugin path with spaces.
     'node -r x "C:/Program Files/a4e/bin/a4e.mjs" run --work-dir .a4e/work/ticket-router --role baseline --id baseline-01 -- node experiments/ticket-router/route.mjs',
-    "node 'C:\\Users\\Some One\\.claude\\plugins\\a4e\\bin\\a4e.mjs' run --work-dir .a4e/work/ticket-router --role treatment --id treatment-01 -- node experiments/ticket-router/route.mjs"
+    "node 'C:\\Users\\Some One\\.claude\\plugins\\a4e\\bin\\a4e.mjs' run --work-dir .a4e/work/ticket-router --role treatment --id treatment-01 -- node experiments/ticket-router/route.mjs",
+    // Fix round 5: a quoted option argument with spaces before the plugin, and an option before a quoted plugin path.
+    'node -r "C:/a b/s.mjs" "C:/Program Files/a4e/bin/a4e.mjs" run --work-dir .a4e/work/ticket-router --role baseline --id baseline-01 --watch experiments/ticket-router/results -- node experiments/ticket-router/route.mjs',
+    'node --inspect "C:/Program Files/a4e/bin/a4e.mjs" run --work-dir .a4e/work/ticket-router --role baseline --id baseline-01 -- node "experiments/ticket-router/route.mjs"',
+    "node -r 'C:/a b/s.mjs' /plugins/a4e/bin/a4e.mjs run --work-dir .a4e/work/ticket-router --role baseline --id baseline-01 -- node experiments/ticket-router/route.mjs"
   ]) assert.doesNotMatch(asInput(command), direct, `not a direct run: ${command}`);
 });
 
