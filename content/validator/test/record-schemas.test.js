@@ -244,7 +244,7 @@ test("a data entry needs name, version, access and classification", () => {
   }
 });
 
-test("dirty code needs a patch, untracked files or unrebuildable; unrebuildable keeps no patch and no copied file, only files listed by same_as", () => {
+test("dirty code needs a patch, untracked files or unrebuildable; unrebuildable keeps no patch and no untracked entry at all", () => {
   const code = { repository: "r", commit: "c", dirty: true };
   assert.equal(runOk(liveWith({ code })), false);
   assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H } })), true);
@@ -256,25 +256,17 @@ test("dirty code needs a patch, untracked files or unrebuildable; unrebuildable 
   // A tree dirty only through untracked files has no diff to save (Task 60).
   assert.equal(runOk(liveWith({ code: { ...code, untracked } })), true);
   assert.equal(runOk(liveWith({ code: { ...code, untracked: [] } })), false);
-  // Code that cannot be rebuilt keeps no saved file of either kind (Task 60 fix round 1, D2): no patch, no hash of
-  // one, no copied untracked file. A file listed by the work folder copy it equals (same_as) may stay.
+  // Code that cannot be rebuilt keeps nothing saved of it (Task 60 fix round 1, D2): no patch, no hash of one, and,
+  // since Task 61 fix round 1, no untracked entry at all.
   assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "the patch holds a secret", untracked } })), false);
   assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", patch_sha256: H } })), false);
-  const listed = [{ path: "fresh/tutorial.sh", sha256: H, same_as: "code/tutorial.sh" }];
-  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", untracked: listed } })), true);
-  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", untracked: [...listed, ...untracked] } })), false);
-  assert.equal(runOk(liveWith({ code: { ...code, untracked: [...listed, ...untracked] } })), true);
-  assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ ...listed[0], same_as: "" }] } })), false);
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", untracked: [] } })), false);
 });
 
-test("same_as is a plain path under code/: no '.', '..' or empty part and no backslash (Task 60 fix round 2)", () => {
-  const code = { repository: "r", commit: "c", dirty: true, unrebuildable: "x" };
-  const sameAs = (same_as) => runOk(liveWith({ code: { ...code, untracked: [{ path: "fresh/a.py", sha256: H, same_as }] } }));
-  assert.equal(sameAs("code/a.py"), true);
-  assert.equal(sameAs("code/sub/a.py"), true);
-  for (const bad of ["../x", "code/../x", "code/./a.py", "code/a/..", "code", "code/", "code//a.py", "code\\a.py", "code/sub\\a.py", "evidence/code/a.py", "/code/a.py"]) {
-    assert.equal(sameAs(bad), false, bad);
-  }
+test("an untracked entry is a path and a sha256 only: same_as is gone (Task 61 fix round 1, every run copies its own files)", () => {
+  const code = { repository: "r", commit: "c", dirty: true };
+  assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ path: "fresh/a.py", sha256: H }] } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ path: "fresh/a.py", sha256: H, same_as: "code/a.py" }] } })), false);
 });
 
 test("a live record may name its platform, an environment made without a lock file, and the tools the author gave (Task 60)", () => {

@@ -287,6 +287,12 @@ function platformLines(platform) {
 const isExecutable = (path, bytes) => path.startsWith(".eval-bin/") || (bytes[0] === 0x23 && bytes[1] === 0x21);
 
 // The setup.sh text for one case folder (LF only, deterministic).
+// Every file of a case's input/ folder, as build-scaffold reads it (slash-separated, relative to input/): what setup.sh
+// embeds or reads. Each must be tracked by git, or a fresh clone's setup.sh cannot be rebuilt (test/evals.test.js).
+export function caseInputFiles(caseDir) {
+  return inputFiles(join(caseDir, "input"), caseDir);
+}
+
 export function buildSetup(caseDir) {
   const where = caseDir;
   const input = join(caseDir, "input");

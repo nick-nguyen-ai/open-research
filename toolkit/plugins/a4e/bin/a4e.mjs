@@ -95,17 +95,17 @@ usage:
   a4e work copy-code <work-dir> <file>...
                                   copy each file a run used, byte for byte, to the work folder's
                                   evidence/code/<its path in the project> (the project is the folder
-                                  holding .a4e): each named one by one, scanned first; a file a run
-                                  record already lists with the same hash (copied under
-                                  evidence/code/untracked/<run id>/, or by same_as), or that
-                                  evidence/code/ holds already, is not copied again; prints one line
-                                  per file; exit 1, and nothing copied, for a scan finding (the kind
-                                  and line, never the text), the home folder's path, a file under
-                                  .a4e/, .claude/, .harness/, a4e-clean-runs/ or an environment, a
-                                  credential or settings file by name, a file that is not text or
-                                  over 5 MB, or evidence/code/<path> holding other bytes (never
-                                  overwritten); 2 for a folder, a missing file or one outside the
-                                  project
+                                  holding .a4e): each named one by one, scanned first; a file
+                                  evidence/code/ holds already, byte for byte, is not copied again,
+                                  and one it holds with other bytes is replaced (no run record names
+                                  those files: each run keeps its own copies); prints one line per
+                                  file; exit 1, and nothing copied, for a scan finding (the kind and
+                                  line, never the text), the home folder's path, a file under .a4e/,
+                                  .claude/, .harness/, a4e-clean-runs/ or an environment, .gitignore
+                                  or .gitattributes, a credential or settings file by name, a file
+                                  that is not text or over 5 MB, or a write that fails (what was
+                                  written is undone); 2 for a folder, a missing file or one outside
+                                  the project
   a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>]
           [--setup <command> --env-path <path> [--lock <file>]] [--tool <name>=<version>]...
           --watch <path>... -- <command>
@@ -115,9 +115,9 @@ usage:
                                   origin, else the project folder's name, and HEAD) and the code
                                   state read before the run (a dirty tree's git diff HEAD saved as
                                   evidence/runs/<id>.patch; each untracked file listed with its
-                                  hash and copied to evidence/code/untracked/<id>/, or listed with
-                                  same_as when it is byte for byte the work folder's evidence/code/
-                                  copy; left out: the watch paths, the environment, .a4e/, .claude/,
+                                  hash and copied to evidence/code/untracked/<id>/, every one, even
+                                  one byte for byte the work folder's evidence/code/ copy; left
+                                  out: the watch paths, the environment, .a4e/, .claude/,
                                   .harness/, other a4e-clean-runs/ folders, evidence/code/untracked/
                                   folders, git-ignored files, .gitignore and .gitattributes; a
                                   credential or settings file by name (.env*, *.pem, id_rsa and its
@@ -809,8 +809,8 @@ async function workCopyCode(args, { stdout, stderr }, usage) {
     return 1;
   }
   const lines = copied.map((c) => (c.outcome === "copy" ? `copied ${c.path} to evidence/code/${c.path}`
-    : c.outcome === "held" ? `not copied ${c.path}: evidence/code/${c.path} holds it already`
-      : `not copied ${c.path}: run ${c.run} already holds it, byte for byte, as evidence/${c.where}`));
+    : c.outcome === "replace" ? `copied ${c.path} to evidence/code/${c.path}, replacing the other bytes it held`
+      : `not copied ${c.path}: evidence/code/${c.path} holds it already`));
   stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
   return 0;
 }

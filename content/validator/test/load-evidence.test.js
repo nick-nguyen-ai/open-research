@@ -299,45 +299,27 @@ test("runValidation: unrebuildable code that still keeps a copied untracked file
   try {
     const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "typechecks-note");
     assert.equal(findings.length, 1);
-    assert.match(findings[0].message, /"unrebuildable" and also a saved patch or a copied untracked file/);
+    assert.match(findings[0].message, /"unrebuildable" and also a saved patch or untracked files/);
   } finally {
     s.done();
   }
 });
 
-test("runValidation: a same_as twin the contribution does not hold is flagged, and a bad same_as is explained (Task 60 fix round 2)", () => {
-  const live = (sameAs) => [
+test("runValidation: same_as is no longer a field of an untracked entry (Task 61 fix round 1: every run copies its own files)", () => {
+  const live = [
     "id: eval-01", "recorded: live", "role: treatment", "observed:",
     "  command: python eval.py",
-    `  code: { repository: r, commit: c, dirty: true, untracked: [{ path: fresh/helper.py, sha256: "${HASH}", same_as: ${sameAs} }] }`,
+    `  code: { repository: r, commit: c, dirty: true, untracked: [{ path: fresh/helper.py, sha256: "${HASH}", same_as: code/helper.py }] }`,
     "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
     "  exit_code: 1", "  outputs: []", "supplied: {}", ""
   ].join("\n");
-  const run = (sameAs, held) => {
-    const s = scratch((evidence) => {
-      // The twin's hash is the record's (Task 61, ruling 1a: a same_as file must match its listed sha256).
-      writeFileSync(join(evidence, "runs", "eval-01.yaml"), live(sameAs).replace(HASH, sha256Of("print('hi')\n")));
-      if (held) {
-        mkdirSync(join(evidence, "code"), { recursive: true });
-        writeFileSync(join(evidence, "code", "helper.py"), "print('hi')\n");
-      }
-    });
-    try {
-      return runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule === "schema");
-    } finally {
-      s.done();
-    }
-  };
-  assert.deepEqual(run("code/helper.py", true), []);
-  const missing = run("code/missing.py", true);
-  assert.equal(missing.length, 1);
-  assert.equal(missing[0].check, "C-S3");
-  assert.match(missing[0].message, /"fresh\/helper\.py" of run "eval-01" is listed as the same as evidence\/code\/missing\.py, which the contribution does not hold/);
-  assert.ok(missing[0].fix.length > 0);
-  assert.equal(run("code/helper.py", false).length, 1);
-  const escaping = run('"../x"', true);
-  assert.equal(escaping.length, 1);
-  assert.match(escaping[0].message, /same_as is not a plain path under code\//);
+  const s = withRun(live);
+  try {
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule === "schema");
+    assert.ok(findings.some((f) => f.check === "C-S3" && /same_as/.test(`${f.message} ${f.fix}`)), JSON.stringify(findings));
+  } finally {
+    s.done();
+  }
 });
 
 // ---- Task 61, ruling 1a: the code evidence a run record names is really there, with the hashes it records.
@@ -374,7 +356,7 @@ function codeEvidence(code, files) {
 
 const patchCode = `{ repository: r, commit: c, dirty: true, patch: runs/eval-01.patch, patch_sha256: "${sha256Of(PATCH_TEXT)}" }`;
 const untrackedCode = `{ repository: r, commit: c, dirty: true, untracked: [{ path: src/helper.py, sha256: "${sha256Of(UNTRACKED_TEXT)}" }] }`;
-const twinCode = `{ repository: r, commit: c, dirty: true, untracked: [{ path: fresh/twin.py, sha256: "${sha256Of(TWIN_TEXT)}", same_as: code/twin.py }] }`;
+const twinCode = `{ repository: r, commit: c, dirty: true, untracked: [{ path: fresh/twin.py, sha256: "${sha256Of(TWIN_TEXT)}" }] }`;
 
 // No finding may quote a file's content: only paths, the run and what to do.
 function assertNoContent(findings) {
@@ -424,21 +406,18 @@ test("runValidation: a copied untracked file whose sha256 differs from the recor
   assertNoContent(findings);
 });
 
-test("runValidation: a same_as twin the contribution does not hold is flagged (C-S3)", () => {
-  assert.deepEqual(codeEvidence(twinCode, { "code/twin.py": TWIN_TEXT }), []);
-  const findings = codeEvidence(twinCode, {});
+test("runValidation: a file a run copied that was byte for byte one of evidence/code/ stays valid when evidence/code/ changes later (fix round 1)", () => {
+  // The run's own copy is under untracked/<run id>/, so a later repair or copy that replaces evidence/code/twin.py
+  // leaves the record true.
+  const own = { "code/untracked/eval-01/fresh/twin.py": TWIN_TEXT };
+  assert.deepEqual(codeEvidence(twinCode, { ...own, "code/twin.py": TWIN_TEXT }), []);
+  assert.deepEqual(codeEvidence(twinCode, { ...own, "code/twin.py": "print('changed')\n" }), []);
+  assert.deepEqual(codeEvidence(twinCode, own), []);
+  // Without its own copy the record is flagged, whatever evidence/code/ holds.
+  const findings = codeEvidence(twinCode, { "code/twin.py": TWIN_TEXT });
   assert.equal(findings.length, 1);
-  assert.equal(findings[0].check, "C-S3");
-  assert.match(findings[0].message, /untracked file "fresh\/twin\.py" of run "eval-01" is listed as the same as evidence\/code\/twin\.py, which the contribution does not hold/);
-  assertNoContent(findings);
-});
-
-test("runValidation: a same_as twin whose sha256 differs from the record's is flagged without its content (C-S3)", () => {
-  const findings = codeEvidence(twinCode, { "code/twin.py": "print('changed')\n" });
-  assert.equal(findings.length, 1);
-  assert.equal(findings[0].check, "C-S3");
-  assert.match(findings[0].message, /untracked file "fresh\/twin\.py" of run "eval-01" is listed as the same as evidence\/code\/twin\.py, which does not have the sha256 the record gives/);
-  assert.ok(findings[0].fix.length > 0);
+  assert.match(findings[0].message, /untracked file "fresh\/twin\.py" of run "eval-01" was copied to evidence\/code\/untracked\/eval-01\/fresh\/twin\.py, which the contribution does not hold/);
+  assert.match(findings[0].fix, /never edited or deleted/);
   assertNoContent(findings);
 });
 

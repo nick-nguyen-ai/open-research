@@ -1,7 +1,8 @@
 // `a4e work copy-code` (Task 61, ruling 1): the Implement skill's copy of the code a Technical report's runs used
 // into the work folder's evidence/code/. Each file is scanned before anything is copied, a finding stops the whole
-// copy without printing the matched text, the run's untracked-capture bounds hold, and a file a run record already
-// lists with the same hash is not copied twice.
+// copy without printing the matched text, the run's untracked-capture bounds hold, a file evidence/code/ already
+// holds byte for byte is not copied again, one with other bytes is replaced (no run record names those files since
+// Task 61 fix round 1), and the writes are all or nothing.
 import { FAKE_KEY } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -83,38 +84,47 @@ test("copy-code prints one line per file and exits 0 from the command line", asy
   assert.equal(again.out, "not copied experiments/router/evaluate.py: evidence/code/experiments/router/evaluate.py holds it already\n");
 });
 
-test("a file a run record already lists with the same hash, copied or by same_as, is not copied twice", async (t) => {
+test("a file a run record lists as untracked is still copied to evidence/code/<path>: the run's own copy is its record's, not the report's code (fix round 1)", async (t) => {
   const p = project(t, { "experiments/router/helper.py": "def helper():\n    return 1\n" });
-  writeRecord(p, "treatment-01", [
-    { path: "experiments/router/helper.py", sha256: checks.hashFile(p.abs("experiments/router/helper.py")) },
-    { path: "experiments/router/config.yaml", sha256: checks.hashFile(p.abs("experiments/router/config.yaml")), same_as: "code/router.yaml" }
-  ]);
-  const r = await cli(["work", "copy-code", p.workDir, p.abs("experiments/router/helper.py"), p.abs("experiments/router/config.yaml"), p.abs("experiments/router/evaluate.py")]);
+  writeRecord(p, "treatment-01", [{ path: "experiments/router/helper.py", sha256: checks.hashFile(p.abs("experiments/router/helper.py")) }]);
+  const r = await cli(["work", "copy-code", p.workDir, p.abs("experiments/router/helper.py")]);
   assert.equal(r.code, 0, r.err);
-  assert.equal(r.out, [
-    "not copied experiments/router/helper.py: run treatment-01 already holds it, byte for byte, as evidence/code/untracked/treatment-01/experiments/router/helper.py",
-    "not copied experiments/router/config.yaml: run treatment-01 already holds it, byte for byte, as evidence/code/router.yaml",
-    "copied experiments/router/evaluate.py to evidence/code/experiments/router/evaluate.py",
-    ""
-  ].join("\n"));
-  assert.deepEqual(listing(join(p.workDir, "evidence", "code")), ["experiments", "experiments/router", "experiments/router/evaluate.py"]);
+  assert.equal(r.out, "copied experiments/router/helper.py to evidence/code/experiments/router/helper.py\n");
 });
 
-test("a file a run listed but that changed since is copied: the record's hash is another file's", (t) => {
-  const p = project(t);
-  writeRecord(p, "treatment-01", [{ path: "experiments/router/evaluate.py", sha256: "0".repeat(64) }]);
-  assert.deepEqual(copy(p, "experiments/router/evaluate.py").map((r) => r.outcome), ["copy"]);
-});
-
-test("a different file at evidence/code/<path> is never overwritten, and the refusal copies nothing", async (t) => {
+test("a file evidence/code/<path> holds with other bytes is replaced by the file as it is now, and said so (fix round 1)", async (t) => {
   const p = project(t);
   mkdirSync(join(p.code("experiments/router")), { recursive: true });
   writeFileSync(p.code("experiments/router/config.yaml"), "split: data/dev.csv\n");
   const r = await cli(["work", "copy-code", p.workDir, p.abs("experiments/router/evaluate.py"), p.abs("experiments/router/config.yaml")]);
-  assert.equal(r.code, 1);
-  assert.match(r.err, /^a4e: evidence\/code\/experiments\/router\/config\.yaml already holds other bytes, and a file of evidence\/code\/ is never overwritten: a run record may name it by same_as with its hash; .*; nothing was copied\n$/);
-  assert.ok(!existsSync(p.code("experiments/router/evaluate.py")), "the first file was not copied either");
-  assert.equal(readFileSync(p.code("experiments/router/config.yaml"), "utf8"), "split: data/dev.csv\n");
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out, [
+    "copied experiments/router/evaluate.py to evidence/code/experiments/router/evaluate.py",
+    "copied experiments/router/config.yaml to evidence/code/experiments/router/config.yaml, replacing the other bytes it held",
+    ""
+  ].join("\n"));
+  assert.equal(readFileSync(p.code("experiments/router/config.yaml"), "utf8"), CONFIG);
+});
+
+test("the writes are all or nothing: a write that fails undoes this call's new files, folders and replacements, and exits 1 (fix round 1)", async (t) => {
+  const p = project(t, { "experiments/router/lib/util.py": "def util():\n    return 2\n" });
+  mkdirSync(p.code("experiments/router"), { recursive: true });
+  writeFileSync(p.code("experiments/router/config.yaml"), "split: data/dev.csv\n");
+  let writes = 0;
+  const io = {
+    mkdirSync, rmSync,
+    writeFileSync: (path, data, options) => {
+      writes += 1;
+      if (writes === 3) throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+      return writeFileSync(path, data, options);
+    }
+  };
+  const before = listing(join(p.workDir, "evidence", "code"));
+  assert.throws(() => copyCode({ workDir: p.workDir, files: ["experiments/router/evaluate.py", "experiments/router/config.yaml", "experiments/router/lib/util.py"].map(p.abs),
+    checks, safety, home: join(tmpdir(), "no-such-home"), io }),
+  (err) => err instanceof CopyRefusal && /writing the copies failed \(ENOSPC\), so what this command wrote was undone/.test(err.message));
+  assert.deepEqual(listing(join(p.workDir, "evidence", "code")), before, "no new file or folder stays");
+  assert.equal(readFileSync(p.code("experiments/router/config.yaml"), "utf8"), "split: data/dev.csv\n", "the replaced file has its old bytes back");
 });
 
 test("a safety scan finding stops the whole copy, naming the file, the kind and the line, never the text", async (t) => {
@@ -149,7 +159,8 @@ test("the run's untracked-capture bounds hold: a4e's, Claude Code's and the harn
     "experiments/router/.env.local": "MODE=test\n",
     "keys/server.pem": "not a key\n",
     "experiments/router/credentials.json": "{}\n",
-    "untracked/helper.py": "x = 1\n"
+    "untracked/helper.py": "x = 1\n",
+    "experiments/router/.gitignore": "results/\n"
   });
   const cases = {
     ".claude/settings.json": /\.a4e\/, \.claude\/, \.harness\//,
@@ -163,7 +174,8 @@ test("the run's untracked-capture bounds hold: a4e's, Claude Code's and the harn
     "experiments/router/.env.local": /a credential or settings file/,
     "keys/server.pem": /a credential or settings file/,
     "experiments/router/credentials.json": /a credential or settings file/,
-    "untracked/helper.py": /evidence\/code\/untracked\/, where the run keeps its own copies/
+    "untracked/helper.py": /evidence\/code\/untracked\/, where the run keeps its own copies/,
+    "experiments/router/.gitignore": /git's own file/
   };
   for (const [rel, reason] of Object.entries(cases)) {
     assert.throws(() => copy(p, "experiments/router/evaluate.py", rel), (err) => err instanceof CopyRefusal && reason.test(err.message), rel);

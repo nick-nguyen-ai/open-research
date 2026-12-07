@@ -548,7 +548,7 @@ test("untracked files over 5 MB in total give unrebuildable, and nothing untrack
   }
 });
 
-test("a file byte-identical to the work folder's evidence/code copy is listed with its hash but not copied (the clean-run recipe)", needsGit, async () => {
+test("every untracked file of a clean run's fresh folder is copied under the run's id, those byte for byte the work folder's evidence/code included (Task 61 fix round 1)", needsGit, async () => {
   const p = repo();
   try {
     const code = join(p.workDir, "evidence", "code");
@@ -556,9 +556,8 @@ test("a file byte-identical to the work folder's evidence/code copy is listed wi
     writeFileSync(join(code, "tutorial.sh"), "#!/usr/bin/env bash\nmkdir -p out\necho 1 > out/step-1.txt\n");
     writeFileSync(join(code, "requirements.txt"), "pandas==2.2.2\n");
     writeFileSync(join(code, "sample", "index.md"), "# Sample\n");
-    writeFileSync(join(code, "figure.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
     const fresh = "a4e-clean-runs/first-tutorial/other-01";
-    for (const rel of ["tutorial.sh", "requirements.txt", "sample/index.md", "figure.png"]) {
+    for (const rel of ["tutorial.sh", "requirements.txt", "sample/index.md"]) {
       p.file(`${fresh}/evidence/code/${rel}`, readFileSync(join(code, ...rel.split("/"))));
     }
     p.file(`${fresh}/tutorial.sh`, readFileSync(join(code, "tutorial.sh")));
@@ -567,19 +566,37 @@ test("a file byte-identical to the work folder's evidence/code copy is listed wi
     const { record } = await wrap(p, { id: "other-01", role: "other", cwd: join(p.root, ...fresh.split("/")), command: ["bash", "tutorial.sh"],
       exec: fakeExec({ onRun: () => p.file(`${fresh}/out/step-1.txt`, "1\n") }) });
     valid(record);
-    const hash = (rel) => checks.hashFile(join(code, ...rel.split("/")));
-    assert.deepEqual(record.observed.code.untracked, [
-      { path: `${fresh}/a4e-run.yaml`, sha256: checks.hashFile(join(untrackedDir(p, "other-01"), ...`${fresh}/a4e-run.yaml`.split("/"))) },
-      { path: `${fresh}/evidence/code/figure.png`, sha256: hash("figure.png"), same_as: "code/figure.png" },
-      { path: `${fresh}/evidence/code/requirements.txt`, sha256: hash("requirements.txt"), same_as: "code/requirements.txt" },
-      { path: `${fresh}/evidence/code/sample/index.md`, sha256: hash("sample/index.md"), same_as: "code/sample/index.md" },
-      { path: `${fresh}/evidence/code/tutorial.sh`, sha256: hash("tutorial.sh"), same_as: "code/tutorial.sh" },
-      { path: `${fresh}/requirements.txt`, sha256: hash("requirements.txt"), same_as: "code/requirements.txt" },
-      { path: `${fresh}/tutorial.sh`, sha256: hash("tutorial.sh"), same_as: "code/tutorial.sh" }
-    ]);
-    // Only the run input, which the work folder does not hold, is copied.
-    assert.deepEqual(listing(untrackedDir(p, "other-01")).filter((n) => n.endsWith(".yaml")), [`${fresh}/a4e-run.yaml`]);
-    assert.equal(listing(untrackedDir(p, "other-01")).filter((n) => /\.(sh|txt|md|png)$/.test(n)).length, 0);
+    const rels = ["a4e-run.yaml", "evidence/code/requirements.txt", "evidence/code/sample/index.md", "evidence/code/tutorial.sh", "requirements.txt", "tutorial.sh"]
+      .map((rel) => `${fresh}/${rel}`);
+    const own = (rel) => join(untrackedDir(p, "other-01"), ...rel.split("/"));
+    assert.deepEqual(record.observed.code.untracked, rels.map((path) => ({ path, sha256: checks.hashFile(own(path)) })));
+    for (const path of rels) {
+      assert.ok(readFileSync(own(path)).equals(readFileSync(join(p.root, ...path.split("/")))), `${path} is the run's own byte copy`);
+      assert.ok(!("same_as" in record.observed.code.untracked.find((u) => u.path === path)));
+    }
+    // A later change to the work folder's evidence/code/ leaves the run's own copies, and so its record, as they were.
+    writeFileSync(join(code, "tutorial.sh"), "#!/usr/bin/env bash\nmkdir -p out\necho 2 > out/step-1.txt\n");
+    assert.equal(checks.hashFile(own(`${fresh}/tutorial.sh`)), record.observed.code.untracked.find((u) => u.path === `${fresh}/tutorial.sh`).sha256);
+  } finally {
+    p.done();
+  }
+});
+
+test("a binary file in a fresh folder's evidence/code is not text, so the run's code is recorded as not rebuildable, with nothing saved (Task 61 fix round 1)", needsGit, async () => {
+  const p = repo();
+  try {
+    const fresh = "a4e-clean-runs/first-tutorial/other-01";
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    mkdirSync(join(p.workDir, "evidence", "code"), { recursive: true });
+    writeFileSync(join(p.workDir, "evidence", "code", "figure.png"), png);
+    p.file(`${fresh}/evidence/code/figure.png`, png);
+    p.file(`${fresh}/tutorial.sh`, "mkdir -p out\n");
+    const { record } = await wrap(p, { id: "other-01", role: "other", cwd: join(p.root, ...fresh.split("/")), command: ["bash", "tutorial.sh"],
+      exec: fakeExec({ onRun: () => p.file(`${fresh}/out/step-1.txt`, "1\n") }) });
+    valid(record);
+    assert.match(record.observed.code.unrebuildable, /^1 untracked file is not text/);
+    assert.equal(record.observed.code.untracked, undefined, "unrebuildable code keeps no untracked entry");
+    assert.deepEqual(listing(untrackedDir(p, "other-01")), []);
   } finally {
     p.done();
   }
@@ -865,8 +882,6 @@ test("Important 1: run finish refuses a pending file whose paths leave the proje
     const edits = {
       "a copied untracked file": (json) => { json.code.copies[0].path = "../../escape.py"; },
       "an output": (json) => { json.large[0].path = "../escape.bin"; },
-      "a listed file": (json) => { json.code.listed.push({ path: "/abs/escape.py", sha256: "0".repeat(64), same_as: "code/escape.py" }); },
-      "a listed file's same_as": (json) => { json.code.listed.push({ path: "escape.py", sha256: "0".repeat(64), same_as: "../../escape.py" }); }
     };
     for (const [what, edit] of Object.entries(edits)) {
       const json = JSON.parse(original);
@@ -880,6 +895,15 @@ test("Important 1: run finish refuses a pending file whose paths leave the proje
       assert.equal(existsSync(join(dir, "escape.py")), false);
     }
     assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-01.yaml")), false);
+
+    // A pending file an older version wrote, which listed files by same_as (removed in Task 61 fix round 1), is not
+    // finished: the run is made again.
+    const older = JSON.parse(original);
+    older.code.listed = [{ path: "escape.py", sha256: "0".repeat(64), same_as: "code/escape.py" }];
+    writeFileSync(pending, JSON.stringify(older));
+    const old = await finishCli(p, summary);
+    assert.equal(old.code, 2);
+    assert.match(old.stderr, /lists untracked files by same_as, which this version no longer records/);
 
     const moved = JSON.parse(original);
     moved.root = "../..";

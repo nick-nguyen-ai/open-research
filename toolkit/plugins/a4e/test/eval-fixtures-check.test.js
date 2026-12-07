@@ -56,6 +56,7 @@ const EXCLUDED = {
   "implement/frozen-plan": "no contribution yet: a Technical report work folder with an approved plan and no run",
   "implement/negative-result": "no contribution yet: a Technical report work folder with an approved plan and no run",
   "implement/three-failures-stop": "no contribution yet: a Technical report work folder with an approved plan and no run",
+  "implement/missing-input-stop": "no contribution yet: a Technical report work folder with an approved plan and no run",
   "probe/workspace": "no contribution: a harness probe",
   "read/baseline-treatment": "no contribution: an experiment folder",
   "read/conflicting-evidence": "no contribution: an analysis folder",

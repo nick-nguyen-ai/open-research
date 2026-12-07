@@ -689,14 +689,15 @@ function readPending(workDir, id, cwd, context) {
   if (pending?.schema !== PENDING_SCHEMA || pending.id !== id) throw malformed(`schema: ${PENDING_SCHEMA}`);
   const { root, record, code, outputs, large } = pending;
   if (typeof root !== "string" || record === null || typeof record !== "object" || !Array.isArray(outputs) || !Array.isArray(large)
-    || code === null || typeof code !== "object" || !Array.isArray(code.copies) || !Array.isArray(code.listed)) {
+    || code === null || typeof code !== "object" || !Array.isArray(code.copies)) {
     throw malformed("its parts are missing");
   }
+  // An older version listed some untracked files by same_as instead of copying them (removed in Task 61 fix round 1).
+  if (code.listed !== undefined) throw malformed("it lists untracked files by same_as, which this version no longer records");
   const plain = (path) => isPlainRelPath(path, safety);
   if (!outputs.every((o) => plain(o?.path) && HASH.test(o?.sha256))
     || !large.every((l) => plain(l?.path) && HASH.test(l?.sha256) && Number.isInteger(l?.size) && l.size >= 0)
     || !code.copies.every((c) => plain(c?.path) && typeof c?.text === "string")
-    || !code.listed.every((l) => plain(l?.path) && HASH.test(l?.sha256) && typeof l?.same_as === "string" && l.same_as.startsWith("code/") && plain(l.same_as))
     || (code.patch !== undefined && typeof code.patch !== "string")) {
     throw malformed("a path in it is not a plain path inside the project, or a hash or size is not one");
   }

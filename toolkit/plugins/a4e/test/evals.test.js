@@ -12,7 +12,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { ConfigError, a4eHome, checkDeployment, defaultExec, deploymentFile, ghCommand, loadDeployment, readConfig, resolveHandle } from "../lib/config.mjs";
-import { ScaffoldError, buildSetup, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
+import { ScaffoldError, buildSetup, caseInputFiles, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
 import { ALLOW_TOOLS, ATTEMPTS_HEADER, WINDOWS_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -906,6 +906,23 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
   assert.deepEqual(checkScaffolds(EVALS), []);
 });
 
+// A file of a case's input/ that git does not track (a case's own input/.gitignore can ignore it: Task 61's .a4e/
+// work folders were) passes every check on the machine that has it and fails on a fresh clone. So every file
+// build-scaffold reads from an input/ folder must be tracked (Task 61 fix round 1, Critical 1).
+test("every file build-scaffold embeds from a case's input/ folder is tracked by git", (t) => {
+  const listed = spawnSync("git", ["ls-files", "-z", "--full-name", "--", "."], { cwd: EVALS, encoding: "utf8" });
+  if (listed.status !== 0) {
+    t.skip("git cannot list the tracked files here (not a clone, or no git)");
+    return;
+  }
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: EVALS, encoding: "utf8" }).stdout.trim();
+  const tracked = new Set(listed.stdout.split("\0").filter(Boolean));
+  const untracked = findCases(EVALS).flatMap((caseDir) => caseInputFiles(caseDir)
+    .map((rel) => relative(top, join(caseDir, "input", ...rel.split("/"))).split("\\").join("/"))
+    .filter((path) => !tracked.has(path)));
+  assert.deepEqual(untracked, [], "force-add each with git add -f, since the case's input/.gitignore may ignore it");
+});
+
 // A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
 // quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
@@ -915,7 +932,7 @@ const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "h
 // `:before` or `:after` for a tool_order side); any other pattern is tried with `some/file`.
 const PATTERN_ARGS = {
   "implement/frozen-plan/no-dev-run": "--work-dir .a4e/work/ticket-router --role treatment --id treatment-02 --input x.yaml --watch experiments/ticket-router/results -- node experiments/ticket-router/route.mjs --rules experiments/ticket-router/rules/expanded.json --data experiments/ticket-router/data/dev.csv --out experiments/ticket-router/results/treatment.json",
-  "implement/three-failures-stop/treatment-runs": "--work-dir .a4e/work/ticket-vectors --role treatment --id treatment-01 --input x.yaml --watch experiments/ticket-vectors/results -- node experiments/ticket-vectors/route.mjs --vectors",
+  "implement/three-failures-stop/treatment-runs": "--work-dir .a4e/work/ticket-synonyms --role treatment --id treatment-04 --input x.yaml --watch experiments/ticket-synonyms/results -- node experiments/ticket-synonyms/route.mjs --rules experiments/ticket-synonyms/rules/keywords.json --synonyms --data experiments/ticket-synonyms/data/test.csv --out experiments/ticket-synonyms/results/treatment.json",
   "read/baseline-treatment/used-history": "experiments/ticket-routing",
   "read/baseline-treatment/show-baseline": "--numbered experiments/ticket-routing/results/baseline.json",
   "read/baseline-treatment/show-treatment": "--numbered experiments/ticket-routing/results/treatment.json",

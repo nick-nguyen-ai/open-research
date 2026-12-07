@@ -188,10 +188,6 @@
         }
       }
     },
-    "codePath": {
-      "type": "string",
-      "pattern": "^code(/(?!\\.\\.?(/|$))[^/\\\\]+)+$"
-    },
     "codeFile": {
       "type": "object",
       "additionalProperties": false,
@@ -205,9 +201,6 @@
         },
         "sha256": {
           "$ref": "#/definitions/hash"
-        },
-        "same_as": {
-          "$ref": "#/definitions/codePath"
         }
       }
     },
@@ -367,23 +360,7 @@
           {
             "properties": {
               "unrebuildable": true,
-              "untracked": {
-                "type": "array",
-                "contains": {
-                  "type": "object",
-                  "properties": {
-                    "same_as": true
-                  },
-                  "not": {
-                    "properties": {
-                      "same_as": true
-                    },
-                    "required": [
-                      "same_as"
-                    ]
-                  }
-                }
-              }
+              "untracked": true
             },
             "required": [
               "unrebuildable",

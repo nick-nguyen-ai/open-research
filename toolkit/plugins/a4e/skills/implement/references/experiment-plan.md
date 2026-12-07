@@ -95,7 +95,7 @@ Once the person approves it, the plan is frozen: never edit `plan.md` again. Eac
 
 ## 5. Change only the files the plan names
 
-When the plan lists files under "Files that will change", read each one through `show` first; when `show` reports no finding, open it with Read and change it with Edit, the fewest lines that do what the plan says. Work in the author's existing code, changing the fewest files: a new file only when the plan names it. A change outside those files is not part of the plan: stop and ask the person.
+When the plan lists files under "Files that will change", read each one through `show` first; when `show` reports no finding, open it with Read and change it with Edit, the fewest lines that do what the plan says. Work in the author's existing code, changing the fewest files: a new file only when the plan names it. A new file the plan names does not exist yet, so there is nothing for `show` to read: make it with Write. Once it exists it is like the others: before each later change, read it through `show`, then Read and Edit. A change outside those files is not part of the plan: stop and ask the person.
 
 ## 6. Run
 
@@ -144,7 +144,7 @@ Never change the metric, the data split or the hypothesis after seeing a result.
 
 ## 9. Copy the code into the evidence
 
-A Technical report holds the code its runs used under `evidence/code/`, so a reviewer can read it. Copy it once, after the plan's last run, with:
+A Technical report holds the code its runs used under `evidence/code/`, so a reviewer can read it. Copy it once, after the plan's last run, whatever that run's outcome. Always copy what the runs used: after a run that ended well, and also when the work stopped, after a crash, a missing input or the third repair attempt, so a reviewer can read the code that crashed. Copy with:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work copy-code <project-folder>/.a4e/work/<id> <file> [<file>...]
@@ -154,7 +154,9 @@ Name the files the plan names under "Files that will change", and every file the
 
 It scans each file before it copies anything. When a file has a safety scan finding, holds the home folder's path, is not text or is over 5 MB, nothing is copied: it prints the file and the kind of finding, and the matched text is never printed. Tell the person which file and which kind; they remove the value, and you copy again. It refuses, in the same way, a file in `.a4e/`, `.claude/`, `.harness/`, `a4e-clean-runs/` or `node_modules/`, a credential or settings file by name (`.env*`, `*.pem`, `credentials`, `settings.local.json`), and a file inside an environment (a folder holding `pyvenv.cfg` or `conda-meta`).
 
-A file a run already listed as untracked, byte for byte, is not copied twice: the run's record holds it. A file already under `evidence/code/` with the same bytes is not copied again, and one with other bytes is never overwritten. Each line it prints says what it did with one file: `copied`, or `not copied` and why.
+A file already under `evidence/code/` with the same bytes is not copied again. One with other bytes is replaced, and its line says so: `evidence/code/` holds the code as it stands after the last run, while each run keeps the exact code it used in its own record (its commit, its saved patch, and its untracked files under `evidence/code/untracked/<run-id>/`). The copy is all or nothing: when a write fails, what the command wrote is undone. Each line it prints says what it did with one file: `copied`, or `not copied` and why.
+
+A later plan (`plan-2.md`, as the rules at the top say) whose runs use changed code follows this reference again with the next run ids, and after its last run you copy again the files its runs used: the changed ones replace the earlier bytes in `evidence/code/`. Tell the person, and say in the report, which runs used the earlier code: a reviewer finds the earlier runs' exact code through their own records, never through `evidence/code/`.
 
 ## 10. Tell the person
 

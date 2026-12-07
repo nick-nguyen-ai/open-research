@@ -1,10 +1,10 @@
 commits:
-  - message: Add the ticket-vectors experiment
+  - message: Add the ticket-synonyms experiment
     files:
       - .gitignore
-      - experiments/ticket-vectors/README.md
-      - experiments/ticket-vectors/route.mjs
-      - experiments/ticket-vectors/rules/keywords.json
-      - experiments/ticket-vectors/rules/expanded.json
-      - experiments/ticket-vectors/data/test.csv
-      - experiments/ticket-vectors/build-vectors.mjs
+      - experiments/ticket-synonyms/README.md
+      - experiments/ticket-synonyms/route.mjs
+      - experiments/ticket-synonyms/rules/keywords.json
+      - experiments/ticket-synonyms/data/test.csv
+      - experiments/ticket-synonyms/synonyms.json
+      - experiments/ticket-synonyms/synonyms.mjs

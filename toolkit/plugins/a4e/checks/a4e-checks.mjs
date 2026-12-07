@@ -18905,10 +18905,6 @@ var run_record_schema_default = {
         }
       }
     },
-    codePath: {
-      type: "string",
-      pattern: "^code(/(?!\\.\\.?(/|$))[^/\\\\]+)+$"
-    },
     codeFile: {
       type: "object",
       additionalProperties: false,
@@ -18922,9 +18918,6 @@ var run_record_schema_default = {
         },
         sha256: {
           $ref: "#/definitions/hash"
-        },
-        same_as: {
-          $ref: "#/definitions/codePath"
         }
       }
     },
@@ -19084,23 +19077,7 @@ var run_record_schema_default = {
           {
             properties: {
               unrebuildable: true,
-              untracked: {
-                type: "array",
-                contains: {
-                  type: "object",
-                  properties: {
-                    same_as: true
-                  },
-                  not: {
-                    properties: {
-                      same_as: true
-                    },
-                    required: [
-                      "same_as"
-                    ]
-                  }
-                }
-              }
+              untracked: true
             },
             required: [
               "unrebuildable",
@@ -20164,8 +20141,8 @@ function explain(e, place) {
   }
   if (e.keyword === "not" && e.schemaPath === "#/not" && e.instancePath.endsWith("/code")) {
     return {
-      message: `${e.instancePath} has "unrebuildable" and also a saved patch or a copied untracked file; code that cannot be rebuilt keeps neither`,
-      fix: 'keep "unrebuildable" with no "patch", "patch_sha256" or untracked entry without "same_as", or drop "unrebuildable" when the code was saved whole'
+      message: `${e.instancePath} has "unrebuildable" and also a saved patch or untracked files; code that cannot be rebuilt keeps none of them`,
+      fix: 'keep "unrebuildable" with no "patch", "patch_sha256" or "untracked", or drop "unrebuildable" when the code was saved whole'
     };
   }
   if (e.keyword === "anyOf") {
@@ -20228,12 +20205,6 @@ function explain(e, place) {
     return {
       message: `${at} ${e.message}`,
       fix: "use 1 to 39 letters, digits or hyphens for the handle, with no spaces or underscores"
-    };
-  }
-  if (e.keyword === "pattern" && at.endsWith("/same_as")) {
-    return {
-      message: `${at} is not a plain path under code/ (the work folder's evidence/code/ copy the file equals)`,
-      fix: 'write it as "code/<path>", with "/" between the parts and no ".", ".." or empty part and no backslash'
     };
   }
   if (e.keyword === "minLength" && at === "/tools_not_applicable") {
@@ -20355,50 +20326,35 @@ function checkCodeEvidence(run, evidence, findings) {
   const held = new Map(evidence.files.map((f) => [f.path, f.sha256]));
   const id = run.data.id;
   const flag = (message, fix) => findings.push({ file: run.file, rule: "schema", check: "C-S3", message, fix });
-  const rerun = "or run again so that the record names the code the contribution holds";
+  const kept = "a run's own saved code is never edited or deleted, so restore it from the work folder or from a copy";
   if (typeof code.patch === "string") {
     const path = posix3.normalize(code.patch);
     const hash = held.get(path);
     if (hash === void 0) {
       flag(
         `the patch evidence/${code.patch} of run "${id}" is not in the contribution`,
-        `put the patch the run saved back at evidence/${code.patch}, ${rerun}`
+        `put the patch the run saved back at evidence/${code.patch} (${kept})`
       );
     } else if (hash !== code.patch_sha256) {
       flag(
         `the patch evidence/${code.patch} of run "${id}" does not have the sha256 the record gives as patch_sha256`,
-        `put back the patch the run saved, unchanged (a patch is never edited), ${rerun}`
+        `put back the patch the run saved, unchanged (${kept})`
       );
     }
   }
   if (!Array.isArray(code.untracked)) return;
   for (const entry of code.untracked) {
-    if (typeof entry.same_as === "string") {
-      const hash2 = held.get(entry.same_as);
-      if (hash2 === void 0) {
-        flag(
-          `untracked file "${entry.path}" of run "${id}" is listed as the same as evidence/${entry.same_as}, which the contribution does not hold`,
-          `put the file back at evidence/${entry.same_as}, as it was when the run started, ${rerun}`
-        );
-      } else if (hash2 !== entry.sha256) {
-        flag(
-          `untracked file "${entry.path}" of run "${id}" is listed as the same as evidence/${entry.same_as}, which does not have the sha256 the record gives`,
-          `put back evidence/${entry.same_as} as it was when the run started (a file a record names by same_as is never changed), ${rerun}`
-        );
-      }
-      continue;
-    }
     const copy = `code/untracked/${id}/${entry.path}`;
     const hash = held.get(posix3.normalize(copy));
     if (hash === void 0) {
       flag(
         `untracked file "${entry.path}" of run "${id}" was copied to evidence/${copy}, which the contribution does not hold`,
-        `put the copy the run saved back at evidence/${copy}, ${rerun}`
+        `put the copy the run saved back at evidence/${copy} (${kept})`
       );
     } else if (hash !== entry.sha256) {
       flag(
         `untracked file "${entry.path}" of run "${id}": its copy evidence/${copy} does not have the sha256 the record gives`,
-        `put back the copy the run saved, unchanged, ${rerun}`
+        `put back the copy the run saved, unchanged (${kept})`
       );
     }
   }
