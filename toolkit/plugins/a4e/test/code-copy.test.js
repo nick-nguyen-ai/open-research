@@ -256,3 +256,19 @@ test("a link where the copy goes is refused with exit 1, and the file it points 
   assert.match(r.err, /^a4e: evidence\/code\/experiments\/router\/config\.yaml is a link \(or a junction\), so nothing is written through it/);
   assert.equal(readFileSync(join(away, "config.yaml"), "utf8"), "split: data/dev.csv\n");
 });
+
+// The destination itself a link, on every machine: a junction needs no privilege on Windows (elsewhere the type is
+// ignored and a folder link is made), and lstat reports it as a link as it does a file link.
+test("a junction where the copy goes is refused with exit 1; nothing is written into the folder it points to (fix round 2)", async (t) => {
+  const p = project(t);
+  const away = outside(t, "keep.txt", "outside\n");
+  mkdirSync(p.code("experiments/router"), { recursive: true });
+  symlinkSync(away, p.code("experiments/router/config.yaml"), "junction");
+  const r = await cli(["work", "copy-code", p.workDir, p.abs("experiments/router/evaluate.py"), p.abs("experiments/router/config.yaml")]);
+  assert.equal(r.code, 1, r.err);
+  assert.match(r.err, /^a4e: evidence\/code\/experiments\/router\/config\.yaml is a link \(or a junction\), so nothing is written through it/);
+  assert.ok(!r.err.includes(away) && !r.err.includes(basename(away)), "the link's target is never named");
+  assert.deepEqual(listing(away), ["keep.txt"], "nothing new in the folder the junction points to");
+  assert.equal(readFileSync(join(away, "keep.txt"), "utf8"), "outside\n");
+  assert.ok(!existsSync(p.code("experiments/router/evaluate.py")), "nothing of the command was written");
+});

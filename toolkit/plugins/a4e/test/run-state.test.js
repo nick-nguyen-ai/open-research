@@ -1130,6 +1130,40 @@ test("a run whose results, runs, untracked-copies or pending folder is a link wr
   }
 });
 
+// The destination itself a junction, on every machine (lstat reports it as a link). A link that resolves makes the id
+// taken before the run (idTaken, usedRunIds), so the junction here points to a folder not there yet: existsSync, which
+// follows links, misses it, and only the link guard keeps the run from making that folder through it.
+test("a run whose untracked-copies folder or patch file is a junction to a folder not there yet writes nothing through it: exit 1, the path named from the work folder, the target never made", needsGit, async () => {
+  for (const rel of ["evidence/code/untracked/treat-01", "evidence/runs/treat-01.patch"]) {
+    const p = repo();
+    const out = linkOut(p, rel);
+    const gone = join(out.away, "gone");
+    rmSync(join(p.workDir, ...rel.split("/")), { recursive: true, force: true });
+    symlinkSync(gone, join(p.workDir, ...rel.split("/")), "junction");
+    try {
+      p.file("helper.py", "def f():\n    return 1\n");
+      p.file("eval.py", "import helper\nprint(2)\n");
+      const exec = fakeExec({ onRun: () => p.file("out/scores.json", '{"f1": 0.72}\n') });
+      const cwd = process.cwd();
+      process.chdir(p.root);
+      let r;
+      try {
+        r = await cli(["run", "--work-dir", p.workDir, "--role", "treatment", "--id", "treat-01", "--watch", "out", "--", "python", "eval.py"], exec);
+      } finally {
+        process.chdir(cwd);
+      }
+      assert.equal(r.code, 1, `${rel}: ${r.stderr}`);
+      assert.ok(r.stderr.includes(`a4e: ${rel} is a link (or a junction), so nothing is written through it`), `${rel}: ${r.stderr}`);
+      assert.ok(!r.stderr.includes(out.away) && !r.stderr.includes(basename(out.away)), `${rel}: the link's target is never named`);
+      assert.deepEqual(readdirSync(out.away), ["keep.txt"], `${rel}: nothing was written outside`);
+      assert.ok(!existsSync(gone), `${rel}: the place the junction points to was never made`);
+    } finally {
+      out.done();
+      p.done();
+    }
+  }
+});
+
 test("run finish writes nothing through a linked results folder: exit 1, and the pending run stays", needsGit, async () => {
   const p = repo();
   try {
