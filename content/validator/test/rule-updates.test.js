@@ -78,7 +78,8 @@ function writeYaml(file, data) {
   writeFileSync(file, stringify(data));
   return file;
 }
-const writeEditors = (root) => writeYaml(join(root, "governance", "editors.yaml"), [{ ...EDITOR, since: "2026-12-01" }]);
+const EDITOR_TWO = { handle: "ed-two", name: "Ed Two", kind: "person" };
+const writeEditors = (root) => writeYaml(join(root, "governance", "editors.yaml"), [{ ...EDITOR, since: "2026-12-01" }, { ...EDITOR_TWO, since: "2026-12-01" }]);
 // A valid bound update ruling on an author round, as an editor writes it: fingerprint, role and round copied from the scorecard.
 function ruling(root, seq, { round = 1, ...over } = {}) {
   const card = JSON.parse(readFileSync(join(dirOf(root), "reviews", `round-${String(round).padStart(2, "0")}.json`), "utf8"));
@@ -115,7 +116,7 @@ function assertShape(findings) {
     assert.equal(f.rule, "updates");
     assert.ok(typeof f.message === "string" && f.message.length > 0);
     assert.ok(typeof f.fix === "string" && f.fix.length > 0, `${f.message} has no fix`);
-    assert.ok(!f.message.includes("—") && !f.fix.includes("—"));
+    assert.ok(!f.message.includes("\u2014") && !f.fix.includes("\u2014"));
   }
 }
 
@@ -297,6 +298,61 @@ test("a new contribution marked superseded with superseded_by naming a missing i
   assertShape(findings);
   assert.equal(findings.length, 1);
   assert.match(findings[0].message, /superseded_by.*missing-note.*no contribution/);
+});
+
+test("a new contribution marked superseded with superseded_by naming an existing contribution passes", () => {
+  // main has only other-note; the pull request adds scorecard-note, born superseded by other-note.
+  const { base, pr } = baseAndPr((b) => {
+    cpSync(dirOf(b), dirOf(b, OTHER), { recursive: true });
+    rmSync(join(dirOf(b, OTHER), "reviews"), { recursive: true });
+    edit(b, `id: ${ID}`, `id: ${OTHER}`, OTHER);
+    rmSync(dirOf(b), { recursive: true });
+  });
+  cpSync(dirOf(base, OTHER), dirOf(pr, OTHER), { recursive: true });
+  edit(pr, "lifecycle: published", `lifecycle: superseded\nsuperseded_by: ${OTHER}`);
+  rmSync(join(dirOf(pr), "reviews"), { recursive: true });
+  writeScorecard(pr);
+  assert.deepEqual(rule(pr, base), []);
+  assert.deepEqual(gate(pr, base), []);
+});
+
+test("an update whose fingerprint cannot be computed is a finding that names the file to remove", () => {
+  const { base, pr } = baseAndPr((b) => edit(b, "type: note", "type: tutorial"));
+  writeFileSync(join(dirOf(pr), "evidence", "tool.exe"), "not allowed\n");
+  const findings = rule(pr, base);
+  assertShape(findings);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /update.*type changed.*fingerprint.*cannot be computed.*tool\.exe/);
+  assert.equal(findings[0].fix, "remove the file the message names, then review again and ask an editor for the update ruling");
+});
+
+// ---- an editor who is an author on main (records rule, fix round 1) ----
+
+const ED_AUTHOR = "  - name: Ed Person\n    handle: ed-person\n";
+
+test("through runValidation, an editor who is an author on main cannot sign the update ruling removing them", () => {
+  // main lists sam-w and ed-person; the pull request removes ed-person, who signs the authors ruling.
+  const { base, pr } = baseAndPr((b) => edit(b, AUTHOR, AUTHOR + ED_AUTHOR));
+  ruling(pr, 1, { item: "authors" });
+  const findings = gate(pr, base);
+  assert.deepEqual(findings.map((f) => f.rule), ["records"]);
+  assert.match(findings[0].message, /editor "ed-person" is an author of "scorecard-note" on main/);
+  assert.match(findings[0].fix, /not an author of the contribution, in the pull request or on main/);
+  // Signed by another editor, the same removal passes.
+  const other = baseAndPr((b) => edit(b, AUTHOR, AUTHOR + ED_AUTHOR));
+  ruling(other.pr, 1, { item: "authors", editor: { ...EDITOR_TWO } });
+  assert.deepEqual(gate(other.pr, other.base), []);
+});
+
+test("through runValidation, an author removed in the same pull request cannot sign an appeal ruling either", () => {
+  // Another editor approves the removal of ed-person; ed-person signs an appeal on the same contribution.
+  const { base, pr } = baseAndPr((b) => edit(b, AUTHOR, AUTHOR + ED_AUTHOR));
+  ruling(pr, 1, { item: "authors", editor: { ...EDITOR_TWO } });
+  ruling(pr, 2, { item: "N2", trigger: "appeal" });
+  const findings = gate(pr, base);
+  assert.deepEqual(findings.map((f) => f.rule), ["records"]);
+  assert.match(findings[0].file, /scorecard-note--002\.yaml$/);
+  assert.match(findings[0].message, /editor "ed-person" is an author of "scorecard-note" on main/);
 });
 
 test("with scope null, with --contribution, or without a base, the rule reports nothing", () => {

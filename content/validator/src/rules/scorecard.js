@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { basename, relative } from "node:path";
 import { combine, dimensionsBlock, effective, ReviewOutputError } from "../combine.js";
 import { fingerprint, FingerprintError, manifest } from "../fingerprint.js";
-import { activeRulings } from "../rulings.js";
+import { validActiveRulings } from "../rulings.js";
 import { formatErrors, getValidator } from "../schemas.js";
 import { applicableChecks, typeConfig } from "../standard.js";
 
@@ -50,10 +50,9 @@ const finding = (file, message, fix) => ({ file, rule: RULE, message, fix });
 // this contribution and this scorecard file with its fingerprint, role and round. Any other ruling has no effect
 // here; the records rule reports the ones that are wrong.
 function boundRulings(content, c, round) {
-  const validate = getValidator("ruling");
   const path = relative(c.dir, round.file).split(/[\\/]/).join("/");
   const card = round.data;
-  return activeRulings((content.rulings ?? []).filter((r) => validate(r.data))).filter((r) => {
+  return validActiveRulings(content.rulings).filter((r) => {
     const d = r.data;
     return d.contribution === c.dirName && d.scorecard === path && d.fingerprint === card.fingerprint &&
       d.role === card.run_by?.role && d.round === card.round;

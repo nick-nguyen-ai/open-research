@@ -1,6 +1,5 @@
 import { fingerprint, FingerprintError } from "../fingerprint.js";
-import { activeRulings, rulingName } from "../rulings.js";
-import { getValidator } from "../schemas.js";
+import { rulingName, validActiveRulings } from "../rulings.js";
 
 // Updates and lifecycle (spec 5.6, 6.6 step 2, 6.8, 9.10; O4, M31, M38, N59). It compares a pull request's
 // frontmatter with main's, so it runs only with a scope and a base, which only CI gives (`--changed-files` with
@@ -10,14 +9,14 @@ import { getValidator } from "../schemas.js";
 // For each changed contribution that is on main:
 // - A changed `type`, or a changed set of author handles (compared without case, as GitHub logins are; order, names
 //   and teams do not count), needs an editor's update ruling for that item: one the ruling schema accepts, active
-//   (`activeRulings`), naming the contribution, with `trigger: update`, `item: type` or `item: authors`, and the
+//   (`validActiveRulings`), naming the contribution, with `trigger: update`, `item: type` or `item: authors`, and the
 //   contribution's current fingerprint. The change is authorised when there is such a ruling and every one says
 //   `decision: pass` (N59); a fail ruling blocks it until a later ruling supersedes it.
 // - A contribution that is `superseded` on main cannot return to `published` (M38).
 // For each changed contribution, on main or new, `lifecycle: superseded` needs `superseded_by` naming another
 // contribution in the pull request's tree (its absence is the schema rule's finding).
 // What it does NOT check again: that the ruling's scorecard is in the contribution with the same fingerprint, role and
-// round, and that its editor is listed on its date and is not an author. Those are the invariant records rule's
+// round, and that its editor is listed on its date and is not an author, in the pull request or on main. Those are the invariant records rule's
 // findings, which fail the same gate. Findings carry `rule: "updates"` and no `check`.
 export const CHECKS = [];
 export const KIND = "publication";
@@ -53,8 +52,7 @@ function askEditor(c, item, supersedes) {
 
 // The finding for one changed item, or null when an update ruling authorises it.
 function authorise(content, c, item, change, current) {
-  const validate = getValidator("ruling");
-  const all = activeRulings((content.rulings ?? []).filter((r) => validate(r.data)))
+  const all = validActiveRulings(content.rulings)
     .filter((r) => r.data.contribution === c.dirName && r.data.trigger === "update" && r.data.item === item);
   const bound = all.filter((r) => r.data.fingerprint === current);
   const failed = bound.filter((r) => r.data.decision !== "pass");
@@ -107,9 +105,6 @@ export function check(content, ctx) {
   const findings = [];
   const scope = ctx?.scope;
   if (!scope || ctx.contributionDir || !ctx.baseContent || content.partial) return findings;
-  if (!(scope.changed instanceof Set) || !(scope.records instanceof Set)) {
-    throw new Error("the updates rule needs ctx.scope to be null or { changed: Set, records: Set }");
-  }
   const existing = new Set((ctx.allContributions ?? content.contributions).map((c) => c.dirName));
   const base = new Map(ctx.baseContent.contributions.map((c) => [c.dirName, c]));
   for (const c of content.contributions) {

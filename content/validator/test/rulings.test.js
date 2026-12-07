@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeRulings, bindingKey, caseKey, editorValidOn, rulingName } from "../src/rulings.js";
+import { activeRulings, bindingKey, caseKey, editorValidOn, rulingName, validActiveRulings } from "../src/rulings.js";
 
 const FP = `v1:${"a".repeat(64)}`;
 // A loaded ruling, as loadContent gives it: { file, seq, data }.
@@ -80,4 +80,18 @@ test("editorValidOn: an unknown handle, a missing date or no editors is never va
   assert.equal(editorValidOn(editors, "ed-one", undefined), false);
   assert.equal(editorValidOn([], "ed-one", "2026-12-10"), false);
   assert.equal(editorValidOn(null, "ed-one", "2026-12-10"), false);
+});
+
+test("validActiveRulings keeps the rulings the schema accepts, then drops the superseded ones; an invalid ruling supersedes nothing", () => {
+  const bound = (seq, over = {}) => ruling(seq, {
+    scorecard: "reviews/round-01.json", fingerprint: FP, role: "author", round: 1,
+    reason: "The editor read the evidence for this item and explains the ruling here.",
+    editor: { handle: "ed-person", name: "Ed Person", kind: "person" }, date: "2026-12-10", ...over
+  });
+  const first = bound(1);
+  const second = bound(2, { decision: "fail", supersedes: "note-a--001" });
+  const invalid = bound(3, { reason: "too short", supersedes: "note-a--002" });
+  assert.deepEqual(validActiveRulings([first, second, invalid]), [second]);
+  assert.deepEqual(activeRulings([first, second, invalid]), [invalid], "activeRulings alone lets the invalid ruling drop the valid one");
+  assert.deepEqual(validActiveRulings(undefined), []);
 });

@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { getValidator } from "./schemas.js";
 
 // Editor rulings (spec 5.6, N20, N56, N57) and editor membership (B15).
 //
@@ -45,6 +46,13 @@ export function activeRulings(rulings) {
     if (typeof target === "string" && target !== rulingName(r)) superseded.add(target);
   }
   return (rulings ?? []).filter((r) => !superseded.has(rulingName(r)));
+}
+
+// The rulings that can have an effect: those the ruling schema accepts, then `activeRulings` over them. Any other
+// ruling has no effect; the records rule reports it.
+export function validActiveRulings(rulings) {
+  const validate = getValidator("ruling");
+  return activeRulings((rulings ?? []).filter((r) => validate(r?.data)));
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

@@ -9,7 +9,7 @@ import { activeRulings, bindingKey, editorOn, rulingName } from "../rulings.js";
 // and a unique seq and has the ruling schema's shape; it binds to a scorecard that is in the contribution
 // with the same fingerprint, role and round, and to an item that scorecard can have; its editor is listed,
 // with the same kind, in the editors file the checks trust (`ctx.governance`, main's in CI) on the
-// ruling's date and is not an author; at most one ruling per binding is active, and supersession goes
+// ruling's date and is not an author, in the pull request or on main; at most one ruling per binding is active, and supersession goes
 // backward without cycles. What it does NOT prove: that the named editor wrote the ruling (identity is a
 // handle by convention, spec 6.5), or anything about the effective decision (the scorecard rule, Task 51).
 // Verification and discrepancy records are not available until Stage 5 (owner decision 25), so any file
@@ -156,11 +156,16 @@ function checkEditor(r, c, trusted, ctx, findings) {
   } else if (entry.kind !== d.editor.kind) {
     findings.push(finding(r.file, `the ruling's editor has kind ${d.editor.kind}, but the editors file lists "${entry.handle}" as ${entry.kind}`, `copy kind from the editors file: ${entry.kind}; it is read from there, never typed in`));
   }
-  if (c) {
-    const lower = d.editor.handle.toLowerCase();
-    if (handles(c).some((h) => h.toLowerCase() === lower)) {
-      findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${c.dirName}"; an editor never rules on their own work`, "ask an editor who is not an author of the contribution to make the ruling"));
-    }
+  // An author in the pull request or on main (`ctx.baseContent`): an editor removed from the author list in the same
+  // pull request still never rules on that work, the removal of their own name included.
+  const lower = d.editor.handle.toLowerCase();
+  const isAuthor = (x) => handles(x).some((h) => h.toLowerCase() === lower);
+  const onMain = ctx.baseContent?.contributions?.find((x) => x.dirName === d.contribution) ?? null;
+  const fix = "ask an editor who is not an author of the contribution, in the pull request or on main, to make the ruling";
+  if (c && isAuthor(c)) {
+    findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${c.dirName}"; an editor never rules on their own work`, fix));
+  } else if (onMain && isAuthor(onMain)) {
+    findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${onMain.dirName}" on main; an editor never rules on their own work, the removal of their own name included`, fix));
   }
 }
 

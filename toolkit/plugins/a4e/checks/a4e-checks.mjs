@@ -23293,6 +23293,10 @@ function activeRulings(rulings) {
   }
   return (rulings ?? []).filter((r) => !superseded.has(rulingName(r)));
 }
+function validActiveRulings(rulings) {
+  const validate = getValidator("ruling");
+  return activeRulings((rulings ?? []).filter((r) => validate(r?.data)));
+}
 var DATE = /^\d{4}-\d{2}-\d{2}$/;
 function editorOn(editors2, handle, date) {
   if (!Array.isArray(editors2) || typeof handle !== "string" || typeof date !== "string" || !DATE.test(date)) return null;
@@ -23430,11 +23434,14 @@ function checkEditor(r, c, trusted, ctx, findings) {
   } else if (entry.kind !== d.editor.kind) {
     findings.push(finding(r.file, `the ruling's editor has kind ${d.editor.kind}, but the editors file lists "${entry.handle}" as ${entry.kind}`, `copy kind from the editors file: ${entry.kind}; it is read from there, never typed in`));
   }
-  if (c) {
-    const lower2 = d.editor.handle.toLowerCase();
-    if (handles(c).some((h) => h.toLowerCase() === lower2)) {
-      findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${c.dirName}"; an editor never rules on their own work`, "ask an editor who is not an author of the contribution to make the ruling"));
-    }
+  const lower2 = d.editor.handle.toLowerCase();
+  const isAuthor = (x) => handles(x).some((h) => h.toLowerCase() === lower2);
+  const onMain = ctx.baseContent?.contributions?.find((x) => x.dirName === d.contribution) ?? null;
+  const fix = "ask an editor who is not an author of the contribution, in the pull request or on main, to make the ruling";
+  if (c && isAuthor(c)) {
+    findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${c.dirName}"; an editor never rules on their own work`, fix));
+  } else if (onMain && isAuthor(onMain)) {
+    findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${onMain.dirName}" on main; an editor never rules on their own work, the removal of their own name included`, fix));
   }
 }
 function checkNames(rulings, findings) {
@@ -23781,10 +23788,9 @@ function roundText(n) {
 var ids = (failed) => Array.isArray(failed) ? failed.map((f) => f?.id) : [];
 var finding2 = (file, message, fix) => ({ file, rule: RULE4, message, fix });
 function boundRulings(content, c, round) {
-  const validate = getValidator("ruling");
   const path = relative3(c.dir, round.file).split(/[\\/]/).join("/");
   const card = round.data;
-  return activeRulings((content.rulings ?? []).filter((r) => validate(r.data))).filter((r) => {
+  return validActiveRulings(content.rulings).filter((r) => {
     const d = r.data;
     return d.contribution === c.dirName && d.scorecard === path && d.fingerprint === card.fingerprint && d.role === card.run_by?.role && d.round === card.round;
   });
@@ -24026,8 +24032,7 @@ function askEditor(c, item, supersedes) {
   return `ask an editor who is not an author of the contribution for an update ruling: a file content/records/rulings/${c.dirName}--<seq>.yaml with trigger: update, item: ${item}, decision: pass${supersedes ? ` and supersedes: ${supersedes}` : ""}, bound to the new version's latest scorecard (scorecard, fingerprint, role and round copied from it)`;
 }
 function authorise(content, c, item, change, current) {
-  const validate = getValidator("ruling");
-  const all = activeRulings((content.rulings ?? []).filter((r) => validate(r.data))).filter((r) => r.data.contribution === c.dirName && r.data.trigger === "update" && r.data.item === item);
+  const all = validActiveRulings(content.rulings).filter((r) => r.data.contribution === c.dirName && r.data.trigger === "update" && r.data.item === item);
   const bound = all.filter((r) => r.data.fingerprint === current);
   const failed = bound.filter((r) => r.data.decision !== "pass");
   if (bound.length && !failed.length) return null;
@@ -24082,9 +24087,6 @@ function check17(content, ctx) {
   const findings = [];
   const scope = ctx?.scope;
   if (!scope || ctx.contributionDir || !ctx.baseContent || content.partial) return findings;
-  if (!(scope.changed instanceof Set) || !(scope.records instanceof Set)) {
-    throw new Error("the updates rule needs ctx.scope to be null or { changed: Set, records: Set }");
-  }
   const existing = new Set((ctx.allContributions ?? content.contributions).map((c) => c.dirName));
   const base = new Map(ctx.baseContent.contributions.map((c) => [c.dirName, c]));
   for (const c of content.contributions) {
