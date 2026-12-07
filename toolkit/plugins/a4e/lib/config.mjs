@@ -3,13 +3,17 @@
 // node's execFile). Tests inject a temp folder and a fake, so nothing here needs the real gh, git or claude.
 //
 // Evaluation-only variables (set by the evaluation cases under evals/, never by a user; relative paths
-// resolve against the current folder on every call). The other four are honoured only when EVAL_A4E_HOME
+// resolve against the current folder on every call). The other five are honoured only when EVAL_A4E_HOME
 // is set too, so a stray variable outside an evaluation changes nothing:
 //   EVAL_A4E_HOME     the A4E home itself (config.json, sessions/, rounds/, reruns/), in place of ~/.a4e
 //   EVAL_A4E_HANDLE   the handle, in place of the git config and gh lookup (--handle still wins)
 //   EVAL_A4E_GH       the gh to run, in place of the gh on the PATH
 //   EVAL_A4E_GIT_LOG  a file to which every git command a4e runs is appended, one line each
 //   EVAL_A4E_DEPLOYMENT  a deployment file read in place of the plugin's deployment.json (loadDeployment)
+//   EVAL_A4E_FETCH    a JSON file that `a4e fetch` asks in place of the network (evalFetch): it maps each address to
+//                     a file of the case ({ "file": <path from the JSON file's folder>, "type": <content type> }) or a
+//                     status ({ "status": 403 }, or a redirect { "status": 302, "location": ... }); an address it
+//                     does not list fails as an unreachable host, so a case never reaches the network
 import { execFile } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -27,8 +31,8 @@ export class HandleError extends Error {}
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-// True inside an evaluation run: only then are EVAL_A4E_HANDLE, EVAL_A4E_GH, EVAL_A4E_GIT_LOG and EVAL_A4E_DEPLOYMENT
-// honoured.
+// True inside an evaluation run: only then are EVAL_A4E_HANDLE, EVAL_A4E_GH, EVAL_A4E_GIT_LOG, EVAL_A4E_DEPLOYMENT and
+// EVAL_A4E_FETCH honoured.
 const evaluating = (env) => Boolean(env.EVAL_A4E_HOME);
 
 // Runs a command and resolves { stdout }; rejects when it cannot start or exits non-zero. `options.input`, when
@@ -62,6 +66,32 @@ export function a4eHome({ home, env = process.env } = {}) {
 // The gh to run: EVAL_A4E_GH inside an evaluation (its stub), else the gh on the PATH.
 export function ghCommand(env = process.env) {
   return evaluating(env) && env.EVAL_A4E_GH ? resolve(env.EVAL_A4E_GH) : "gh";
+}
+
+// The fetch `a4e fetch` uses inside an evaluation: a stub that answers from the file EVAL_A4E_FETCH names (see the top
+// of this file), or null outside an evaluation or when the variable is not set, so the caller uses the real fetch.
+// The stub file is read on every request, and a request it cannot answer rejects as a network failure would.
+export function evalFetch(env = process.env) {
+  if (!evaluating(env) || typeof env.EVAL_A4E_FETCH !== "string" || env.EVAL_A4E_FETCH === "") return null;
+  const file = resolve(env.EVAL_A4E_FETCH);
+  return async (address) => {
+    let map;
+    try {
+      map = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      throw new ConfigError("the fetch stub EVAL_A4E_FETCH names cannot be read");
+    }
+    const entry = map !== null && typeof map === "object" && Object.hasOwn(map, String(address)) ? map[String(address)] : undefined;
+    if (entry === undefined) throw new TypeError("fetch failed");
+    if (typeof entry.file === "string") {
+      return new Response(readFileSync(resolve(dirname(file), entry.file)), { status: 200, headers: { "content-type": String(entry.type ?? "application/octet-stream") } });
+    }
+    if (Number.isInteger(entry.status)) {
+      const headers = typeof entry.location === "string" ? { location: entry.location } : {};
+      return new Response(null, { status: entry.status, headers });
+    }
+    throw new ConfigError("the fetch stub EVAL_A4E_FETCH names holds an entry with neither a file nor a status");
+  };
 }
 
 const configFile = (home) => join(a4eHome({ home }), "config.json");

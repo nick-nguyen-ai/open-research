@@ -3,7 +3,8 @@
 // establishes about a result's code version, create, snapshot and restore work folders, run and record a command
 // (run), record past runs, check a
 // draft's references, prepare and finish reviews, and decide whether a Write revision is kept, using only what ships
-// in the plugin, and open a pull request for a work folder (submit). Only refs and submit use the network.
+// in the plugin, open a pull request for a work folder (submit), and fetch one outside source for the Read skill
+// (fetch). Only refs, submit and fetch use the network.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is an exception:
 // it exits 0 whatever statuses it records, and 1 only for a safety scan hit. run is another: it exits 0 when the
 // record is written, whatever the command's exit code (the record holds it).
@@ -11,12 +12,13 @@ import { closeSync, openSync, readFileSync, readSync, readdirSync, realpathSync,
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, checkPlatform, defaultExec, deploymentOrLoaded, findHandle, loadChecks, loadPluginStandard, platformDir, readConfig, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, deploymentOrLoaded, evalFetch, findHandle, loadChecks, loadPluginStandard, platformDir, readConfig, writeConfig
 } from "../lib/config.mjs";
+import { ARXIV_HOST, FETCH_DIR, FETCH_MAX_BYTES, FetchError, fetchSource, isAllowedHostName, isTextContent } from "../lib/fetch.mjs";
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
-import { REFERENCES, RefsError, resolveReferences } from "../lib/refs.mjs";
+import { MAX_REDIRECTS, REFERENCES, RefsError, TIMEOUT_MS, resolveReferences } from "../lib/refs.mjs";
 import { ROLES, runAndRecord, runExec } from "../lib/run.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { SubmitError, planCreate, scanSubmission, submit as submitWork } from "../lib/submit.mjs";
@@ -29,7 +31,8 @@ import {
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, run and record runs, check references,
-prepare and finish reviews, and submit a work folder as a pull request (no network needed, except refs and submit)
+prepare and finish reviews, submit a work folder as a pull request, and fetch an outside source (no network needed,
+except refs, submit and fetch)
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
@@ -168,6 +171,17 @@ usage:
                                   configuration problem or a failed step (before the push the clone
                                   is put back; after it, the line names the one command, for a POSIX
                                   shell, that finishes the job)
+  a4e fetch <url> --work-dir <dir> [--host <host>]
+                                  fetch one outside source for the Read skill and save its bytes as
+                                  <dir>/${FETCH_DIR}/<sha256>.<ext>; only https, on the default port, to
+                                  ${ARXIV_HOST} or to the one host the author named with --host, and no
+                                  redirect to any other host (at most ${MAX_REDIRECTS}); sends no cookie,
+                                  credential or authorisation header; ${TIMEOUT_MS / 1000} seconds and ${FETCH_MAX_BYTES / 1024 / 1024} MB at
+                                  most; text is safety-scanned whole before it is saved (a hit keeps
+                                  nothing), a PDF is saved unscanned (the scan cannot read it), and
+                                  anything else is not kept; prints "saved: <path>", "content type:
+                                  <type>" and "scanned: ..."; exit 0 saved, 1 refused or failed (one
+                                  line "a4e: fetch failed: <reason>; nothing was saved"), 2 usage
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>] [--short]
@@ -323,17 +337,6 @@ async function check(args, { stdout, stderr }, checks) {
   refuseHeldFiles("check", dir);
   const argv = ["--contribution", dir, "--standard", join(PLUGIN_DIR, "standard"), ...(flags.has("--json") ? ["--json"] : [])];
   return checks.main(argv, { stdout, stderr });
-}
-
-// Valid UTF-8 with no NUL byte: what this command calls text, whatever the file is named.
-function isTextContent(bytes) {
-  if (bytes.includes(0)) return false;
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // A whole number from `min` to `max`, or a usage error naming the option.
@@ -1029,6 +1032,45 @@ async function codeVersion(args, { stdout }, checks, exec) {
 // Exit 0 when the results are recorded, whatever statuses they hold (they are printed, with a last line counting
 // each, and written to references.yaml; check C-S5 is the gate); 1 only when the safety scan refuses the file
 // (nothing sent); 2 for usage, file and configuration problems.
+// fetch <url> --work-dir <dir> [--host <host>] (owner decision 30): lib/fetch.mjs does the work. Every value given is
+// scanned before use; inside an evaluation the stub EVAL_A4E_FETCH names answers in place of the network.
+async function fetchCommand(args, { stdout, stderr }, { fetch, sleep }) {
+  const { positionals, values } = parseArgs(args, [], ["--work-dir", "--host"]);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
+  const usage = "a4e fetch <url> --work-dir <dir> [--host <host>]";
+  if (positionals.length !== 1) throw new UsageError(`a4e fetch takes one address: ${usage}`);
+  try {
+    refuseFlaggedValues([["the address", positionals[0]], ["--host", values["--host"]], ["--work-dir", values["--work-dir"]]], checks, standard.safety);
+  } catch (err) {
+    stderr.write(`a4e: ${err.message}\n`);
+    return 1;
+  }
+  if (values["--work-dir"] === undefined) throw new UsageError(`a4e fetch needs --work-dir, the folder whose ${FETCH_DIR}/ receives the file: ${usage}`);
+  const workDir = resolve(values["--work-dir"]);
+  if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir ${values["--work-dir"]}: ${workDir} is not a folder`);
+  const host = values["--host"];
+  if (host !== undefined && !isAllowedHostName(host)) throw new UsageError("--host takes one bare lower-case host name, as in the address the author gave (no scheme, port, path or IP number)");
+  try {
+    new URL(positionals[0]);
+  } catch {
+    throw new UsageError(`a4e fetch takes a full address starting with https://: ${usage}`);
+  }
+  let saved;
+  try {
+    saved = await fetchSource(positionals[0], { host, workDir, fetch: evalFetch() ?? fetch, sleep, scan: (text) => checks.scanText(text, standard.safety) });
+  } catch (err) {
+    if (!(err instanceof FetchError)) throw err;
+    stderr.write(`a4e: fetch failed: ${err.message}; nothing was saved\n`);
+    return 1;
+  }
+  const shownDir = values["--work-dir"].replaceAll("\\", "/");
+  const path = shownDir === "." || shownDir === "./" ? `${FETCH_DIR}/${saved.name}` : `${shownDir.replace(/\/+$/, "")}/${FETCH_DIR}/${saved.name}`;
+  stdout.write(`saved: ${path}\ncontent type: ${saved.type}\n`);
+  stdout.write(saved.scanned ? "scanned: yes, nothing found\n" : "scanned: no, not text (a PDF: the safety scan cannot read it)\n");
+  return 0;
+}
+
 async function refs(args, { stdout, stderr }, { fetch, sleep, now, deployment }) {
   const { positionals, values } = parseArgs(args, [], ["--key"]);
   const standard = await loadPluginStandard(PLUGIN_DIR);
@@ -1285,7 +1327,7 @@ async function isUserError(err) {
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
 
-// Returns the exit code. `home`, `exec`, for refs `fetch`, `sleep` and `now`, and for refs and submit `deployment`, are
+// Returns the exit code. `home`, `exec`, for refs and fetch `fetch` and `sleep`, for refs `now`, and for refs and submit `deployment`, are
 // injected by tests; without `home` the A4E home comes from the environment (a4eHome in lib/config.mjs), and without
 // `deployment` it is loadDeployment's (lib/config.mjs); one passed in is held to the same schema.
 export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now, deployment } = {}) {
@@ -1305,8 +1347,9 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (command === "config") return await config(args, io, { home, exec });
     // These write into a contribution or a session; exit 1 means findings or refusals, so a failure that is not the
     // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
-    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "run" || command === "refs" || command === "revision" || command === "submit") {
+    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "run" || command === "refs" || command === "revision" || command === "submit" || command === "fetch") {
       try {
+        if (command === "fetch") return await fetchCommand(args, io, { fetch, sleep });
         if (command === "submit") return await submitCommand(args, io, { home, exec, deployment });
         if (command === "run") return await runCommand(args, io, await loadChecks(PLUGIN_DIR), exec);
         if (command === "work") return await work(args, io);

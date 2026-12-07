@@ -1,0 +1,7 @@
+Sort the support email below into one intent. Reply with the intent only.
+
+billing: charges, invoices, refunds of a payment
+delivery: delivery dates, tracking, lost parcels
+returns: sending an item back, return labels
+account: logging in, passwords, account details
+other: anything else

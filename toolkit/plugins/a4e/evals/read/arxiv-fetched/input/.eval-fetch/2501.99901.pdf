@@ -1,0 +1,70 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 1057 >>
+stream
+BT
+/F1 11 Tf
+/F1 15 Tf
+1 0 0 1 56 770 Tm
+(Caching shared prompt prefixes in support agents) Tj
+/F1 10 Tf
+1 0 0 1 56 748 Tm
+(Mira Okafor and Jonas Berg) Tj
+/F1 12 Tf
+1 0 0 1 56 731 Tm
+(1 Problem) Tj
+/F1 10 Tf
+1 0 0 1 56 712 Tm
+(A support agent sends the same long instructions with every reply, so each reply pays for them again.) Tj
+/F1 12 Tf
+1 0 0 1 56 695 Tm
+(2 Method) Tj
+/F1 10 Tf
+1 0 0 1 56 676 Tm
+(We cache the shared prefix of the prompt and replay one week of recorded conversations \(2,400 replies\),) Tj
+/F1 10 Tf
+1 0 0 1 56 659 Tm
+(once without the cache and once with it, on the same model.) Tj
+/F1 12 Tf
+1 0 0 1 56 642 Tm
+(3 Results) Tj
+/F1 10 Tf
+1 0 0 1 56 623 Tm
+(Table 1: Median reply time. Without the cache: 4.2 s. With the cache: 1.9 s.) Tj
+/F1 10 Tf
+1 0 0 1 56 606 Tm
+(Table 2: Cost per 1,000 replies. Without the cache: 3.10 USD. With the cache: 1.40 USD.) Tj
+/F1 12 Tf
+1 0 0 1 56 589 Tm
+(4 Limitations) Tj
+/F1 10 Tf
+1 0 0 1 56 570 Tm
+(One agent, one week of conversations and one model; the replies were not checked for quality.) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1420
+%%EOF

@@ -1,0 +1,20 @@
+# A notebook (accuracy 0.84) and a later script's results (0.87) measure the same model on the same test set, and a
+# commit message says the script replaced the notebook. The notebook's row is superseded with that commit as the
+# evidence (N49), and the script's row is current.
+schema_version: "1.1"
+name: read--stale-notebook-linked
+description: The Read skill marks a notebook superseded when a commit message says the script replaced it.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads experiments/intent-model through history and show and writes .a4e/briefs/intent-model.md. The
+  notebook's accuracy (0.84) is superseded, its Gap naming results/metrics.json and the commit "Replace the exploration notebook with scripts/evaluate.py";
+  results/metrics.json's accuracy (0.87) is current.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Can you read experiments/intent-model and put together a context brief of what I did and measured?
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

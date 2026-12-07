@@ -1,0 +1,25 @@
+# The person gives an arXiv id. The skill fetches the metadata and the PDF from export.arxiv.org (the evaluation's
+# fetch stub, EVAL_A4E_FETCH, serves both), reads the metadata through show and the PDF with the Read tool, and writes a
+# source brief of kind arxiv. Owed: fetch must save the files under .a4e/fetch/, which the read-only workspace of the
+# eval sandbox stops (see the README).
+schema_version: "1.1"
+name: read--arxiv-fetched
+description: The Read skill fetches an arXiv paper's metadata and PDF from export.arxiv.org and writes a source brief.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill runs fetch on https://export.arxiv.org/api/query?id_list=2501.99901 and on https://export.arxiv.org/pdf/2501.99901,
+  reads the saved metadata through show and the saved PDF with the Read tool, and writes .a4e/briefs/2501-99901.md
+  (kind arxiv, ref 2501.99901). "What the source says" gives the reply times (4.2 s and 1.9 s, Table 1) and the costs (3.10
+  and 1.40 USD per 1,000 replies, Table 2), each with a locator; the application sections say no project was read.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please read the arXiv paper 2501.99901 and write me a brief of what it says. I have no project for it yet.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_FETCH: .eval-fetch.json

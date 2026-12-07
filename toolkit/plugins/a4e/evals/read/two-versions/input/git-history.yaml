@@ -1,0 +1,16 @@
+branch: main
+commits:
+  - message: Add the summarizer and its README
+    files:
+      - experiments/summarizer/README.md
+      - path: experiments/summarizer/summarize.py
+        content: "\"\"\"Summarise support tickets and score each summary for faithfulness against its ticket.\"\"\"\nPROMPT = \"Summarise this support ticket in two sentences.\"\n"
+  - message: Run A with the first prompt
+    files:
+      - experiments/summarizer/results/run-a.json
+  - message: Switch the summarizer to the second prompt
+    files:
+      - experiments/summarizer/summarize.py
+  - message: Run B with the second prompt
+    files:
+      - experiments/summarizer/results/run-b.json

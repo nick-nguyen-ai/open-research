@@ -1,0 +1,6 @@
+{
+  "metric": "ROUGE-L F1",
+  "summaries": 120,
+  "rouge_l": 0.412,
+  "date": "2026-03-02"
+}

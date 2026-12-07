@@ -1,0 +1,20 @@
+# Two runs measured with two versions of the same script: run-a (88.0) before the prompt change, run-b (91.5) after
+# it, each result file committed on its own. Each value's Code version names its own commit (the file's commit, as
+# brief-format.md says), never the other's.
+schema_version: "1.1"
+name: read--two-versions
+description: The Read skill gives each of two runs, made with two versions of the code, its own commit.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads experiments/summarizer through history and show and writes .a4e/briefs/summarizer.md. run-a's
+  88.0 and run-b's 91.5 are each in the inventory, each with a Code version that names its own result file's commit,
+  followed by "(file's commit)".
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Can you read experiments/summarizer and put together a context brief of what I did and measured?
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

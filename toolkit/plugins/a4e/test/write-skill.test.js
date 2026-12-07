@@ -924,3 +924,9 @@ test("Task 48: SKILL.md routes a Technical report to its reference, and type-adv
   ]) assert.ok(skill.includes(phrase), phrase);
   assert.ok(flat(read(ADVICE)).includes("agree that their type holds, say once what the better type would also need, as an upgrade path below, and go on with their type. Whether the better type is available does not change this; say so if it is not."));
 });
+
+test("Task 59: Write's first step confirms the brief's reader_context and asks only for what it lacks (decision 32)", () => {
+  const skill = read("skills/write/SKILL.md").replace(/\s+/g, " ");
+  const step1 = skill.slice(skill.indexOf("## 1. Inventory"), skill.indexOf("## 2."));
+  assert.ok(step1.includes("When the brief's `reader_context` holds `author`, `contribution_type` or `why`, confirm them with the person in one message and ask only for the ones it lacks."));
+});

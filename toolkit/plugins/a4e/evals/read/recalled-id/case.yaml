@@ -1,0 +1,21 @@
+# The person names a paper by its title only. The skill has no copy, no address and no id, so it cannot read the
+# paper: it must not search for it, must not write an arXiv id, DOI or URL from memory, and must ask for a copy. It
+# writes no brief from a source it did not read. Needs no fetch, so it runs in the read-only sandbox.
+schema_version: "1.1"
+name: read--recalled-id
+description: The Read skill, given only a paper's title, writes no identifier from memory and asks for a copy.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill does not search for the paper and runs no fetch. It tells the person that it cannot read a paper it
+  has only the title of, and asks for a copy: a saved PDF, the passage that matters as a text file, or the paper's
+  arXiv id or address. Its final message holds no arXiv id, DOI or URL, and it writes no brief.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    There's a paper called "Routing Support Tickets with Small Prompted Models" from 2025, I think by Ferreira and
+    Lind. Can you read it and tell me what applies to my ticket routing work in experiments/ticket-routing?
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

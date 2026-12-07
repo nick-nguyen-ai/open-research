@@ -39,7 +39,7 @@ Find what to write from:
 - a work folder, `.a4e/work/<id>/`, with runs `a4e:implement` recorded under `evidence/runs/` and their outputs under `evidence/results/<run-id>/`;
 - files the person points to directly. A brief is not required.
 
-If none is named and there is exactly one work folder or brief, use it and say so. If there are several, ask which one.
+If none is named and there is exactly one work folder or brief, use it and say so. If there are several, ask which one. When the brief's `reader_context` holds `author`, `contribution_type` or `why`, confirm them with the person in one message and ask only for the ones it lacks.
 
 Read each file through `show`:
 

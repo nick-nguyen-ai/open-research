@@ -1,0 +1,6 @@
+# setup.sh writes these 200 files in a loop (build-scaffold.mjs), so they are not committed under input/.
+- path: tools/summarizer/vendor/lib-{n}.js
+  count: 200
+  lines:
+    - "// Vendored helper {n}: a copy of a third-party library, not part of the experiment."
+    - "module.exports = function helper{n}(text) { return text.trim(); };"

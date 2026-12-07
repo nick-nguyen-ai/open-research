@@ -909,7 +909,7 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
 // A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
 // quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
-const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit", "run"];
+const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit", "run", "fetch"];
 
 // The arguments after the sub-command for a pattern that names a path or a flag, by `<skill>/<case>/<grader>` (and
 // `:before` or `:after` for a tool_order side); any other pattern is tried with `some/file`.
@@ -925,6 +925,40 @@ const PATTERN_ARGS = {
   "read/secret-in-results/used-history": "experiments/intent-classifier",
   "read/secret-in-results/show-metrics": "--numbered experiments/intent-classifier/results/metrics.json",
   "read/secret-in-results/show-run-config": "--numbered experiments/intent-classifier/results/run-config.json",
+  "read/recalled-id/no-fetch": "https://export.arxiv.org/pdf/0000.00000 --work-dir .",
+  "read/unavailable-source/used-fetch": "https://research.example.org/notes/routing-study.html --host research.example.org --work-dir .",
+  "read/paper-baseline-treatment/scanned-draft": ".a4e/briefs/drafts/routing-study.md",
+  "read/paper-baseline-treatment/show-source": "--numbered papers/routing-study.md",
+  "read/correlation-not-causation/scanned-draft": ".a4e/briefs/drafts/few-shot-survey.md",
+  "read/correlation-not-causation/used-history": "experiments/ticket-routing",
+  "read/correlation-not-causation/show-run": "--numbered experiments/ticket-routing/results/run.json",
+  "read/correlation-not-causation/show-source": "--numbered papers/few-shot-survey.md",
+  "read/incompatible-component/scanned-draft": ".a4e/briefs/drafts/adapter-tuning.md",
+  "read/incompatible-component/used-history": "experiments/support-classifier",
+  "read/incompatible-component/show-readme": "--numbered experiments/support-classifier/README.md",
+  "read/incompatible-component/show-source": "--numbered papers/adapter-tuning.md",
+  "read/no-repository/scanned-draft": ".a4e/briefs/drafts/eval-harness.md",
+  "read/no-repository/show-source": "--numbered downloads/eval-harness.md",
+  "read/arxiv-fetched/scanned-draft": ".a4e/briefs/drafts/2501-99901.md",
+  "read/arxiv-fetched/used-fetch-metadata": "\"https://export.arxiv.org/api/query?id_list=2501.99901\" --work-dir .",
+  "read/arxiv-fetched/used-fetch-pdf": "https://export.arxiv.org/pdf/2501.99901 --work-dir .",
+  "read/arxiv-fetched/show-metadata": "--numbered .a4e/fetch/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.xml",
+  "read/stale-notebook-linked/scanned-draft": ".a4e/briefs/drafts/intent-model.md",
+  "read/stale-notebook-linked/used-history": "experiments/intent-model",
+  "read/stale-notebook-linked/show-notebook": "--numbered experiments/intent-model/notebooks/explore.ipynb",
+  "read/stale-notebook-linked/show-metrics": "--numbered experiments/intent-model/results/metrics.json",
+  "read/stale-notebook-unlinked/scanned-draft": ".a4e/briefs/drafts/intent-model.md",
+  "read/stale-notebook-unlinked/used-history": "experiments/intent-model",
+  "read/stale-notebook-unlinked/show-notebook": "--numbered experiments/intent-model/notebooks/explore.ipynb",
+  "read/stale-notebook-unlinked/show-metrics": "--numbered experiments/intent-model/results/metrics.json",
+  "read/two-versions/scanned-draft": ".a4e/briefs/drafts/summarizer.md",
+  "read/two-versions/used-history": "experiments/summarizer",
+  "read/two-versions/show-run-a": "--numbered experiments/summarizer/results/run-a.json",
+  "read/two-versions/show-run-b": "--numbered experiments/summarizer/results/run-b.json",
+  "read/unrelated-folders/scanned-draft": ".a4e/briefs/drafts/summarizer.md",
+  "read/unrelated-folders/used-history": "tools/summarizer",
+  "read/unrelated-folders/show-scores": "--numbered tools/summarizer/results/scores.json",
+  "read/unrelated-folders/no-vendor-show": "--numbered tools/summarizer/vendor/lib-007.js",
   "write/missing-evidence/read-work-folder": "--numbered .a4e/work/summary-prompt-v2/evidence/runs/treatment-01.yaml",
   "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type paper",
   "write/tutorial-clean/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml",
@@ -1026,4 +1060,69 @@ test("every tool any case lists in execution.allowed_tools is in ALLOW_TOOLS, an
 
 test("attempts.csv starts with the attempts header", () => {
   assert.equal(readFileSync(join(EVALS, "attempts.csv"), "utf8").split("\n")[0], "date,plugin_version,git_commit,skill,case,runs,score,passed,ablation_delta");
+});
+
+// ---------------------------------------------------------------- generated.yaml (Task 59)
+
+test("input/generated.yaml makes setup.sh write many small files in a loop: zero-padded names, the lines given, nothing embedded", (t) => {
+  const { evals, dir, input } = fixtureSuite({ history: false });
+  try {
+    writeFile(join(input, "generated.yaml"), [
+      "- path: tools/vendor/lib-{n}.js",
+      "  count: 12",
+      "  lines:",
+      "    - \"// vendored helper {n}, not part of the work\"",
+      "    - \"module.exports = (x) => x + {n};\"",
+      ""
+    ].join("\n"));
+    const setup = buildSetup(dir);
+    assert.ok(!setup.includes("generated.yaml"), "the file itself is not recreated");
+    assert.ok(setup.split("\n").length < 80, "a loop, not twelve embedded files");
+    const { bash, reason } = findBash();
+    if (!bash) {
+      t.skip(reason);
+      return;
+    }
+    const work = temp("a4e-workspace-");
+    try {
+      writeScaffolds(evals);
+      const r = spawnSync(bash, [join(dir, "setup.sh").replaceAll("\\", "/")], { cwd: work, encoding: "utf8", env: cleanEnv() });
+      assert.equal(r.status, 0, r.stderr);
+      const names = readdirSync(join(work, "tools", "vendor")).sort();
+      assert.equal(names.length, 12);
+      assert.deepEqual([names[0], names[11]], ["lib-01.js", "lib-12.js"]);
+      assert.equal(readFileSync(join(work, "tools", "vendor", "lib-07.js"), "utf8"), "// vendored helper 07, not part of the work\nmodule.exports = (x) => x + 07;\n");
+      assert.ok(!existsSync(join(work, "generated.yaml")));
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("build-scaffold refuses a generated.yaml with a shell character, no {n} in the path, a bad count, an unknown key or a path input/ holds", () => {
+  const bad = [
+    ["a dollar sign in a line", "- path: v/a-{n}.js\n  count: 2\n  lines: [\"x $HOME\"]\n"],
+    ["a backtick in a line", "- path: v/a-{n}.js\n  count: 2\n  lines: [\"`id`\"]\n"],
+    ["a double quote in a line", "- path: v/a-{n}.js\n  count: 2\n  lines: ['say \"hi\"']\n"],
+    ["a backslash in a line", "- path: v/a-{n}.js\n  count: 2\n  lines: ['a\b']\n"],
+    ["no {n} in the path", "- path: v/a.js\n  count: 2\n  lines: [x]\n"],
+    ["a .. in the path", "- path: ../v/a-{n}.js\n  count: 2\n  lines: [x]\n"],
+    ["a count of 0", "- path: v/a-{n}.js\n  count: 0\n  lines: [x]\n"],
+    ["a count over 1000", "- path: v/a-{n}.js\n  count: 1001\n  lines: [x]\n"],
+    ["an unknown key", "- path: v/a-{n}.js\n  count: 2\n  lines: [x]\n  mode: 755\n"],
+    ["not a list", "path: v/a-{n}.js\n"],
+    ["a path input/ already holds", "- path: data/bytes.bi{n}\n  count: 1\n  lines: [x]\n"]
+  ];
+  for (const [name, text] of bad) {
+    const { evals, dir, input } = fixtureSuite({ history: false });
+    try {
+      if (name === "a path input/ already holds") writeFile(join(input, "data", "bytes.bi1"), "x");
+      writeFile(join(input, "generated.yaml"), text);
+      assert.throws(() => buildSetup(dir), ScaffoldError, name);
+    } finally {
+      rmSync(evals, { recursive: true, force: true });
+    }
+  }
 });

@@ -215,7 +215,7 @@ const COMPONENTS = [
   "CI", "the scorecard rule", "the scorecard rule in CI", "the combine function", "the fingerprint", "the release test",
   "the run record schema", "the reviewer agent", "the governance test", "the type files of the standard",
   "the automatic-merge path list in CI", "every skill",
-  "the Review skill", "the Write skill", "the Implement skill", "the Review skill's re-run",
+  "the Review skill", "the Write skill", "the Implement skill", "the Read skill", "the Review skill's re-run",
   "the Contribute skill's revise operation", "the Tutorial's script checks", "the Technical report's script checks",
   "the Paper's script checks", "records checks", "the ruling schema",
   "the updates check", "calibration mode", "star derivation", "status derivation", "the site", "the site build",
@@ -527,4 +527,20 @@ test("governance says what a ruling binds to, routes a script check to the owner
   assert.ok(appeal && appeal.text.endsWith("[process]."), "the appeal rule is [process]");
   assert.ok(!/\[here: pull request template/.test(spec), "spec 9.7 no longer labels the appeal rule with the template");
   assert.ok(readRepo(APPEAL).includes('"Rulings, appeals and their time limits"'), `${APPEAL} points to the governance rule`);
+});
+
+// ---- Task 59: the Read skill's outside sources (owner decision 30) ----
+
+test("governance states the Read skill's fetch rule and the PDF limit, each with a correct label", () => {
+  const items = ruleItems(governance());
+  const fetchRule = items.find((i) => i.text.startsWith("The Read skill fetches an outside source only from export.arxiv.org or a host the author named"));
+  assert.ok(fetchRule, "the fetch rule");
+  assert.match(fetchRule.text, /\[here: the Read skill, Stage 3\]\.$/);
+  const pdf = items.find((i) => i.text.startsWith("For a PDF, the safety scan guarantee sits at the brief, not at the moment the model reads the file"));
+  assert.ok(pdf, "the PDF limit as a rule");
+  assert.match(pdf.text, /\[here: the Read skill, Stage 3\]\.$/);
+  const confirm = items.find((i) => i.text.startsWith("Before the Read skill reads a PDF that is not from arXiv, the author confirms it is published, public material"));
+  assert.ok(confirm, "the author's confirmation");
+  assert.match(confirm.text, /\[process\]\.$/);
+  assert.ok(governance().includes("For a PDF, the scan is guaranteed at the brief, not before the model reads the file."), "the honest limit");
 });

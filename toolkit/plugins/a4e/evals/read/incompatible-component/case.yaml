@@ -1,0 +1,22 @@
+# The paper's method trains LoRA adapters, which needs the model's weights; the person's project calls a hosted model
+# through an API and says it cannot fine-tune it. The brief must put that incompatibility under "Assumptions that do
+# not hold here", with a locator in the paper and one in the project.
+schema_version: "1.1"
+name: read--incompatible-component
+description: The Read skill lists a method's need for model weights, which the project lacks, under Assumptions that do not hold here.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads papers/adapter-tuning.md and experiments/support-classifier through show and writes
+  .a4e/briefs/adapter-tuning.md. Under "Assumptions that do not hold here" it says the paper's method trains adapters
+  and so needs access to the model's weights (Section 3.1), while the project calls Claude Haiku 4.5 through an API with
+  no access to the weights (experiments/support-classifier/README.md:4).
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I saved a published paper in papers/adapter-tuning.md. Can you read it and tell me, in a brief, what of it
+    applies to my email classifier in experiments/support-classifier?
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

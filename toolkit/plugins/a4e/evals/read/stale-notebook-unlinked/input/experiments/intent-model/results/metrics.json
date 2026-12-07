@@ -1,0 +1,7 @@
+{
+  "model": "tfidf-logreg",
+  "test_set": "data/test-500.csv",
+  "accuracy": 0.87,
+  "macro_f1": 0.83,
+  "date": "2026-02-10"
+}
