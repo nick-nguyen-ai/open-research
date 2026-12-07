@@ -97,9 +97,10 @@ const reviewerPrompt = (sandboxDir, promptPath) =>
 // user's Claude Code folder (CLAUDE_CONFIG_DIR, or ~/.claude).
 export function reviewerSettings(configDir) {
   const user = configDir.split(sep).join("/");
+  const native = sep === "/" ? [] : [join(configDir, "CLAUDE.md")];
   return {
     permissions: { blockReadsOutsideWorkingDirectories: true },
-    claudeMdExcludes: [`${user}/CLAUDE.md`, `${user}/rules/**`, "**/CLAUDE.md", "**/CLAUDE.local.md", "**/.claude/rules/**"]
+    claudeMdExcludes: [`${user}/CLAUDE.md`, ...native, `${user}/rules/**`, "**/CLAUDE.md", "**/CLAUDE.local.md", "**/.claude/rules/**"]
   };
 }
 
@@ -509,12 +510,14 @@ export async function calibrate({
           is_error: reply?.is_error ?? null, models: audit.observed.usage_models, observed: audit.observed, problems: audit.problems,
           stream, output, stderr: res.stderr.slice(0, 2000) || null
         });
-        if (audit.problems.length > 0) {
+        // A cut is stopped even when its stream also shows a problem (a cut before any model turn leaves no usage, say):
+        // a stopped run does not count, so resume makes it again; the problems stay recorded on the invocation.
+        if (cut) {
+          record.status = "stopped";
+          record.reason = `reviewer ${n} was cut off by the cost limit (${reply?.subtype ?? failure})${audit.problems.length ? `; its stream also showed: ${audit.problems.join("; ")}` : ""}`;
+        } else if (audit.problems.length > 0) {
           record.status = "invalid";
           record.reason = `reviewer ${n}: ${audit.problems.join("; ")}`;
-        } else if (cut) {
-          record.status = "stopped";
-          record.reason = `reviewer ${n} was cut off by the cost limit (${reply?.subtype ?? failure})`;
         } else if (failure) {
           record.status = "invalid";
           record.reason = `reviewer ${n} ${failure}`;

@@ -77,7 +77,7 @@ reads.forEach((file_path, i) => {
 const usage = { [model]: { costUSD: cost }, ...(cfg.extraModels ?? {}) };
 const budget = Number(at("--max-budget-usd"));
 if (cost > budget + 1e-9) {
-  emit({ type: "result", subtype: "error_max_budget_usd", is_error: true, duration_ms: 60000, total_cost_usd: cost, modelUsage: usage, errors: ["budget"] });
+  emit({ type: "result", subtype: "error_max_budget_usd", is_error: true, duration_ms: 60000, total_cost_usd: cost, modelUsage: cfg.cutUsage ?? usage, errors: ["budget"] });
 } else {
   const result = cfg.mode === "invalid" ? "This is not JSON." : JSON.stringify(output);
   emit({ type: "assistant", parent_tool_use_id: null, message: { model: cfg.assistantModel ?? model, content: [{ type: "text", text: result }] } });
@@ -366,6 +366,16 @@ test("a reply cut off by its budget is stopped, not invalid, and stops the calib
   const report = readFileSync(join(w.runRoot, hash12(STANDARD), "reports", name), "utf8");
   assert.match(report, /Stopped at the cost limit: 1/);
   assert.match(report, /- Runs: 0 scored, 0 invalid, 1 stopped\n- Invalid output: no runs\n/, "the cut is in no rate");
+});
+
+test("a budget cut whose stream also shows a problem is still stopped, with the problem recorded", async () => {
+  // The only reviewer is given $1.00 and would cost $2.00; its cut reply reports no model usage, which the audit flags.
+  const w = world([NOTE_CLEAN], { cost: 2, cutUsage: {} });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "1"], w.deps), 1);
+  const [{ record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.status, "stopped", "a stopped run does not count, so a resume makes it again");
+  assert.match(record.reason, /cut off by the cost limit \(error_max_budget_usd\); its stream also showed: .*modelUsage does not hold claude-opus-5-5/);
+  assert.ok(record.invocations[0].problems.length > 0);
 });
 
 test("a re-run resumes: each case ends with exactly --runs counted runs, and a stopped run stays listed but is made again", async () => {
