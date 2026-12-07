@@ -1,0 +1,53 @@
+---
+// The page's list of claims: the target of every claim marker's superscript link (spec 5.3, "The site renders a
+// marker as a small link to the evidence"). `order` is the order in which the body's markers first name each
+// claim (claim-markers.mjs records it while rendering), so an entry's number is the number its markers show.
+// `claims` are the entries of evidence/claims.yaml (derive.mjs, claimEntries): the claim, its kind, and where its
+// evidence is. Every string is the author's and Astro escapes it.
+const { order = [], claims = [] } = Astro.props;
+const byId = new Map(claims.map((c) => [c.id, c]));
+const items = order.map((id, i) => ({ n: i + 1, id, claim: byId.get(id) }));
+const KIND = { observation: "Observation", result: "Result", citation: "Citation" };
+---
+{items.length > 0 && (
+  <section class="claim-list" aria-labelledby="claim-list-heading">
+    <p class="caps" id="claim-list-heading">Claims and their evidence</p>
+    <ol>
+      {items.map(({ n, id, claim }) => (
+        <li id={`claim-${id}`}>
+          <span class="cn">{n}</span>
+          <div>
+            <p class="ct">{claim?.text ?? id}{" "}<a class="back" href={`#claim-ref-${id}`} aria-label={`Back to claim ${n} in the text`}>↩︎</a></p>
+            {claim && (
+              <p class="cm">
+                <span class="kind">{KIND[claim.kind] ?? claim.kind}</span>
+                {claim.files.map((f) => <Fragment> · <code>{f}</code></Fragment>)}
+                {claim.refs.map((r) => <Fragment> · <span class="key">[@{r}]</span></Fragment>)}
+                {claim.locator && <Fragment> · {claim.locator}</Fragment>}
+              </p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+)}
+<style>
+  .claim-list { margin-top: 30px; padding-top: 14px; border-top: 1px solid var(--hairline);
+                font-family: system-ui, "Segoe UI", sans-serif; }
+  .claim-list ol { list-style: none; padding: 0; margin: 8px 0 0; max-width: none; }
+  .claim-list li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); gap: 0 8px;
+                   padding: 7px 8px 7px 0; border-radius: 4px; scroll-margin-top: 24px;
+                   transition: background-color .4s; }
+  .claim-list li:target { background: var(--soft); }
+  .cn { color: var(--oxblood); font-size: 12px; font-weight: 600; text-align: right;
+        font-variant-numeric: tabular-nums; line-height: 1.5; padding-top: 1px; }
+  .claim-list .ct { margin: 0; max-width: none; font-size: 13.5px; line-height: 1.5; color: var(--ink); }
+  .claim-list .cm { margin: 3px 0 0; max-width: none; font-size: 12px; line-height: 1.55; color: var(--slate);
+                    overflow-wrap: anywhere; }
+  /* A path is plain monospace here, not a chip, so a long one wraps cleanly. */
+  .claim-list .cm code { font-size: 11.5px; background: none; border: none; padding: 0; }
+  .kind { text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; font-weight: 600; }
+  .key { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+  .claim-list .back { border-bottom: none; padding: 0 2px; font-size: 12px; }
+</style>

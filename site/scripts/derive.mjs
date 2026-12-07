@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { loadContent } from "@openresearch/validator/load";
 import { firstSentence, slugifyName } from "../src/lib/format.mjs";
+import { stripClaimMarkers } from "../src/lib/claim-markers.mjs";
 import { contentRoot as defaultContentRoot, siteDataDir } from "../src/lib/site-paths.mjs";
 
 function gitRev(file) {
@@ -43,13 +44,43 @@ function sectionText(body, heading) {
   return rest.slice(0, end === -1 ? rest.length : end).join("\n").trim() || null;
 }
 
+// A card's summary as plain text: the first sentence of a Markdown passage without its claim markers,
+// quote prefixes, emphasis marks, code ticks and link targets.
+export function summaryText(md) {
+  const plain = stripClaimMarkers(md)
+    .replace(/^[ \t]*>[ \t]?/gm, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__/g, "")
+    .replace(/(^|[^\w*])\*([^*\s][^*]*)\*(?![\w*])/g, "$1$2")
+    .replace(/`+([^`]*)`+/g, "$1");
+  return firstSentence(plain);
+}
+
 function summaryOf(c) {
-  for (const h of ["Summary", "Abstract", "You'll build"]) {
+  for (const h of ["Summary", "Abstract", "You'll build", "Outcome"]) {
     const s = sectionText(c.body, h);
-    if (s) return firstSentence(s);
+    if (s) return summaryText(s);
   }
   const para = c.body.split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !p.startsWith("#"));
-  return para ? firstSentence(para) : "";
+  return para ? summaryText(para) : "";
+}
+
+// Each claim's entry from evidence/claims.yaml, for the page's list of claims: where its evidence is, as paths
+// inside the contribution folder (an observation's artifact, the files a result's values and table read), the
+// reference keys a citation names, and its locator.
+export function claimEntries(c) {
+  return (c.evidence?.claims ?? []).map((claim) => {
+    const files = [claim.artifact, ...(claim.values ?? []).map((v) => v?.file), claim.table?.file]
+      .filter((f) => typeof f === "string" && f !== "");
+    return {
+      id: claim.id,
+      kind: claim.kind,
+      text: claim.text,
+      files: [...new Set(files)].map((f) => `evidence/${f}`),
+      refs: Array.isArray(claim.refs) ? claim.refs : [],
+      locator: claim.locator ?? null
+    };
+  });
 }
 
 function countSorted(values) {
@@ -154,7 +185,8 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
         date: r.date
       })),
       changelog: log(c.dir),
-      rev: rev(c.file)
+      rev: rev(c.file),
+      claims: claimEntries(c)
     };
   }
 

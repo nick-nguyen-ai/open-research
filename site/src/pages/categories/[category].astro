@@ -11,7 +11,7 @@ export function getStaticPaths() {
 }
 const { category } = Astro.params;
 ---
-<Base title={`${category} · OpenResearch`}>
+<Base title={category}>
   <main class="max-w-[1080px] mx-auto px-6 pt-8">
     <Masthead active="browse" />
     <h1 class="font-display bh">Category · <em>{category}</em></h1>

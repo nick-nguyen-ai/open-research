@@ -153,7 +153,7 @@ test("the Note's page shows its title, both authors with handles, its type and i
   assert.equal(textOf(byClass(els, "typeword")[0]), "Note");
   const body = textOf(byClass(els, "article-body")[0]).replace(/\s+/g, " ");
   assert.ok(body.includes(NOTE.first), body);
-  assert.ok(body.includes("[claim:wait-log]"), "the claim marker is shown as plain text");
+  assert.ok(!body.includes("[claim:"), "no claim marker is shown as text");
   assert.ok(!body.includes("1,200 words"), "the template comment is not shown");
   assert.ok(article, "the page has an article");
 });
@@ -298,4 +298,103 @@ test("the site builds with the published Note, check-links passes, and its page 
 test("the build leaves the working tree's generated files untouched", () => {
   const { before, after } = build();
   assert.deepEqual(after, before);
+});
+
+// ---- claim markers, references and the platform's name, on built pages (Task 58a) ---------------------
+
+const htmlOf = (dir) => listFiles(dir).filter((f) => f.endsWith(".html"));
+const idsOf = (els) => new Set(els.map((e) => e.properties.id).filter(Boolean));
+
+test("a claim marker is a superscript link to the claim's entry in the page's list of claims, and back", () => {
+  build();
+  const els = elements(fromHtml(page(NOTE.slug)));
+  const refs = byClass(els, "claim-ref");
+  // The Note's two markers name one claim: number 1 twice, and only the first is the target of the link back.
+  assert.deepEqual(refs.map((a) => [a.properties.href, textOf(a)]), [["#claim-wait-log", "1"], ["#claim-wait-log", "1"]]);
+  assert.deepEqual(refs.map((a) => a.properties.id ?? null), ["claim-ref-wait-log", null]);
+  assert.ok(refs.every((a) => els.some((e) => e.tagName === "sup" && e.children.includes(a))), "each link is in a superscript");
+  const entry = els.find((e) => e.properties.id === "claim-wait-log");
+  assert.equal(entry?.tagName, "li");
+  const text = textOf(entry).replace(/\s+/g, " ");
+  assert.ok(text.includes("The nightly run log shows a shorter wait for the first token after caching, with unchanged scores."), text);
+  assert.ok(text.includes("evidence/run-log.txt"), text);
+  assert.ok(elements(entry).some((e) => e.tagName === "a" && e.properties.href === "#claim-ref-wait-log"), "the entry links back");
+  // The list sits in the article body, after the author's text.
+  assert.ok(elements(byClass(els, "article-body")[0]).includes(entry));
+});
+
+test("the published Note numbers its claims in order, every claim link has its target, and References is one list", () => {
+  buildPublished();
+  const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug, "index.html"), "utf8")));
+  const ids = idsOf(els);
+  const refs = byClass(els, "claim-ref");
+  assert.ok(refs.length >= 10, `${refs.length} claim links`);
+  for (const a of els.filter((e) => e.tagName === "a" && String(e.properties.href ?? "").startsWith("#"))) {
+    assert.ok(ids.has(a.properties.href.slice(1)), `${a.properties.href} has a target on the page`);
+  }
+  const firsts = [...new Map(refs.map((a) => [a.properties.href, Number(textOf(a))])).values()];
+  assert.deepEqual(firsts, firsts.map((_, i) => i + 1), "claims are numbered 1, 2, 3... by first appearance");
+  const list = byClass(els, "claim-list")[0];
+  assert.deepEqual(elements(list).filter((e) => e.tagName === "li").map((li) => li.properties.id),
+    [...new Set(refs.map((a) => a.properties.href.slice(1)))], "the list holds the claims in the same order");
+  const references = byClass(els, "references")[0];
+  assert.equal(references?.tagName, "ul");
+  assert.deepEqual(references.children.filter((c) => c.type === "element").map((li) => li.properties.id),
+    ["ref-a4e-governance", "ref-paperorchestra-prompt"]);
+});
+
+test("no built page shows a claim marker as text", () => {
+  build();
+  buildPublished();
+  const found = [];
+  for (const file of [...htmlOf(dist), ...htmlOf(pubDist)]) {
+    const text = visibleTextAll(fromHtml(readFileSync(file, "utf8")));
+    if (text.includes("[claim:")) found.push(file);
+  }
+  assert.deepEqual(found, []);
+});
+
+// The platform is A4E (AI for Everyone). The old name survives only in addresses: the repository's URLs, npm
+// package and command names (`npx openresearch init`, always lower case) and folders. Every built page's visible
+// text, title and attribute values are read, with every URL taken out, and must not name the platform
+// "OpenResearch" or "Open Research". A contribution's own body is the author's text and is left out (a Tutorial
+// may quote a folder such as D:\Project\OpenResearch in its recorded output).
+const URL_RE = /\bhttps?:\/\/\S+|\b[\w.-]+\.(?:internal|com|org|io)\b\S*/gi;
+function visibleTextAll(node) {
+  if (node.type === "text") return node.value;
+  if (node.type === "element" && ["script", "style", "template"].includes(node.tagName)) return " ";
+  return (node.children ?? []).map(visibleTextAll).join(" ");
+}
+function siteText(node) {
+  if (node.type === "text") return node.value;
+  if (node.type !== "element" && node.type !== "root") return " ";
+  if (node.type === "element") {
+    if (["script", "style", "template"].includes(node.tagName)) return " ";
+    if ([].concat(node.properties.className ?? []).includes("article-body")) return " ";
+  }
+  const attrs = node.type === "element"
+    ? Object.entries(node.properties).filter(([k]) => !["href", "src", "srcset", "action"].includes(k)).map(([, v]) => [].concat(v).join(" "))
+    : [];
+  return [...attrs, ...(node.children ?? []).map(siteText)].join(" ");
+}
+
+test("no built page names OpenResearch outside a URL; titles and the masthead name A4E", () => {
+  build();
+  buildPublished();
+  const found = [];
+  for (const file of [...htmlOf(dist), ...htmlOf(pubDist)]) {
+    const tree = fromHtml(readFileSync(file, "utf8"));
+    const text = siteText(tree).replace(URL_RE, " ");
+    const m = /Open\s*Research/.exec(text);
+    if (m) found.push(`${file}: "${text.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, " ")}"`);
+    const title = textOf(elements(tree).find((e) => e.tagName === "title"));
+    assert.match(title, /A4E/, `${file}: <title>${title}</title>`);
+  }
+  assert.deepEqual(found, []);
+  const home = elements(fromHtml(readFileSync(join(dist, "index.html"), "utf8")));
+  assert.equal(textOf(byClass(home, "logo")[0]).replace(/\s+/g, " ").trim(), "A4E AI for Everyone");
+  assert.equal(textOf(home.find((e) => e.tagName === "title")), "A4E · AI for Everyone");
+  const note = elements(fromHtml(page(NOTE.slug)));
+  assert.equal(textOf(note.find((e) => e.tagName === "title")), `${NOTE.title} · A4E`);
+  assert.match(textOf(byClass(note, "foot")[0]), /^\s*A4E · /);
 });

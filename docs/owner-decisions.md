@@ -102,6 +102,8 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
     - A gold case answered wrong, or split, in more than half its scored runs is a reword candidate, as a development miss is. Gold cases are real contributions with an editor's ruling, the strongest evidence that a check is misread, and they are not held out. Held-out misses still never lead to a reword.
     - A split counts toward a reword candidate everywhere: reviewers who disagree on a check are evidence that it is unclear. Detection still reports splits apart, never as caught or missed.
 
+36. **The site's platform name is A4E (AI for Everyone); the repository keeps its name.** A controller call made at the owner's question of 2026-12-07 (why the published Note and Tutorial still say "OpenResearch"), in Task 58a. The masthead, footer, page titles and suggested citation name A4E, read from `platform.config.json`. The repository name, its URLs, the npm package and command names and the folder names stay as they are, because they are addresses.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fmtDate, readTime, typeLabel, authorLabel, firstSentence, slugifyHeading } from "../src/lib/format.mjs";
+import { fmtDate, readTime, typeLabel, authorLabel, firstSentence, slugifyHeading, citationLine } from "../src/lib/format.mjs";
 
 test("fmtDate long and short from string and Date", () => {
   assert.equal(fmtDate("2026-07-13", "long"), "July 2026");
@@ -36,4 +36,18 @@ test("slugifyHeading matches Astro's github-slugger for our headings", () => {
   assert.equal(slugifyHeading("You'll need"), "youll-need");
   assert.equal(slugifyHeading("How to replicate"), "how-to-replicate");
   assert.equal(slugifyHeading("Steps"), "steps");
+});
+
+test("firstSentence ends after a closing quote or bracket, and a cut ends at a word with an ellipsis", () => {
+  assert.equal(firstSentence('It says "Never state a limitation." In our copy.'), 'It says "Never state a limitation."');
+  assert.equal(firstSentence("It ends here (as shown.) Next."), "It ends here (as shown.)");
+  const long = firstSentence(`${"word ".repeat(60)}end.`);
+  assert.ok(long.length <= 200, long);
+  assert.match(long, /word…$/);
+});
+
+test("citationLine names the platform as the venue, then type/category and the month", () => {
+  const fm = { authors: [{ name: "Ada Example", team: "Evaluation" }, { name: "Ben" }], title: "A finding",
+    type: "technical-report", category: "prompting", updated: "2026-12-07" };
+  assert.equal(citationLine(fm, "A4E"), `${fm.authors.map(authorLabel).join(", ")}. A finding. A4E, technical report/prompting, December 2026.`);
 });

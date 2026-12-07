@@ -6,6 +6,7 @@ import Footer from "../../components/Footer.astro";
 import ActionRow from "../../components/ActionRow.astro";
 import CitationBlock from "../../components/CitationBlock.astro";
 import ContentsList from "../../components/ContentsList.astro";
+import ClaimList from "../../components/ClaimList.astro";
 import Rail from "../../components/Rail.astro";
 import PeerReview from "../../components/PeerReview.astro";
 import Changelog from "../../components/Changelog.astro";
@@ -22,16 +23,16 @@ const { entry } = Astro.props;
 const slug = entry.id.split("/")[0];
 const fm = entry.data;
 const type = fm.type;
-const { Content, headings } = await render(entry);
+const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 const h2s = headings.filter((h) => h.depth === 2);
-const ev = evidence[slug] ?? { replications: [], endorsements: [], adoptions: [], reviews: [], changelog: [], rev: null };
+const ev = evidence[slug] ?? { replications: [], endorsements: [], adoptions: [], reviews: [], changelog: [], rev: null, claims: [] };
 const adoptions = ev.adoptions ?? [];
 const reviews = ev.reviews ?? [];
 const reviewWord = reviews.some((r) => r.reviewer.kind === "human")
   ? "Peer-reviewed" : reviews.length > 0 ? "Machine-reviewed" : null;
 const isNote = type === "note";
 ---
-<Base title={`${fm.title} · OpenResearch`} description={fm.title}>
+<Base title={fm.title} description={fm.title}>
   <main class="max-w-[1080px] mx-auto px-6 pt-8">
     <Masthead active="browse" />
     <div class={`rgrid ${isNote ? "rgrid-note" : ""}`}>
@@ -50,6 +51,7 @@ const isNote = type === "note";
         {(type === "technical-report" || type === "paper") && <ContentsList headings={h2s} />}
         <div class="article-body">
           <Content />
+          <ClaimList order={remarkPluginFrontmatter?.claimOrder ?? []} claims={ev.claims ?? []} />
         </div>
         <PeerReview reviews={reviews} />
         <Changelog items={ev.changelog ?? []} />
@@ -65,7 +67,10 @@ const isNote = type === "note";
   .rgrid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(215px, 1fr);
            gap: 42px; padding-top: 36px; }
   .rgrid-note { grid-template-columns: minmax(0, 640px); justify-content: center; }
-  @media (max-width: 760px) { .rgrid { grid-template-columns: 1fr; } }
+  /* minmax(0, 1fr), not 1fr: a long code line must scroll inside its block, not widen the page past a phone. */
+  @media (max-width: 760px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
+  /* On paper the reading is one column; the side rail is hidden (global.css). */
+  @media print { .rgrid, .rgrid-note { display: block; padding-top: 20px; } }
   .rt { font-weight: 600; font-size: 30px; line-height: 1.15; margin: 10px 0 8px; text-wrap: balance; }
   .typeword { color: var(--type-hue, var(--slate)); }
   .revword { color: var(--verified); }

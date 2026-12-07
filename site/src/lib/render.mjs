@@ -17,9 +17,13 @@
 // - remarkRehype.allowDangerousHtml: false: a failsafe; any HTML node that remained would be dropped.
 // - rehypeSafeUrls: the same URL checks again on the HTML tree, where every kind of link has become an
 //   element (a failsafe for anything a later remark step adds); a raw node becomes text.
+// - rehypeClaimMarkers and rehypeReferences (claim-markers.mjs): a claim marker becomes a superscript link to
+//   its entry in the page's list of claims, and References entries become one list. They add only elements
+//   and text built from the author's text, never markup taken from it.
 import { closeSync, openSync, readSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, posix, relative, resolve } from "node:path";
 import rehypeSections from "./rehype-sections.mjs";
+import { rehypeClaimMarkers, rehypeReferences } from "./claim-markers.mjs";
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeText = (s) => String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
@@ -211,6 +215,6 @@ export function rehypeSafeUrls() {
 // The Markdown configuration astro.config.mjs uses; the tests render with the same object.
 export const markdownConfig = {
   remarkPlugins: [remarkSafeMarkdown],
-  rehypePlugins: [rehypeSafeUrls, rehypeSections],
+  rehypePlugins: [rehypeSafeUrls, rehypeClaimMarkers, rehypeSections, rehypeReferences],
   remarkRehype: { allowDangerousHtml: false }
 };

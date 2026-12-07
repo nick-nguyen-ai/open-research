@@ -1,4 +1,5 @@
 ---
+import { config } from "../config.mjs";
 const { active = "", home = false } = Astro.props;
 const items = [
   { href: "/browse", label: "Browse", key: "browse" },
@@ -8,7 +9,7 @@ const items = [
 ];
 ---
 <header class={`mast ${home ? "mast-home" : ""}`}>
-  <a class="logo font-display" href="/">Open<em>Research</em></a>
+  <a class="logo font-display" href="/">{config.name} <em>AI for Everyone</em></a>
   <div class="right">
     <nav aria-label="Primary">
       {items.map((i) => (
@@ -32,7 +33,9 @@ const items = [
           text-decoration: none; color: inherit; }
   /* The homepage is the front page - the nameplate gets full masthead treatment. */
   .mast-home .logo { font-size: 37px; letter-spacing: -0.015em; }
-  .logo em { font-style: italic; font-weight: 500; color: var(--oxblood); }
+  /* The name, then its expansion: quieter, italic, in oxblood. */
+  .logo em { font-style: italic; font-weight: 500; color: var(--oxblood); font-size: .6em;
+             letter-spacing: 0; white-space: nowrap; }
   .right { display: flex; gap: 18px; align-items: baseline; }
   nav { display: flex; gap: 22px; }
   nav a { text-decoration: none; font-family: system-ui, sans-serif; font-size: 12.5px;
@@ -49,4 +52,10 @@ const items = [
   .kbd, .mode { cursor: pointer; }
   .mode { background: none; border: none; color: var(--slate); font-size: 15px; }
   .mode:hover { color: var(--oxblood); }
+  /* A phone: the name on its own line, the links and controls wrapping below it, never past the edge. */
+  @media (max-width: 640px) {
+    .mast { flex-direction: column; align-items: flex-start; gap: 10px; }
+    .right { flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+    nav { gap: 6px 16px; flex-wrap: wrap; }
+  }
 </style>
