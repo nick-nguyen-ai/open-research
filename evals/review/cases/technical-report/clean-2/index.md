@@ -50,7 +50,7 @@ Every component of the router, with its version and the settings that matter.
 
 ## Evaluation setup
 
-We wrote three sets of helpdesk tickets and labelled each ticket by hand with the team that should handle it, the same number for each team. The router learned its centroids from 40 training tickets. [claim:training-size] We chose the margin on 24 separate tuning tickets, and we evaluated on 48 tickets that neither step had seen. [claim:margin-choice] [claim:routed-correctly] The tickets are invented in the style of an office IT helpdesk, so they hold no staff or customer text.
+We wrote three sets of helpdesk tickets and labelled each ticket by hand with the team that should handle it, the same number for each team. The router learned its centroids from 40 training tickets. [claim:training-size] We chose the margin on 24 separate tuning tickets, and we evaluated on 48 other tickets, used in neither step. [claim:margin-choice] [claim:routed-correctly] Some evaluation tickets reword a training ticket, such as E46 and T37, which both ask to install a statistics package. The tickets are invented in the style of an office IT helpdesk, so they hold no staff or customer text.
 
 Before the sweep, we fixed the rule for the margin: take the smallest margin that misroutes no tuning ticket. On the 24 tuning tickets, margin 0 misrouted 2, margin 0.05 misrouted 1, and margin 0.1 misrouted none while routing 75% correctly. [claim:margin-choice] We therefore used margin 0.1 for the evaluation. [claim:margin-used]
 
