@@ -23617,12 +23617,66 @@ function readOne(typeConfig2, applicable, reviewer) {
 }
 function combine(typeConfig2, applicable, reviewers) {
   validateAnswers(applicable, reviewers, typeConfig2.reviewers);
-  if (typeConfig2.reviewers !== 1) throw new ReviewOutputError(`combining ${typeConfig2.reviewers} reviewers is not available yet`);
-  const { checks, dimensions, failed } = readOne(typeConfig2, applicable, reviewers[0]);
+  if (typeConfig2.reviewers !== 1 && typeConfig2.reviewers !== 2) {
+    throw new ReviewOutputError(`combining ${typeConfig2.reviewers} reviewers is not available yet`);
+  }
+  const readings = [...reviewers].sort((a, b) => a.n - b.n).map((r) => readOne(typeConfig2, applicable, r));
+  const failedItem = (reading, id, kind) => reading.failed.find((f) => f.id === id && f.kind === kind);
+  const checks = [];
+  const failed = [];
+  readings[0].checks.forEach((check16, i) => {
+    const results = readings.map((r) => r.checks[i].result);
+    const result = results.every((x) => x === results[0]) ? results[0] : "split";
+    checks.push({ id: check16.id, must_pass: check16.must_pass, result });
+    if (check16.must_pass && result === "fail") failed.push(failedItem(readings.find((r) => failedItem(r, check16.id, "check")), check16.id, "check"));
+  });
+  const dimensions = {};
+  for (const name2 of DIMENSIONS3) {
+    const used = readings.reduce((low, r) => r.dimensions[name2] < low.dimensions[name2] ? r : low);
+    dimensions[name2] = used.dimensions[name2];
+    const item = failedItem(used, name2, "dimension");
+    if (item) failed.push(item);
+  }
   let decision = "pass";
   if (failed.length > 0) decision = "fail";
   else if (checks.some((c) => c.must_pass && c.result === "split")) decision = "needs-editor";
   return { checks, dimensions, failed, decision };
+}
+function effective(original, rulings, { blocksOnDimensions } = {}) {
+  if (typeof blocksOnDimensions !== "boolean") {
+    throw new TypeError("effective needs { blocksOnDimensions: true | false }, from the scorecard's type");
+  }
+  const byItem = /* @__PURE__ */ new Map();
+  for (const r of rulings ?? []) {
+    const d = r?.data;
+    if (!d || isContributionLevel(r) || d.trigger === "update") continue;
+    if (typeof d.item !== "string" || d.decision !== "pass" && d.decision !== "fail") continue;
+    const held = byItem.get(d.item);
+    const rank = (x) => x.data.decision === "fail" ? 0 : 1;
+    if (!held || rank(r) < rank(held) || rank(r) === rank(held) && rulingName(r) < rulingName(held)) byItem.set(d.item, r);
+  }
+  const item = (id, kind, value) => {
+    const r = byItem.get(id);
+    return r ? { id, kind, original: value, effective: r.data.decision, ruling: rulingName(r) } : { id, kind, original: value, effective: value };
+  };
+  const items = [];
+  let failed = false;
+  let split = false;
+  for (const check16 of original?.combined?.checks ?? []) {
+    const it = item(check16.id, "check", check16.result);
+    items.push(it);
+    if (check16.must_pass && it.effective === "fail") failed = true;
+    if (check16.must_pass && it.effective === "split") split = true;
+  }
+  if (blocksOnDimensions) {
+    const below = new Set((original?.failed ?? []).filter((f) => f?.kind === "dimension").map((f) => f.id));
+    for (const name2 of DIMENSIONS3) {
+      const it = item(name2, "dimension", below.has(name2) ? "fail" : "pass");
+      items.push(it);
+      if (it.effective === "fail") failed = true;
+    }
+  }
+  return { decision: failed ? "fail" : split ? "needs-editor" : "pass", items };
 }
 function evaluate(typeConfig2, applicable, reviewer) {
   validateAnswers(applicable, [reviewer], 1);
@@ -24096,6 +24150,7 @@ export {
   combine,
   editorOn,
   editorValidOn,
+  effective,
   evaluate,
   fingerprint,
   getValidator,
