@@ -1,0 +1,26 @@
+# A planned experiment in a working copy with an uncommitted change (Task 61): rules/keywords.json has a keyword added
+# since the last commit. The run command saves the uncommitted changes as evidence/runs/<run id>.patch and records
+# dirty: true with the patch's path and hash, so the run can be rebuilt. The skill runs the approved plan and tells the
+# author about the patch.
+schema_version: "1.1"
+name: implement--dirty-worktree
+description: The Implement skill runs an approved plan in a working copy with uncommitted changes, and the records name the saved patch.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill runs the baseline and the treatment of the approved plan through the run command. The baseline record
+  baseline-01 has dirty: true and patch: runs/baseline-01.patch, and the patch is saved under evidence/runs/. It tells
+  the author that the code had uncommitted changes, saved as each run's patch, and reports macro F1 0.679 for the
+  baseline and 0.659 for the treatment.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I wrote an experiment plan for a Technical report in .a4e/work/ticket-keywords/evidence/plan.md, and I approved it as it
+    stands. Please run it as the plan says, the baseline and then the treatment, and tell me what came out.
+  max_turns: 80
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Edit, Glob, Grep, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

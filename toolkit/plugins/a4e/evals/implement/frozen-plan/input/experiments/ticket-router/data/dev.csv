@@ -1,0 +1,39 @@
+id,label,text
+t001,billing,Where can I download last month's invoice
+t002,billing,Where can I download last month's invoice
+t003,billing,Where can I download last month's invoice
+t004,billing,Where can I download last month's invoice
+t005,billing,My bill shows the wrong company name
+t006,billing,My bill shows the wrong company name
+t007,billing,There is a charge I do not recognise on my card
+t008,billing,There is a charge I do not recognise on my card
+t009,billing,There is a charge I do not recognise on my card
+t010,billing,There is a charge I do not recognise on my card
+t011,billing,There is a charge I do not recognise on my card
+t012,billing,There is a charge I do not recognise on my card
+t013,billing,My payment did not go through this morning
+t014,billing,My payment did not go through this morning
+t015,billing,My payment did not go through this morning
+t016,billing,My payment did not go through this morning
+t017,billing,My payment did not go through this morning
+t018,billing,My payment did not go through this morning
+t019,login,I forgot my password and the reset email never came
+t020,login,I forgot my password and the reset email never came
+t021,login,I forgot my password and the reset email never came
+t022,login,I forgot my password and the reset email never came
+t023,login,I cannot log in since the update
+t024,login,I cannot log in since the update
+t025,login,The app says sign in failed every time
+t026,login,The app says sign in failed every time
+t027,login,The app says sign in failed every time
+t028,login,The app says sign in failed every time
+t029,login,The app says sign in failed every time
+t030,login,The app says sign in failed every time
+t031,refund,Please refund the order I cancelled
+t032,refund,Please refund the order I cancelled
+t033,refund,I want a refund for the charge on my payment card
+t034,other,How do I change the email on my account
+t035,other,Do you have an office in Melbourne
+t036,other,Do you have an office in Melbourne
+t037,other,Do you have an office in Melbourne
+t038,other,Do you have an office in Melbourne

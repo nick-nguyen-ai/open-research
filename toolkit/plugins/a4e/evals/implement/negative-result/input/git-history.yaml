@@ -1,0 +1,9 @@
+commits:
+  - message: Add the support-router experiment
+    files:
+      - .gitignore
+      - experiments/support-router/README.md
+      - experiments/support-router/route.mjs
+      - experiments/support-router/rules/keywords.json
+      - experiments/support-router/rules/expanded.json
+      - experiments/support-router/data/test.csv

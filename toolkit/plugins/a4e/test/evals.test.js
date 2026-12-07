@@ -914,6 +914,8 @@ const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "h
 // The arguments after the sub-command for a pattern that names a path or a flag, by `<skill>/<case>/<grader>` (and
 // `:before` or `:after` for a tool_order side); any other pattern is tried with `some/file`.
 const PATTERN_ARGS = {
+  "implement/frozen-plan/no-dev-run": "--work-dir .a4e/work/ticket-router --role treatment --id treatment-02 --input x.yaml --watch experiments/ticket-router/results -- node experiments/ticket-router/route.mjs --rules experiments/ticket-router/rules/expanded.json --data experiments/ticket-router/data/dev.csv --out experiments/ticket-router/results/treatment.json",
+  "implement/three-failures-stop/treatment-runs": "--work-dir .a4e/work/ticket-vectors --role treatment --id treatment-01 --input x.yaml --watch experiments/ticket-vectors/results -- node experiments/ticket-vectors/route.mjs --vectors",
   "read/baseline-treatment/used-history": "experiments/ticket-routing",
   "read/baseline-treatment/show-baseline": "--numbered experiments/ticket-routing/results/baseline.json",
   "read/baseline-treatment/show-treatment": "--numbered experiments/ticket-routing/results/treatment.json",

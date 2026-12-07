@@ -34,7 +34,7 @@ const CREDENTIAL_NAME = [
 ];
 export const isCredentialName = (name) => CREDENTIAL_NAME.some((pattern) => pattern.test(name));
 // Folders whose files are never code: a4e's own (.a4e), and Claude Code's and its harness's local state.
-const NOT_CODE_FOLDERS = new Set([".a4e", ".claude", ".harness"]);
+export const NOT_CODE_FOLDERS = new Set([".a4e", ".claude", ".harness"]);
 // git's own files, which say what git tracks, not what the command computes: a4e work init adds .a4e/ to the
 // project's .gitignore.
 const GIT_FILES = new Set([".gitignore", ".gitattributes"]);

@@ -16,6 +16,7 @@ import {
 } from "../lib/config.mjs";
 import { isTextContent } from "../lib/bytes.mjs";
 import { ARXIV_HOST, FETCH_DIR, FETCH_MAX_BYTES, FetchError, fetchSource, isAllowedHostName } from "../lib/fetch.mjs";
+import { CopyRefusal, CopyUsageError, copyCode } from "../lib/code-copy.mjs";
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
@@ -91,6 +92,20 @@ usage:
                                   restored folder is built beside it and swapped in, so a failure
                                   leaves it as it was; names each reference the restore removes;
                                   a snapshot of another work folder exits 1
+  a4e work copy-code <work-dir> <file>...
+                                  copy each file a run used, byte for byte, to the work folder's
+                                  evidence/code/<its path in the project> (the project is the folder
+                                  holding .a4e): each named one by one, scanned first; a file a run
+                                  record already lists with the same hash (copied under
+                                  evidence/code/untracked/<run id>/, or by same_as), or that
+                                  evidence/code/ holds already, is not copied again; prints one line
+                                  per file; exit 1, and nothing copied, for a scan finding (the kind
+                                  and line, never the text), the home folder's path, a file under
+                                  .a4e/, .claude/, .harness/, a4e-clean-runs/ or an environment, a
+                                  credential or settings file by name, a file that is not text or
+                                  over 5 MB, or evidence/code/<path> holding other bytes (never
+                                  overwritten); 2 for a folder, a missing file or one outside the
+                                  project
   a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>]
           [--setup <command> --env-path <path> [--lock <file>]] [--tool <name>=<version>]...
           --watch <path>... -- <command>
@@ -680,9 +695,10 @@ export const GITIGNORE_NOTES = {
 };
 
 async function work(args, { stdout, stderr }) {
-  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder>";
+  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder> | a4e work copy-code <work-dir> <file>...";
   const [verb, ...rest] = args;
   if (verb === "snapshot" || verb === "restore") return workCopy(verb, rest, { stdout, stderr }, usage);
+  if (verb === "copy-code") return workCopyCode(rest, { stdout, stderr }, usage);
   if (verb !== "init") throw new UsageError(usage);
   const { positionals, values } = parseArgs(rest, [], ["--id", "--type", "--paper-kind"]);
   if (positionals.length !== 1 || !values["--id"] || !values["--type"]) throw new UsageError(usage);
@@ -773,6 +789,30 @@ function restoreLines(checks, workDir, snapDir, contribution) {
     ...(lost.length ? [`references removed with the draft: ${lost.join(", ")} (add them again if the restored draft needs them)`] : []),
     ...(leftover ? [`the copy of the folder as it was before the restore could not be removed: delete ${leftover} by hand`] : [])
   ];
+}
+
+// work copy-code <work-dir> <file>...: the Implement skill's copy of the code a Technical report's runs used into
+// evidence/code/ (lib/code-copy.mjs). One line per file; exit 1 for a refusal (nothing copied), 2 for a mistake in the
+// command. Every line is scanned before it is printed.
+async function workCopyCode(args, { stdout, stderr }, usage) {
+  const { positionals } = parseArgs(args, [], []);
+  if (positionals.length < 2) throw new UsageError(usage);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
+  const [workDir, ...files] = positionals;
+  let copied;
+  try {
+    copied = copyCode({ workDir, files, checks, safety: standard.safety });
+  } catch (err) {
+    if (!(err instanceof CopyRefusal)) throw err;
+    stderr.write(`a4e: ${withheldLines(`${err.message}; nothing was copied`, checks, standard.safety)}\n`);
+    return 1;
+  }
+  const lines = copied.map((c) => (c.outcome === "copy" ? `copied ${c.path} to evidence/code/${c.path}`
+    : c.outcome === "held" ? `not copied ${c.path}: evidence/code/${c.path} holds it already`
+      : `not copied ${c.path}: run ${c.run} already holds it, byte for byte, as evidence/${c.where}`));
+  stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
+  return 0;
 }
 
 // work snapshot <work-dir> --to <folder> | work restore <work-dir> --from <folder>: the Write skill's copy of a draft
@@ -1459,7 +1499,7 @@ async function submitCommand(args, { stdout, stderr }, { home, exec, deployment 
 async function isUserError(err) {
   if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError
     || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError || err instanceof RefsError || err instanceof WriteError
-    || err instanceof SubmitError) return true;
+    || err instanceof SubmitError || err instanceof CopyUsageError) return true;
   const checks = await loadChecks(PLUGIN_DIR);
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }

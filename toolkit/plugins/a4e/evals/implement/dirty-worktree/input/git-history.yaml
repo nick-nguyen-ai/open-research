@@ -1,0 +1,25 @@
+commits:
+  - message: Add the ticket-keywords experiment
+    files:
+      - .gitignore
+      - experiments/ticket-keywords/README.md
+      - experiments/ticket-keywords/route.mjs
+      - experiments/ticket-keywords/rules/expanded.json
+      - experiments/ticket-keywords/data/test.csv
+      - path: experiments/ticket-keywords/rules/keywords.json
+        content: |
+          {
+            "queues": {
+              "billing": [
+                "invoice",
+                "bill"
+              ],
+              "login": [
+                "password",
+                "log in"
+              ],
+              "refund": [
+                "refund"
+              ]
+            }
+          }
