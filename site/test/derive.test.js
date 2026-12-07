@@ -50,3 +50,7 @@ test("a card's summary is plain text: no claim markers, Markdown marks or quote 
     'It says "Never state a limitation."');
   assert.equal(summaryText("Cost fell. [claim:a][claim:b] Then rose."), "Cost fell.");
 });
+
+test("a card's summary keeps code as written: emphasis marks inside code are not stripped", () => {
+  assert.equal(summaryText("Import `__init__.py` and **run** `a_b_`. More."), "Import __init__.py and run a_b_.");
+});

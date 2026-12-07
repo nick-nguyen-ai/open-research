@@ -45,15 +45,40 @@ function sectionText(body, heading) {
 }
 
 // A card's summary as plain text: the first sentence of a Markdown passage without its claim markers,
-// quote prefixes, emphasis marks, code ticks and link targets.
+// quote prefixes, emphasis marks, code ticks and link targets. Code spans are set aside first and put back
+// last, so the marks inside them (`__init__.py`) stay as written.
 export function summaryText(md) {
+  const code = [];
   const plain = stripClaimMarkers(md)
+    .replace(/`+([^`]*)`+/g, (_, inner) => `\u0000${code.push(inner) - 1}\u0000`)
     .replace(/^[ \t]*>[ \t]?/gm, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\*\*|__/g, "")
     .replace(/(^|[^\w*])\*([^*\s][^*]*)\*(?![\w*])/g, "$1$2")
-    .replace(/`+([^`]*)`+/g, "$1");
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => code[Number(i)]);
   return firstSentence(plain);
+}
+
+// Each entry of evidence/references.yaml, for a page whose own References section lacks a cited key
+// (ReferenceList.astro): authors, title, year and the address its identifier names. The site also builds
+// content that has not passed validation, so only an https address is kept and only strings are authors.
+const ADDRESS = {
+  url: (v) => v,
+  doi: (v) => `https://doi.org/${encodeURI(v)}`,
+  arxiv: (v) => `https://arxiv.org/abs/${encodeURI(v)}`
+};
+function addressOf(identifier) {
+  const address = identifier && ADDRESS[identifier.kind] ? ADDRESS[identifier.kind](String(identifier.value)) : null;
+  return address && /^https:\/\/[^\s/?#]+/.test(address) ? address : null;
+}
+export function referenceEntries(c) {
+  return (c.evidence?.references ?? []).map((r) => ({
+    key: r.key,
+    authors: Array.isArray(r.authors) ? r.authors.filter((a) => typeof a === "string") : [],
+    title: typeof r.title === "string" ? r.title : null,
+    year: typeof r.year === "number" || typeof r.year === "string" ? r.year : null,
+    url: addressOf(r.identifier)
+  }));
 }
 
 function summaryOf(c) {
@@ -186,7 +211,8 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
       })),
       changelog: log(c.dir),
       rev: rev(c.file),
-      claims: claimEntries(c)
+      claims: claimEntries(c),
+      references: referenceEntries(c)
     };
   }
 

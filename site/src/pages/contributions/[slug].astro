@@ -7,6 +7,7 @@ import ActionRow from "../../components/ActionRow.astro";
 import CitationBlock from "../../components/CitationBlock.astro";
 import ContentsList from "../../components/ContentsList.astro";
 import ClaimList from "../../components/ClaimList.astro";
+import ReferenceList from "../../components/ReferenceList.astro";
 import Rail from "../../components/Rail.astro";
 import PeerReview from "../../components/PeerReview.astro";
 import Changelog from "../../components/Changelog.astro";
@@ -25,7 +26,12 @@ const fm = entry.data;
 const type = fm.type;
 const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 const h2s = headings.filter((h) => h.depth === 2);
-const ev = evidence[slug] ?? { replications: [], endorsements: [], adoptions: [], reviews: [], changelog: [], rev: null, claims: [] };
+const ev = evidence[slug] ?? { replications: [], endorsements: [], adoptions: [], reviews: [], changelog: [], rev: null, claims: [], references: [] };
+// What the render recorded (claim-markers.mjs): claim order, cited keys and the keys of the References section.
+const rendered = remarkPluginFrontmatter ?? {};
+const claimOrder = rendered.claimOrder ?? [];
+const claims = ev.claims ?? [];
+const claimRefs = claimOrder.flatMap((id) => claims.find((c) => c.id === id)?.refs ?? []);
 const adoptions = ev.adoptions ?? [];
 const reviews = ev.reviews ?? [];
 const reviewWord = reviews.some((r) => r.reviewer.kind === "human")
@@ -51,8 +57,10 @@ const isNote = type === "note";
         {(type === "technical-report" || type === "paper") && <ContentsList headings={h2s} />}
         <div class="article-body">
           <Content />
-          <ClaimList order={remarkPluginFrontmatter?.claimOrder ?? []} claims={ev.claims ?? []} />
         </div>
+        <ReferenceList cited={rendered.citedKeys ?? []} present={rendered.referenceKeys ?? []} claimRefs={claimRefs}
+                       references={ev.references ?? []} />
+        <ClaimList order={claimOrder} claims={claims} />
         <PeerReview reviews={reviews} />
         <Changelog items={ev.changelog ?? []} />
         {!isNote && <CitationBlock fm={fm} slug={slug} rev={ev.rev} />}

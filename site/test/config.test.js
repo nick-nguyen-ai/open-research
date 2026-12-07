@@ -18,3 +18,8 @@ test("config reflects the repo-root platform.config.json (no-remote defaults)", 
   assert.equal(config.judgeCi, undefined);
   assert.equal(config.mcpEnabled, false);
 });
+
+test("the platform's expansion sits beside its name in platform.config.json", () => {
+  assert.equal(platformConfig.expansion, "AI for Everyone");
+  assert.equal(config.expansion, "AI for Everyone");
+});

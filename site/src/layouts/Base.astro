@@ -3,9 +3,10 @@ import { ClientRouter } from "astro:transitions";
 import SearchOverlay from "../components/islands/SearchOverlay.jsx";
 import "../styles/global.css";
 import { config } from "../config.mjs";
-// `title` is the page's own title; the platform's name follows it. The front page has none and is the name.
+// `title` is the page's own title; the platform's name follows it. The front page has none: it is the name and its
+// expansion, both from platform.config.json.
 const { title, description = "The internal record of applied AI research." } = Astro.props;
-const fullTitle = title ? `${title} · ${config.name}` : `${config.name} · AI for Everyone`;
+const fullTitle = title ? `${title} · ${config.name}` : [config.name, config.expansion].filter(Boolean).join(" · ");
 ---
 <!doctype html>
 <html lang="en">

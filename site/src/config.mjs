@@ -30,6 +30,8 @@ export const platformConfig = platform;
 
 export const config = {
   name: platform.name,
+  // What the name stands for, shown beside it in the masthead and the front page's title.
+  expansion: platform.expansion ?? null,
   host: platform.host,
   repo: platform.repo,
   repoUrl: deriveRepoUrl(platform),

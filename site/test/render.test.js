@@ -335,7 +335,7 @@ test("@astrojs/markdown-remark is declared at exactly the version astro itself p
 // The full behaviour of markers and References is in claim-markers.test.js.
 test("a claim marker becomes a superscript link to its evidence entry, not text", async () => {
   const html = await render("Cost fell. [claim:wait-log]");
-  assert.equal(html, '<p>Cost fell.<sup class="claim-refs"><a href="#claim-wait-log" class="claim-ref" id="claim-ref-wait-log" aria-label="Evidence for claim 1">1</a></sup></p>');
+  assert.equal(html, '<p>Cost fell.<sup class="claim-refs" data-pagefind-ignore=""><a href="#claim-wait-log" class="claim-ref" id="claim-ref-wait-log" aria-label="Evidence for claim 1">1</a></sup></p>');
 });
 
 test("markup inside code stays code: inline code and a fenced block show it escaped", async () => {

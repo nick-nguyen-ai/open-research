@@ -250,6 +250,8 @@ function visibleText(node) {
   if (node.type === "text") return node.value;
   if (node.type === "element" && ["script", "style", "template", "noscript"].includes(node.tagName)) return " ";
   if (node.type === "element" && [].concat(node.properties.className ?? []).includes("article-body")) return " ";
+  // The author's strings the site shows outside the body (a claim's text in the list of claims) carry data-author.
+  if (node.type === "element" && node.properties.dataAuthor !== undefined) return " ";
   return (node.children ?? []).map(visibleText).join(" ");
 }
 
@@ -319,8 +321,48 @@ test("a claim marker is a superscript link to the claim's entry in the page's li
   assert.ok(text.includes("The nightly run log shows a shorter wait for the first token after caching, with unchanged scores."), text);
   assert.ok(text.includes("evidence/run-log.txt"), text);
   assert.ok(elements(entry).some((e) => e.tagName === "a" && e.properties.href === "#claim-ref-wait-log"), "the entry links back");
-  // The list sits in the article body, after the author's text.
-  assert.ok(elements(byClass(els, "article-body")[0]).includes(entry));
+  // The list follows the article body, as its sibling: it is the site's, not the author's text.
+  const body = byClass(els, "article-body")[0];
+  assert.ok(!elements(body).includes(entry), "the list is not inside the author's text");
+  const parent = els.find((e) => e.children.includes(body));
+  const siblings = parent.children.filter((c) => c.type === "element");
+  const list = byClass(els, "claim-list")[0];
+  assert.ok(siblings.indexOf(list) > siblings.indexOf(body), "the list is a sibling after the article body");
+  assert.ok(elements(list).includes(entry));
+});
+
+test("a citation in the text links to its References entry; a key the page does not list comes from references.yaml", () => {
+  buildOne();
+  build();
+  // The Note lists its source in its own References section; the citation links there.
+  const note = elements(fromHtml(page(NOTE.slug)));
+  const cite = byClass(note, "cite-ref").find((a) => textOf(a) === "@runner-docs");
+  assert.equal(cite?.properties.href, "#ref-runner-docs");
+  assert.ok(note.some((e) => e.tagName === "span" && [].concat(e.properties.className ?? []).includes("citation") && e.children.includes(cite)),
+    "the citation is one unbreakable span");
+  const entry = note.find((e) => e.properties.id === "ref-runner-docs");
+  assert.equal(entry?.tagName, "li");
+  assert.ok(elements(byClass(note, "article-body")[0]).includes(entry), "the Note's own References list holds it");
+  assert.deepEqual(byClass(note, "ref-list"), [], "nothing is listed twice");
+  // The hostile page has no References section: its entry is listed after the text, from references.yaml, as text,
+  // and its javascript: address is not a link.
+  const hostile = elements(fromHtml(page("hostile-note")));
+  const hcite = byClass(hostile, "cite-ref").find((a) => textOf(a) === "@hostile-ref");
+  assert.equal(hcite?.properties.href, "#ref-hostile-ref");
+  const list = byClass(hostile, "ref-list")[0];
+  const item = hostile.find((e) => e.properties.id === "ref-hostile-ref");
+  assert.ok(list && elements(list).includes(item), "the fallback list holds the entry");
+  assert.equal(textOf(item).replace(/\s+/g, " ").trim(),
+    `[@hostile-ref] <img src=x onerror=alert('${MARKER} reference author')>, <script>alert('${MARKER} reference title')</script>, 2026`);
+  assert.deepEqual(elements(item).filter((e) => e.tagName === "a"), [], "no address is a link");
+  // On every built page, every link to a place on the page has its target.
+  for (const file of [...htmlOf(dist), ...htmlOf(oneDist)]) {
+    const els = elements(fromHtml(readFileSync(file, "utf8")));
+    const ids = idsOf(els);
+    for (const a of els.filter((e) => e.tagName === "a" && /^#./.test(String(e.properties.href ?? "")))) {
+      assert.ok(ids.has(decodeURIComponent(a.properties.href.slice(1))), `${file}: ${a.properties.href} has a target`);
+    }
+  }
 });
 
 test("the published Note numbers its claims in order, every claim link has its target, and References is one list", () => {

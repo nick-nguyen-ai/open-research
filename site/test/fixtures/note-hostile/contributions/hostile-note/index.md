@@ -21,6 +21,8 @@ updated: 2026-12-03
 
 Hostile body opener sentence. Every case below must reach a reader as text.
 
+A source this page cites has no References section here [@hostile-ref], so the site lists it after the text.
+
 <script>alert('a4e-hostile block')</script>
 
 Inline <img src=x onerror="alert('a4e-hostile img')"> image and <span onclick="alert('a4e-hostile span')">span</span>.

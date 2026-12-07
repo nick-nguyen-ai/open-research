@@ -9,7 +9,7 @@ const items = [
 ];
 ---
 <header class={`mast ${home ? "mast-home" : ""}`}>
-  <a class="logo font-display" href="/">{config.name} <em>AI for Everyone</em></a>
+  <a class="logo font-display" href="/">{config.name}{config.expansion && <Fragment> <em>{config.expansion}</em></Fragment>}</a>
   <div class="right">
     <nav aria-label="Primary">
       {items.map((i) => (

@@ -1,0 +1,37 @@
+---
+// The references a page cites that its own References section does not list. A Tutorial has no References
+// section, so every key it cites is listed here; a Note lists its own, so this is usually empty. Each entry comes
+// from evidence/references.yaml (derive.mjs, referenceEntries) and carries the id `ref-<key>`, so every citation
+// link in the text (`[@key]`, claim-markers.mjs) and every citation claim's key in the list of claims has a
+// target. `cited` and `present` are the keys the render recorded (citedKeys, referenceKeys); `claimRefs` are the
+// keys the page's citation claims name. Strings from the author carry data-author; Astro escapes them.
+const { cited = [], present = [], claimRefs = [], references = [] } = Astro.props;
+const byKey = new Map(references.map((r) => [r.key, r]));
+const keys = [...new Set([...cited, ...claimRefs])].filter((k) => !present.includes(k));
+const items = keys.map((key) => {
+  const r = byKey.get(key);
+  const text = r ? [r.authors.join(", "), r.title, r.year].filter((v) => v !== null && v !== "").join(", ") : "";
+  // An address may break after any slash, so a long one wraps between its parts.
+  const parts = r?.url ? r.url.split(/(?<=\/)(?!\/)/) : [];
+  return { key, text, url: r?.url ?? null, parts };
+});
+---
+{items.length > 0 && (
+  <section class="ref-list" aria-labelledby="ref-list-heading">
+    <p class="caps" id="ref-list-heading">References</p>
+    <ul class="references">
+      {items.map(({ key, text, url, parts }) => (
+        <li id={`ref-${key}`}>
+          <span class="ref-key">[@{key}]</span>{" "}<span data-author>{text}{url && <Fragment>{text && ", "}<a href={url}>{parts.map((p, i) => <Fragment>{i > 0 && <wbr />}{p}</Fragment>)}</a></Fragment>}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+<style>
+  .ref-list { margin-top: 30px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+  .ref-list ul { margin-top: 10px; }
+  .ref-list a { color: var(--oxblood); text-decoration: none;
+                border-bottom: 1px solid color-mix(in srgb, var(--oxblood) 35%, transparent); }
+  .ref-list a:hover { border-color: var(--oxblood); }
+</style>
