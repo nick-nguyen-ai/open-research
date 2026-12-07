@@ -206,13 +206,13 @@ test("T13.s fails when the Appendix names a file that does not exist or is not u
   assert.match(found[0].message, /names no file under evidence\/code\//);
 });
 
-test("T13.s passes a Withheld subsection with a sentence of 10 words, and fails one of 9 words", () => {
-  const ten = "### Withheld\n\nThe prompts are withheld because they quote internal customer support tickets.";
+test("T13.s passes a Withheld subsection with a sentence of exactly 10 words, and fails one of 9 words", () => {
+  const ten = "### Withheld\n\nThe prompts are withheld because they quote internal customer tickets.";
   const nine = "### Withheld\n\nThe prompts are withheld because they quote internal tickets.";
   assert.deepEqual(only(run({ text: body({ appendix: ten }) }), "T13.s"), []);
   assert.equal(only(run({ text: body({ appendix: nine }) }), "T13.s").length, 1);
   // A list item's sentence counts as a sentence.
-  const item = "### Withheld\n\n- The prompts are withheld because they quote internal customer support tickets.";
+  const item = "### Withheld\n\n- The prompts are withheld because they quote internal customer tickets.";
   assert.deepEqual(only(run({ text: body({ appendix: item }) }), "T13.s"), []);
 });
 
