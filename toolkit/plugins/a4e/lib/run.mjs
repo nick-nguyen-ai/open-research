@@ -116,11 +116,45 @@ export function runExec(cmd, args = [], options = {}) {
 // An exit code as an integer: a process ended by a signal gets 128 plus the signal's number, as a POSIX shell reports it.
 const exitCodeOf = ({ code, signal }) => (Number.isInteger(code) ? code : 128 + (osConstants.signals?.[signal] ?? 0));
 
-// `path` relative to `base`, "/"-separated, or null when it is not inside `base` ("" for `base` itself).
-function inside(base, path) {
-  const rel = relative(base, path);
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
-  return rel.split(sep).join("/");
+// `path` relative to `base`, "/"-separated, or null when it is not inside `base` ("" for `base` itself). `paths` is
+// node:path's functions (path.win32's in a test).
+function inside(base, path, paths = NODE_PATHS) {
+  const rel = paths.relative(base, path);
+  if (rel === ".." || rel.startsWith(`..${paths.sep}`) || paths.isAbsolute(rel)) return null;
+  return rel.split(paths.sep).join("/");
+}
+const NODE_PATHS = { isAbsolute, relative, resolve, sep };
+
+// withTools(supplied, tools, inputLabel) -> supplied: the tools `--tool` gives (`tools`, or undefined) added to the
+// run input's fields (`supplied`, changed in place). The run input has no tools field today (a4e/run-input@1 refuses
+// one); were it ever to carry tools, --tool would not silently replace them: the person says which list holds
+// (fix round 1, Minor 7). `inputLabel` names the run input in the message.
+export function withTools(supplied, tools, inputLabel) {
+  if (tools === undefined) return supplied;
+  if (supplied.tools !== undefined) {
+    throw new RecordError(`the run input ${inputLabel} already names tools, and --tool names them too; give the tools in one place`);
+  }
+  supplied.tools = tools;
+  return supplied;
+}
+
+// environmentPathOf(root, cwd, environmentPath, paths?) -> { abs, path }: the environment folder `--env-path` names
+// (from `cwd`), and how the record names it: relative to the project `root`, "/"-separated ("." for the project
+// itself). An absolute path outside the project would name the author's own folders, and a relative one outside it is
+// named from the project too (Stage 2 review T8). From another drive (Windows) the project-relative form is itself
+// absolute, and would name a local folder: refused too (fix round 1, Minor 2). Pure: `paths` is node:path's
+// functions, path.win32's in a test, so the drive check runs on every machine.
+export function environmentPathOf(root, cwd, environmentPath, paths = NODE_PATHS) {
+  const abs = paths.resolve(cwd, environmentPath);
+  const rel = inside(root, abs, paths);
+  if (rel === null && paths.isAbsolute(environmentPath)) {
+    throw new RecordError("the environment path is outside the project, and a record names no absolute local path; give it relative to the project, or by the environment's name (a conda environment, say)");
+  }
+  const fromRoot = paths.relative(root, abs);
+  if (rel === null && paths.isAbsolute(fromRoot)) {
+    throw new RecordError("the environment path is on another drive than the project, and a record names no absolute local path; give it relative to the project, on its drive");
+  }
+  return { abs, path: rel === null ? fromRoot.split(paths.sep).join("/") : rel || "." };
 }
 
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
@@ -266,28 +300,10 @@ function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCo
   if (inHome !== -1) throw homeless(`word ${inHome + 1} of the command`);
   if (setupCommand !== undefined && holdsHome(setupCommand, home, platform)) throw homeless("the setup command");
   if (tools !== undefined && valueHoldsHome(tools, home, platform)) throw homeless("a tool given with --tool");
-  // The run input has no tools field today (a4e/run-input@1 refuses one); were it ever to carry tools, --tool would
-  // not silently replace them: the person says which list holds.
-  if (tools !== undefined && supplied.tools !== undefined) {
-    throw new RecordError(`the run input ${inputLabel} already names tools, and --tool names them too; give the tools in one place`);
-  }
-  if (tools !== undefined) supplied.tools = tools;
+  withTools(supplied, tools, inputLabel);
 
-  // The environment folder, named relative to the project; an absolute path outside it would name the author's
-  // own folders, and a relative one outside it is named from the project too (Stage 2 review T8).
-  let environment;
-  if (environmentPath !== undefined) {
-    const abs = resolve(cwd, environmentPath);
-    const rel = inside(root, abs);
-    if (rel === null && isAbsolute(environmentPath)) {
-      throw new RecordError("the environment path is outside the project, and a record names no absolute local path; give it relative to the project, or by the environment's name (a conda environment, say)");
-    }
-    // From another drive (Windows) the project-relative form is itself absolute, and would name a local folder.
-    if (rel === null && isAbsolute(relative(root, abs))) {
-      throw new RecordError("the environment path is on another drive than the project, and a record names no absolute local path; give it relative to the project, on its drive");
-    }
-    environment = { setupCommand, abs, path: rel === null ? relative(root, abs).split(sep).join("/") : rel || "." };
-  }
+  // The environment folder, named relative to the project (environmentPathOf).
+  const environment = environmentPath === undefined ? undefined : { setupCommand, ...environmentPathOf(root, cwd, environmentPath) };
 
   // The lock file --lock names (Stage 2 review T9), inside the project like every path the record names.
   let lock;

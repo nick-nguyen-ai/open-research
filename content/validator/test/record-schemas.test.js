@@ -267,6 +267,16 @@ test("dirty code needs a patch, untracked files or unrebuildable; unrebuildable 
   assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ ...listed[0], same_as: "" }] } })), false);
 });
 
+test("same_as is a plain path under code/: no '.', '..' or empty part and no backslash (Task 60 fix round 2)", () => {
+  const code = { repository: "r", commit: "c", dirty: true, unrebuildable: "x" };
+  const sameAs = (same_as) => runOk(liveWith({ code: { ...code, untracked: [{ path: "fresh/a.py", sha256: H, same_as }] } }));
+  assert.equal(sameAs("code/a.py"), true);
+  assert.equal(sameAs("code/sub/a.py"), true);
+  for (const bad of ["../x", "code/../x", "code/./a.py", "code/a/..", "code", "code/", "code//a.py", "code\\a.py", "code/sub\\a.py", "evidence/code/a.py", "/code/a.py"]) {
+    assert.equal(sameAs(bad), false, bad);
+  }
+});
+
 test("a live record may name its platform, an environment made without a lock file, and the tools the author gave (Task 60)", () => {
   assert.equal(runOk(liveWith({ platform: "Linux 6.8.0-49-generic" })), true);
   assert.equal(runOk(liveWith({ platform: "" })), false);

@@ -188,6 +188,10 @@
         }
       }
     },
+    "codePath": {
+      "type": "string",
+      "pattern": "^code(/(?!\\.\\.?(/|$))[^/\\\\]+)+$"
+    },
     "codeFile": {
       "type": "object",
       "additionalProperties": false,
@@ -203,7 +207,7 @@
           "$ref": "#/definitions/hash"
         },
         "same_as": {
-          "$ref": "#/definitions/text"
+          "$ref": "#/definitions/codePath"
         }
       }
     },

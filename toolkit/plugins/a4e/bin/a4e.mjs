@@ -157,7 +157,9 @@ usage:
   a4e run discard --work-dir <dir> <id>
                                   drop the run a4e run left pending: remove its
                                   .pending/<id>.json and nothing else; discard is the sub-verb only
-                                  right after run; 2 for a bad option or an id with no pending run
+                                  right after run; 1 for an id the scan flags or a write lock
+                                  another a4e command holds; 2 for a bad option or an id with no
+                                  pending run
   a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
              [--derived-from <summary>=<original> --method <text>]
                                   record a run done before the plugin was used: copies each output
@@ -1011,9 +1013,9 @@ const UNEXPECTED_SHOWN = 20;
 // a successful command that wrote nothing); 2 for usage and run input errors and a command that cannot be started.
 // `run finish` (finishCommand) is a sub-verb only as the first argument after run, before any option: a command
 // named finish goes after "--" like any other. Named runCommand: `run` is the dispatcher.
-async function runCommand(args, io, checks, exec) {
+async function runCommand(args, io, checks, exec, lock) {
   if (args[0] === "finish") return finishCommand(args.slice(1), io, checks);
-  if (args[0] === "discard") return discardCommand(args.slice(1), io, checks);
+  if (args[0] === "discard") return discardCommand(args.slice(1), io, checks, lock);
   const { stdout, stderr } = io;
   const usage = "usage: a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>] [--setup <command> --env-path <path> [--lock <file>]] [--tool <name>=<version>]... --watch <path>... -- <command>";
   const at = args.indexOf("--");
@@ -1109,20 +1111,29 @@ async function finishCommand(args, { stdout, stderr }, checks) {
 }
 
 // run discard --work-dir <dir> <id>: drops the run a4e run left pending (lib/run.mjs discardRun): its pending file
-// is removed, nothing else. Exit 0 when it is; 2 for usage errors and an id with no pending run.
-async function discardCommand(args, { stdout }, checks) {
+// is removed, nothing else. Exit 0 when it is; 1 for a refusal, as in finish: an id the scan flags, or a write lock
+// another a4e command holds; 2 for usage errors and an id with no pending run. `lock` is the write lock's timing
+// (tests only).
+async function discardCommand(args, { stdout, stderr }, checks, lock) {
   const usage = "usage: a4e run discard --work-dir <dir> <id>";
   const { positionals, values } = parseArgs(args, [], ["--work-dir"], []);
   if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e run discard never guesses which work folder to change\n${usage}`);
   if (positionals.length !== 1) throw new UsageError(`name the pending run's id once\n${usage}`);
   const safety = (await loadPluginStandard(PLUGIN_DIR)).safety;
-  refuseFlaggedRunId(positionals[0], checks, safety);
-  const workDir = resolve(values["--work-dir"]);
-  if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
-  const id = await discardRun({ workDir, id: positionals[0], checks, safety });
-  // As in record, no ":" or "=" follows the id.
-  stdout.write(`discarded pending run ${id} (its file .pending/${id}.json is removed); nothing was recorded, and the run's outputs stay where the command wrote them\n`);
-  return 0;
+  try {
+    refuseFlaggedRunId(positionals[0], checks, safety);
+    const workDir = resolve(values["--work-dir"]);
+    if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
+    const id = await discardRun({ workDir, id: positionals[0], checks, safety, lock });
+    // As in record, no ":" or "=" follows the id.
+    const done = `discarded pending run ${id} (its file .pending/${id}.json is removed); nothing was recorded, and the run's outputs stay where the command wrote them`;
+    stdout.write(`${withheldLines(done, checks, safety)}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, safety)}\n`);
+    return 1;
+  }
 }
 
 // code-version --result <file> --code <file> [--code <file>]...: the decision is lib/code-version.mjs's; this prints
@@ -1453,10 +1464,11 @@ async function isUserError(err) {
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
 
-// Returns the exit code. `home`, `exec`, for refs and fetch `fetch` and `sleep`, for refs `now`, and for refs and submit `deployment`, are
-// injected by tests; without `home` the A4E home comes from the environment (a4eHome in lib/config.mjs), and without
+// Returns the exit code. `home`, `exec`, for refs and fetch `fetch` and `sleep`, for refs `now`, for refs and submit `deployment`, and
+// for run discard the write lock's timing `lock` ({ waitMs, now }), are injected by tests; without `home` the A4E
+// home comes from the environment (a4eHome in lib/config.mjs), and without
 // `deployment` it is loadDeployment's (lib/config.mjs); one passed in is held to the same schema.
-export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now, deployment } = {}) {
+export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now, deployment, lock } = {}) {
   const io = { stdout, stderr };
   try {
     const [command, ...args] = argv;
@@ -1477,7 +1489,7 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
       try {
         if (command === "fetch") return await fetchCommand(args, io, { fetch, sleep });
         if (command === "submit") return await submitCommand(args, io, { home, exec, deployment });
-        if (command === "run") return await runCommand(args, io, await loadChecks(PLUGIN_DIR), exec);
+        if (command === "run") return await runCommand(args, io, await loadChecks(PLUGIN_DIR), exec, lock);
         if (command === "work") return await work(args, io);
         if (command === "revision") return await revision(args, io);
         if (command === "refs") return await refs(args, io, { fetch, sleep, now, deployment });

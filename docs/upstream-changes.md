@@ -1726,3 +1726,24 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 3. Copy the clean-run reference (section 3's copy command and section 7), the Tutorial reference sentence, the Contribute rows and the governance paragraph.
 
 **Check:** `npm test --workspaces` passes, including the fix-round-1 tests in `test/run-state.test.js` and "a run left pending (.pending/) is flagged" in `content/validator/test/rule-files.test.js`.
+
+## 2026-12-08 - Clean runs: fix round 2 (same_as checked, run discard's refusals, the untracked-copies rule)
+**What and why:** Task 60 fix round 2, the re-review's minor notes. `same_as` was held to its form only by the plugin, `run discard` exited 2 where `run finish` exits 1 for the same refusals, and every `evidence/code/untracked/` folder in a repository was left out of the capture, wherever it was.
+- **same_as in the schema and the checks:** `observed.code.untracked[].same_as` must be a plain path under `code/` ("/" between the parts, no `.`, `..` or empty part, no backslash). The checks (C-S3) also flag a `same_as` file the contribution's `evidence/code/` does not hold, since that file is then the only copy of the code.
+- **run discard:** an id the safety scan flags, or a write lock another a4e command holds, is a refusal: exit 1, its message scanned before it is printed, as in `run finish`. A bad option and an id with no pending run still exit 2.
+- **Untracked copies:** only a clean run's fresh folder's own `evidence/code/untracked/` (`a4e-clean-runs/<work id>/<run id>/evidence/code/untracked/`) is left out of the capture; the work folder is left out whole, as before. A folder of that name anywhere else is ordinary code: its files are captured, and make the tree dirty.
+- **Code moves:** the environment-path check is `environmentPathOf` and the `--tool` merge is `withTools`, both exported from `lib/run.mjs`, so each is tested on its own (the drive check with `path.win32`, on every machine).
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/test/record-schemas.test.js`, `content/validator/test/load-evidence.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `toolkit/plugins/a4e/lib/code-state.mjs`, `lib/run.mjs`, `bin/a4e.mjs`, `skills/implement/references/clean-run.md`, `test/run-state.test.js`
+
+**Contracts affected:**
+- the run record schema: the form of `same_as`;
+- the checks: C-S3 for a `same_as` file the contribution does not hold;
+- the CLI: `run discard`'s exit 1 cases;
+- what makes a tree dirty: an `evidence/code/untracked/` folder outside a fresh folder.
+
+**Porting steps:**
+1. Copy the schema and the validator rule, then rebuild the checks bundle with `npm run bundle:checks`. A record whose `same_as` names a file the contribution does not hold now fails: put the file back, or run again.
+2. Copy the changes to `lib/code-state.mjs`, `lib/run.mjs` and `bin/a4e.mjs`, and the clean-run reference's sentence on what is left out.
+
+**Check:** `npm test --workspaces` passes, including the fix-round-2 tests in `test/run-state.test.js`, `content/validator/test/record-schemas.test.js` and `content/validator/test/load-evidence.test.js`.

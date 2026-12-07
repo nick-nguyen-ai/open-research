@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { release, tmpdir, type } from "node:os";
-import { basename, join, parse } from "node:path";
+import { basename, join, parse, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as checks from "../checks/a4e-checks.mjs";
 import { defaultExec, loadPluginStandard } from "../lib/config.mjs";
 import { initWork, readWork } from "../lib/work.mjs";
 import { RecordError, SafetyError, TooLargeError, WRITE_LOCK, removeStaleLock } from "../lib/record.mjs";
-import { PENDING_DIR, runAndRecord } from "../lib/run.mjs";
+import { PENDING_DIR, environmentPathOf, runAndRecord, withTools } from "../lib/run.mjs";
 import { run } from "../bin/a4e.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -82,10 +82,10 @@ function capture() {
   let text = "";
   return { write: (s) => { text += s; }, get text() { return text; } };
 }
-const cli = async (argv, exec = fakeExec()) => {
+const cli = async (argv, exec = fakeExec(), lock) => {
   const stdout = capture();
   const stderr = capture();
-  const code = await run(argv, { stdout, stderr, exec });
+  const code = await run(argv, { stdout, stderr, exec, lock });
   return { code, stdout: stdout.text, stderr: stderr.text };
 };
 
@@ -836,6 +836,24 @@ test("Important 4: a second clean run lists nothing from the first run's untrack
   }
 });
 
+test("fix round 2: an evidence/code/untracked/ folder outside the work folder and outside a clean run's fresh folder is ordinary code: captured, and dirty", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("evidence/code/untracked/old/helper.py", "def f():\n    return 1\n");
+    p.file("vendor/evidence/code/untracked/x/util.py", "def g():\n    return 2\n");
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    const code = record.observed.code;
+    assert.equal(code.dirty, true);
+    assert.equal(code.unrebuildable, undefined);
+    assert.deepEqual(code.untracked.map((u) => u.path), ["evidence/code/untracked/old/helper.py", "vendor/evidence/code/untracked/x/util.py"]);
+    assert.ok(statIsFile(join(untrackedDir(p, "treat-01"), "evidence", "code", "untracked", "old", "helper.py")));
+    assert.ok(statIsFile(join(untrackedDir(p, "treat-01"), "vendor", "evidence", "code", "untracked", "x", "util.py")));
+  } finally {
+    p.done();
+  }
+});
+
 test("Important 1: run finish refuses a pending file whose paths leave the project, and writes nothing outside the work folder", needsGit, async () => {
   const p = repo();
   try {
@@ -925,6 +943,35 @@ test("C1: run discard removes only the pending file, frees the id, and refuses a
   }
 });
 
+test("fix round 2: run discard refuses a flagged id and a busy write lock with exit 1, as finish does, and keeps the pending run", needsGit, async () => {
+  const p = repo();
+  try {
+    await bigRun(p);
+    const flagged = await cli(["run", "discard", "--work-dir", p.workDir, FAKE_KEY]);
+    assert.equal(flagged.code, 1, flagged.stderr);
+    assert.match(flagged.stderr, /the run id: secret/);
+    assert.ok(!flagged.stderr.includes(FAKE_KEY) && !flagged.stdout.includes(FAKE_KEY));
+    // A flagged id is refused before the work folder is looked at, as in finish.
+    const nowhere = await cli(["run", "discard", "--work-dir", join(p.root, "missing"), FAKE_KEY]);
+    assert.equal(nowhere.code, 1, nowhere.stderr);
+    const lock = join(p.workDir, WRITE_LOCK);
+    writeFileSync(lock, "held");
+    const frozen = Date.now();
+    let calls = 0;
+    const clock = () => frozen + (calls++ === 0 ? 0 : 1_000); // the lock is one second old; the wait of 500 ms is over
+    const busy = await cli(["run", "discard", "--work-dir", p.workDir, "treat-01"], fakeExec(), { waitMs: 500, now: clock });
+    assert.equal(busy.code, 1, busy.stderr);
+    assert.match(busy.stderr, /^a4e: another a4e command has held this work folder's write lock/);
+    assert.equal(readFileSync(lock, "utf8"), "held", "the lock is left alone");
+    assert.ok(existsSync(pendingPath(p)), "the pending run is kept");
+    rmSync(lock);
+    const done = await cli(["run", "discard", "--work-dir", p.workDir, "treat-01"]);
+    assert.equal(done.code, 0, done.stderr);
+  } finally {
+    p.done();
+  }
+});
+
 test("Minor 7: a run input that names tools together with --tool exits 2 rather than one list replacing the other", needsGit, async () => {
   const p = repo();
   const cwd = process.cwd();
@@ -940,6 +987,26 @@ test("Minor 7: a run input that names tools together with --tool exits 2 rather 
     process.chdir(cwd);
     p.done();
   }
+});
+
+test("fix round 2: environmentPathOf refuses an environment on another drive than the project, on every machine (path.win32)", () => {
+  const onDrive = (cwd, envPath) => environmentPathOf("C:\\work", cwd, envPath, win32);
+  assert.throws(() => onDrive("D:\\env", ".venv"), (err) => err instanceof RecordError && /another drive than the project/.test(err.message));
+  assert.throws(() => onDrive("C:\\work", "D:\\env\\.venv"), (err) => err instanceof RecordError && /outside the project/.test(err.message));
+  assert.throws(() => onDrive("C:\\work", "C:\\other\\.venv"), (err) => err instanceof RecordError && /outside the project/.test(err.message));
+  assert.deepEqual(onDrive("C:\\work", ".venv"), { abs: "C:\\work\\.venv", path: ".venv" });
+  assert.deepEqual(onDrive("C:\\work\\sub", "..\\.venv"), { abs: "C:\\work\\.venv", path: ".venv" });
+  assert.deepEqual(onDrive("C:\\work", "."), { abs: "C:\\work", path: "." });
+  // A relative path outside the project, on its drive, is named from the project (Stage 2 review T8).
+  assert.deepEqual(onDrive("C:\\work", "..\\envs\\a"), { abs: "C:\\envs\\a", path: "../envs/a" });
+});
+
+test("fix round 2: withTools refuses a run input that already names tools, whatever the schema allows (Minor 7's guard)", () => {
+  const given = [{ name: "gh", version: "2.97.0" }];
+  assert.throws(() => withTools({ tools: [{ name: "gh", version: "2.96.0" }] }, given, "a4e-run.yaml"),
+    (err) => err instanceof RecordError && err.refusal !== true && /the run input a4e-run\.yaml already names tools, and --tool names them too/.test(err.message));
+  assert.deepEqual(withTools({ seed: 1 }, given, "a4e-run.yaml"), { seed: 1, tools: given });
+  assert.deepEqual(withTools({ tools: [{ name: "gh", version: "2.96.0" }] }, undefined, "a4e-run.yaml"), { tools: [{ name: "gh", version: "2.96.0" }] });
 });
 
 // Minor 2 needs a project and a folder to run from on two drives: a Windows machine whose temporary folder and this

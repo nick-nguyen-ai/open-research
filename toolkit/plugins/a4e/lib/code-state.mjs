@@ -40,7 +40,8 @@ const NOT_CODE_FOLDERS = new Set([".a4e", ".claude", ".harness"]);
 const GIT_FILES = new Set([".gitignore", ".gitattributes"]);
 // The folder clean runs are made in (skills/implement/references/clean-run.md): only the run's own is code.
 export const CLEAN_RUNS = "a4e-clean-runs";
-// Where writeRun keeps a run's untracked copies, below a work folder's evidence/ (and so below a copy of it).
+// Where writeRun keeps a run's untracked copies, below a work folder's evidence/ (and so below a fresh folder's copy
+// of it).
 const UNTRACKED_COPIES = ["evidence", "code", "untracked"];
 const BINARY_PATCH = /^(?:Binary files .* differ|GIT binary patch)$/m;
 const STREAM_CHUNK = 64 * 1024;
@@ -117,16 +118,19 @@ function ownCleanRun(cwdFromTop) {
   return at < 0 ? null : segments.slice(0, at + 3).join("/");
 }
 
-// True when `folders` (path segments) hold evidence/code/untracked in a row: a run's untracked copies.
+// True when `folders` (path segments) are a clean run's fresh folder's evidence/code/untracked (a4e-clean-runs/<work
+// id>/<run id>/evidence/code/untracked/...): copies of a work folder's untracked copies, made by an older clean-run
+// recipe (fix round 2). The work folder's own copies are skipped with the work folder. Anywhere else such a folder is
+// an ordinary one: its files are captured, and make the tree dirty.
 function inUntrackedCopies(folders) {
-  for (let i = 0; i + UNTRACKED_COPIES.length <= folders.length; i++) {
-    if (UNTRACKED_COPIES.every((s, j) => folders[i + j] === s)) return true;
+  for (let at = folders.indexOf(CLEAN_RUNS); at >= 0; at = folders.indexOf(CLEAN_RUNS, at + 1)) {
+    if (UNTRACKED_COPIES.every((s, j) => folders[at + 3 + j] === s)) return true;
   }
   return false;
 }
 
 // Why the untracked file at `path` ("/"-separated from the repository's top) is left out of the capture: "folder"
-// (a4e's, Claude Code's or the harness's own, another clean run's, or a run's untracked copies), "git" (git's own
+// (a4e's, Claude Code's or the harness's own, another clean run's, or a fresh folder's untracked copies), "git" (git's own
 // .gitignore or .gitattributes), "credential" (its name marks a credential or settings file), or null. Only a
 // "credential" file still makes the tree dirty.
 function leftOut(path, ownRun) {

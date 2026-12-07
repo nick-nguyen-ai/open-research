@@ -1,5 +1,6 @@
 import { join, posix } from "node:path";
 import { getValidator } from "../schemas.js";
+import { runField } from "../runs.js";
 import { typeConfig, unavailableTypeMessage } from "../standard.js";
 
 // schema.js still emits C-S3 and C-S5 findings for claim, run and reference records that fail their schema; the
@@ -109,6 +110,13 @@ function explain(e, place) {
     };
   }
 
+  if (e.keyword === "pattern" && at.endsWith("/same_as")) {
+    return {
+      message: `${at} is not a plain path under code/ (the work folder's evidence/code/ copy the file equals)`,
+      fix: 'write it as "code/<path>", with "/" between the parts and no ".", ".." or empty part and no backslash'
+    };
+  }
+
   if (e.keyword === "minLength" && at === "/tools_not_applicable") {
     return {
       message: `${at} ${e.message}`,
@@ -209,6 +217,7 @@ function checkEvidence(content, findings) {
         findings.push(findingFor(run.file, runRecord.errors, { check: "C-S3", place: PLACE_RUN }));
       } else {
         checkOutputPrefix(run, findings);
+        checkTwins(run, evidence, findings);
       }
     }
     const evidenceDir = join(c.dir, "evidence");
@@ -236,6 +245,25 @@ function checkOutputPrefix(run, findings) {
       check: "C-S3",
       message: `output path "${o.path}" of run "${run.data.id}" must start with ${prefix}`,
       fix: `rerun with a separate output folder so the run writes under evidence/${prefix}, or correct the path in the record`
+    });
+  }
+}
+
+// An untracked file listed by `same_as` was not copied, because it was byte for byte a file of the work folder's
+// evidence/code/ (Task 60). That file is then the only copy of the code, so it must be in the contribution. The
+// schema already holds same_as to a plain path under code/, so it is compared with the evidence files as it is.
+function checkTwins(run, evidence, findings) {
+  const code = runField(run.data, "code");
+  if (!Array.isArray(code?.untracked)) return;
+  const held = new Set(evidence.files.map((f) => f.path));
+  for (const entry of code.untracked) {
+    if (typeof entry.same_as !== "string" || held.has(entry.same_as)) continue;
+    findings.push({
+      file: run.file,
+      rule: "schema",
+      check: "C-S3",
+      message: `untracked file "${entry.path}" of run "${run.data.id}" is listed as the same as evidence/${entry.same_as}, which the contribution does not hold`,
+      fix: `put the file back at evidence/${entry.same_as}, as it was when the run started, or rerun so the record matches the code the contribution holds`
     });
   }
 }

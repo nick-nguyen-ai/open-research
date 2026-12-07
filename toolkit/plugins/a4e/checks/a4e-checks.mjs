@@ -18905,6 +18905,10 @@ var run_record_schema_default = {
         }
       }
     },
+    codePath: {
+      type: "string",
+      pattern: "^code(/(?!\\.\\.?(/|$))[^/\\\\]+)+$"
+    },
     codeFile: {
       type: "object",
       additionalProperties: false,
@@ -18920,7 +18924,7 @@ var run_record_schema_default = {
           $ref: "#/definitions/hash"
         },
         same_as: {
-          $ref: "#/definitions/text"
+          $ref: "#/definitions/codePath"
         }
       }
     },
@@ -20125,6 +20129,19 @@ __export(schema_exports, {
   check: () => check
 });
 import { join as join4, posix as posix3 } from "node:path";
+
+// content/validator/src/runs.js
+var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
+function runField(record, name2) {
+  if (!RUN_FIELDS.includes(name2)) {
+    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
+  }
+  const observed = record?.observed?.[name2];
+  if (observed !== void 0) return observed;
+  return record?.supplied?.[name2];
+}
+
+// content/validator/src/rules/schema.js
 var CHECKS = ["C-S1"];
 var KIND = "publication";
 var PLACE_RUN = "the run record";
@@ -20213,6 +20230,12 @@ function explain(e, place) {
       fix: "use 1 to 39 letters, digits or hyphens for the handle, with no spaces or underscores"
     };
   }
+  if (e.keyword === "pattern" && at.endsWith("/same_as")) {
+    return {
+      message: `${at} is not a plain path under code/ (the work folder's evidence/code/ copy the file equals)`,
+      fix: 'write it as "code/<path>", with "/" between the parts and no ".", ".." or empty part and no backslash'
+    };
+  }
   if (e.keyword === "minLength" && at === "/tools_not_applicable") {
     return {
       message: `${at} ${e.message}`,
@@ -20298,6 +20321,7 @@ function checkEvidence(content, findings) {
         findings.push(findingFor(run.file, runRecord.errors, { check: "C-S3", place: PLACE_RUN }));
       } else {
         checkOutputPrefix(run, findings);
+        checkTwins(run, evidence, findings);
       }
     }
     const evidenceDir = join4(c.dir, "evidence");
@@ -20322,6 +20346,21 @@ function checkOutputPrefix(run, findings) {
       check: "C-S3",
       message: `output path "${o.path}" of run "${run.data.id}" must start with ${prefix}`,
       fix: `rerun with a separate output folder so the run writes under evidence/${prefix}, or correct the path in the record`
+    });
+  }
+}
+function checkTwins(run, evidence, findings) {
+  const code = runField(run.data, "code");
+  if (!Array.isArray(code?.untracked)) return;
+  const held = new Set(evidence.files.map((f) => f.path));
+  for (const entry of code.untracked) {
+    if (typeof entry.same_as !== "string" || held.has(entry.same_as)) continue;
+    findings.push({
+      file: run.file,
+      rule: "schema",
+      check: "C-S3",
+      message: `untracked file "${entry.path}" of run "${run.data.id}" is listed as the same as evidence/${entry.same_as}, which the contribution does not hold`,
+      fix: `put the file back at evidence/${entry.same_as}, as it was when the run started, or rerun so the record matches the code the contribution holds`
     });
   }
 }
@@ -20957,19 +20996,6 @@ __export(files_exports, {
 });
 import { readFileSync as readFileSync5 } from "node:fs";
 import { posix as posix4 } from "node:path";
-
-// content/validator/src/runs.js
-var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
-function runField(record, name2) {
-  if (!RUN_FIELDS.includes(name2)) {
-    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
-  }
-  const observed = record?.observed?.[name2];
-  if (observed !== void 0) return observed;
-  return record?.supplied?.[name2];
-}
-
-// content/validator/src/rules/files.js
 var CHECKS6 = ["C-S8"];
 var KIND6 = "invariant";
 var utf8 = new TextDecoder("utf-8", { fatal: true });

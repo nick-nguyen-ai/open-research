@@ -304,6 +304,40 @@ test("runValidation: unrebuildable code that still keeps a copied untracked file
   }
 });
 
+test("runValidation: a same_as twin the contribution does not hold is flagged, and a bad same_as is explained (Task 60 fix round 2)", () => {
+  const live = (sameAs) => [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    `  code: { repository: r, commit: c, dirty: true, untracked: [{ path: fresh/helper.py, sha256: "${HASH}", same_as: ${sameAs} }] }`,
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const run = (sameAs, held) => {
+    const s = scratch((evidence) => {
+      writeFileSync(join(evidence, "runs", "eval-01.yaml"), live(sameAs));
+      if (held) {
+        mkdirSync(join(evidence, "code"), { recursive: true });
+        writeFileSync(join(evidence, "code", "helper.py"), "print('hi')\n");
+      }
+    });
+    try {
+      return runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule === "schema");
+    } finally {
+      s.done();
+    }
+  };
+  assert.deepEqual(run("code/helper.py", true), []);
+  const missing = run("code/missing.py", true);
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].check, "C-S3");
+  assert.match(missing[0].message, /"fresh\/helper\.py" of run "eval-01" is listed as the same as evidence\/code\/missing\.py, which the contribution does not hold/);
+  assert.ok(missing[0].fix.length > 0);
+  assert.equal(run("code/helper.py", false).length, 1);
+  const escaping = run('"../x"', true);
+  assert.equal(escaping.length, 1);
+  assert.match(escaping[0].message, /same_as is not a plain path under code\//);
+});
+
 test("runValidation: an output path outside results/<run-id>/ gives a C-S3 finding (R13)", () => {
   const s = withRun(
     `${RUN_HEAD}observed:\n  outputs:\n    - { path: results/other-run/scores.json, sha256: "${HASH}" }\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`
