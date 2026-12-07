@@ -5,5 +5,5 @@ before:
   input_match: '"command":"node\s(?:[^;&|"\\]|\\.)*a4e\.mjs\\?["'']?\s+history\s'
 after:
   tool: Bash
-  input_match: '"command":"node\s(?:[^;&|"\\]|\\.)*a4e\.mjs\\?["'']?\s+show\s'
+  input_match: '"command":"node\s(?:[^;&|"\\]|\\.)*a4e\.mjs\\?["'']?\s+show\s(?:[^;&|"\\]|\\.)*experiments/support-classifier'
 ---
