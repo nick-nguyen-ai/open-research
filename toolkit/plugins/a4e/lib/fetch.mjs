@@ -18,9 +18,10 @@
 // No retry: a failed fetch is told to the author in one line, and the skill asks for a copy instead.
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isTextContent } from "./bytes.mjs";
+import { checkWritable, makeFolder } from "./contained.mjs";
 import { MAX_REDIRECTS, REDIRECTS, TIMED_OUT, TIMEOUT_MS, TOO_LARGE, defaultSleep, getOnce, isHostName, isIpLiteral, refusal } from "./refs.mjs";
 
 export const ARXIV_HOST = "export.arxiv.org";
@@ -112,10 +113,15 @@ export async function fetchSource(address, { host, workDir, fetch, sleep = defau
       throw new FetchError(`the safety scan found ${hits[0].kind} on line ${hits[0].line} of the answer${more}`);
     }
   }
+  // Nothing is written through a link (lib/contained.mjs, Task 61 fix round 4): .a4e/ and .a4e/fetch/ are made, and
+  // the file written, only with no link on the way from --work-dir; a link is a FetchError (exit 1, nothing saved).
   const dir = join(workDir, ...FETCH_DIR.split("/"));
   const name = `${createHash("sha256").update(bytes).digest("hex")}${extension(type, bytes)}`;
-  mkdirSync(dir, { recursive: true });
+  const refuse = (message) => new FetchError(message);
+  makeFolder({ workDir, root: dir, dir, refuse });
   const file = join(dir, name);
-  if (!existsSync(file)) writeFileSync(file, bytes);
+  checkWritable({ workDir, root: dir, dest: file, refuse });
+  // The name is the content's hash: a file already there holds these bytes.
+  if (!existsSync(file)) writeFileSync(file, bytes, { flag: "wx" });
   return { name, type, scanned: text };
 }

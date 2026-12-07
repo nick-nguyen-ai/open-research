@@ -64,11 +64,12 @@ function validManifest(manifest, where) {
 // YAML written in one line per value (no folding), the same library the checks read with.
 export const yamlText = (value) => stringifyYaml(value, { lineWidth: 0 });
 
-// Writes through a temporary file renamed into place, so a manifest is never half written.
+// Writes through a temporary file renamed into place, so a manifest is never half written. The temporary file is
+// created new (wx), so it never follows a link; the rename replaces a link at a4e.yaml rather than writing through it.
 function writeManifest(workDir, manifest) {
   const file = join(workDir, MANIFEST);
   const partial = `${file}.${randomBytes(6).toString("hex")}.partial`;
-  writeFileSync(partial, yamlText(manifest));
+  writeFileSync(partial, yamlText(manifest), { flag: "wx" });
   try {
     renameSync(partial, file);
   } catch (err) {

@@ -167,9 +167,16 @@ function checkInput(input, checks, safety, home, platform) {
 // or older than an hour (no record takes that long). A fresh one of another id may be a record still running.
 // Only names this module makes match: a run id, the exact suffix, and the right kind of entry (a folder in
 // results/, a file in runs/), so a person's ".my notes.partial-..." is never touched. An entry another process
-// removes meanwhile is skipped. `readdir` is for tests.
+// removes meanwhile is skipped. A folder reached through a link (or a junction) is never swept (Task 61 fix round 4):
+// what is removed is always the work folder's own. `readdir` is for tests.
 export function removeLeftovers(evidence, id, now, readdir = readdirSync) {
+  const workDir = dirname(evidence);
   const sweep = (dir, pattern, wantFolder) => {
+    try {
+      checkFolderWay({ workDir, root: dir, dir, refuse: (message) => new Error(message) });
+    } catch {
+      return;
+    }
     if (!existsSync(dir)) return;
     for (const name of readdir(dir)) {
       const m = pattern.exec(name);
@@ -188,7 +195,7 @@ export function removeLeftovers(evidence, id, now, readdir = readdirSync) {
   sweep(join(evidence, "results"), /^\.([a-z0-9][a-z0-9-]*)\.partial-[0-9a-f]{12}$/, true);
   sweep(join(evidence, "code", "untracked"), /^\.([a-z0-9][a-z0-9-]*)\.partial-[0-9a-f]{12}$/, true);
   sweep(join(evidence, "runs"), /^([a-z0-9][a-z0-9-]*)\.(?:yaml|patch)\.[0-9a-f]{12}\.partial$/, false);
-  sweep(join(evidence, "..", PENDING_DIR), /^([a-z0-9][a-z0-9-]*)\.json\.[0-9a-f]{12}\.partial$/, false);
+  sweep(join(workDir, PENDING_DIR), /^([a-z0-9][a-z0-9-]*)\.json\.[0-9a-f]{12}\.partial$/, false);
 }
 
 // The first `cap` + 1 bytes of a file at most: a result longer than `cap` means the file is over the limit.
@@ -421,6 +428,15 @@ function freeId(workDir, id, { nextId, whenTaken, own }) {
 // A write into the work folder that would go through a link (lib/contained.mjs) is refused, exit 1.
 const linkRefusal = (message) => Object.assign(new RecordError(message), { refusal: true });
 
+// Checks that the folders a run writes into, and removeLeftovers sweeps, are reached with no link on the way: refused
+// with exit 1 otherwise (fix rounds 2 and 4).
+function checkSweptFolders(workDir) {
+  const evidence = join(workDir, "evidence");
+  for (const root of [join(evidence, "results"), join(evidence, "code", "untracked"), join(evidence, "runs"), join(workDir, PENDING_DIR)]) {
+    checkFolderWay({ workDir, root, dir: root, refuse: linkRefusal });
+  }
+}
+
 // Writes `text` to `file` through a renamed temporary file, refusing (whenTaken) if `file` exists by then. Nothing is
 // written through a link: the folder is made and checked inside the work folder first.
 function placeFile(workDir, file, text, taken) {
@@ -446,6 +462,8 @@ const busyError = () => Object.assign(new RecordError("another a4e command has h
 export function discardPending(workDir, id, lock) {
   return withWriteLock(workDir, busyError, () => {
     const file = pendingFile(workDir, id);
+    // Nothing is removed through a link (fix round 4): a linked .pending/ is refused with exit 1.
+    checkFolderWay({ workDir, root: join(workDir, PENDING_DIR), dir: join(workDir, PENDING_DIR), refuse: linkRefusal });
     if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
     rmSync(file);
     return true;
@@ -458,6 +476,9 @@ export function discardPending(workDir, id, lock) {
 export function writePending({ workDir, id, makePending, checks, nextId, whenTaken, safety, lock }) {
   return withWriteLock(workDir, busyError, () => {
     const runId = freeId(workDir, id, { nextId, whenTaken: whenTaken ?? ((taken) => takenError(taken, safety)) });
+    // The folders the sweep below reads, and the pending folder written, are checked first (fix round 4): a link on
+    // the way is refused with exit 1, before anything is removed or written.
+    checkSweptFolders(workDir);
     removeLeftovers(join(workDir, "evidence"), runId, Date.now());
     const text = `${JSON.stringify(makePending(runId), null, 2)}\n`;
     const hits = scanValue(checks, safety, "the pending run", text);
@@ -490,14 +511,15 @@ export function writeRun({
     const recordFile = join(evidence, "runs", `${runId}.yaml`);
     const patchFile = join(evidence, "runs", `${runId}.patch`);
     const untracked = code.untracked ?? [];
-    removeLeftovers(evidence, runId, Date.now());
-    // Nothing is written through a link (lib/contained.mjs): every folder is made, and every file written, only after
-    // the way to it from the work folder is checked; a link on the way is refused with exit 1.
+    // Nothing is written or removed through a link (lib/contained.mjs): every folder is made, and every file written,
+    // only after the way to it from the work folder is checked; a link on the way is refused with exit 1. Each folder
+    // the run writes into or sweeps (the pending folder: the pending run this write finishes is removed) is checked
+    // first, before the sweep (fix round 4), so a link found late leaves nothing half written or removed.
     const resultsRoot = join(evidence, "results");
     const untrackedRoot = join(evidence, "code", "untracked");
     const runsRoot = join(evidence, "runs");
-    // Each folder the run writes into is checked first, so a link found late leaves nothing half written.
-    for (const root of [resultsRoot, untrackedRoot, runsRoot]) checkFolderWay({ workDir, root, dir: root, refuse: linkRefusal });
+    checkSweptFolders(workDir);
+    removeLeftovers(evidence, runId, Date.now());
     makeFolder({ workDir, root: resultsRoot, dir: resultsRoot, refuse: linkRefusal });
     const hex = () => randomBytes(6).toString("hex");
     const stage = join(evidence, "results", `.${runId}.partial-${hex()}`);

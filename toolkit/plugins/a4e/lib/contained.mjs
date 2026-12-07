@@ -75,3 +75,16 @@ export function makeFolder({ workDir, root, dir, refuse, mkdir = mkdirSync }) {
   }
   return first;
 }
+
+// True when `file` (absolute, inside `root`, itself inside `workDir`) is a regular file reached with no link on the
+// way and is not a link itself; false otherwise, a refusal or an error included (Task 61 fix round 4). For a read
+// that must only see what the work folder itself holds, such as a binary twin below evidence/code/: a link there
+// could make any file of the project, unscanned, look like part of the evidence.
+export function isPlainFileIn({ workDir, root, file }) {
+  try {
+    checkFolder(workDir, root, dirname(file), (message) => new Error(message));
+    return lstatSync(file, { throwIfNoEntry: false })?.isFile() === true;
+  } catch {
+    return false;
+  }
+}

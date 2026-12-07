@@ -1842,3 +1842,26 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 3. Copy the Implement skill's `references/clean-run.md`.
 
 **Check:** `npm test --workspaces` passes, including the fix round 3 tests of `test/run-state.test.js` (a clean run with an untracked binary sample and a note elsewhere is rebuildable and counts 2; the same project run outside a clean run is not rebuildable), the clean-run dry run of `test/implement-skill.test.js` (Git Bash on Windows; the sample left untracked), and the `untracked_elsewhere` tests of `content/validator/test/record-schemas.test.js` and `load-evidence.test.js`; `npm run bundle:checks` shows no diff once rebuilt.
+
+## 2026-12-08 - Implement: fix round 4 (twins and sweeps never through a link, fetch contained, case, node options)
+**What and why:** Task 61 fix round 4. The re-review showed that the binary-twin match followed a link: a junction at `evidence/code/sub` pointing to the project's own `sub/` made an unscanned binary its own twin, and it was saved. The same guardrail had four more gaps (the leftover sweep, `a4e fetch`, a clean-run folder typed in another case, and a `node` option with an argument), and three smaller ones.
+- **A twin is a plain file of the work folder:** `twinOf` and the twin read at run and at finish (`untrackedBytes`) accept a twin only through `isPlainFileIn` (`lib/contained.mjs`): no link on the way below the work folder, and not a link itself. Otherwise there is no twin, and the file counts as not text (the code is not rebuildable); at finish the pending run is refused and kept.
+- **The twin's path is taken from the project** (the folder holding `.a4e`), as `work copy-code` stores files, or from a clean run's fresh folder; never from the folder the command runs in, so a run started from a subfolder finds its twins.
+- **No sweep through a link:** `writeRun` and `writePending` check the results, untracked-copies, runs and pending folders before `removeLeftovers` runs, and refuse a link (exit 1). `removeLeftovers` itself skips any folder reached through a link. `run discard` refuses a linked pending folder.
+- **`a4e fetch` is contained:** `.a4e/fetch/` is made with `makeFolder`, the file checked with `checkWritable` and written with `wx`; a link is a fetch failure (exit 1, nothing saved).
+- **A clean-run folder typed in another case** is matched in the case the folder holds it in, so the run's own fresh folder is recognised however the command was typed (before, its files were left out and the record could say `dirty: false`).
+- **`no-direct-run`** matches a `node` option with one argument (`node -r x ...`) and a single-quoted path with backslashes (`node 'D:\My Project\experiments\...'`).
+- **The work manifest's temporary file** is created with `wx`.
+
+**Files:** `toolkit/plugins/a4e/lib/{contained,code-state,run,record,fetch,work}.mjs`, `evals/README.md`, `evals/implement/{frozen-plan,negative-result,crash-repair,three-failures-stop,missing-input-stop,dirty-worktree}/graders/no-direct-run.md`, `test/{run-state,fetch,experiment-plan}.test.js`; `docs/governance.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the capture: a binary file whose same-path file in `evidence/code/` is reached through a link is not a twin, so the code is not rebuildable; a twin is looked up from the project or the fresh folder;
+- the CLI: `run`, `run finish` and `run discard` exit 1 when a folder they sweep or remove from is reached through a link; `fetch` exits 1 when `.a4e/` or `.a4e/fetch/` is a link;
+- the evaluation cases: the `no-direct-run` graders.
+
+**Porting steps:**
+1. Copy `lib/contained.mjs`, then `lib/code-state.mjs`, `lib/run.mjs`, `lib/record.mjs`, `lib/fetch.mjs` and `lib/work.mjs`.
+2. Copy the six `no-direct-run.md` graders, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
+
+**Check:** `npm test --workspaces` passes, including the fix round 4 tests of `test/run-state.test.js` (a twin through a junction, a twin read at finish through a junction, a twin from a subfolder, the sweep and discard through junctions, a link placed after the id is claimed, a clean-run folder typed in another case, which skips where the file system tells cases apart), the junction test of `test/fetch.test.js` and the `no-direct-run` test of `test/experiment-plan.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.

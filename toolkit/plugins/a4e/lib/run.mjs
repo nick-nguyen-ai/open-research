@@ -44,6 +44,7 @@ import { homedir, constants as osConstants, release as osRelease, type as osType
 import { basename, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { defaultExec, loadChecks, loadPluginStandard } from "./config.mjs";
 import { bytesHash, caseCollision, codeOf, codeRecord, repositoryName } from "./code-state.mjs";
+import { isPlainFileIn } from "./contained.mjs";
 import { guardedGit } from "./git.mjs";
 import { HOME_KIND, holdsHome, homeLines, realOrSelf, valueHoldsHome, withoutHome } from "./home.mjs";
 import {
@@ -64,8 +65,10 @@ export const PENDING_SCHEMA = "a4e/pending-run@1";
 function untrackedBytes(workDir, copies, safety) {
   return copies.map((c) => {
     if (typeof c.text === "string") return { path: c.path, text: c.text };
-    const twin = join(workDir, "evidence", "code", ...c.twin.split("/"));
-    const bytes = lstatSync(twin, { throwIfNoEntry: false })?.isFile() ? readFileSync(twin) : null;
+    const code = join(workDir, "evidence", "code");
+    const twin = join(code, ...c.twin.split("/"));
+    // Read only as a plain file of the work folder, with no link on the way (fix round 4).
+    const bytes = isPlainFileIn({ workDir, root: code, file: twin }) ? readFileSync(twin) : null;
     if (bytes === null || bytesHash(bytes) !== c.sha256) {
       throw Object.assign(new RecordError(`evidence/code/${shown(c.twin, safety)}, which the untracked ${shown(c.path, safety)} matched byte for byte, `
         + "changed after the run's code was read, so its copy cannot be saved; run the command again"), { refusal: true });

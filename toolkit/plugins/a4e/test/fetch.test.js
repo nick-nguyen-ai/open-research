@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,6 +105,30 @@ test("the arXiv metadata feed is saved as .xml; the same bytes fetched twice kee
     assert.deepEqual(readdirSync(join(work, ".a4e", "fetch")), [`${createHash("sha256").update(ATOM).digest("hex")}.xml`]);
   } finally {
     rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("fetch writes nothing through a link: a junction at .a4e/fetch/ or at .a4e/ exits 1, names the path from --work-dir, and the folder it points to stays empty (Task 61 fix round 4)", async () => {
+  for (const linked of [".a4e/fetch", ".a4e"]) {
+    const { fetch } = fakeFetch(() => ok(ATOM, "application/atom+xml; charset=utf-8"));
+    const work = mkdtempSync(join(tmpdir(), "a4e-fetch-"));
+    const away = realpathSync(mkdtempSync(join(tmpdir(), "a4e-outside-")));
+    try {
+      mkdirSync(join(work, ".a4e"), { recursive: true });
+      if (linked === ".a4e") rmSync(join(work, ".a4e"), { recursive: true, force: true });
+      symlinkSync(away, join(work, ...linked.split("/")), "junction");
+      const stdout = sink();
+      const stderr = sink();
+      const code = await run(["fetch", "https://export.arxiv.org/api/query?id_list=2501.01234", "--work-dir", work], { stdout, stderr, fetch, sleep: fakeSleep() });
+      assert.equal(code, 1, `${linked}: ${stderr.text}`);
+      assert.equal(stderr.text, `a4e: fetch failed: ${linked} is a link (or a junction), so nothing is written through it; remove the link, then try again; nothing was saved
+`);
+      assert.deepEqual(readdirSync(away), [], `${linked}: nothing was written where the link points`);
+    } finally {
+      rmSync(join(work, ...linked.split("/")), { recursive: true, force: true });
+      rmSync(work, { recursive: true, force: true });
+      rmSync(away, { recursive: true, force: true });
+    }
   }
 });
 

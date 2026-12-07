@@ -27,9 +27,10 @@
 // When the code cannot be rebuilt (`unrebuildable`, the reasons joined), nothing of the code is saved: no patch and
 // no untracked file, listed or copied (D2).
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isTextContent } from "./bytes.mjs";
+import { isPlainFileIn } from "./contained.mjs";
 import { isOwnershipRefusal } from "./git.mjs";
 import { homeLines, realOrSelf } from "./home.mjs";
 import { checkName, readCapped, scanValue } from "./record.mjs";
@@ -67,16 +68,20 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const bytesHash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 // The path below the work folder's evidence/code/ that holds `bytes` (the untracked file `abs`) byte for byte, or
-// null. Tried at the file's path from the folder the command runs in and, for a clean run's fresh folder, at that
-// path less its leading evidence/code/ (where the fresh folder keeps its copy of the work folder's code).
-function twinOf(abs, bytes, plan) {
-  const rel = inside(realOrSelf(plan.cwd), abs);
+// null. Tried at the file's path from `base` and at that path less a leading evidence/code/. `base` is the project
+// (the folder holding .a4e), from which work copy-code stores a file under evidence/code/, or a clean run's fresh
+// folder, which keeps its copy of the work folder's code under its own evidence/code/ (Task 61 fix round 4, Minor 1:
+// never the folder the command runs in, which may be a subfolder). A twin must be a plain file reached with no link
+// below the work folder (fix round 4): a link there could make any file of the project, unscanned, its own twin.
+function twinOf(abs, bytes, plan, base) {
+  const rel = inside(base, abs);
   if (rel === null || rel === "") return null;
   const below = "evidence/code/";
+  const code = join(plan.workDir, "evidence", "code");
   for (const candidate of rel.startsWith(below) ? [rel, rel.slice(below.length)] : [rel]) {
-    const twin = join(plan.workDir, "evidence", "code", ...candidate.split("/"));
-    const info = lstatSync(twin, { throwIfNoEntry: false });
-    if (!info?.isFile() || info.size !== bytes.length) continue;
+    const twin = join(code, ...candidate.split("/"));
+    if (!isPlainFileIn({ workDir: plan.workDir, root: code, file: twin })) continue;
+    if (lstatSync(twin).size !== bytes.length) continue;
     if (readFileSync(twin).equals(bytes)) return candidate;
   }
   return null;
@@ -134,6 +139,31 @@ function patchOf(diff, context) {
   if (BINARY_PATCH.test(text)) return { reason: `${not}: they change a binary file, which a text patch cannot hold` };
   const problem = textProblem(text, context);
   return problem ? { reason: `${not}: ${problem} of the patch` } : { text };
+}
+
+// `rel` ("/"-separated, below `base`) with each part in the case the folder holds it in, as git names the files: on a
+// file system that ignores case, a folder typed in another case is the same folder, and the path the command runs in
+// keeps the case it was typed in (fix round 4). A part found as typed, or not found, or found more than once in
+// other cases, is kept as it is.
+function onDiskCase(base, rel) {
+  if (!rel) return rel;
+  let at = base;
+  const parts = [];
+  for (const part of rel.split("/")) {
+    let name = part;
+    try {
+      const names = readdirSync(at);
+      if (!names.includes(part)) {
+        const alike = names.filter((n) => n.toLowerCase() === part.toLowerCase());
+        if (alike.length === 1) name = alike[0];
+      }
+    } catch {
+      // unreadable: kept as typed
+    }
+    parts.push(name);
+    at = join(at, name);
+  }
+  return parts.join("/");
 }
 
 // The fresh folder of a clean run that the command runs in, "/"-separated from the repository's top: the folder two
@@ -201,7 +231,8 @@ const neverInPatch = (path) => {
 // and `reason` says why.
 function untrackedOf(paths, realTop, skipped, plan, context) {
   const { checks, safety } = context;
-  const cwdFromTop = inside(realTop, realOrSelf(plan.cwd));
+  const typed = inside(realTop, realOrSelf(plan.cwd));
+  const cwdFromTop = typed === null ? null : onDiskCase(realTop, typed);
   const ownRun = cwdFromTop === null ? null : ownCleanRun(cwdFromTop);
   const fresh = freshFolderOf(ownRun);
   const kept = [];
@@ -251,7 +282,7 @@ function untrackedOf(paths, realTop, skipped, plan, context) {
       continue;
     }
     // Not text: saved only as the twin of a file the work folder's evidence/code/ already holds.
-    const twin = twinOf(c.abs, bytes, plan);
+    const twin = twinOf(c.abs, bytes, plan, fresh === null ? realOrSelf(plan.root) : join(realTop, ...fresh.split("/")));
     if (twin === null) nonText++;
     else Object.assign(c, { twin, sha256: bytesHash(bytes) });
   }
