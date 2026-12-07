@@ -71,7 +71,7 @@ The first release is a pilot with modest calibration evidence, and says so [call
 | Where reviewers run | In CI; locally; switchable | Locally | No budget or credentials for CI model calls (ADR 0002). |
 | Type classification | CI checks the declared type; Write advises and CI trusts the declaration | Write advises | The owner does not want CI doing judgement work. Star values (section 9) remove the incentive to under-declare. |
 | Surveys | A scaled Note; a kind of Paper | A kind of Paper | A systematic survey's synthesis is its contribution; it deserves 3 reviewers and 6 stars. Note stays simple. |
-| First Papers | Founding exception; recruit a second editor first | Recruit a second editor | Keeps the independent-run rule intact from the first Paper. The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch. (m09) |
+| First Papers | Founding exception; recruit a second editor first | The AI stand-in, labelled as such, is the second editor for the first Papers (owner decision 22); a person is recruited before general launch | Keeps the independent-run rule intact from the first Paper. The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch (m09). |
 | Build order [decided, O1] | All infrastructure first, then skills; one type at a time, each proved on a real contribution | One type at a time | The main product risk is whether the skills save an author time. A thin Note slice tests that first (section 14). |
 | A ruling after a scorecard | Rewrite the scorecard; keep it immutable and derive an effective decision | Immutable, plus effective decision | A later ruling must not invalidate a legitimate scorecard (B03). |
 | Where the standard lives [call, D1] | Read from the platform repository's main branch; ship inside the plugin | Inside the plugin | The plugin works with no platform clone on the review path, and the plugin's version is the standard's version. |
@@ -315,7 +315,7 @@ scorecard: reviews/round-03.json      # the scorecard file the ruling applies to
 fingerprint: v1:<hex>                 # must equal that scorecard's fingerprint
 role: author                          # author | independent; must equal that scorecard's
 round: 3                              # must equal that scorecard's
-item: T4                              # a check id or a dimension name; type or authors for an update ruling
+item: T4                              # a reviewer check id or a dimension name; type or authors for an update ruling
 trigger: appeal                       # appeal | reviewer-split | discrepancy | update
 decision: pass                        # pass | fail
 reason: "..."                         # 30 to 2000 characters
@@ -429,7 +429,7 @@ Agreement between reviewers on the same model and prompt is not proof of correct
 
 - **Paper:** an editor who is not an author of it checks out the pull request, runs the Review skill with `role: independent`, and commits `reviews/independent/round-NN.json` to the pull request branch. If the independent run fails, that scorecard stays in the record, the author fixes the contribution, and both a new author round and a new independent round are needed.
 - **Split on a 2-reviewer check:** an editor adds a ruling for that check. The effective decision is `pass` only when every split item has an active ruling of `pass`.
-- **Appeal:** an author who believes a failed check is wrong requests an appeal on the pull request. An editor's ruling of `pass` on that check or dimension minimum makes it pass in the effective decision. The scorecard itself is unchanged (B03).
+- **Appeal:** an author who believes a failed check is wrong requests an appeal on the pull request. An editor's ruling of `pass` on that check or dimension minimum makes it pass in the effective decision; a ruling binds only to a reviewer check or a dimension, so a script check that seems wrong is raised with the owner. The scorecard itself is unchanged (B03).
 - **Bound rulings (M12):** a ruling names the scorecard file and fingerprint it applies to. A ruling on an older fingerprint has no effect on the current content.
 - **Anyone can re-run** a published contribution's review. A disagreement on a must-pass check is filed as a discrepancy record (5.6) and goes to an editor; a confirmed one earns the finder 1 star.
 - **How CI knows who an editor is [call]:** `content/governance/editors.yaml` on main lists editors with membership dates. CI checks that the handle in a ruling or independent scorecard is on that list with a membership covering the record's date, and is not one of the contribution's authors. A pull request that adds or changes a ruling, an independent scorecard or the editors file is never merged automatically; an editor merges it (6.6).
@@ -909,7 +909,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 
 ### 9.7 Rulings, appeals and their time limits
 
-- An appeal is a request on the pull request, using the appeal template, naming the failed check and the reason [here: pull request template, Stage 3; process before that, using the pilot note's route].
+- An appeal is a request on the pull request, using the appeal template, naming the failed reviewer check or dimension and the reason; a script check that seems wrong is raised with the owner [process; before Stage 3, using the pilot note's route].
 - An author may appeal a failed check of an open pull request at any time, and a failed check of a published contribution within 30 days of the ruling or scorecard that caused it [call] [process].
 - A ruling is due within 5 working days. An overdue case escalates to the owner and never passes by default [process; reminders and escalation tracking: deployment].
 - Every ruling is public and gives a reason of 30 to 2000 characters, names its editor and date, and is bound to one scorecard and item, or is a contribution-level misconduct ruling [here: ruling schema and records checks, Stage 3].
@@ -1106,7 +1106,7 @@ Each stage builds one type's machinery and proves it on a real contribution abou
 
 ## 17. Known risks
 
-- **Launch depends on recruiting a second founding editor, a person.** The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch.
+- **General launch depends on recruiting a second founding editor, a person.** The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader.
 - **The survey's counts may not reconcile.** The literature review fixed its inclusion criteria and pinned its sources before reading (`research_notes/.../00_protocol.md`) and logged its searches, but its discovery counts do not reconcile today. They must be reconciled from the search logs, or a new documented search run; the survey is not submitted with a failing count check (B13).
 - **Reviewer checks are uncalibrated at launch.** The smoke set gives a first measurement; real calibration needs real contributions. The first release is labelled a pilot.
 - **The claim-marker discipline adds friction** for authors who do not use Write, and C-S4 will flag some honest numbers. Contribute's pre-flight must explain each failure and how to resolve it.

@@ -1,6 +1,6 @@
 # Appeal
 
-Use this template to appeal a reviewer check or a dimension that you believe failed wrongly. Fill it in and post it as a comment on your contribution's pull request. For a published contribution, use the pull request that published it. To open a new pull request with it instead, add `?quick_pull=1&template=appeal.md` to the compare URL.
+Use this template to appeal a reviewer check or a dimension that you believe failed wrongly. Fill it in and post it as a comment on your contribution's pull request. For a published contribution, use the pull request that published it.
 
 ## The appeal
 
@@ -13,7 +13,7 @@ reason: >-
 ```
 
 - Appeal a check from the scorecard's combined checks, or a dimension, from the latest round.
-- A ruling can bind only to a reviewer check or a dimension in a scorecard. If you believe a script check is wrong, comment on the pull request and tag the owner.
+- A ruling binds only to a reviewer check or a dimension (`docs/governance.md`, "Rulings, appeals and their time limits"). If you believe a script check is wrong, comment on the pull request and tag the owner.
 - A safety scan finding cannot be appealed. Remove what it found instead.
 - For a published contribution, appeal within 30 days of the ruling or scorecard that caused the failure. The owner has not decided this limit yet.
 

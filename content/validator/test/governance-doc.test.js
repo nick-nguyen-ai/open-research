@@ -217,7 +217,7 @@ const COMPONENTS = [
   "the automatic-merge path list in CI", "every skill",
   "the Review skill", "the Write skill", "the Implement skill", "the Review skill's re-run",
   "the Contribute skill's revise operation", "the Tutorial's script checks", "the Technical report's script checks",
-  "the Paper's script checks", "records checks", "the ruling schema", "the appeal pull request template",
+  "the Paper's script checks", "records checks", "the ruling schema",
   "the updates check", "calibration mode", "star derivation", "status derivation", "the site", "the site build",
   "the site acceptance check"
 ];
@@ -384,10 +384,12 @@ test("only the appeal and ruling templates exist, under docs/PULL_REQUEST_TEMPLA
   assert.deepEqual(readdirSync(join(ROOT, TEMPLATES)).sort(), ["appeal.md", "ruling.md"]);
 });
 
-test("each template says how to use it, lists the checks the editor makes, and gives the 5-working-day limit", () => {
-  for (const [rel, name] of [[APPEAL, "appeal.md"], [RULING, "ruling.md"]]) {
+test("each template lists the checks the editor makes and gives the 5-working-day limit; only the ruling template is opened by query parameter", () => {
+  // An appeal is a comment with no file change, so no pull request can be opened for it.
+  assert.ok(readRepo(RULING).includes("template=ruling.md"), `${RULING} names the template query parameter`);
+  assert.ok(!readRepo(APPEAL).includes("template=appeal.md"), `${APPEAL} offers no pull request route: an appeal has no diff`);
+  for (const rel of [APPEAL, RULING]) {
     const text = readRepo(rel);
-    assert.ok(text.includes(`template=${name}`), `${rel} names the template query parameter`);
     assert.ok(listItems(text, "Checks the editor makes").length >= 3, `${rel}: the editor's checks are a list`);
     assert.ok(text.includes("5 working days"), `${rel}: 5 working days`);
     assert.match(text, /overdue/i, `${rel}: what happens to an overdue case`);
@@ -417,7 +419,12 @@ test("the ruling template has a YAML block for each form, each with every field 
     assert.deepEqual(Object.keys(b.editor ?? {}).sort(), [...editor.required].sort(), "editor is { handle, name, kind }");
     assert.ok(editor.properties.kind.enum.includes(b.editor.kind), `editor.kind ${b.editor.kind}`);
   }
-  for (const b of boundBlocks) for (const key of bound) assert.ok(Object.hasOwn(b, key), `the bound form names ${key}`);
+  for (const b of boundBlocks) {
+    for (const key of bound) assert.ok(Object.hasOwn(b, key), `the bound form names ${key}`);
+    for (const key of ["trigger", "role", "decision"]) {
+      assert.ok(schema.properties[key].enum.includes(b[key]), `the bound form's ${key} "${b[key]}" is in the schema's enum`);
+    }
+  }
   const m = misconductBlocks[0];
   for (const key of misconduct) assert.ok(Object.hasOwn(m, key), `the misconduct form names ${key}`);
   for (const key of forbidden) assert.ok(!Object.hasOwn(m, key), `the misconduct form names no ${key}`);
@@ -434,7 +441,9 @@ test("the ruling template states the rules an editor must meet (decisions 22 and
     `${schema.properties.reason.minLength} to ${schema.properties.reason.maxLength} characters`,
     "`person`", "`ai-stand-in`", STAND_IN_PR,
     "trigger: reviewer-split", "trigger: update", "item: type", "item: authors",
-    "content/governance/editors.yaml", "content/records/rulings/", "supersedes", "never merges automatically"
+    "content/governance/editors.yaml", "content/records/rulings/", "supersedes", "never merges automatically",
+    // A misconduct ruling's binding is the contribution itself (rulings.js), so a second one must supersede the first.
+    "If an active misconduct ruling exists for the contribution"
   ]) {
     assert.ok(text.includes(phrase), `${RULING}: ${phrase}`);
   }
@@ -456,7 +465,9 @@ test("the checklist covers cases, editors, sanctions and hand merges, and defers
   const text = readRepo(CHECKLIST);
   for (const phrase of [
     "from Stage 5 (owner decision 25)", "5 working days", APPEAL, RULING, "`trigger: reviewer-split`", "`trigger: update`",
-    "`since`", "`kind`", "`until`", "never delete", "remove-stars", "content/records/rulings/", "content/governance/"
+    "`since`", "`kind`", "`until`", "never delete", "remove-stars", "content/records/rulings/", "content/governance/",
+    // Standing aside after verifying or filing a discrepancy is a [call] in governance, and both records start in Stage 5.
+    "is the owner's open call"
   ]) {
     assert.ok(text.includes(phrase), `${CHECKLIST}: ${phrase}`);
   }
@@ -487,6 +498,7 @@ test("decision 27: the pilot's editors are described in its words, and 'two edit
     for (const sentence of DECISION_27) assert.ok(text.includes(sentence), `${rel}: ${sentence}`);
     assert.doesNotMatch(text, /runs with two\b/i, rel);
   }
+  assert.doesNotMatch(readRepo("docs/internal-integration.md"), /runs with two\b/i, "docs/internal-integration.md");
   for (const rel of [GOVERNANCE, PILOT]) assert.doesNotMatch(readRepo(rel), /two editors|two-editor/i, rel);
 });
 
@@ -499,4 +511,20 @@ test("the governance document and the pilot note point to the templates, and the
   for (const rel of [APPEAL, RULING, CHECKLIST]) assert.ok(governance().includes(rel), `${GOVERNANCE} names ${rel}`);
   assert.ok(pilot().includes(APPEAL), `${PILOT} names ${APPEAL}`);
   assert.match(pilot(), /split[^.]*editor's ruling/i);
+  assert.ok(pilot().includes("`docs/governance.md` in the platform repository"), `${PILOT} says where docs/governance.md is`);
+});
+
+// A ruling's item must be in the scorecard's combined checks or be a dimension (records.js), and combine.js leaves
+// script checks out of combined checks, so no ruling can bind to a script check.
+test("governance says what a ruling binds to, routes a script check to the owner, and labels the appeal rule [process]", () => {
+  const items = ruleItems(governance());
+  const binds = items.filter((u) => /ruling's item is a reviewer check or dimension/.test(u.text));
+  assert.equal(binds.length, 1, "one rule on what a ruling binds to");
+  assert.deepEqual(hereLabel(binds[0]).names, ["records checks"]);
+  assert.ok(items.some((u) => /script check that seems wrong/.test(u.text) && u.text.endsWith("[process].")), "a [process] route for a script check");
+  // A Markdown template enforces nothing, so the appeal rule is a process rule, here and in spec 9.7.
+  const appeal = items.find((u) => u.text.startsWith("An appeal uses the appeal template"));
+  assert.ok(appeal && appeal.text.endsWith("[process]."), "the appeal rule is [process]");
+  assert.ok(!/\[here: pull request template/.test(spec), "spec 9.7 no longer labels the appeal rule with the template");
+  assert.ok(readRepo(APPEAL).includes('"Rulings, appeals and their time limits"'), `${APPEAL} points to the governance rule`);
 });

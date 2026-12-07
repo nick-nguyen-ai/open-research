@@ -121,9 +121,9 @@ When `platform_repo` in the plugin's `deployment.json` is `null`, `a4e submit` r
 **Left simple on purpose.** Deadlines (rulings in 5 working days) are tracked by people. Escalation to the owner is a comment on the pull request.
 
 **What to build or adapt.**
-1. Ruling deadlines: a scheduled job that lists open appeal, split and discrepancy pull requests older than 5 working days and notifies the owner. An overdue case never passes by default.
+1. Ruling deadlines: a scheduled job that lists open appeal comments and split pull requests older than 5 working days and notifies the owner. Discrepancies join the list from Stage 5 (owner decision 25). An overdue case never passes by default.
 2. Suspension of a person's publishing after a second confirmed misconduct case: a check in CI that refuses new contributions from a suspended handle for the stated period, reading a list in `content/governance/`.
-3. Fill `content/governance/editors.yaml` with your founding editors (3 to 5 before general launch; the pilot runs with two), each with `kind: person` or `kind: ai-stand-in` (no default; owner decision 26). Never delete an entry; set `until`, the last day of the membership.
+3. Fill `content/governance/editors.yaml` with your founding editors, 3 to 5 before general launch, each with `kind: person` or `kind: ai-stand-in` (no default; owner decision 26). In this repository, the pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch. Never delete an entry; set `until`, the last day of the membership.
 
 **Check it works.** Every **[deployment]** rule in `docs/governance.md` has an owner, a mechanism, and a test pull request that shows it working.
 

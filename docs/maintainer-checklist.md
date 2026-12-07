@@ -1,6 +1,6 @@
 # Maintainer checklist
 
-Editors and the owner follow these steps. The rules behind them are in `docs/governance.md`.
+Editors and the owner follow these steps; the rules are in `docs/governance.md`.
 
 ## Releasing a standard version
 
@@ -21,7 +21,7 @@ Rule on each case with `docs/PULL_REQUEST_TEMPLATE/ruling.md`, in its own pull r
 - **Split.** Two reviewers of a Technical report disagree on a must-pass check. Rule with `trigger: reviewer-split` on that check.
 - **Update approval.** A pull request changes the type or the author list. Rule with `trigger: update`, bound to the new version's latest scorecard.
 - **Discrepancies and verifications** are handled from Stage 5 (owner decision 25). Until then, a reader who disagrees comments on the pull request and tags the owner.
-- Never rule on a contribution you author, in the pull request or on main. Stand aside if you verified it or filed a discrepancy on it.
+- Never rule on a contribution you author, in the pull request or on main. From Stage 5, standing aside after verifying it or filing a discrepancy is the owner's open call.
 - A ruling pull request made by the AI stand-in says "produced by the AI stand-in (decision 22), pushed by the owner".
 
 ## Overdue cases

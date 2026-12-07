@@ -54,6 +54,8 @@ sanction: remove-stars
 
 A misconduct ruling names no scorecard, fingerprint, role or round. It never changes a scorecard's effective decision.
 
+If an active misconduct ruling exists for the contribution, add `supersedes: <contribution>--<seq>` naming it.
+
 ## Checks the editor makes
 
 - You are not an author of the contribution, and you are an editor on the ruling's date.

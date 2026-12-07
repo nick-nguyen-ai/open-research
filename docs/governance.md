@@ -204,7 +204,8 @@ Until Stage 3, there were no ruling records: the effective decision was the orig
 
 ## Rulings, appeals and their time limits
 
-- An appeal uses the appeal template on the pull request, and names the failed check and the reason [here: the appeal pull request template, Stage 3].
+- An appeal uses the appeal template on the pull request, and names the failed check and the reason [process].
+- A bound ruling's item is a reviewer check or dimension of its scorecard, or `type` or `authors` for an update [here: records checks, Stage 3].
 - An author may appeal a failed check of an open pull request at any time [process].
 - An author may appeal a failed check of a published contribution within 30 days of the ruling or scorecard that caused it [call] [process].
 - A ruling is due within 5 working days [process].
@@ -220,7 +221,7 @@ Until Stage 3, there were no ruling records: the effective decision was the orig
 - A split between two reviewers on a must-pass check needs a ruling before the contribution can pass [here: CI, Stage 3].
 - An editor makes a ruling with the ruling template, in a pull request that adds one ruling file [process].
 - A pull request that adds a ruling never merges automatically, and an editor merges it by hand [here: the automatic-merge path list in CI, Stage 1].
-- In Stages 1 and 2, an author who believes a check failed wrongly comments on the pull request and tags the owner [process].
+- In Stages 1 and 2, an author who believes a check failed wrongly comments on the pull request and tags the owner. From Stage 3, this is the route for a script check that seems wrong, since no ruling can bind to it [process].
 - In Stages 1 and 2, the owner decides the appeal and records the decision, with its reason, in the pull request [process].
 
 Until Stage 3, rulings were comments on the pull request. From Stage 3, an author appeals with `docs/PULL_REQUEST_TEMPLATE/appeal.md`. The editor answers with a ruling made with `docs/PULL_REQUEST_TEMPLATE/ruling.md`. Editors follow `docs/maintainer-checklist.md`.
