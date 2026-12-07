@@ -2,11 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mkdtempSync, cpSync, rmSync } from "node:fs";
+import { mkdtempSync, cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runValidation, RULES } from "../src/runner.js";
 import { loadContent } from "../src/load.js";
+import * as filesRule from "../src/rules/files.js";
+import * as safetyRule from "../src/rules/safety.js";
+import * as recordsRule from "../src/rules/records.js";
+import * as schemaRule from "../src/rules/schema.js";
+import * as scorecardRule from "../src/rules/scorecard.js";
+import * as scorecardImmutableRule from "../src/rules/scorecard-immutable.js";
 import { STANDARD_DIR } from "./standard-dir.js";
 
 const validRoot = fileURLToPath(new URL("./fixtures/valid-root/", import.meta.url));
@@ -52,9 +58,32 @@ test("every registered rule exports CHECKS as an array and check as a function",
   }
 });
 
+test("every module in RULES exports KIND as invariant or publication", () => {
+  for (const rule of RULES) assert.ok(rule.KIND === "invariant" || rule.KIND === "publication", `${rule.check.name}: KIND ${rule.KIND}`);
+});
+
+test("files, safety, records and scorecard immutability are the invariant rules; everything else is a publication rule", () => {
+  const invariant = [filesRule, safetyRule, recordsRule, scorecardImmutableRule];
+  for (const rule of invariant) assert.ok(RULES.includes(rule));
+  assert.deepEqual(RULES.filter((r) => r.KIND === "invariant"), RULES.filter((r) => invariant.includes(r)));
+  assert.equal(scorecardRule.KIND, "publication");
+  assert.equal(schemaRule.KIND, "publication");
+});
+
+test("a rule without a valid KIND is refused, never run in the wrong scope", () => {
+  for (const KIND of [undefined, "other"]) {
+    RULES.push({ KIND, CHECKS: [], check: () => [] });
+    try {
+      assert.throws(() => runValidation(validRoot, { standardDir }), /KIND/);
+    } finally {
+      RULES.pop();
+    }
+  }
+});
+
 test("rules receive ctx with the documented defaults", () => {
   const seen = [];
-  const probe = { CHECKS: [], check: (content, ctx) => (seen.push(ctx), []) };
+  const probe = { KIND: "publication", CHECKS: [], check: (content, ctx) => (seen.push(ctx), []) };
   RULES.push(probe);
   try {
     runValidation(validRoot, { today: "2026-01-02", standardDir });
@@ -77,7 +106,7 @@ test("rules receive ctx with the documented defaults", () => {
 
 test("scope, changedPaths and notices are passed through; the notices array is the caller's", () => {
   const seen = [];
-  const probe = { CHECKS: [], check: (content, ctx) => (ctx.notices.push("hello"), seen.push(ctx), []) };
+  const probe = { KIND: "publication", CHECKS: [], check: (content, ctx) => (ctx.notices.push("hello"), seen.push(ctx), []) };
   RULES.push(probe);
   const notices = [];
   const scope = { changed: new Set(["a"]), records: new Set() };
@@ -93,7 +122,7 @@ test("scope, changedPaths and notices are passed through; the notices array is t
 
 test("baseRoot loads ctx.baseContent", () => {
   const seen = [];
-  const probe = { CHECKS: [], check: (content, ctx) => (seen.push(ctx.baseContent), []) };
+  const probe = { KIND: "publication", CHECKS: [], check: (content, ctx) => (seen.push(ctx.baseContent), []) };
   RULES.push(probe);
   try {
     runValidation(validRoot, { baseRoot: validRoot, standardDir });
@@ -113,7 +142,7 @@ test("contributionDir validates just that folder, wherever it is", () => {
     assert.deepEqual(runValidation(brokenRoot, { contributionDir: folder, standardDir }), []);
     // Rules see the folder, so a check that runs only on what is being changed (U9) knows this is one.
     const seen = [];
-    RULES.push({ CHECKS: [], check: (content, ctx) => (seen.push(ctx.contributionDir), []) });
+    RULES.push({ KIND: "publication", CHECKS: [], check: (content, ctx) => (seen.push(ctx.contributionDir), []) });
     try {
       runValidation(null, { contributionDir: folder, standardDir });
     } finally {
@@ -131,4 +160,90 @@ test("runValidation with neither a root nor a contribution folder throws", () =>
 
 test("runValidation refuses a scope without a changed Set rather than skipping scorecard verification", () => {
   assert.throws(() => runValidation(validRoot, { scope: { ids: ["a"] }, standardDir }), /ctx.scope/);
+});
+
+// ---- Task 51: invariant and publication rules (N31) ----
+
+// A content root with two Notes: prompt-cache-evals, and other-note, a copy that names prompt-cache-evals in related.internal.
+function twoNotes() {
+  const root = mkdtempSync(join(tmpdir(), "a4e-runner-scope-"));
+  cpSync(validRoot, root, { recursive: true });
+  const other = join(root, "contributions", "other-note");
+  cpSync(join(root, "contributions", "prompt-cache-evals"), other, { recursive: true });
+  const index = join(other, "index.md");
+  writeFileSync(index, readFileSync(index, "utf8").replace("id: prompt-cache-evals", "id: other-note").replace("benchmarks: [internal-eval-suite]", "benchmarks: [internal-eval-suite]\nrelated:\n  internal: [prompt-cache-evals]"));
+  return root;
+}
+
+// Records the contributions each kind of rule is given.
+function seen(root, opts) {
+  const ids = { invariant: [], publication: [] };
+  const probe = (KIND) => ({ KIND, CHECKS: [], check: (content) => (ids[KIND].push(content.contributions.map((c) => c.dirName).sort()), []) });
+  RULES.push(probe("invariant"), probe("publication"));
+  try {
+    return { findings: runValidation(root, { standardDir, ...opts }), ids: { invariant: ids.invariant[0], publication: ids.publication[0] } };
+  } finally {
+    RULES.splice(-2, 2);
+  }
+}
+
+test("with a scope, publication rules see only the changed contributions and invariant rules see every one", () => {
+  const root = twoNotes();
+  try {
+    const { findings, ids } = seen(root, { scope: { changed: new Set(["other-note"]), records: new Set(["prompt-cache-evals"]) } });
+    // other-note is changed and has no scorecard; prompt-cache-evals is reached by a record and has none to read.
+    assert.deepEqual(findings.map((f) => [f.rule, f.message]), [["scorecard", "the contribution \"other-note\" has no author scorecard in reviews/"]]);
+    assert.deepEqual(ids.publication, ["other-note"]);
+    assert.deepEqual(ids.invariant, ["other-note", "prompt-cache-evals"]);
+    assert.deepEqual(seen(root, { scope: { changed: new Set(), records: new Set() } }).ids.publication, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("with scope null, publication rules see every contribution, as a whole-tree check (ruling S3-1)", () => {
+  const root = twoNotes();
+  try {
+    const { findings, ids } = seen(root, {});
+    assert.deepEqual(findings, []);
+    assert.deepEqual(ids.publication, ["other-note", "prompt-cache-evals"]);
+    assert.deepEqual(ids.invariant, ["other-note", "prompt-cache-evals"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a changed contribution naming an unchanged one in related.internal gives no cross-reference finding", () => {
+  const root = twoNotes();
+  try {
+    const notScorecard = (findings) => findings.filter((f) => f.rule !== "scorecard");
+    assert.deepEqual(notScorecard(runValidation(root, { standardDir, scope: { changed: new Set(["other-note"]), records: new Set() } })), []);
+    const index = join(root, "contributions", "other-note", "index.md");
+    writeFileSync(index, readFileSync(index, "utf8").replace("internal: [prompt-cache-evals]", "internal: [no-such-note]"));
+    const findings = notScorecard(runValidation(root, { standardDir, scope: { changed: new Set(["other-note"]), records: new Set() } }));
+    assert.deepEqual(findings.map((f) => f.rule), ["crossref"]);
+    assert.match(findings[0].message, /no-such-note/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("runValidation with contributionDir and no scope gives no scorecard finding on a draft without reviews/ (ruling S3-2)", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "a4e-runner-draft-"));
+  try {
+    const folder = join(tmp, "prompt-cache-evals");
+    cpSync(join(validRoot, "contributions", "prompt-cache-evals"), folder, { recursive: true });
+    const findings = runValidation(null, { contributionDir: folder, standardDir });
+    assert.deepEqual(findings, []);
+    // The same folder with a scope that names it is a changed contribution with no author scorecard.
+    const scoped = runValidation(null, { contributionDir: folder, standardDir, scope: { changed: new Set(["prompt-cache-evals"]), records: new Set() } });
+    assert.deepEqual(scoped.map((f) => f.rule), ["scorecard"]);
+    assert.match(scoped[0].message, /no author scorecard/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("runValidation refuses a scope whose records is not a Set", () => {
+  assert.throws(() => runValidation(validRoot, { scope: { changed: new Set(), records: ["a"] }, standardDir }), /ctx.scope/);
 });

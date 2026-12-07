@@ -12,6 +12,7 @@ import { lineOffset } from "../claims.js";
 // record, U11.s alt text that names code, a terminal or a console, and U12 the one clean recorded run
 // (N14). Paths in output blocks and run records are relative to evidence/, as in the claim registry.
 export const CHECKS = ["U3", "U4", "U9", "U11.s", "U12"];
+export const KIND = "publication";
 
 const TUTORIAL_RULE = "typechecks-tutorial";
 const toLines = (text) => String(text).split(/\r\n|\r|\n/);
@@ -513,10 +514,11 @@ function sixMonthsBefore(today) {
   return new Date(Date.UTC(y, m, Math.min(today.getUTCDate(), last)));
 }
 
-function inScope(c, ctx) {
-  if (ctx.contributionDir) return true;
-  return ctx.scope?.changed instanceof Set && ctx.scope.changed.has(c.dirName);
-}
+// U9 depends on today's date, so it runs only on what is being changed: the --contribution folder, or, with a scope,
+// the contributions the runner gives a publication rule (those in scope.changed). On a whole content root with no
+// scope (a push to main, npm run validate) it does not run: a published Tutorial would otherwise start failing six
+// months after its clean run. The runner does the scope filtering; this gate keeps only the date logic's need.
+const datedChecksRun = (ctx) => Boolean(ctx.contributionDir) || ctx.scope != null;
 
 function checkTestedOn(c, ctx, findings, offset) {
   const parts = sectionParts(c.body ?? "", "Tested on");
@@ -666,7 +668,7 @@ export function check(content, ctx) {
     const offset = lineOffset(c);
     checkInstalls(c, findings, offset);
     const shown = checkSteps(c, findings, offset);
-    if (inScope(c, ctx)) checkTestedOn(c, ctx, findings, offset);
+    if (datedChecksRun(ctx)) checkTestedOn(c, ctx, findings, offset);
     checkAltText(c, findings, offset);
     checkCleanRun(c, shown, findings);
   }

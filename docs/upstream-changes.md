@@ -1376,3 +1376,55 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 3. When you call `effective`, pass `{ blocksOnDimensions }` from the scorecard's type (true for the Technical report and the Paper), never from the current type file's `dimension_minimums`, and pass only the active bound rulings for that scorecard and fingerprint.
 
 **Check:** `npm test` passes, including "2 reviewers disagreeing on a must-pass check: failed does not list it and the decision is needs-editor", "a Technical report with Soundness 2 and 3 takes 2 and fails", "a fail ruling on a passed dimension makes the effective decision fail (N58)", "a later editor accepts every failed item: original unchanged, effective pass", "a scorecard made under old minimums keeps its original dimension values whatever the current type file says", "effective does not mutate its input" and "one-reviewer Note combining gives the same result as before this task" in `content/validator/test/combine.test.js`; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Effective decisions, record-aware scope, invariant and publication checks
+**What and why:** Task 51. CI now decides by the effective decision, the scope knows about records, and the rules are split into invariant and publication kinds (spec 5.5, 5.6, 6.2, 6.6; B03, B10, B14, N31; Stage 3 pre-flight findings S3-1, S3-2, S3-3, S3-8, S3-9, S3-34).
+- **`KIND` (N31, S3-3).** Every rule module exports `KIND: "invariant" | "publication"`, and `runValidation` refuses a rule without one.
+  - Invariant: `files` (C-S8), `safety` (C-S7), `records` (the ruling and editors files) and the new `scorecard-immutable`. They are given every loaded contribution and record, whatever the scope.
+  - Publication: every other rule, including `schema` and the type checks. `schema` checks no file under `content/records/`, so nothing moved to `records`.
+  - Scorecard immutability (N26) moved out of `rules/scorecard.js` into `rules/scorecard-immutable.js`, registered just before `scorecard`. Its findings keep `rule: "scorecard"`.
+- **Scope semantics.**
+  - `scope` is `null` or `{ changed: Set, records: Set }`, and anything else throws.
+  - With a scope (only CI's `--changed-files` gives one), publication rules are given only the contributions in `scope.changed`. A check added later never reaches a published contribution that a pull request does not touch.
+  - With `scope: null` (`npm run validate`, a push to main, `a4e check`, `review prepare`, `submit`), publication rules are given every loaded contribution, as before. `contributionDir` loads its one folder, so it is checked as before.
+  - Benchmarks, the watchlist and the records are given to every rule unchanged.
+  - `ctx.allContributions` holds every loaded contribution. `crossrefs` resolves `related.internal` and `resulting_contribution` against it, so a changed contribution may name an unchanged one.
+  - U9, the only check that depends on today's date, still does not run on a whole root with no scope.
+- **The departure from the brief (S3-1).** The brief had publication rules run on nothing when the scope is null. Instead they run on every contribution, so a whole-tree run stays a health check. The cost: a push to main measures contributions that are already published by checks added after them. A new publication check that an old contribution fails therefore fails the push to main until the contribution is updated, though no pull request is blocked by it. The regression test still runs with scope null, and a copy of the frozen Note seeded with an unresolved claim marker must get C-S3, so that test cannot pass vacuously.
+- **`affectedIds`** puts `<id>` into `records` for every changed path `content/records/rulings/`, `verifications/` or `discrepancies/` `<id>--<rest>`, directly in that folder (S3-34). A path can reach a contribution both ways.
+- **The scorecard rule (B03, B10).** It still does nothing without a scope (S3-2), so `contributionDir` with no scope gives no scorecard finding.
+  - For ids in `scope.changed`, every Task 22 check stays. The last step is now the effective decision: `effective` of the latest author round's recorded result, with the rulings bound to it. Bound means schema-valid, active, and on the same contribution, scorecard file, fingerprint, role and round. Before, the step was the recorded decision.
+  - A `needs-editor` finding names the split must-pass checks. Its fix asks for an editor ruling (`trigger: reviewer-split`) bound to the scorecard, or a revision and a new round. A `fail` finding lists the failed items and any split left without a ruling, and its fix also names an appeal.
+  - For ids in `scope.records` and not in `scope.changed`, the rule compares nothing with the current content or standard. It pushes one notice per role's latest round: `<id>: effective decision <decision> after rulings` for the author round, and `<id>: independent round: effective decision <decision> after rulings` for the independent round. If that round's scorecard is not valid, the notice says why the decision cannot be computed. A ruling bound to a scorecard the contribution lacks is the `records` rule's one finding, not repeated here (S3-9).
+- **`effective` (Task 50 review).**
+  - It throws `TypeError` when `blocksOnDimensions` is false but `original.failed` lists a dimension.
+  - It throws `TypeError` on a ruling without object `data`, a string `item` and a `decision` of pass or fail, instead of skipping it. Callers pass only rulings the ruling schema accepts.
+  - New `dimensionsBlock(type)` in `combine.js` gives `blocksOnDimensions` from the scorecard's own type (S3-8): true for `technical-report`. The Paper adds itself in Stage 4. A test keeps it equal to "the current type file sets `dimension_minimums`".
+- No standard file changed, so no release.
+
+**Contracts affected:**
+- every rule module exports `KIND`, and `runValidation` throws on a rule without a valid one, or on a scope that is not null or two Sets;
+- publication rules see only `scope.changed` when a scope is given;
+- new `ctx.allContributions`;
+- new rule module `scorecard-immutable` in `RULES`;
+- `affectedIds(...).records`;
+- the scorecard rule's findings and notices;
+- `effective` throws on a dimension failure with `blocksOnDimensions: false` and on a malformed ruling;
+- new `dimensionsBlock` in `combine.js`, not exported from the bundle.
+
+**Files:** `content/validator/src/{runner,scope,combine}.js`, `content/validator/src/rules/{scorecard,scorecard-immutable,crossrefs,schema,template,links,safety,files,claims,numbers,references,style,records}.js`, `content/validator/src/rules/typechecks/{note,tutorial,technical-report}.js`, `content/validator/test/{runner,scope,combine,rule-scorecard,regression,rule-typechecks-tutorial,standard}.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`, `docs/internal-integration.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy the files above and run `npm run bundle:checks`.
+2. Give any rule of your own `KIND`. Make it `"invariant"` only if it must hold for every contribution and record whatever a pull request changes, as safety and file checks do. Otherwise make it `"publication"`.
+3. A rule of yours that looks up other contributions by id reads `ctx.allContributions`. With a scope, `content.contributions` holds only the changed ones.
+4. Code that builds a scope by hand passes `{ changed: Set, records: Set }`.
+5. If a push to main must not fail on published work when you add a publication check, run that push with an empty scope, `{ changed: new Set(), records: new Set() }`, instead of none. That skips every publication check on the push, so keep a scheduled whole-tree run somewhere.
+
+**Check:** `npm test` passes, including:
+- in `content/validator/test/rule-scorecard.test.js`: "a later editor ruling that accepts every failed item: the scorecard stays valid and unchanged, the effective decision passes", "a ruling on an older fingerprint has no effect on current content", "a ruling arriving after a scorecard does not invalidate it", "a record-only pull request on an old contribution with an outdated criteria_version gives no finding", "a Technical report with a split and no ruling fails, and the finding names the split check and how to resolve it", "a Technical report with a split and a pass ruling passes" and "only active rulings bound to the scorecard's file and fingerprint are passed to effective";
+- in `content/validator/test/regression.test.js`: "a new mandatory publication check does not fail an unchanged published contribution", "a secret added to an unchanged contribution still fails C-S7", "original scorecard decisions of the frozen Note stay unchanged after rulings exist" and "with scope null, a copy of the frozen Note seeded with an unresolved claim marker still gets C-S3 (ruling S3-1)";
+- "a ruling path maps to scope.records" in `content/validator/test/scope.test.js`;
+- "every module in RULES exports KIND as invariant or publication" in `content/validator/test/runner.test.js`.
+
+`npm run validate` passes, and `npm run bundle:checks` leaves no diff.

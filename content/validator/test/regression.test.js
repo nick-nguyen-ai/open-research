@@ -5,15 +5,17 @@
 // must not fail work that is already published, and the recorded decision must still follow from the recorded answers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { combine } from "../src/combine.js";
 import { loadContent } from "../src/load.js";
-import { runValidation } from "../src/runner.js";
+import { stringify } from "yaml";
+import { RULES, runValidation } from "../src/runner.js";
 import { applicableChecks, loadStandard } from "../src/standard.js";
 import { STANDARD_DIR } from "./standard-dir.js";
+import { FAKE_KEY } from "../../../toolkit/plugins/a4e/test/fake-secrets.mjs";
 
 const FIXTURES = fileURLToPath(new URL("./fixtures/published/", import.meta.url));
 // Stage 1: the first Note, merged by 8e8222a (pull request #3).
@@ -61,7 +63,9 @@ for (const id of PUBLISHED) {
   test(`the published ${id} still validates, with scope null and with it in scope.records`, () => {
     published(id); // the root holds the contribution, so no finding is not an empty root
     assert.deepEqual(runValidation(rootOf(id), { standardDir: STANDARD_DIR }), []);
-    assert.deepEqual(runValidation(rootOf(id), { standardDir: STANDARD_DIR, scope: { changed: new Set(), records: new Set([id]) } }), []);
+    const notices = [];
+    assert.deepEqual(runValidation(rootOf(id), { standardDir: STANDARD_DIR, notices, scope: { changed: new Set(), records: new Set([id]) } }), []);
+    assert.deepEqual(notices, [`${id}: effective decision pass after rulings`]);
   });
 
   test(`the latest scorecard of ${id} records the decision combine gives on its recorded reviewers with the type file of the release it names`, () => {
@@ -91,3 +95,93 @@ for (const id of PUBLISHED) {
     }
   });
 }
+
+// ---- Task 51: invariant and publication checks (N31) on the frozen Note ----
+
+const FROZEN = PUBLISHED[0];
+const OTHER = "scorecard-note";
+const OTHER_FIXTURE = fileURLToPath(new URL(`./fixtures/scorecard-root/contributions/${OTHER}/`, import.meta.url));
+const TODAY = "2026-12-10";
+
+// A scratch content root holding a copy of the frozen Note and, with `other`, a second contribution beside it.
+function frozenCopy({ other = false } = {}) {
+  const tmp = mkdtempSync(join(tmpdir(), "a4e-regression-scope-"));
+  cpSync(join(rootOf(FROZEN), "contributions"), join(tmp, "contributions"), { recursive: true });
+  if (other) cpSync(OTHER_FIXTURE, join(tmp, "contributions", OTHER), { recursive: true });
+  return tmp;
+}
+const frozenDir = (root) => join(root, "contributions", FROZEN);
+const insideFrozen = (root, findings) => findings.filter((f) => f.file === frozenDir(root) || f.file.startsWith(frozenDir(root) + sep));
+
+test("with scope null, a copy of the frozen Note seeded with an unresolved claim marker still gets C-S3 (ruling S3-1)", () => {
+  const root = frozenCopy();
+  try {
+    assert.deepEqual(runValidation(root, { standardDir: STANDARD_DIR }), [], "the copy validates as the fixture does");
+    const index = join(frozenDir(root), "index.md");
+    writeFileSync(index, readFileSync(index, "utf8").replace("[claim:licence]", "[claim:no-such-claim]"));
+    const findings = runValidation(root, { standardDir: STANDARD_DIR });
+    assert.ok(findings.some((f) => f.check === "C-S3" && /no-such-claim/.test(f.message)), JSON.stringify(findings));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a new mandatory publication check does not fail an unchanged published contribution", () => {
+  const root = frozenCopy({ other: true });
+  // A test-only publication rule that every contribution fails.
+  const strict = { KIND: "publication", CHECKS: [], check: (content) => content.contributions.map((c) => ({ file: c.file, rule: "new-check", message: `${c.dirName} fails the new check`, fix: "meet the new check" })) };
+  RULES.push(strict);
+  try {
+    // A pull request changing the other contribution: the frozen Note is untouched, so the new check does not reach it.
+    const scoped = runValidation(root, { standardDir: STANDARD_DIR, scope: { changed: new Set([OTHER]), records: new Set() } });
+    assert.deepEqual(insideFrozen(root, scoped), []);
+    assert.deepEqual(scoped.filter((f) => f.rule === "new-check").map((f) => f.message), [`${OTHER} fails the new check`]);
+    // With scope null (a push to main) the new check runs on every contribution, the frozen Note included (ruling S3-1).
+    const whole = runValidation(root, { standardDir: STANDARD_DIR });
+    assert.deepEqual(whole.filter((f) => f.rule === "new-check").map((f) => f.message).sort(), [`${FROZEN} fails the new check`, `${OTHER} fails the new check`]);
+  } finally {
+    RULES.pop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a secret added to an unchanged contribution still fails C-S7", () => {
+  const root = frozenCopy({ other: true });
+  try {
+    writeFileSync(join(frozenDir(root), "evidence", "notes.txt"), `The key is ${FAKE_KEY} here.\n`);
+    const findings = runValidation(root, { standardDir: STANDARD_DIR, scope: { changed: new Set([OTHER]), records: new Set() } });
+    const inside = insideFrozen(root, findings);
+    assert.ok(inside.length > 0);
+    assert.ok(inside.every((f) => f.check === "C-S7" || f.check === "C-S8"), JSON.stringify(inside));
+    assert.ok(inside.some((f) => f.check === "C-S7" && f.file.endsWith("notes.txt")));
+    assert.ok(findings.every((f) => !f.message.includes(FAKE_KEY) && !f.fix.includes(FAKE_KEY)));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("original scorecard decisions of the frozen Note stay unchanged after rulings exist", () => {
+  const root = frozenCopy();
+  try {
+    const file = join(frozenDir(root), "reviews", "round-01.json");
+    const bytes = readFileSync(file);
+    assert.ok(bytes.equals(readFileSync(join(rootOf(FROZEN), "contributions", FROZEN, "reviews", "round-01.json"))));
+    const card = JSON.parse(bytes.toString("utf8"));
+    mkdirSync(join(root, "governance"));
+    writeFileSync(join(root, "governance", "editors.yaml"), stringify([{ handle: "ed-person", name: "Ed Person", kind: "person", since: "2026-12-01" }]));
+    mkdirSync(join(root, "records", "rulings"), { recursive: true });
+    writeFileSync(join(root, "records", "rulings", `${FROZEN}--001.yaml`), stringify({
+      contribution: FROZEN, scorecard: "reviews/round-01.json", fingerprint: card.fingerprint, role: "author", round: 1,
+      item: "N2", trigger: "appeal", decision: "fail", reason: "The editor finds the evidence does not show what the check asks for.",
+      editor: { handle: "ed-person", name: "Ed Person", kind: "person" }, date: TODAY
+    }));
+    const notices = [];
+    assert.deepEqual(runValidation(root, { standardDir: STANDARD_DIR, today: TODAY, notices, scope: { changed: new Set(), records: new Set([FROZEN]) } }), []);
+    assert.deepEqual(notices, [`${FROZEN}: effective decision fail after rulings`]);
+    assert.deepEqual(runValidation(root, { standardDir: STANDARD_DIR, today: TODAY }), [], "a push to main does not verify scorecards");
+    assert.ok(readFileSync(file).equals(bytes), "the scorecard file is byte for byte as published");
+    assert.equal(card.decision, "pass", "the original decision is the one recorded at publication");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

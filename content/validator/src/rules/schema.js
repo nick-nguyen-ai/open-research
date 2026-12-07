@@ -5,6 +5,7 @@ import { typeConfig, unavailableTypeMessage } from "../standard.js";
 // schema.js still emits C-S3 and C-S5 findings for claim, run and reference records that fail their schema; the
 // ids are owned (and listed in CHECKS) by claims.js and references.js, so each id has exactly one implementing module.
 export const CHECKS = ["C-S1"];
+export const KIND = "publication";
 
 const PLACE_RUN = "the run record";
 

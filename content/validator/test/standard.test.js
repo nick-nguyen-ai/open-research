@@ -302,7 +302,7 @@ test("a missing folder, a missing file or a bad check id is a ConfigError naming
 test("runValidation without standardDir throws ConfigError; with it, rules see ctx.standard", () => {
   assert.throws(() => runValidation(validRoot), ConfigError);
   const seen = [];
-  RULES.push({ CHECKS: [], check: (content, ctx) => (seen.push(ctx.standard), []) });
+  RULES.push({ KIND: "publication", CHECKS: [], check: (content, ctx) => (seen.push(ctx.standard), []) });
   try {
     runValidation(validRoot, { standardDir: STANDARD_DIR });
   } finally {

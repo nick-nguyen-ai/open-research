@@ -1,8 +1,11 @@
 export const CHECKS = [];
+export const KIND = "publication";
 
-export function check(content) {
+// A reference is resolved against every loaded contribution (`ctx.allContributions`), so a changed contribution may
+// name one the pull request does not touch; only the contributions given are checked.
+export function check(content, ctx) {
   const findings = [];
-  const contributionIds = new Set(content.contributions.map((c) => c.frontmatter.id).filter(Boolean));
+  const contributionIds = new Set((ctx?.allContributions ?? content.contributions).map((c) => c.frontmatter.id).filter(Boolean));
   const benchmarkIds = new Set(content.benchmarks.map((b) => b.data?.id).filter(Boolean));
 
   const flag = (file, message, fix) => findings.push({ file, rule: "crossref", message, fix });

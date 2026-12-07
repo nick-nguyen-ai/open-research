@@ -15,24 +15,47 @@ import * as noteRule from "./rules/typechecks/note.js";
 import * as tutorialRule from "./rules/typechecks/tutorial.js";
 import * as technicalReportRule from "./rules/typechecks/technical-report.js";
 import * as recordsRule from "./rules/records.js";
+import * as scorecardImmutableRule from "./rules/scorecard-immutable.js";
 import * as scorecardRule from "./rules/scorecard.js";
 
-export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, safetyRule, filesRule, claimsRule, numbersRule, referencesRule, styleRule, noteRule, tutorialRule, technicalReportRule, recordsRule, scorecardRule];
+export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, safetyRule, filesRule, claimsRule, numbersRule, referencesRule, styleRule, noteRule, tutorialRule, technicalReportRule, recordsRule, scorecardImmutableRule, scorecardRule];
+
+const KINDS = ["invariant", "publication"];
 
 // Validates the content tree at `root`, or just the one folder `opts.contributionDir` (which wins
 // when both are given), against the standard in `opts.standardDir` (required: there is no default,
 // so a missing standard is a ConfigError, never a silent pass). Every rule receives the same `ctx`;
 // see section 2.2 of the plan. `opts.notices` is filled by rules with information that is not a failure.
-// `ctx.contributionDir` is the one folder being checked, or null for a content root: a check that runs
-// only on what is being changed (U9, which depends on today's date) runs on that folder or on the ids
-// in `ctx.scope.changed`, never on a whole root.
+// `ctx.contributionDir` is the one folder being checked, or null for a content root.
 // `ctx.governance` is the editors file the checks trust (`loadGovernance`): `opts.governanceDir` when
 // given, else `<baseRoot>/governance` when there is a base (in CI, main's, so a pull request cannot
 // appoint its own editor), else `<root>/governance`. A missing folder means no editors.
+//
+// Invariant and publication rules (spec 6.6, B14, N31). Every rule module exports `KIND`.
+// - An invariant rule (files, safety, records, scorecard immutability) is given every loaded contribution and
+//   record, whatever the scope.
+// - A publication rule (everything else) is given every loaded contribution when `opts.scope` is null: a
+//   whole-tree check on a push to main or `npm run validate`, or the one folder of `contributionDir`, as
+//   `a4e check`, `review prepare` and `submit` run it. With a scope, which only CI gives (`--changed-files`),
+//   it is given only the contributions whose ids are in `scope.changed`, so a check added later never reaches
+//   a published contribution that a pull request does not touch. Benchmarks, the watchlist and the records
+//   pass through unchanged.
+// `opts.scope` is null or `{ changed: Set, records: Set }` (`affectedIds`); anything else throws rather than
+// checking the wrong contributions. `ctx.allContributions` is every loaded contribution, for a publication rule
+// that resolves a reference to another contribution (crossrefs) or reaches one through a record (the scorecard
+// rule's record-only path); it never runs its own checks on them.
 export function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today, baseRoot, governanceDir, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
   if (!standardDir) throw new ConfigError("runValidation needs the A4E standard: pass standardDir, the plugin's standard/ folder");
+  if (scope !== null && !(scope?.changed instanceof Set && scope?.records instanceof Set)) {
+    throw new Error("runValidation needs ctx.scope to be null or { changed: Set, records: Set }, as affectedIds returns it");
+  }
+  for (const rule of RULES) {
+    if (!KINDS.includes(rule.KIND)) {
+      throw new Error(`every rule module exports KIND as "invariant" or "publication"; a rule exports KIND ${JSON.stringify(rule.KIND)}`);
+    }
+  }
   const standard = loadStandard(standardDir);
 
   const content = contributionDir ? loadContribution(contributionDir) : loadContent(root);
@@ -44,12 +67,14 @@ export function runValidation(root, opts = {}) {
     baseContent: baseRoot ? loadContent(baseRoot) : null,
     governance: loadGovernance(governanceDir ?? (baseRoot ? join(baseRoot, "governance") : !contributionDir && root ? join(root, "governance") : null)),
     changedPaths: new Set(changedPaths),
+    allContributions: content.contributions,
     notices
   };
+  const changedOnly = scope === null ? content : { ...content, contributions: content.contributions.filter((c) => scope.changed.has(c.dirName)) };
 
   const findings = [...content.errors];
   for (const rule of RULES) {
-    findings.push(...rule.check(content, ctx));
+    findings.push(...rule.check(rule.KIND === "invariant" ? content : changedOnly, ctx));
   }
   return findings;
 }

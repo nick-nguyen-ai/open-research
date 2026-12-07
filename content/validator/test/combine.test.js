@@ -4,7 +4,7 @@ import { copyFileSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { combine, effective, evaluate, validateAnswers, ReviewOutputError } from "../src/combine.js";
+import { combine, dimensionsBlock, effective, evaluate, validateAnswers, ReviewOutputError } from "../src/combine.js";
 import { getValidator } from "../src/schemas.js";
 import { applicableChecks, loadStandard } from "../src/standard.js";
 import { STANDARD_DIR } from "./standard-dir.js";
@@ -366,7 +366,7 @@ test("a later editor accepts every failed item: original unchanged, effective pa
   const before = structuredClone(original);
   assert.equal(original.decision, "fail");
   assert.deepEqual(original.failed.map((f) => f.id), ["T3", "evidence", "usefulness"]);
-  const rulings = ["T3", "T5", "T9", "evidence", "usefulness"].map((item, i) => ruling(i + 1, item, "pass", { date: "2026-12-07" }));
+  const rulings = ["T3", "T5", "T9", "evidence", "usefulness"].map((item, i) => ruling(i + 1, item, "pass"));
   const result = effective(original, rulings, { blocksOnDimensions: true });
   assert.equal(result.decision, "pass");
   assert.deepEqual(original, before);
@@ -435,6 +435,39 @@ test("effective needs blocksOnDimensions as true or false", () => {
   for (const bad of [undefined, {}, { blocksOnDimensions: "true" }, { blocksOnDimensions: 1 }]) {
     assert.throws(() => effective(original, [], bad), TypeError, JSON.stringify(bad));
   }
+});
+
+test("effective throws when blocksOnDimensions is false but the scorecard failed a dimension", () => {
+  const original = scorecardOf(combine(tr, trApplicable, [trReviewer(1), trReviewer(2, { dims: { soundness: 2 } })]));
+  assert.deepEqual(original.failed.map((f) => f.kind), ["dimension"]);
+  assert.throws(() => effective(original, [], { blocksOnDimensions: false }), (e) => e instanceof TypeError && /soundness/.test(e.message));
+  assert.equal(effective(original, [], { blocksOnDimensions: true }).decision, "fail");
+});
+
+test("dimensionsBlock is true exactly for the types whose current type file sets dimension minimums", () => {
+  for (const [type, config] of Object.entries(standard.types)) {
+    assert.equal(dimensionsBlock(type), config.dimension_minimums != null, type);
+  }
+  assert.equal(dimensionsBlock("technical-report"), true);
+  assert.equal(dimensionsBlock(undefined), false);
+});
+
+test("a malformed ruling passed to effective throws instead of being skipped", () => {
+  const original = scorecardOf(combine(tr, trApplicable, [trReviewer(1, { failing: ["T5"] }), trReviewer(2)]));
+  const good = ruling(1, "T5", "pass", { trigger: "reviewer-split" });
+  const bad = [
+    null,
+    { file: good.file, seq: 1 },
+    { ...good, data: "not an object" },
+    { ...good, data: { ...good.data, item: 5 } },
+    { ...good, data: { ...good.data, item: undefined } },
+    { ...good, data: { ...good.data, decision: "maybe" } },
+    { ...good, data: { ...good.data, decision: undefined } }
+  ];
+  for (const r of bad) {
+    assert.throws(() => effective(original, [r], { blocksOnDimensions: true }), TypeError, JSON.stringify(r));
+  }
+  assert.equal(effective(original, [good], { blocksOnDimensions: true }).decision, "pass");
 });
 
 test("update rulings and the contribution-level form never change an item", () => {

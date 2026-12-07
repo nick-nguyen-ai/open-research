@@ -28,6 +28,26 @@ test("backslash and ./ spellings are normalised", () => {
   assert.deepEqual([...changed].sort(), ["a", "b"]);
 });
 
+test("a ruling path maps to scope.records", () => {
+  const { changed, records } = affectedIds([
+    "content/records/rulings/a--001.yaml",
+    "content\\records\\rulings\\b-two--002.yaml",
+    "./content/records/rulings/c--003.yaml"
+  ]);
+  assert.deepEqual([...records].sort(), ["a", "b-two", "c"]);
+  assert.equal(changed.size, 0, "a record names a contribution; it does not change its folder");
+});
+
+test("a ruling path whose name has no id, or that sits in a subfolder, reaches no contribution", () => {
+  const { changed, records } = affectedIds([
+    "content/records/rulings/no-separator.yaml",
+    "content/records/rulings/sub/a--001.yaml",
+    "content/records/rulings/--001.yaml",
+    "content/records/README.md"
+  ]);
+  assert.equal(changed.size + records.size, 0);
+});
+
 test("an empty list gives two empty sets", () => {
   const { changed, records } = affectedIds([]);
   assert.ok(changed instanceof Set && records instanceof Set);

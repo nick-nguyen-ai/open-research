@@ -4,6 +4,7 @@ import { DATA_EXTENSIONS, extensionOf, inventories, imageHeaderOk, isBinary, isT
 import { runField } from "../runs.js";
 
 export const CHECKS = ["C-S8"];
+export const KIND = "invariant";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 

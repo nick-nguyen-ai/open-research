@@ -6,6 +6,7 @@ import { baselineAndTreatment, namedCodeFiles, sectionText, withheldSentence } f
 // rule 5), and T13.s code named in the Appendix or a stated reason for withholding it. Both are written in shared.js,
 // which the Paper's P6 and P11 reuse.
 export const CHECKS = ["T4.s", "T13.s"];
+export const KIND = "publication";
 
 const RULE = "typechecks-technical-report";
 const APPENDIX = "Appendix";

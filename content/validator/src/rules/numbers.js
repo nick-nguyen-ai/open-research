@@ -47,6 +47,7 @@ import { CITATION_NUMBERS_RE, lineAt, linesWithoutCode, proseUnits } from "../pr
 import { lineOffset, sameNumber, tableCellVerdicts } from "./claims.js";
 
 export const CHECKS = ["C-S4"];
+export const KIND = "publication";
 
 // The exemptions, in the words the governance document lists them (docs/governance.md, "Honest limits";
 // test/governance-doc.test.js compares the two, and holds each sentence to 26 words). The lists in backticks

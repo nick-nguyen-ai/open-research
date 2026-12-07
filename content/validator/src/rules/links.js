@@ -4,6 +4,7 @@ import { resolve, dirname, sep } from "node:path";
 const LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
 export const CHECKS = [];
+export const KIND = "publication";
 
 export function check(content) {
   const findings = [];

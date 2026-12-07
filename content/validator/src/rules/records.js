@@ -16,6 +16,7 @@ import { activeRulings, bindingKey, editorOn, rulingName } from "../rulings.js";
 // under records/ outside rulings/ is refused, and so a discrepancy ruling cannot validate before then.
 // The rule is not a configured check: it owns no check id and its findings carry `rule: "records"`.
 export const CHECKS = [];
+export const KIND = "invariant";
 
 const RULE = "records";
 const NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)--([0-9]{3})\.yaml$/;

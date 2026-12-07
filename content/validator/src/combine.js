@@ -150,19 +150,28 @@ export function combine(typeConfig, applicable, reviewers) {
 // `pass` and a `fail` ruling makes it `fail`; `ruling` names the ruling that applied, as `<contribution>--<seq>`.
 // The decision is `fail` if any must-pass check or any dimension is effectively `fail`; otherwise `needs-editor` if
 // any must-pass check is effectively `split`; otherwise `pass`.
+// - Wrong input throws a TypeError rather than giving a quiet pass: `blocksOnDimensions` false while `failed` lists a
+//   dimension (a dimension failure would be dropped), or a ruling without object `data`, a string `item` and a
+//   `decision` of pass or fail. The caller passes only rulings the ruling schema accepts.
 export function effective(original, rulings, { blocksOnDimensions } = {}) {
   if (typeof blocksOnDimensions !== "boolean") {
     throw new TypeError("effective needs { blocksOnDimensions: true | false }, from the scorecard's type");
   }
+  const failedDimensions = (Array.isArray(original?.failed) ? original.failed : []).filter((f) => f?.kind === "dimension").map((f) => f.id);
+  if (!blocksOnDimensions && failedDimensions.length > 0) {
+    throw new TypeError(`the scorecard lists the dimension ${failedDimensions.join(", ")} as failed, but blocksOnDimensions is false for its type; a type whose dimensions do not block has no dimension minimums`);
+  }
+  // There is one active ruling per item of a scorecard (N56), and the records rule rejects two. Were two passed
+  // anyway, `fail` is kept, and between equal decisions the lower name, so the order of `rulings` never matters.
+  const rank = (x) => (x.data.decision === "fail" ? 0 : 1);
   const byItem = new Map();
   for (const r of rulings ?? []) {
     const d = r?.data;
-    if (!d || isContributionLevel(r) || d.trigger === "update") continue;
-    if (typeof d.item !== "string" || (d.decision !== "pass" && d.decision !== "fail")) continue;
-    // There is one active ruling per item of a scorecard (N56), and the records rule rejects two. Were two passed
-    // anyway, `fail` is kept, and between equal decisions the lower name, so the order of `rulings` never matters.
+    if (!d || typeof d !== "object" || typeof d.item !== "string" || (d.decision !== "pass" && d.decision !== "fail")) {
+      throw new TypeError(`effective was given a ruling it cannot read (${rulingName(r) || "no file"}): a ruling needs data with a string item and a decision of pass or fail`);
+    }
+    if (isContributionLevel(r) || d.trigger === "update") continue;
     const held = byItem.get(d.item);
-    const rank = (x) => (x.data.decision === "fail" ? 0 : 1);
     if (!held || rank(r) < rank(held) || (rank(r) === rank(held) && rulingName(r) < rulingName(held))) byItem.set(d.item, r);
   }
   const item = (id, kind, value) => {
@@ -180,7 +189,7 @@ export function effective(original, rulings, { blocksOnDimensions } = {}) {
     if (check.must_pass && it.effective === "split") split = true;
   }
   if (blocksOnDimensions) {
-    const below = new Set((original?.failed ?? []).filter((f) => f?.kind === "dimension").map((f) => f.id));
+    const below = new Set(failedDimensions);
     for (const name of DIMENSIONS) {
       const it = item(name, "dimension", below.has(name) ? "fail" : "pass");
       items.push(it);
@@ -189,6 +198,12 @@ export function effective(original, rulings, { blocksOnDimensions } = {}) {
   }
   return { decision: failed ? "fail" : split ? "needs-editor" : "pass", items };
 }
+
+// The types whose dimension minimums block publication (spec 6.2 item 3), as a fact about each type rather than a
+// reading of the current type file, so the effective decision of an old scorecard never depends on today's minimums
+// (ruling S3-8). The Paper adds itself in Stage 4.
+const DIMENSIONS_BLOCK = new Set(["technical-report"]);
+export const dimensionsBlock = (type) => DIMENSIONS_BLOCK.has(type);
 
 // The Evaluator's aggregation of one reviewer (N11, N15). `ready_by_checks` is true when no
 // must-pass check failed; a dimension below its minimum is listed in `failed` but does not change it.

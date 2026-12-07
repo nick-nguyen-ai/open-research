@@ -24,6 +24,7 @@ import { runField } from "../runs.js";
 import { getValidator } from "../schemas.js";
 
 export const CHECKS = ["C-S3"];
+export const KIND = "publication";
 
 const POINTER_EXTENSIONS = [".json", ".yaml", ".yml", ".csv"];
 const SURVEY_FILES = ["survey/search-log.yaml", "survey/included.csv", "survey/excluded.csv"];

@@ -3,6 +3,7 @@ import { inventories, isBinary } from "../files.js";
 import { scanDetailed } from "../scan.js";
 
 export const CHECKS = ["C-S7"];
+export const KIND = "invariant";
 
 const DATA_FIELDS = ["name", "version", "access", "classification"];
 
