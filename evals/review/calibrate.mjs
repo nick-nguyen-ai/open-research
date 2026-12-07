@@ -14,17 +14,19 @@
 //      as today), one `claude -p` per reviewer the candidate's type file asks for, then review finish. This is the
 //      Review skill's own path: prepare, the reviewers, finish.
 // Then the report of every run stored for this candidate (score.mjs) is written, labelled pilot. It is
-// reports/<hash 12>.md (reports/<hash 12>-scripts.md for the scripts arm) when every case ran, and
-// <run-root>/<hash 12>/reports/<time>-<arm>.md, which git ignores, for a --cases subset. A report is never overwritten,
-// and an existing one is refused before anything runs.
+// reports/<hash 12>.md (reports/<hash 12>-scripts.md for the scripts arm) when every case ran and every planned run
+// was made, and <run-root>/<hash 12>/reports/<time>-<arm>.md, which git ignores, for a --cases subset or a calibration
+// that was stopped, so neither can take the place of the complete report. A report is never overwritten, and the
+// complete report's file is refused before anything runs if it exists.
 //
 // How a reviewer is started. The Review skill starts each reviewer as an `a4e:reviewer` agent with a three-line
 // prompt naming the sandbox and the instructions file. A calibration run starts the same agent as the main thread of a
 // non-interactive session:
 //   claude -p --plugin-dir <toolkit/plugins/a4e> --agent a4e:reviewer --model claude-opus-5-5 --output-format json
 //          --no-session-persistence --permission-mode dontAsk --allowedTools Read,Glob,Grep --max-budget-usd <left>
-// with the same three-line prompt on standard input and the session's sandbox as the working folder, so the agent
-// reads the sandbox and nothing of this repository. The agent's own definition (agents/reviewer.md) sets its prompt,
+// with the same three-line prompt on standard input and the session's sandbox as the working folder. The run's working
+// folder is the sandbox, and the agent's own instructions confine it to the sandbox, as in the skill; the allowed tools
+// are read-only, but a read by absolute path is not blocked by the tool permissions. The agent's own definition (agents/reviewer.md) sets its prompt,
 // its tools and its model; the model is also passed explicitly and must be the candidate's model_id. The JSON reply's
 // `result` is saved unchanged as <run folder>/reviewer-<n>.json and given to finish, which decides whether it is
 // usable; `total_cost_usd` is recorded for each invocation.
@@ -185,9 +187,10 @@ export async function calibrate({
 
     // The report is refused before anything runs if it exists.
     const full = caseIds === null;
-    const reportFile = full
-      ? join(resolve(reportsDir), `${hash12}${arm === "scripts" ? "-scripts" : ""}.md`)
-      : join(resolve(runRoot), hash12, "reports", `${now().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${arm}.md`);
+    const partialReport = (stoppedRun) => join(resolve(runRoot), hash12, "reports",
+      `${now().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${arm}${stoppedRun ? "-stopped" : ""}.md`);
+    const completeReport = join(resolve(reportsDir), `${hash12}${arm === "scripts" ? "-scripts" : ""}.md`);
+    let reportFile = full ? completeReport : partialReport(false);
     if (existsSync(reportFile)) throw new UsageError(`${reportFile} already exists; a report is never overwritten (a revised candidate has a new hash and a new report)`);
 
     // The run root: created here (prepare never creates it), never inside a standard or a content tree.
@@ -310,7 +313,9 @@ export async function calibrate({
     }
     if (stopped) say(`stopped: ${stopped}`);
 
-    // The report of every run stored for this candidate.
+    // The report of every run stored for this candidate. A stopped calibration's report goes under the run root, so it
+    // never takes the complete report's place.
+    if (stopped) reportFile = partialReport(true);
     const stored = loadStored(root, hash);
     const report = score({ cases: stored.cases, runs: stored.runs, scriptResults: stored.scriptResults, arm });
     mkdirSync(dirname(reportFile), { recursive: true });

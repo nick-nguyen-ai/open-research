@@ -116,7 +116,7 @@ Calibration measures a candidate standard: how often its reviewer checks, run by
 4. **Report both directions of error.** For every check: the defects it caught over the defects planted, the clean cases it failed over the clean runs, and how often the runs of one case agree. Each rate is given with its count and denominator, once over runs and once over cases, so 3 runs of one case are never counted as 3 cases. Development and held-out cases, and strong and weak gold cases, are reported apart.
 5. **Keep every run.** A run whose reviewer failed or whose reply `finish` rejected stays in its run folder and in the report, counted in the invalid-output rate and never as a pass. A run stopped at the cost limit is listed too (N48).
 6. **Reword only from development misses.** A miss on a development case may lead to a check being reworded, as the next section says. A miss on a held-out case is reported apart and never leads to a reword, of that check or of any other, and no base contribution moves between sets (see "Only development misses lead to a reword"). Gold cases are reported apart as well; they too do not lead to a reword under this procedure.
-7. **Treat a small run as a smoke test.** Three runs on a handful of cases show that the run works, not how accurate the reviewers are. Every report is labelled pilot, and a report on a `--cases` subset is written under the run root, not into `reports/`.
+7. **Treat a small run as a smoke test.** Three runs on a handful of cases show that the run works, not how accurate the reviewers are. Every report is labelled pilot, and a report on a `--cases` subset, or of a calibration that was stopped, is written under the run root, not into `reports/`.
 
 ### Rewording a check
 
@@ -165,7 +165,7 @@ claude -p --plugin-dir toolkit/plugins/a4e --agent a4e:reviewer --model claude-o
   --no-session-persistence --permission-mode dontAsk --allowedTools Read,Glob,Grep --max-budget-usd <what is left>
 ```
 
-The prompt goes on standard input, and the session's sandbox is the working folder, so the agent reads the sandbox and nothing of this repository. The agent's definition, `agents/reviewer.md`, sets its prompt, its read-only tools and its model. The model is also passed explicitly, and `calibrate` refuses a candidate whose `version.json` names another `model_id`. The reply's `result` text is saved unchanged as the reviewer's output file and given to `finish`, which decides whether it is usable. Its `total_cost_usd` and its time are recorded with the run.
+The prompt goes on standard input, and the session's sandbox is the working folder. The agent's own instructions confine it to the sandbox, as in the skill. Its tools are read-only, but the tool permissions do not block a read by absolute path elsewhere. The agent's definition, `agents/reviewer.md`, sets its prompt, its read-only tools and its model. The model is also passed explicitly, and `calibrate` refuses a candidate whose `version.json` names another `model_id`. The reply's `result` text is saved unchanged as the reviewer's output file and given to `finish`, which decides whether it is usable. Its `total_cost_usd` and its time are recorded with the run.
 
 ### What a calibration stores
 
@@ -179,12 +179,12 @@ The run root, `evals/review/runs/` by default, is ignored by git. `calibrate` cr
                                     exit code, cost, minutes and output file
   <session id>/<case id>/reviewer-<n>.json   each reviewer's reply, unchanged
   <session id>/<case id>/scorecard.json      written by finish, with "calibration": true; absent when the run failed
-  reports/<time>-<arm>.md           the report of a --cases subset
+  reports/<time>-<arm>[-stopped].md the report of a --cases subset or of a stopped calibration
 ```
 
 A run is scored when its folder holds `scorecard.json`. Otherwise it is invalid, or stopped when the cost limit stopped it. A folder whose record never finished counts as invalid. The report covers every run stored for the candidate, from every calibration of it, so no run is ever left out.
 
-The report of a whole calibration goes to `evals/review/reports/<hash prefix 12>.md`, or `<hash prefix 12>-scripts.md` for the scripts arm. It is labelled pilot, names the candidate's full hash and `criteria_version`, the model and the Claude Code version, and lists every run. An existing report is never overwritten: `calibrate` refuses before anything runs.
+The report of a whole calibration, every case with every planned run made, goes to `evals/review/reports/<hash prefix 12>.md`, or `<hash prefix 12>-scripts.md` for the scripts arm. A calibration that was stopped writes its report under the run root instead, so it never takes the complete report's place. There is no resume: running again after a stop repeats every run, and the report then covers every stored run, so early cases have more runs than late ones; a fresh `--run-root` starts clean but leaves the stopped runs out of its report. It is labelled pilot, names the candidate's full hash and `criteria_version`, the model and the Claude Code version, and lists every run. An existing report is never overwritten: `calibrate` refuses before anything runs.
 
 To score the stored runs again in either arm, without a new run and without writing anything:
 
@@ -197,7 +197,7 @@ node evals/review/score.mjs --run-root evals/review/runs --standard-hash <hash o
 - **Script checks.** For each script case, whether the validator failed the expected checks, and whether it failed exactly those. A script case never counts in a reviewer rate.
 - **Defects caught.** A defect run is caught when the reviewers fail at least one check the case lists, so a Note's `baseline-different-data` caught under C-R4 is not missed under N5. When the two reviewers of a Technical report disagree on such a check and neither fails it together, the run is counted as split, neither caught nor missed. A case is caught when more than half of its scored runs caught it.
 - **False failures.** A check failed on a clean case, counted per check over the clean runs that answered it, with splits apart. Failing an unlisted check on a defect case is not a false failure.
-- **False passes.** A defect run whose decision is pass.
+- **False passes.** A defect run whose decision is pass, counted over the defect runs. Per check, the runs a check let a defect through are the `missed` column of "Defects caught".
 - **Whole decisions.** Pass is right for a clean case and fail for a defect case. `needs-editor` is reported as its own outcome and is never counted right.
 - **Agreement.** For each check, the cases whose scored runs all gave it the same result, over the cases with at least 2 scored runs.
 - **Dimension range.** For each case, each dimension's highest score less its lowest, over its scored runs.

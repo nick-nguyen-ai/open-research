@@ -198,7 +198,10 @@ test("--max-cost stops before an invocation once the running total reaches the l
   assert.equal(byCase[TR_CLEAN].status, "stopped");
   assert.equal(byCase[TR_CLEAN].invocations.length, 1);
   assert.match(w.out.join(""), /stopped: the running total \$2\.00 reached --max-cost \$1\.50/);
-  const report = readFileSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`), "utf8");
+  // A stopped calibration's report goes under the run root, never to the complete report's path.
+  assert.ok(!existsSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`)));
+  assert.deepEqual(readdirSync(join(w.runRoot, hash12(STANDARD), "reports")), ["20261207T100000Z-scripts-and-reviewers-stopped.md"]);
+  const report = readFileSync(join(w.runRoot, hash12(STANDARD), "reports", "20261207T100000Z-scripts-and-reviewers-stopped.md"), "utf8");
   assert.match(report, /stopped at the cost limit: 1/i);
 });
 
