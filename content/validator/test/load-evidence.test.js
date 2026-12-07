@@ -286,6 +286,24 @@ test("runValidation: dirty code without patch or unrebuildable is explained", ()
   }
 });
 
+test("runValidation: unrebuildable code that still keeps a copied untracked file is explained (Task 60 fix round 1)", () => {
+  const live = [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    `  code: { repository: r, commit: c, dirty: true, unrebuildable: a file was not text, untracked: [{ path: helper.py, sha256: "${HASH}" }] }`,
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const s = withRun(live);
+  try {
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "typechecks-note");
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /"unrebuildable" and also a saved patch or a copied untracked file/);
+  } finally {
+    s.done();
+  }
+});
+
 test("runValidation: an output path outside results/<run-id>/ gives a C-S3 finding (R13)", () => {
   const s = withRun(
     `${RUN_HEAD}observed:\n  outputs:\n    - { path: results/other-run/scores.json, sha256: "${HASH}" }\n  recorded_at: "2026-12-02T10:00:00Z"\nsupplied:\n  command: python eval.py\n  exit_code: 0\n`

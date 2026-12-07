@@ -94,6 +94,21 @@ export function checkName(name, safety) {
   }
 }
 
+// True when `path` is a relative, "/"-separated path that stays below the folder it is joined to: no empty, "." or
+// ".." segment, no "\", and every segment a name checkName accepts.
+export function isPlainRelPath(path, safety) {
+  if (typeof path !== "string" || path === "" || path.includes("\\")) return false;
+  return path.split("/").every((segment) => {
+    if (segment === "" || segment === "." || segment === "..") return false;
+    try {
+      checkName(segment, safety);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 // The project the work folder belongs to, when it sits at <project>/.a4e/work/<id>; otherwise null.
 export function projectOf(workDir) {
   const work = dirname(resolve(workDir));
@@ -418,13 +433,28 @@ function placeFile(file, text, taken) {
 const busyError = () => Object.assign(new RecordError("another a4e command has held this work folder's write lock for longer than a write takes, so nothing was written; "
   + `if none is running, remove ${WRITE_LOCK} from the work folder and try again`), { refusal: true });
 
+// Removes the pending run `id` (.pending/<id>.json, nothing else) under the work folder's write lock, so it cannot
+// race a run finish. Returns false when there is none. The id must have passed checkRunId.
+export function discardPending(workDir, id, lock) {
+  return withWriteLock(workDir, busyError, () => {
+    const file = pendingFile(workDir, id);
+    if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
+    rmSync(file);
+    return true;
+  }, lock);
+}
+
 // Writes a pending run (N53) under the work folder's write lock: the id is checked as writeRun checks it (`nextId`,
-// `whenTaken`), then `makePending(id)` is written to .pending/<id>.json. Returns the id.
-export function writePending({ workDir, id, makePending, nextId, whenTaken, safety, lock }) {
+// `whenTaken`), then `makePending(id)` is written to .pending/<id>.json, its whole text scanned first as a record's
+// is. Returns the id.
+export function writePending({ workDir, id, makePending, checks, nextId, whenTaken, safety, lock }) {
   return withWriteLock(workDir, busyError, () => {
     const runId = freeId(workDir, id, { nextId, whenTaken: whenTaken ?? ((taken) => takenError(taken, safety)) });
     removeLeftovers(join(workDir, "evidence"), runId, Date.now());
-    placeFile(pendingFile(workDir, runId), `${JSON.stringify(makePending(runId), null, 2)}\n`, () => takenError(runId, safety));
+    const text = `${JSON.stringify(makePending(runId), null, 2)}\n`;
+    const hits = scanValue(checks, safety, "the pending run", text);
+    if (hits.length) throw new SafetyError(hits);
+    placeFile(pendingFile(workDir, runId), text, () => takenError(runId, safety));
     return runId;
   }, lock);
 }
@@ -464,6 +494,11 @@ export function writeRun({
         mkdirSync(dir, { recursive: true });
         return list.map((f) => {
           const abs = join(dir, ...f.path.split("/"));
+          // A last guard: nothing is ever written outside the staging folder, whatever a path says.
+          const rel = relative(dir, abs);
+          if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+            throw new RecordError(`the path ${shown(f.path, safety)} would leave the folder it is saved in; nothing was written`);
+          }
           mkdirSync(dirname(abs), { recursive: true });
           writeFileSync(abs, f.bytes, { flag: "wx" });
           return { path: f.path, abs };

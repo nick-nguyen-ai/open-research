@@ -158,7 +158,7 @@ function refusePending(inventory) {
   const runs = pending.map((p) => {
     const id = /^\.pending\/([a-z0-9][a-z0-9-]*)\.json$/.exec(p)?.[1];
     return id === undefined ? `${p} is in the pending runs' folder: delete it`
-      : `run ${id} is pending (${p}): an output was too large to copy; record it with a4e run finish, or delete ${p} to drop the run`;
+      : `run ${id} is pending (${p}): an output was too large to copy; record it with a4e run finish, or drop it with a4e run discard`;
   });
   throw new SubmitRefusal(`not submitted: ${runs.join("; ")}, then submit again (nothing was planned or sent)`);
 }

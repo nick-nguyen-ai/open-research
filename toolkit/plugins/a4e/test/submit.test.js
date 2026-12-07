@@ -448,7 +448,7 @@ test("a work folder with a pending run is refused: the run is finished or its pe
       await assert.rejects(call(), (err) => {
         assert.ok(err instanceof SubmitRefusal);
         assert.equal(err.message, "not submitted: run treatment-01 is pending (.pending/treatment-01.json): an output was too large to copy; "
-          + "record it with a4e run finish, or delete .pending/treatment-01.json to drop the run, then submit again (nothing was planned or sent)");
+          + "record it with a4e run finish, or drop it with a4e run discard, then submit again (nothing was planned or sent)");
         return true;
       });
     }

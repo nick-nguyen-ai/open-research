@@ -116,3 +116,4 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
 - Items `docs/skill-feedback.md` lists as owed: a search in `show`; a citable identifier for each standard release. (The Read brief slot, SHA-256 and the Note's sentence limits are settled in decisions 31 and 32. Task 60 adds the run record's tool-version field. Stage 2 added the short output form of the review commands.)
 - Whether to report the read-only evaluation workspace to the Claude Code team, with the mount-table evidence.
 - Whether to rename the installer package and command from `openresearch` to `a4e` (`npx openresearch init` stays until then; decision 36 keeps the old name in addresses).
+- Whether `a4e run` should accept a named environment (a conda name, say) through an `--env-name` flag. Today `--env-path` takes a folder only, and a bare word is read as a folder (Task 60, T8).

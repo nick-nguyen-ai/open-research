@@ -18905,6 +18905,25 @@ var run_record_schema_default = {
         }
       }
     },
+    codeFile: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "path",
+        "sha256"
+      ],
+      properties: {
+        path: {
+          $ref: "#/definitions/text"
+        },
+        sha256: {
+          $ref: "#/definitions/hash"
+        },
+        same_as: {
+          $ref: "#/definitions/text"
+        }
+      }
+    },
     unknown: {
       const: "unknown"
     },
@@ -18982,7 +19001,7 @@ var run_record_schema_default = {
         untracked: {
           type: "array",
           items: {
-            $ref: "#/definitions/fileHash"
+            $ref: "#/definitions/codeFile"
           },
           minItems: 1
         },
@@ -19037,13 +19056,53 @@ var run_record_schema_default = {
         ]
       },
       not: {
-        properties: {
-          patch: true,
-          unrebuildable: true
-        },
-        required: [
-          "patch",
-          "unrebuildable"
+        anyOf: [
+          {
+            properties: {
+              unrebuildable: true,
+              patch: true
+            },
+            required: [
+              "unrebuildable",
+              "patch"
+            ]
+          },
+          {
+            properties: {
+              unrebuildable: true,
+              patch_sha256: true
+            },
+            required: [
+              "unrebuildable",
+              "patch_sha256"
+            ]
+          },
+          {
+            properties: {
+              unrebuildable: true,
+              untracked: {
+                type: "array",
+                contains: {
+                  type: "object",
+                  properties: {
+                    same_as: true
+                  },
+                  not: {
+                    properties: {
+                      same_as: true
+                    },
+                    required: [
+                      "same_as"
+                    ]
+                  }
+                }
+              }
+            },
+            required: [
+              "unrebuildable",
+              "untracked"
+            ]
+          }
         ]
       }
     },
@@ -20088,8 +20147,8 @@ function explain(e, place) {
   }
   if (e.keyword === "not" && e.schemaPath === "#/not" && e.instancePath.endsWith("/code")) {
     return {
-      message: `${e.instancePath} has both "patch" and "unrebuildable"; a saved patch means the code can be rebuilt`,
-      fix: 'keep "patch" with its "patch_sha256" when the diff was saved, or "unrebuildable" with the reason it could not be, not both'
+      message: `${e.instancePath} has "unrebuildable" and also a saved patch or a copied untracked file; code that cannot be rebuilt keeps neither`,
+      fix: 'keep "unrebuildable" with no "patch", "patch_sha256" or untracked entry without "same_as", or drop "unrebuildable" when the code was saved whole'
     };
   }
   if (e.keyword === "anyOf") {
@@ -20933,6 +20992,13 @@ function check6(content) {
       const problem = (message, fix) => findings.push({ file: f.abs, rule: "files", check: "C-S8", message, fix });
       if (f.symlink) {
         problem(`${f.path} is a symbolic link`, `replace ${f.path} with a regular file, or delete it`);
+        continue;
+      }
+      if (f.path.startsWith(".pending/")) {
+        problem(
+          `${f.path} is a run left pending, not yet recorded`,
+          "record it with a4e run finish (a summary of each large output), or drop it with a4e run discard, in the work folder; then submit again"
+        );
         continue;
       }
       const text = isText(f.path);

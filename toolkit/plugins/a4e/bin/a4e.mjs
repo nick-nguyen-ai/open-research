@@ -14,12 +14,13 @@ import { fileURLToPath } from "node:url";
 import {
   ConfigError, HandleError, checkPlatform, defaultExec, deploymentOrLoaded, evalFetch, findHandle, loadChecks, loadPluginStandard, platformDir, readConfig, writeConfig
 } from "../lib/config.mjs";
-import { ARXIV_HOST, FETCH_DIR, FETCH_MAX_BYTES, FetchError, fetchSource, isAllowedHostName, isTextContent } from "../lib/fetch.mjs";
+import { isTextContent } from "../lib/bytes.mjs";
+import { ARXIV_HOST, FETCH_DIR, FETCH_MAX_BYTES, FetchError, fetchSource, isAllowedHostName } from "../lib/fetch.mjs";
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
 import { MAX_REDIRECTS, REFERENCES, RefsError, TIMEOUT_MS, resolveReferences } from "../lib/refs.mjs";
-import { ROLES, finishRun, runAndRecord, runExec } from "../lib/run.mjs";
+import { ROLES, discardRun, finishRun, runAndRecord, runExec } from "../lib/run.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { SubmitError, planCreate, scanSubmission, submit as submitWork } from "../lib/submit.mjs";
 import { WorkError, initWork, readWork, shown } from "../lib/work.mjs";
@@ -99,15 +100,17 @@ usage:
                                   origin, else the project folder's name, and HEAD) and the code
                                   state read before the run (a dirty tree's git diff HEAD saved as
                                   evidence/runs/<id>.patch; each untracked file listed with its
-                                  hash and copied to evidence/code/untracked/<id>/, or only listed
-                                  when it is byte for byte the work folder's evidence/code/ copy;
-                                  left out: the watch paths, the environment, .a4e/, .claude/,
-                                  .harness/, other a4e-clean-runs/ folders, git-ignored files,
-                                  .gitignore, .gitattributes and credential or settings files by
-                                  name: .env*, *.pem, id_*, credentials*, settings.local.json; a
-                                  patch or untracked file that fails the safety scan, is not text
-                                  or passes 5 MB is not saved, and the record says why, as
-                                  unrebuildable), the runtime, the platform (the OS and its
+                                  hash and copied to evidence/code/untracked/<id>/, or listed with
+                                  same_as when it is byte for byte the work folder's evidence/code/
+                                  copy; left out: the watch paths, the environment, .a4e/, .claude/,
+                                  .harness/, other a4e-clean-runs/ folders, evidence/code/untracked/
+                                  folders, git-ignored files, .gitignore and .gitattributes; a
+                                  credential or settings file by name (.env*, *.pem, id_rsa and its
+                                  kin, credentials, settings.local.json), changed or untracked, a
+                                  patch or untracked file that fails the safety scan, a file that
+                                  is not text, or more than 5 MB makes the code unrebuildable: the
+                                  record says why, by count where it is a kind of file, and none of
+                                  the code is saved), the runtime, the platform (the OS and its
                                   release), the environment (--setup and --env-path, with the
                                   lock file --lock names, else the first in the folder:
                                   package-lock.json, uv.lock, poetry.lock, requirements.txt, then
@@ -149,7 +152,12 @@ usage:
                                   sub-verb only right after run (a command named finish goes after
                                   --); 1 for a scan hit, a summary too large or an output changed
                                   since the run; 2 for a bad option, no --method, an id with no
-                                  pending run, or a summary outside the work folder
+                                  pending run, a summary outside the work folder or under its
+                                  evidence/, or a pending file that names a path outside the project
+  a4e run discard --work-dir <dir> <id>
+                                  drop the run a4e run left pending: remove its
+                                  .pending/<id>.json and nothing else; discard is the sub-verb only
+                                  right after run; 2 for a bad option or an id with no pending run
   a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
              [--derived-from <summary>=<original> --method <text>]
                                   record a run done before the plugin was used: copies each output
@@ -903,6 +911,20 @@ async function revision(args, { stdout, stderr }) {
 
 // A value naming two files joined by "=", either of which may hold "=" itself: the one split where both sides
 // are files. Returns null unless exactly one split works.
+// --summary <large file>=<summary file>: split where the right side is a file that exists. The large file need
+// not exist any more (finishRun refuses it as gone, keeping the pending run); when more than one split names an
+// existing summary, the one whose left side also exists is taken. Null when no split, or more than one, fits.
+function summaryPair(value) {
+  const splits = [];
+  for (let i = value.indexOf("="); i > 0; i = value.indexOf("=", i + 1)) {
+    const [left, right] = [value.slice(0, i), value.slice(i + 1)];
+    if (stat(resolve(right))?.isFile()) splits.push([left, right]);
+  }
+  if (splits.length === 1) return splits[0];
+  const both = splits.filter(([left]) => stat(resolve(left))?.isFile());
+  return both.length === 1 ? both[0] : null;
+}
+
 function filePair(value) {
   const splits = [];
   for (let i = value.indexOf("="); i > 0; i = value.indexOf("=", i + 1)) {
@@ -991,6 +1013,7 @@ const UNEXPECTED_SHOWN = 20;
 // named finish goes after "--" like any other. Named runCommand: `run` is the dispatcher.
 async function runCommand(args, io, checks, exec) {
   if (args[0] === "finish") return finishCommand(args.slice(1), io, checks);
+  if (args[0] === "discard") return discardCommand(args.slice(1), io, checks);
   const { stdout, stderr } = io;
   const usage = "usage: a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>] [--setup <command> --env-path <path> [--lock <file>]] [--tool <name>=<version>]... --watch <path>... -- <command>";
   const at = args.indexOf("--");
@@ -1050,7 +1073,8 @@ async function runCommand(args, io, checks, exec) {
 // run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>: records the run a4e run
 // left pending because an output was too large to copy (N53), with a summary of each large output (lib/run.mjs
 // finishRun). Exit 0 when the record is written; 1 for a refusal (a scan hit, an output changed since the run, a
-// summary too large); 2 for usage errors, an id with no pending run and a summary outside the work folder.
+// summary too large); 2 for usage errors, an id with no pending run, a summary outside the work folder or under its
+// evidence/, and a pending file that is not as a4e run wrote it.
 async function finishCommand(args, { stdout, stderr }, checks) {
   const usage = "usage: a4e run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>";
   const { positionals, values } = parseArgs(args, [], ["--work-dir", "--method"], ["--summary"]);
@@ -1065,8 +1089,8 @@ async function finishCommand(args, { stdout, stderr }, checks) {
     const workDir = resolve(values["--work-dir"]);
     if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
     const summaries = values["--summary"].map((value) => {
-      const pair = filePair(value);
-      if (pair === null) throw new UsageError("--summary takes <large file>=<summary file>, two files that exist");
+      const pair = summaryPair(value);
+      if (pair === null) throw new UsageError("--summary takes <large file>=<summary file>, the summary a file that exists");
       return { original: pair[0], summary: pair[1] };
     });
     const written = await finishRun({ workDir, id: positionals[0], summaries, method: values["--method"], cwd: process.cwd(), checks, safety });
@@ -1082,6 +1106,23 @@ async function finishCommand(args, { stdout, stderr }, checks) {
     stderr.write(`a4e: ${withheldLines(err.message, checks, safety)}\n`);
     return 1;
   }
+}
+
+// run discard --work-dir <dir> <id>: drops the run a4e run left pending (lib/run.mjs discardRun): its pending file
+// is removed, nothing else. Exit 0 when it is; 2 for usage errors and an id with no pending run.
+async function discardCommand(args, { stdout }, checks) {
+  const usage = "usage: a4e run discard --work-dir <dir> <id>";
+  const { positionals, values } = parseArgs(args, [], ["--work-dir"], []);
+  if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e run discard never guesses which work folder to change\n${usage}`);
+  if (positionals.length !== 1) throw new UsageError(`name the pending run's id once\n${usage}`);
+  const safety = (await loadPluginStandard(PLUGIN_DIR)).safety;
+  refuseFlaggedRunId(positionals[0], checks, safety);
+  const workDir = resolve(values["--work-dir"]);
+  if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
+  const id = await discardRun({ workDir, id: positionals[0], checks, safety });
+  // As in record, no ":" or "=" follows the id.
+  stdout.write(`discarded pending run ${id} (its file .pending/${id}.json is removed); nothing was recorded, and the run's outputs stay where the command wrote them\n`);
+  return 0;
 }
 
 // code-version --result <file> --code <file> [--code <file>]...: the decision is lib/code-version.mjs's; this prints

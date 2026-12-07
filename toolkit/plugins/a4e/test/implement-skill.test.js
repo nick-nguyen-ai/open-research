@@ -581,11 +581,18 @@ test("clean-run.md teaches the clean run as the run command behaves", () => {
     "Give it in full, never relative",
     // I4: the code is copied byte for byte, into evidence/code/ and into the fresh folder, never re-typed.
     'mkdir -p "<work-folder>/evidence/code" && cp "<full path of a file>" "<full path of another file>" "<work-folder>/evidence/code/"',
-    'mkdir -p "<fresh-folder>/evidence/code" && cp -R "<work-folder>/evidence/code/." "<fresh-folder>/evidence/code/" && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"',
+    // Task 60 fix round 1: evidence/code/untracked/ (earlier runs' copies) is not copied into a fresh folder.
+    'mkdir -p "<fresh-folder>/evidence/code" && find "<work-folder>/evidence/code" -mindepth 1 -maxdepth 1 ! -name untracked -exec cp -R {} "<fresh-folder>/evidence/code/" \\; && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"',
     "Never re-type a file with Write",
     // Task 60: the record lists the fresh folder's files with their hashes; a twin of evidence/code/ is listed, not copied.
     "the record lists each with its hash under `observed.code.untracked`",
-    "was byte for byte the work folder's own `evidence/code/` file when the run started",
+    "was byte for byte the work folder's own `evidence/code/` file (its `same_as`) when the run started",
+    "The hashes show which files were in the fresh folder, not that the script read each one",
+    // Task 60 fix round 1, C5: a pending run is finished or dropped.
+    "## 7. A run left pending",
+    "written anywhere in the work folder except `evidence/`",
+    'run finish --work-dir "<work-folder>" <run-id> --summary "<large output>=<summary>" --method "<the method>"',
+    'run discard --work-dir "<work-folder>" <run-id>',
     "with `lockfile: none`",
     // I2: stderr goes into a shown output only when the error is the expected output; a home path in an output is refused.
     "Add `2>&1` only to a step whose expected output is the error message itself",

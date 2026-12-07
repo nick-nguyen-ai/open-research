@@ -1699,3 +1699,30 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 6. Replace the Tutorial clean-run limit in your governance document: the record now holds the hashes of the files in the fresh folder.
 
 **Check:** `npm test --workspaces` passes, including `test/run-state.test.js`. `npm run bundle:checks` leaves no diff.
+
+## 2026-12-08 - Clean runs: fix round 1 (the code state's bounds, pending runs checked again, run discard)
+**What and why:** Task 60 fix round 1. The review found that an edited pending file could make `run finish` write outside the work folder, that tracked credential files reached the patch, that a file left out by name could leave a tree recorded as clean, and that a second clean run listed the first run's copies as its own files. The controller's rulings fix each, and make the rule for code that cannot be rebuilt symmetric.
+- **Nothing of unrebuildable code is saved (D2):** when `observed.code.unrebuildable` is set, the record holds no `patch`, no `patch_sha256` and no copied untracked file, whichever part failed. A file listed by the work folder's copy it equals may stay: it now carries `same_as`, the path of that copy below `evidence/` (`code/tutorial.sh`). The schema's `not` rule says so, and the validator explains a breach.
+- **Credential and settings names:** narrowed to `.env*`, `*.pem`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (each also with `.pub`), `credentials` or `credentials.<json|yaml|yml|toml|ini|txt|csv>` and `settings.local.json`, so code such as `id_utils.py` is captured. Such a file, untracked or changed in the diff, is never saved; it keeps `dirty: true` and makes the code unrebuildable, with a count and never a name. So does a changed tracked file in `.a4e/`, `.claude/` or `.harness/`. An untracked file that is not text is counted, never named (D3).
+- **Not code, not dirty:** `.claude/`, `.harness/`, `.a4e/`, other runs' `a4e-clean-runs/` folders, every `evidence/code/untracked/` folder (earlier runs' copies), `.gitignore`, `.gitattributes` and ignored files. The clean-run recipe no longer copies `evidence/code/untracked/` into a fresh folder.
+- **Pending files checked again (Important 1, Minor 3):** `a4e run` scans a pending file's whole text before it writes it. `run finish` checks every path in it (relative, "/"-separated, no empty, `.` or `..` part, each part a name Windows can hold), every hash and size, and that the project it names is the one a run would have now; any doubt exits 2. Its code texts, then its whole text, are scanned again. `writeRun` also refuses any path that would leave its staging folder.
+- **run discard:** `a4e run discard --work-dir <dir> <id>` drops a pending run: it removes `.pending/<id>.json` and nothing else, after the id checks `finish` makes. The checks (`C-S8`) now refuse a contribution holding any `.pending/` file, naming both commands, and `a4e submit` names `run discard` instead of deleting the file by hand.
+- **Smaller fixes:** a summary under the work folder's `evidence/` is refused with its own message; `--summary` no longer requires the original to exist, so an original gone since the run reaches the "is gone ... the pending run is kept" refusal; an environment path on another drive than the project exits 2; a run input naming tools together with `--tool` exits 2; the twin check compares sizes, then hashes read in chunks.
+- **Code moves:** the code state is now `lib/code-state.mjs` (`codeOf(plan, git, context)`), and the byte check `isTextContent` is `lib/bytes.mjs`, imported by fetch, run and the command.
+- **Skills:** the Implement clean-run reference gains section 7, "A run left pending" (summaries, `--method`, `run finish`, `run discard`), and its sentence on what the hashes show now matches the governance document.
+
+**Contracts affected:**
+- the run record schema: `observed.code.untracked[].same_as`, and the rule that `unrebuildable` excludes `patch`, `patch_sha256` and any untracked entry without `same_as`;
+- the validator's C-S8 (a `.pending/` file) and its message for unrebuildable code that keeps a saved part;
+- the CLI: `run discard`, the `--summary` parsing of `run finish`, the exit 2 cases above, and the `submit` refusal text;
+- the credential and settings names, and what makes a tree dirty;
+- the clean-run recipe's copy command.
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/src/rules/files.js`, `content/validator/test/record-schemas.test.js`, `content/validator/test/load-evidence.test.js`, `content/validator/test/rule-files.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `toolkit/plugins/a4e/lib/code-state.mjs` (new), `lib/bytes.mjs` (new), `lib/run.mjs`, `lib/record.mjs`, `lib/fetch.mjs`, `lib/submit.mjs`, `bin/a4e.mjs`, `skills/implement/references/clean-run.md`, `skills/write/references/tutorial.md`, `skills/contribute/SKILL.md`, `skills/contribute/references/pull-request.md`, `test/run-state.test.js`, `test/run.test.js`, `test/submit.test.js`, `test/implement-skill.test.js`, `docs/governance.md`
+
+**Porting steps:**
+1. Copy the schema, the two validator rules and the bundle (`npm run bundle:checks`). A record written by the first version of Task 60 with `unrebuildable` and copied untracked files no longer validates: run it again.
+2. Copy `lib/code-state.mjs`, `lib/bytes.mjs` and the changes to `lib/run.mjs`, `lib/record.mjs`, `lib/fetch.mjs`, `lib/submit.mjs` and `bin/a4e.mjs`. Deployment-specific credential names go in `CREDENTIAL_NAME` in `lib/code-state.mjs`.
+3. Copy the clean-run reference (section 3's copy command and section 7), the Tutorial reference sentence, the Contribute rows and the governance paragraph.
+
+**Check:** `npm test --workspaces` passes, including the fix-round-1 tests in `test/run-state.test.js` and "a run left pending (.pending/) is flagged" in `content/validator/test/rule-files.test.js`.

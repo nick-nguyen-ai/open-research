@@ -32,7 +32,7 @@ It prints four lines: `pull request opened: <address>`, `branch contribute/<id>,
 | The line says | Next step |
 |---|---|
 | `not submitted, the safety scan found:` and one line per file, kind and line | Remove what it found from each file. A safety scan finding cannot be appealed. |
-| `not submitted: run <id> is pending (.pending/<id>.json): an output was too large to copy; ...` | The person records the run with the `run finish` command (its help says how: a summary of each large output and the method that made it), or deletes the pending file if the run is not wanted. Then run Contribute again. |
+| `not submitted: run <id> is pending (.pending/<id>.json): an output was too large to copy; ...` | The person records the run with the `run finish` command, or drops it with the `run discard` command if the run is not wanted (the Implement skill's clean-run reference, section 7, says how). Then run Contribute again. |
 | `this work folder already has a pull request (<address>); updating it arrives in a later release` | Push changes to that pull request's branch by hand until updating arrives. |
 | `this contribution is already published; revising it arrives in a later release` | A revision is a new pull request made by hand until revising arrives. |
 | `you need write access to <repository>; forks are not supported in this version` | Ask the owner for write access to the platform repository. |

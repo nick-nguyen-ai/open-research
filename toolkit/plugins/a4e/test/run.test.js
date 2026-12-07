@@ -43,7 +43,7 @@ function project(id = "first-tutorial") {
 }
 
 // The git a fake exec answers with: null is no repository at all; otherwise { top, head, origin, diff, untracked }
-// (`git diff HEAD` and the untracked files, "/"-separated from the top).
+// (`git diff HEAD`, whose --name-only answer is read from it, and the untracked files, "/"-separated from the top).
 const REPO = (root, extra = {}) => ({ top: root, head: HEAD, origin: "https://example.org/team/proj.git", diff: "", untracked: [], ...extra });
 
 // The git sub-command and its arguments, after guardedGit's -C, -c and --no-optional-locks.
@@ -66,6 +66,10 @@ function fakeGit(state, args, options = {}) {
   const out = (text) => ({ stdout: `${text}\n`, stderr: "" });
   const ignored = state.ignored ?? [];
   if (sub === "ls-files") return { stdout: (rest.includes("--ignored") ? ignored : state.untracked ?? []).map((p) => `${p}\0`).join(""), stderr: "" };
+  // --name-only: the files the diff names, from its "diff --git a/<path> b/<path>" lines.
+  if (sub === "diff" && rest.includes("--name-only")) {
+    return { stdout: [...String(state.diff ?? "").matchAll(/^diff --git a\/(\S+) b\//gm)].map((m) => `${m[1]}\0`).join(""), stderr: "" };
+  }
   if (sub === "diff") return { stdout: Buffer.from(state.diff ?? ""), stderr: "" };
   if (sub === "check-ignore") {
     const hits = String(options.input ?? "").split("\0").filter(Boolean)

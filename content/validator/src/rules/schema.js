@@ -35,8 +35,8 @@ function explain(e, place) {
   }
   if (e.keyword === "not" && e.schemaPath === "#/not" && e.instancePath.endsWith("/code")) {
     return {
-      message: `${e.instancePath} has both "patch" and "unrebuildable"; a saved patch means the code can be rebuilt`,
-      fix: 'keep "patch" with its "patch_sha256" when the diff was saved, or "unrebuildable" with the reason it could not be, not both'
+      message: `${e.instancePath} has "unrebuildable" and also a saved patch or a copied untracked file; code that cannot be rebuilt keeps neither`,
+      fix: 'keep "unrebuildable" with no "patch", "patch_sha256" or untracked entry without "same_as", or drop "unrebuildable" when the code was saved whole'
     };
   }
   if (e.keyword === "anyOf") {

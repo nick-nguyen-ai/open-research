@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isTextContent } from "./bytes.mjs";
 import { MAX_REDIRECTS, REDIRECTS, TIMED_OUT, TIMEOUT_MS, TOO_LARGE, defaultSleep, getOnce, isHostName, isIpLiteral, refusal } from "./refs.mjs";
 
 export const ARXIV_HOST = "export.arxiv.org";
@@ -30,17 +31,6 @@ const ACCEPT = "application/pdf, text/html, application/xhtml+xml, application/a
 // A fetch that failed or was refused: the a4e command prints "a4e: fetch failed: <message>; nothing was saved" and
 // exits 1.
 export class FetchError extends Error {}
-
-// Valid UTF-8 with no NUL byte: what the plugin calls text, whatever the file is named (`show` uses it too).
-export function isTextContent(bytes) {
-  if (bytes.includes(0)) return false;
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 // --host: one bare lower-case host name with at least one dot; never an IP number or a single-label name. Whether a
 // host is an IP number is decided as the URL parser sees it, so a short, octal, hex or whole-number spelling

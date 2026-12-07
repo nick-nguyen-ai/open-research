@@ -244,7 +244,7 @@ test("a data entry needs name, version, access and classification", () => {
   }
 });
 
-test("dirty code needs a patch, untracked files or unrebuildable, and never both patch and unrebuildable", () => {
+test("dirty code needs a patch, untracked files or unrebuildable; unrebuildable keeps no patch and no copied file, only files listed by same_as", () => {
   const code = { repository: "r", commit: "c", dirty: true };
   assert.equal(runOk(liveWith({ code })), false);
   assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H } })), true);
@@ -256,8 +256,15 @@ test("dirty code needs a patch, untracked files or unrebuildable, and never both
   // A tree dirty only through untracked files has no diff to save (Task 60).
   assert.equal(runOk(liveWith({ code: { ...code, untracked } })), true);
   assert.equal(runOk(liveWith({ code: { ...code, untracked: [] } })), false);
-  // A patch that could not be saved leaves the untracked files that could.
-  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "the patch holds a secret", untracked } })), true);
+  // Code that cannot be rebuilt keeps no saved file of either kind (Task 60 fix round 1, D2): no patch, no hash of
+  // one, no copied untracked file. A file listed by the work folder copy it equals (same_as) may stay.
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "the patch holds a secret", untracked } })), false);
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", patch_sha256: H } })), false);
+  const listed = [{ path: "fresh/tutorial.sh", sha256: H, same_as: "code/tutorial.sh" }];
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", untracked: listed } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", untracked: [...listed, ...untracked] } })), false);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked: [...listed, ...untracked] } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ ...listed[0], same_as: "" }] } })), false);
 });
 
 test("a live record may name its platform, an environment made without a lock file, and the tools the author gave (Task 60)", () => {

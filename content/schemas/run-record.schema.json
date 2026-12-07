@@ -188,6 +188,25 @@
         }
       }
     },
+    "codeFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/text"
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash"
+        },
+        "same_as": {
+          "$ref": "#/definitions/text"
+        }
+      }
+    },
     "unknown": {
       "const": "unknown"
     },
@@ -265,7 +284,7 @@
         "untracked": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/fileHash"
+            "$ref": "#/definitions/codeFile"
           },
           "minItems": 1
         },
@@ -320,13 +339,53 @@
         ]
       },
       "not": {
-        "properties": {
-          "patch": true,
-          "unrebuildable": true
-        },
-        "required": [
-          "patch",
-          "unrebuildable"
+        "anyOf": [
+          {
+            "properties": {
+              "unrebuildable": true,
+              "patch": true
+            },
+            "required": [
+              "unrebuildable",
+              "patch"
+            ]
+          },
+          {
+            "properties": {
+              "unrebuildable": true,
+              "patch_sha256": true
+            },
+            "required": [
+              "unrebuildable",
+              "patch_sha256"
+            ]
+          },
+          {
+            "properties": {
+              "unrebuildable": true,
+              "untracked": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "same_as": true
+                  },
+                  "not": {
+                    "properties": {
+                      "same_as": true
+                    },
+                    "required": [
+                      "same_as"
+                    ]
+                  }
+                }
+              }
+            },
+            "required": [
+              "unrebuildable",
+              "untracked"
+            ]
+          }
         ]
       }
     },

@@ -1,18 +1,18 @@
 // The live run wrapper's code state and large outputs (Task 60: M40, N53, N54) and the run-record items carried from
 // Stage 2 (observed.platform, supplied.tools, an environment with no lock file, --lock, T6, T8). Each project is a
 // real git repository in the OS temp folder, removed after the test; the command is a fake one that writes files.
-import { FAKE_KEY } from "./fake-secrets.mjs";
+import { FAKE_KEY, FAKE_KEY_ID } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { release, tmpdir, type } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, parse } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as checks from "../checks/a4e-checks.mjs";
 import { defaultExec, loadPluginStandard } from "../lib/config.mjs";
 import { initWork, readWork } from "../lib/work.mjs";
-import { RecordError, TooLargeError, WRITE_LOCK, removeStaleLock } from "../lib/record.mjs";
+import { RecordError, SafetyError, TooLargeError, WRITE_LOCK, removeStaleLock } from "../lib/record.mjs";
 import { PENDING_DIR, runAndRecord } from "../lib/run.mjs";
 import { run } from "../bin/a4e.mjs";
 
@@ -75,6 +75,7 @@ const wrap = (p, options = {}) => runAndRecord({
 const valid = (record) => assert.equal(checks.getValidator("run-record")(record), true, JSON.stringify(checks.getValidator("run-record").errors));
 const recordText = (p, id) => readFileSync(join(p.workDir, "evidence", "runs", `${id}.yaml`), "utf8");
 const untrackedDir = (p, id) => join(p.workDir, "evidence", "code", "untracked", id);
+const statIsFile = (abs) => statSync(abs, { throwIfNoEntry: false })?.isFile() === true;
 const listing = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map((n) => n.replaceAll("\\", "/")).sort() : []);
 
 function capture() {
@@ -301,6 +302,13 @@ test("run finish refuses an id with no pending record, a summary outside the wor
     const away = await finish("treat-01", outside);
     assert.equal(away.code, 2);
     assert.match(away.stderr, /inside the work folder/);
+    mkdirSync(join(p.workDir, "evidence", "results", "treat-01"), { recursive: true });
+    const underEvidence = join(p.workDir, "evidence", "results", "treat-01", "s.json");
+    writeFileSync(underEvidence, "{}\n");
+    const inEvidence = await finish("treat-01", underEvidence);
+    assert.equal(inEvidence.code, 2);
+    assert.match(inEvidence.stderr, /under the work folder's evidence\//);
+    rmSync(join(p.workDir, "evidence", "results", "treat-01"), { recursive: true });
     p.file("out/small.json", "2\n");
     const changed = await finish("treat-01", inside);
     assert.equal(changed.code, 1);
@@ -430,14 +438,83 @@ test("the untracked capture leaves out .claude/ and .harness/ folders", needsGit
   }
 });
 
-test("the untracked capture leaves out credential and settings files by name, and says how many it left out", needsGit, async () => {
+test("an untracked credential or settings file is never saved: the tree stays dirty and the code unrebuildable, with a count and no name", needsGit, async () => {
   const p = repo();
   try {
-    for (const name of [".env", ".env.local", "server.pem", "id_ed25519", "credentials.json", "config/settings.local.json"]) p.file(name, "not code\n");
-    const { record, notes } = await wrap(p, {});
-    assert.equal(record.observed.code.dirty, false);
+    const names = [".env", ".env.local", "server.pem", "id_ed25519", "id_rsa.pub", "credentials", "credentials.json", "config/settings.local.json"];
+    for (const name of names) p.file(name, "not code\n");
+    p.file("helper.py", "def f():\n    return 1\n");
+    const { record, notes } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.equal(record.observed.code.dirty, true);
+    assert.match(record.observed.code.unrebuildable, /8 untracked files were left out because their names mark them as a credential or settings file/);
+    // D2: code that cannot be rebuilt keeps no copy, so helper.py is not saved either.
     assert.equal(record.observed.code.untracked, undefined);
-    assert.ok(notes.some((n) => /6 untracked files/.test(n) && /credential/.test(n)), notes.join("\n"));
+    assert.deepEqual(listing(untrackedDir(p, "treat-01")), []);
+    assert.ok(notes.some((n) => /not be rebuildable|not rebuildable/.test(n)), notes.join("\n"));
+    const text = recordText(p, "treat-01");
+    // The reason lists the name patterns; it never names the files themselves.
+    for (const name of ["server.pem", "id_rsa.pub", "credentials.json", "config/settings.local.json", ".env.local"]) {
+      assert.ok(!text.includes(name) && !notes.join("\n").includes(name), name);
+    }
+  } finally {
+    p.done();
+  }
+});
+
+test("an untracked .env alone keeps dirty: true and gives unrebuildable, without its name (fix round 1, Important 3)", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file(".env", "TOKEN=local\n");
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.equal(record.observed.code.dirty, true);
+    assert.match(record.observed.code.unrebuildable, /^1 untracked file was left out because its name marks it as a credential or settings file/);
+    assert.ok(!recordText(p, "treat-01").includes("TOKEN"));
+  } finally {
+    p.done();
+  }
+});
+
+test("ordinary code named like a credential is captured: an imported id_utils.py and credentials_check.py are copied and listed", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("id_utils.py", "def ids():\n    return [1]\n");
+    p.file("credentials_check.py", "def ok():\n    return True\n");
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.equal(record.observed.code.unrebuildable, undefined);
+    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), ["credentials_check.py", "id_utils.py"]);
+    assert.equal(readFileSync(join(untrackedDir(p, "treat-01"), "id_utils.py"), "utf8"), "def ids():\n    return [1]\n");
+  } finally {
+    p.done();
+  }
+});
+
+test("a changed tracked credential or settings file, or one in .claude/, keeps the patch unsaved: unrebuildable with a count, never the name (fix round 1, Important 2)", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file(".env", "HOST=a.example\n");
+    p.file(".claude/settings.json", "{}\n");
+    p.git("add", ".env", ".claude/settings.json");
+    p.git("commit", "-q", "-m", "settings");
+    const head = p.git("rev-parse", "HEAD");
+    p.file(".env", "HOST=internal.example\n");
+    p.file("eval.py", "import helper\nprint(2)\n");
+    const env = await wrap(p, { id: "treat-01" });
+    valid(env.record);
+    assert.deepEqual(env.record.observed.code, {
+      repository: basename(p.root), commit: head, dirty: true,
+      unrebuildable: env.record.observed.code.unrebuildable
+    });
+    assert.match(env.record.observed.code.unrebuildable, /^1 changed tracked file is a credential or settings file by name .* so the uncommitted changes \(git diff HEAD\) were not saved$/);
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-01.patch")), false);
+    assert.ok(!recordText(p, "treat-01").includes("internal.example"));
+    p.git("checkout", "-q", "--", ".env");
+    p.file(".claude/settings.json", "{\"model\": \"x\"}\n");
+    const claude = await wrap(p, { id: "treat-02" });
+    assert.match(claude.record.observed.code.unrebuildable, /^1 changed tracked file is/);
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-02.patch")), false);
   } finally {
     p.done();
   }
@@ -493,12 +570,12 @@ test("a file byte-identical to the work folder's evidence/code copy is listed wi
     const hash = (rel) => checks.hashFile(join(code, ...rel.split("/")));
     assert.deepEqual(record.observed.code.untracked, [
       { path: `${fresh}/a4e-run.yaml`, sha256: checks.hashFile(join(untrackedDir(p, "other-01"), ...`${fresh}/a4e-run.yaml`.split("/"))) },
-      { path: `${fresh}/evidence/code/figure.png`, sha256: hash("figure.png") },
-      { path: `${fresh}/evidence/code/requirements.txt`, sha256: hash("requirements.txt") },
-      { path: `${fresh}/evidence/code/sample/index.md`, sha256: hash("sample/index.md") },
-      { path: `${fresh}/evidence/code/tutorial.sh`, sha256: hash("tutorial.sh") },
-      { path: `${fresh}/requirements.txt`, sha256: hash("requirements.txt") },
-      { path: `${fresh}/tutorial.sh`, sha256: hash("tutorial.sh") }
+      { path: `${fresh}/evidence/code/figure.png`, sha256: hash("figure.png"), same_as: "code/figure.png" },
+      { path: `${fresh}/evidence/code/requirements.txt`, sha256: hash("requirements.txt"), same_as: "code/requirements.txt" },
+      { path: `${fresh}/evidence/code/sample/index.md`, sha256: hash("sample/index.md"), same_as: "code/sample/index.md" },
+      { path: `${fresh}/evidence/code/tutorial.sh`, sha256: hash("tutorial.sh"), same_as: "code/tutorial.sh" },
+      { path: `${fresh}/requirements.txt`, sha256: hash("requirements.txt"), same_as: "code/requirements.txt" },
+      { path: `${fresh}/tutorial.sh`, sha256: hash("tutorial.sh"), same_as: "code/tutorial.sh" }
     ]);
     // Only the run input, which the work folder does not hold, is copied.
     assert.deepEqual(listing(untrackedDir(p, "other-01")).filter((n) => n.endsWith(".yaml")), [`${fresh}/a4e-run.yaml`]);
@@ -514,7 +591,8 @@ test("an untracked file that is not text, or a tracked binary change, gives unre
     p.file("weights.bin", Buffer.from([0, 1, 2, 3]));
     const binary = await wrap(p, { id: "treat-01" });
     valid(binary.record);
-    assert.match(binary.record.observed.code.unrebuildable, /weights\.bin.*not text/);
+    assert.match(binary.record.observed.code.unrebuildable, /^1 untracked file is not text/);
+    assert.ok(!binary.record.observed.code.unrebuildable.includes("weights"), "a file that is not text is counted, never named (D3)");
     rmSync(join(p.root, "weights.bin"));
     p.file("logo.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
     p.git("add", "logo.png");
@@ -654,5 +732,225 @@ test("T6: an unreadable set-aside lock is put back as a placeholder lock, so the
     assert.equal(existsSync(lock), false, "a set-aside lock swept meanwhile leaves nothing to put back");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- Task 60 fix round 1 ------------------------------------------------------------------------------------------
+
+const bigRun = (p, id = "treat-01", extra = () => {}) => assert.rejects(wrap(p, { id, exec: fakeExec({ onRun: () => {
+  p.file("out/big.bin", Buffer.alloc(6 * MB, 4));
+  extra();
+} }) }), TooLargeError);
+const pendingPath = (p, id = "treat-01") => join(p.workDir, PENDING_DIR, `${id}.json`);
+const summaryIn = (p) => {
+  const summary = join(p.workDir, "big-summary.json");
+  writeFileSync(summary, "{\"mean\": 4}\n");
+  return summary;
+};
+const finishCli = (p, summary, id = "treat-01") => cli(["run", "finish", "--work-dir", p.workDir, id, "--summary", `${join(p.root, "out", "big.bin")}=${summary}`, "--method", "summarize"]);
+
+test("D2: code that cannot be rebuilt keeps no saved part, whichever part failed", needsGit, async () => {
+  const p = repo();
+  try {
+    // A patch that fails the scan: the untracked file that could be copied is not.
+    p.file("eval.py", `import helper\nKEY = "${KEY}"\n`);
+    p.file("helper.py", "def f():\n    return 1\n");
+    const first = await wrap(p, { id: "treat-01" });
+    valid(first.record);
+    assert.match(first.record.observed.code.unrebuildable, /safety scan/);
+    assert.equal(first.record.observed.code.patch, undefined);
+    assert.equal(first.record.observed.code.untracked, undefined);
+    assert.deepEqual(listing(untrackedDir(p, "treat-01")), []);
+    // An untracked file that fails: the patch that could be saved is not.
+    p.file("eval.py", "import helper\nprint(2)\n");
+    p.file("helper.py", `KEY = "${KEY}"\n`);
+    const second = await wrap(p, { id: "treat-02" });
+    valid(second.record);
+    assert.match(second.record.observed.code.unrebuildable, /helper\.py was not saved/);
+    assert.equal(second.record.observed.code.patch, undefined);
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-02.patch")), false);
+  } finally {
+    p.done();
+  }
+});
+
+test("a patch over 5 MB gives unrebuildable and saves no patch", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("data.txt", "a\n");
+    p.git("add", "data.txt");
+    p.git("commit", "-q", "-m", "data");
+    p.file("data.txt", "abcdefghij\n".repeat(600_000));
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.match(record.observed.code.unrebuildable, /over the 5 MB limit for a patch/);
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-01.patch")), false);
+  } finally {
+    p.done();
+  }
+});
+
+test("a patch that is not UTF-8 gives unrebuildable and saves no patch", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("notes.txt", "cafe\n");
+    p.git("add", "notes.txt");
+    p.git("commit", "-q", "-m", "notes");
+    p.file("notes.txt", Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.match(record.observed.code.unrebuildable, /not UTF-8 text/);
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-01.patch")), false);
+  } finally {
+    p.done();
+  }
+});
+
+test("Important 4: a second clean run lists nothing from the first run's untracked copies, even when they were copied into its fresh folder", needsGit, async () => {
+  const p = repo();
+  try {
+    const code = join(p.workDir, "evidence", "code");
+    mkdirSync(code, { recursive: true });
+    writeFileSync(join(code, "tutorial.sh"), "#!/usr/bin/env bash\nmkdir -p out\necho 1 > out/step-1.txt\n");
+    const fresh = (run) => `a4e-clean-runs/first-tutorial/${run}`;
+    const cleanRun = async (run) => {
+      // The fresh folder as an older recipe made it: all of evidence/code/, untracked/ included.
+      for (const rel of listing(code).filter((n) => statIsFile(join(code, ...n.split("/"))))) {
+        p.file(`${fresh(run)}/evidence/code/${rel}`, readFileSync(join(code, ...rel.split("/"))));
+      }
+      p.file(`${fresh(run)}/tutorial.sh`, readFileSync(join(code, "tutorial.sh")));
+      p.file(`${fresh(run)}/a4e-run.yaml`, "schema: a4e/run-input@1\nenvironment_clean: true\n");
+      return wrap(p, { id: run, role: "other", cwd: join(p.root, ...fresh(run).split("/")), command: ["bash", "tutorial.sh"],
+        exec: fakeExec({ onRun: () => p.file(`${fresh(run)}/out/step-1.txt`, "1\n") }) });
+    };
+    const first = await cleanRun("other-01");
+    valid(first.record);
+    assert.ok(existsSync(join(code, "untracked", "other-01")), "the first run copied its run input");
+    const second = await cleanRun("other-02");
+    valid(second.record);
+    const paths = second.record.observed.code.untracked.map((u) => u.path);
+    assert.deepEqual(paths, [`${fresh("other-02")}/a4e-run.yaml`, `${fresh("other-02")}/evidence/code/tutorial.sh`, `${fresh("other-02")}/tutorial.sh`]);
+    assert.ok(paths.every((path) => !path.includes("/untracked/")));
+  } finally {
+    p.done();
+  }
+});
+
+test("Important 1: run finish refuses a pending file whose paths leave the project, and writes nothing outside the work folder", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("helper.py", "def f():\n    return 1\n");
+    await bigRun(p);
+    const pending = pendingPath(p);
+    const original = readFileSync(pending, "utf8");
+    const summary = summaryIn(p);
+    const edits = {
+      "a copied untracked file": (json) => { json.code.copies[0].path = "../../escape.py"; },
+      "an output": (json) => { json.large[0].path = "../escape.bin"; },
+      "a listed file": (json) => { json.code.listed.push({ path: "/abs/escape.py", sha256: "0".repeat(64) }); }
+    };
+    for (const [what, edit] of Object.entries(edits)) {
+      const json = JSON.parse(original);
+      edit(json);
+      writeFileSync(pending, JSON.stringify(json));
+      const done = await finishCli(p, summary);
+      assert.equal(done.code, 2, what);
+      assert.match(done.stderr, /not a plain path inside the project/, what);
+    }
+    for (const dir of [p.root, join(p.workDir, "evidence"), join(p.workDir, "evidence", "code")]) {
+      assert.equal(existsSync(join(dir, "escape.py")), false);
+    }
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-01.yaml")), false);
+
+    const moved = JSON.parse(original);
+    moved.root = "../..";
+    writeFileSync(pending, JSON.stringify(moved));
+    const elsewhere = await finishCli(p, summary);
+    assert.equal(elsewhere.code, 2);
+    assert.match(elsewhere.stderr, /names a project folder other than the one this run would have/);
+    assert.ok(existsSync(pending), "the pending run is kept");
+  } finally {
+    p.done();
+  }
+});
+
+test("Minor 3: the pending file's whole text is scanned before it is written: a large output whose name the scan flags leaves nothing", needsGit, async () => {
+  const p = repo();
+  try {
+    await assert.rejects(wrap(p, { id: "treat-01", exec: fakeExec({ onRun: () => p.file(`out/${FAKE_KEY_ID}.bin`, Buffer.alloc(6 * MB, 1)) }) }),
+      (err) => err instanceof SafetyError && !err.message.includes(FAKE_KEY_ID));
+    assert.equal(existsSync(pendingPath(p)), false);
+  } finally {
+    p.done();
+  }
+});
+
+test("Minor 5: run finish when the large output is gone refuses as gone and keeps the pending run (the original need not exist to be named)", needsGit, async () => {
+  const p = repo();
+  try {
+    await bigRun(p);
+    rmSync(join(p.root, "out", "big.bin"));
+    const done = await finishCli(p, summaryIn(p));
+    assert.equal(done.code, 1);
+    assert.match(done.stderr, /out\/big\.bin is gone since the run/);
+    assert.match(done.stderr, /the pending run is kept/);
+    assert.ok(existsSync(pendingPath(p)));
+  } finally {
+    p.done();
+  }
+});
+
+test("C1: run discard removes only the pending file, frees the id, and refuses an id with no pending run", needsGit, async () => {
+  const p = repo();
+  try {
+    await bigRun(p);
+    assert.ok(existsSync(pendingPath(p)));
+    const done = await cli(["run", "discard", "--work-dir", p.workDir, "treat-01"]);
+    assert.equal(done.code, 0, done.stderr);
+    assert.match(done.stdout, /^discarded pending run treat-01 /);
+    assert.equal(existsSync(pendingPath(p)), false);
+    assert.ok(existsSync(join(p.root, "out", "big.bin")), "the outputs stay where the command wrote them");
+    assert.deepEqual(readdirSync(join(p.workDir, PENDING_DIR)), []);
+    const again = await cli(["run", "discard", "--work-dir", p.workDir, "treat-01"]);
+    assert.equal(again.code, 2);
+    assert.match(again.stderr, /no pending run treat-01/);
+    const usage = await cli(["run", "discard", "--work-dir", p.workDir]);
+    assert.equal(usage.code, 2);
+    // The id is free again.
+    const { record } = await wrap(p, { id: "treat-01" });
+    assert.equal(record.id, "treat-01");
+  } finally {
+    p.done();
+  }
+});
+
+test("Minor 7: a run input that names tools together with --tool exits 2 rather than one list replacing the other", needsGit, async () => {
+  const p = repo();
+  const cwd = process.cwd();
+  try {
+    p.file("a4e-run.yaml", "schema: a4e/run-input@1\ntools:\n  - name: gh\n    version: 2.96.0\n");
+    process.chdir(p.root);
+    const done = await cli(["run", "--work-dir", p.workDir, "--role", "other", "--tool", "gh=2.97.0", "--watch", "out", "--", "python", "eval.py"],
+      fakeExec({ onRun: () => p.file("out/s.json", "1\n") }));
+    assert.equal(done.code, 2);
+    assert.match(done.stderr, /tools/);
+    assert.deepEqual(readWork(p.workDir).runs, []);
+  } finally {
+    process.chdir(cwd);
+    p.done();
+  }
+});
+
+// Minor 2 needs a project and a folder to run from on two drives: a Windows machine whose temporary folder and this
+// plugin sit on different drives.
+const otherDrive = process.platform === "win32" && parse(tmpdir()).root.toLowerCase() !== parse(PLUGIN).root.toLowerCase();
+test("Minor 2: an environment path that is on another drive than the project is refused, never recorded as an absolute path", { skip: !otherDrive && "needs Windows with the temporary folder and the plugin on different drives" }, async () => {
+  const p = repo();
+  try {
+    await assert.rejects(wrap(p, { cwd: PLUGIN, setupCommand: "uv sync --frozen", environmentPath: ".venv", watch: [join(p.root, "out")] }),
+      (err) => err instanceof RecordError && /another drive/.test(err.message));
+    assert.deepEqual(readWork(p.workDir).runs, []);
+  } finally {
+    p.done();
   }
 });

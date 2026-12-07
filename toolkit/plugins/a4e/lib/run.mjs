@@ -15,9 +15,8 @@
 //   other file of the project (size and modification time; .git, git-ignored paths and the environment folder left
 //   out). The code state is what a dirty tree adds to the commit (M40, N54): `git diff HEAD`, saved as
 //   evidence/runs/<id>.patch, and the untracked files, each listed with its hash and copied to
-//   evidence/code/untracked/<id>/<path> (a file byte for byte the work folder's evidence/code/ copy is listed, not
-//   copied). Both are read before the command starts and scanned; a patch or an untracked file that fails the scan,
-//   holds the home folder's path, is not text or passes 5 MB is not saved, and the record says why (unrebuildable).
+//   evidence/code/untracked/<id>/<path>. lib/code-state.mjs reads it before the command starts, bounds and scans it,
+//   and says when the code cannot be rebuilt (unrebuildable), in which case none of it is saved.
 // - The command runs with no shell and inherited standard input and output, so the person sees it and can answer it.
 // - collectRun finds the outputs: the files under the watch paths that are new, or that the command wrote (a changed
 //   hash, size or modification time; a file it left alone is never attributed to it). Files changed elsewhere in the
@@ -29,7 +28,8 @@
 // An output over 5 MB, or a data output over 200 KB without a synthetic declaration (N53), is never copied: the run
 // is left pending (<work folder>/.pending/<id>.json, with everything observed) and TooLargeError names the files.
 // finishRun (`a4e run finish`) then records it with a summary of each, which names its original's path, hash and size
-// and the method that made it (derived_from).
+// and the method that made it (derived_from), or discardRun (`a4e run discard`) drops it. finishRun trusts nothing
+// in the pending file it has not checked again: its paths, its project folder and its text (readPending).
 //
 // The project is the folder holding the work folder (<project>/.a4e/work/<id>), else the folder the command runs in.
 // The record names no absolute local path: outputs, the lock file and the environment are named relative to the
@@ -43,12 +43,12 @@ import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node
 import { homedir, constants as osConstants, release as osRelease, type as osType } from "node:os";
 import { basename, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { defaultExec, loadChecks, loadPluginStandard } from "./config.mjs";
-import { isTextContent } from "./fetch.mjs";
-import { guardedGit, isOwnershipRefusal } from "./git.mjs";
+import { caseCollision, codeOf, codeRecord, repositoryName } from "./code-state.mjs";
+import { guardedGit } from "./git.mjs";
 import { HOME_KIND, holdsHome, homeLines, realOrSelf, valueHoldsHome, withoutHome } from "./home.mjs";
 import {
-  PENDING_DIR, RecordError, RunExistsError, SafetyError, TooLargeError, checkName, checkRunId, claimRunId, outputText, pendingFile, projectOf, readCapped, scanOutput,
-  scanValue, sizeProblem, usedRunIds, writePending, writeRun
+  PENDING_DIR, RecordError, RunExistsError, SafetyError, TooLargeError, checkName, checkRunId, claimRunId, discardPending, isPlainRelPath, outputText, pendingFile,
+  projectOf, readCapped, scanOutput, scanValue, sizeProblem, usedRunIds, writePending, writeRun
 } from "./record.mjs";
 import { shown } from "./work.mjs";
 
@@ -68,18 +68,6 @@ export const LOCK_FILES = [
 const PYLOCK_NAMED = /^pylock\.[^.]+\.toml$/;
 // An environment made from no lock file is recorded with this in place of the lock file.
 export const NO_LOCK = "none";
-// Untracked files whose name marks them as credentials or settings are never captured (ruling S3-14).
-export const CREDENTIAL_NAMES = ".env*, *.pem, id_*, credentials*, settings.local.json";
-const CREDENTIAL_NAME = [/^\.env/i, /\.pem$/i, /^id_/i, /^credentials/i, /^settings\.local\.json$/i];
-// Folders whose untracked files are never code: a4e's own (.a4e), and Claude Code's and its harness's local state.
-const NOT_CODE_FOLDERS = new Set([".a4e", ".claude", ".harness"]);
-// git's own files, which say what git tracks, not what the command computes: a4e work init adds .a4e/ to the
-// project's .gitignore, which would otherwise make every new project's first run unrebuildable (a contribution
-// cannot hold a file so named).
-const GIT_FILES = new Set([".gitignore", ".gitattributes"]);
-// The folder clean runs are made in (skills/implement/references/clean-run.md): only the run's own is code.
-export const CLEAN_RUNS = "a4e-clean-runs";
-const BINARY_PATCH = /^(?:Binary files .* differ|GIT binary patch)$/m;
 // A version probe, or a git call, that takes longer than this is given up (git status reads the whole tree).
 const PROBE_TIMEOUT_MS = 10_000;
 const GIT_TIMEOUT_MS = 60_000;
@@ -89,6 +77,9 @@ const RUNTIME_MAX = 200;
 
 // The home-folder check lives in lib/home.mjs; run's tests and callers import it from here too.
 export { holdsHome, withoutHome };
+// The code state lives in lib/code-state.mjs; run's tests and callers import these from here too.
+export { CLEAN_RUNS, CREDENTIAL_NAMES } from "./code-state.mjs";
+export { caseCollision, repositoryName };
 
 // The command as one line for a POSIX shell: a word of only safe characters as it is, any other single-quoted with
 // each ' written as '\''. For the record only; the command itself is never run through a shell.
@@ -133,40 +124,6 @@ function inside(base, path) {
 }
 
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
-
-// The two output paths that differ only in case (and would be one file on Windows and macOS), or null.
-export function caseCollision(paths) {
-  const seen = new Map();
-  for (const path of paths) {
-    const folded = path.toLowerCase();
-    if (seen.has(folded) && seen.get(folded) !== path) return [seen.get(folded), path];
-    seen.set(folded, path);
-  }
-  return null;
-}
-
-// How the record names the repository: an https or ssh address, or an scp-style one (git@host:owner/repo.git),
-// without a password, and without a user name other than git (a user name can be the author's own; git is the
-// hosts' shared one, which an ssh address needs to stay cloneable); a local path (a folder used as the remote) by its
-// last part only, since a local path names the author's own folders.
-export function repositoryName(url) {
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^file:/i.test(url)) {
-    try {
-      const parsed = new URL(url);
-      if (parsed.password || (parsed.username && parsed.username !== "git")) {
-        parsed.password = "";
-        if (parsed.username !== "git") parsed.username = "";
-        return parsed.toString();
-      }
-    } catch {
-      // not a parseable address: kept as it is
-    }
-    return url;
-  }
-  const local = /^file:/i.test(url) || /^[A-Za-z]:[\\/]/.test(url) || /^[./\\~]/.test(url) || !/^[^/\\]+:/.test(url);
-  if (local) return url.replace(/^file:\/*/i, "/").split(/[\\/]+/).filter(Boolean).pop() ?? url;
-  return url.replace(/^([^@/\\:]+)@/, (user, name) => (name === "git" ? user : ""));
-}
 
 // ---- prepare ---------------------------------------------------------------------------------------------------
 
@@ -309,6 +266,11 @@ function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCo
   if (inHome !== -1) throw homeless(`word ${inHome + 1} of the command`);
   if (setupCommand !== undefined && holdsHome(setupCommand, home, platform)) throw homeless("the setup command");
   if (tools !== undefined && valueHoldsHome(tools, home, platform)) throw homeless("a tool given with --tool");
+  // The run input has no tools field today (a4e/run-input@1 refuses one); were it ever to carry tools, --tool would
+  // not silently replace them: the person says which list holds.
+  if (tools !== undefined && supplied.tools !== undefined) {
+    throw new RecordError(`the run input ${inputLabel} already names tools, and --tool names them too; give the tools in one place`);
+  }
   if (tools !== undefined) supplied.tools = tools;
 
   // The environment folder, named relative to the project; an absolute path outside it would name the author's
@@ -319,6 +281,10 @@ function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCo
     const rel = inside(root, abs);
     if (rel === null && isAbsolute(environmentPath)) {
       throw new RecordError("the environment path is outside the project, and a record names no absolute local path; give it relative to the project, or by the environment's name (a conda environment, say)");
+    }
+    // From another drive (Windows) the project-relative form is itself absolute, and would name a local folder.
+    if (rel === null && isAbsolute(relative(root, abs))) {
+      throw new RecordError("the environment path is on another drive than the project, and a record names no absolute local path; give it relative to the project, on its drive");
     }
     environment = { setupCommand, abs, path: rel === null ? relative(root, abs).split(sep).join("/") : rel || "." };
   }
@@ -345,217 +311,6 @@ function prepareRun({ command, cwd, workDir, id, role, inputFile, watch, setupCo
 }
 
 // ---- observe -----------------------------------------------------------------------------------------------------
-
-// The first scan finding, or the first line holding the home folder's path, in `text`: by kind and line, never the text.
-function textProblem(text, { checks, safety, home, platform }) {
-  const hit = checks.scanText(text, safety)[0];
-  if (hit) return `the safety scan flags ${hit.kind} on line ${hit.line}`;
-  const line = homeLines(text, home, platform)[0];
-  return line === undefined ? null : `line ${line} holds the path of your home folder`;
-}
-
-// The patch of a dirty tree (`git diff HEAD`, at most 5 MB, or null when git printed more): { text } to save, or
-// { reason } it is not saved.
-function patchOf(diff, context) {
-  const not = "the uncommitted changes (git diff HEAD) were not saved";
-  if (diff === null || diff.length > context.checks.MAX_FILE_BYTES) return { reason: `${not}: they are over the 5 MB limit for a patch` };
-  if (!isTextContent(diff)) return { reason: `${not}: they are not UTF-8 text` };
-  const text = diff.toString("utf8");
-  if (BINARY_PATCH.test(text)) return { reason: `${not}: they change a binary file, which a text patch cannot hold` };
-  const problem = textProblem(text, context);
-  return problem ? { reason: `${not}: ${problem} of the patch` } : { text };
-}
-
-// The fresh folder of a clean run that the command runs in, "/"-separated from the repository's top: the folder two
-// levels below an a4e-clean-runs folder that holds the working folder (a4e-clean-runs/<work id>/<run id>), or the
-// working folder itself when it is less deep; null when the command runs in no such folder.
-function ownCleanRun(cwdFromTop) {
-  const segments = cwdFromTop ? cwdFromTop.split("/") : [];
-  const at = segments.indexOf(CLEAN_RUNS);
-  return at < 0 ? null : segments.slice(0, at + 3).join("/");
-}
-
-// Why the untracked file at `path` ("/"-separated from the repository's top) is left out of the capture: "folder"
-// (a4e's, Claude Code's or the harness's own, or another clean run's), "git" (git's own .gitignore or
-// .gitattributes), "credential" (its name marks a credential or settings file), or null.
-function leftOut(path, ownRun) {
-  const segments = path.split("/");
-  const folders = segments.slice(0, -1);
-  if (folders.some((s) => NOT_CODE_FOLDERS.has(s))) return "folder";
-  if (GIT_FILES.has(segments.at(-1))) return "git";
-  if (folders.includes(CLEAN_RUNS) && !(ownRun !== null && path.startsWith(`${ownRun}/`))) return "folder";
-  if (CREDENTIAL_NAME.some((pattern) => pattern.test(segments.at(-1)))) return "credential";
-  return null;
-}
-
-// The work folder's evidence/code/ file the untracked file at `abs` is a copy of, byte for byte, or null: the one at
-// its path relative to the folder the command runs in, or, for a file under that folder's evidence/code/, at its
-// path below it (a clean run's fresh folder holds the work folder's evidence/code/ and copies of its script and lock
-// file at the top: skills/implement/references/clean-run.md, section 3).
-function twinOf(abs, size, plan) {
-  const rel = inside(realOrSelf(plan.cwd), abs);
-  if (rel === null || rel === "") return null;
-  const below = "evidence/code/";
-  for (const candidate of rel.startsWith(below) ? [rel, rel.slice(below.length)] : [rel]) {
-    const twin = join(plan.workDir, "evidence", "code", ...candidate.split("/"));
-    const info = statSync(twin, { throwIfNoEntry: false });
-    if (info?.isFile() && info.size === size && readFileSync(twin).equals(readFileSync(abs))) return twin;
-  }
-  return null;
-}
-
-// The untracked files of the capture (N54, bounded by ruling S3-14): `paths` (git's untracked, not ignored files,
-// "/"-separated from the top) less the paths `skipped` (the watch paths, the work folder, the environment) and what
-// leftOut leaves out. Returns { listed: [{ path, sha256 }] (twins of the work folder's evidence/code/, not copied),
-// copies: [{ path, text }], kept (how many files the capture covers), credentials (how many were left out by name),
-// reason (why none is saved) }. Each file to copy must be a regular file with a name every system can hold and of a
-// type a contribution holds as text, UTF-8, free of scan findings and of the home folder's path, and all of them
-// together at most 5 MB, else nothing untracked is saved and `reason` says which file failed.
-function untrackedOf(paths, realTop, skipped, plan, context) {
-  const { checks, safety } = context;
-  const cwdFromTop = inside(realTop, realOrSelf(plan.cwd));
-  const ownRun = cwdFromTop === null ? null : ownCleanRun(cwdFromTop);
-  const kept = [];
-  let credentials = 0;
-  for (const path of [...paths].sort()) {
-    const abs = join(realTop, ...path.replace(/\/$/, "").split("/"));
-    if (skipped.some((s) => abs === s || inside(s, abs) !== null)) continue;
-    const why = leftOut(path, ownRun);
-    if (why === "credential") credentials++;
-    if (why === null) kept.push({ path, abs });
-  }
-  const named = (path) => (scanValue(checks, safety, "", path).length ? "an untracked file whose name the safety scan flags" : `the untracked file ${path}`);
-  const failed = (reason) => ({ listed: [], copies: [], kept: kept.length, credentials, reason: `${reason}, so no untracked file was saved` });
-  const listed = [];
-  const copies = [];
-  let total = 0;
-  for (const { path, abs } of kept) {
-    if (path.endsWith("/")) return failed(`${named(path.slice(0, -1))} is a git repository of its own, whose files the capture does not read`);
-    // The path goes into the record (listed, or in a reason): a flagged name is never written.
-    if (scanValue(checks, safety, "", path).length) return failed("an untracked file whose name the safety scan flags cannot be named in the record");
-    const info = lstatSync(abs, { throwIfNoEntry: false });
-    if (!info?.isFile()) return failed(`${named(path)} is not a regular file (a link, say)`);
-    const twin = twinOf(abs, info.size, plan);
-    if (twin !== null) {
-      listed.push({ path, sha256: checks.hashFile(twin) });
-      continue;
-    }
-    try {
-      for (const segment of path.split("/")) checkName(segment, safety);
-    } catch {
-      return failed(`${named(path)} has a name Windows cannot hold`);
-    }
-    if (!checks.isText(path)) return failed(`${named(path)} is not text (a contribution holds Markdown, YAML, JSON, CSV, source code and the like as text)`);
-    total += info.size;
-    if (total > checks.MAX_FILE_BYTES) return failed("the untracked files come to more than 5 MB, the limit for the capture");
-    copies.push({ path, abs });
-  }
-  const clash = caseCollision(copies.map((c) => c.path));
-  if (clash) return failed(`${named(clash[0])} and ${named(clash[1])} differ only in case`);
-  for (const c of copies) {
-    const bytes = readCapped(c.abs, checks.MAX_FILE_BYTES);
-    if (!isTextContent(bytes)) return failed(`${named(c.path)} is not UTF-8 text`);
-    c.text = bytes.toString("utf8");
-    const problem = textProblem(c.text, context);
-    if (problem) return failed(`${named(c.path)} was not saved: ${problem}`);
-  }
-  return { listed, copies: copies.map(({ path, text }) => ({ path, text })), kept: kept.length, credentials, reason: null };
-}
-
-// The code version and state (observed.code): the origin's address (else the project folder's name), HEAD, and
-// whether any file outside the watch paths, the work folder and the environment differs from it, with what makes the
-// tree dirty: the patch (`git diff HEAD`) and the untracked files (untrackedOf). Outside a repository, in one with no
-// commit, or where git cannot tell, the code cannot be rebuilt from a commit, and the record says so. Returns
-// { state, notes }: `state` is JSON (a pending run keeps it) holding repository, commit, dirty, unrebuildable when the
-// code cannot be rebuilt, `patch` (the text to save), `copies` and `listed` (untrackedOf); `notes` are for the person.
-async function codeOf(plan, git, context) {
-  const here = basename(plan.root);
-  const bare = (repository, commit, unrebuildable) => ({ state: { repository, commit, dirty: true, unrebuildable, copies: [], listed: [] }, notes: [] });
-  let top;
-  try {
-    top = (await git(["rev-parse", "--show-toplevel"])).trim();
-  } catch (err) {
-    const why = isOwnershipRefusal(err?.stderr)
-      ? "git refused to read the repository the command ran in (another user owns it), so no commit is known to hold its code"
-      : "the command did not run in a git repository, so no commit holds its code";
-    return bare(here, "none", why);
-  }
-  let repository = here;
-  try {
-    const url = (await git(["remote", "get-url", "origin"])).trim();
-    if (url) repository = repositoryName(url);
-  } catch {
-    // no origin: the project folder's name names the code
-  }
-  let commit = "";
-  try {
-    commit = (await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])).trim();
-  } catch {
-    commit = "";
-  }
-  if (!commit) return bare(repository, "none", "the repository has no commit yet, so no commit holds the code");
-  const unknown = bare(repository, commit, "git could not tell whether the files match the commit");
-  let drivers;
-  try {
-    drivers = await git.safeFilters();
-  } catch {
-    return unknown;
-  }
-  if (drivers === null) return unknown;
-  // The watch paths (old outputs), the work folder and the environment are not code. Each is excluded by its path
-  // from the top of the repository; one outside the repository needs no exclusion.
-  const realTop = realOrSelf(resolve(top));
-  const realRoot = realOrSelf(plan.root);
-  const skipped = [...plan.watched.map((w) => join(realRoot, w.rel)), realOrSelf(plan.workDir), ...(plan.environment ? [realOrSelf(plan.environment.abs)] : [])];
-  const excluded = skipped.map((abs) => inside(realTop, abs)).filter(Boolean).map((fromTop) => `:(top,exclude,literal)${fromTop}`);
-  let diff;
-  let paths;
-  try {
-    diff = await git.bytes(["diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--ignore-submodules=dirty",
-      "--", ":/", ...excluded], context.checks.MAX_FILE_BYTES);
-  } catch (err) {
-    if (!err?.tooLarge) return unknown;
-    diff = null;
-  }
-  try {
-    paths = (await git(["ls-files", "-z", "--others", "--exclude-standard", "--full-name", "--", ":/", ...excluded])).split("\0").filter(Boolean);
-  } catch {
-    return unknown;
-  }
-  const untracked = untrackedOf(paths, realTop, skipped, plan, context);
-  const notes = untracked.credentials === 0 ? [] : [`${untracked.credentials} untracked file${untracked.credentials === 1 ? " was" : "s were"} left out of the code capture because `
-    + `${untracked.credentials === 1 ? "its name marks it" : "their names mark them"} as a credential or settings file (${CREDENTIAL_NAMES}); if the command reads one, the record does not hold it`];
-  const changed = diff === null || diff.length > 0;
-  if (!changed && untracked.kept === 0) return { state: { repository, commit, dirty: false, copies: [], listed: [] }, notes };
-  const reasons = [];
-  let patch;
-  if (changed) {
-    const saved = patchOf(diff, context);
-    if (saved.reason) reasons.push(saved.reason);
-    else patch = saved.text;
-  }
-  if (untracked.reason) {
-    reasons.push(untracked.reason);
-    // A saved patch says the code can be rebuilt from it, which the untracked files now prevent.
-    if (patch !== undefined) reasons.push("the uncommitted changes (git diff HEAD) were not saved either, since a saved patch says the code can be rebuilt");
-    patch = undefined;
-  }
-  const state = { repository, commit, dirty: true, ...(reasons.length ? { unrebuildable: reasons.join("; ") } : {}), ...(patch === undefined ? {} : { patch }),
-    copies: untracked.copies, listed: untracked.listed };
-  if (reasons.length) notes.push(`the code will be recorded as not rebuildable: ${state.unrebuildable}`);
-  return { state, notes };
-}
-
-// observed.code from the code state and what writeRun saved ({ patch: abs, untracked: [{ path, abs }] }).
-function codeRecord(state, runId, saved, checks) {
-  const code = { repository: state.repository, commit: state.commit, dirty: state.dirty };
-  if (saved.patch !== undefined) Object.assign(code, { patch: `runs/${runId}.patch`, patch_sha256: checks.hashFile(saved.patch) });
-  const untracked = [...state.listed, ...saved.untracked.map((u) => ({ path: u.path, sha256: checks.hashFile(u.abs) }))]
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  if (untracked.length) code.untracked = untracked;
-  if (state.unrebuildable !== undefined) code.unrebuildable = state.unrebuildable;
-  return code;
-}
 
 const PYTHON = /^python(\d+(\.\d+)*)?(\.exe)?$/i;
 const NODE = /^node(\.exe)?$/i;
@@ -802,7 +557,8 @@ const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 // What TooLargeError advises for a pending run.
 const pendingAdvice = (id) => `run ${id} is pending: nothing was recorded or copied yet. For each file above, write a summary file holding the numbers `
   + "you report, inside the work folder, then finish the run with a4e run finish --work-dir <work folder> "
-  + `${id} --summary <large file>=<summary file> --method "<how the summary was made>"; a large file is never copied, the record names it by its path, hash and size`;
+  + `${id} --summary <large file>=<summary file> --method "<how the summary was made>" (a summary goes anywhere in the work folder but evidence/); `
+  + `a large file is never copied, the record names it by its path, hash and size. To drop the run instead: a4e run discard --work-dir <work folder> ${id}`;
 
 // runAndRecord({ command: string[], cwd, workDir, id?, role, inputFile?, watch: string[], setupCommand?,
 // environmentPath?, lockFile?, tools?, exec?, now?, checks?, safety?, onNote?, platform? }) -> { record, unexpected,
@@ -864,7 +620,7 @@ export async function runAndRecord({
 
   if (large.length) {
     const pending = writePending({
-      workDir: plan.workDir, id: plan.runId, nextId, whenTaken, safety, lock,
+      workDir: plan.workDir, id: plan.runId, checks, nextId, whenTaken, safety, lock,
       makePending: (runId) => ({
         schema: PENDING_SCHEMA,
         id: runId,
@@ -891,23 +647,71 @@ export async function runAndRecord({
 
 // ---- finish a pending run (N53) ----------------------------------------------------------------------------------
 
-// The pending record of run `id` in the work folder, or a RecordError when there is none.
-function readPending(workDir, id, checks, safety) {
+const HASH = /^[0-9a-f]{64}$/;
+const noPending = (id) => new RecordError(`there is no pending run ${id} in this work folder (${PENDING_DIR}/${id}.json); `
+  + "a4e run finish records a run that a4e run left pending because an output was too large to copy");
+
+// The pending run `id` of the work folder, checked before anything of it is used. The file sits in the work folder
+// and could have been edited since a4e run wrote it, so (fix round 1, Important 1) every path in it must be a plain
+// relative path (isPlainRelPath), every hash a hash, the project it names must be the one a run would have now
+// (the folder holding the work folder, else `cwd`, as prepareRun decides), and its code texts and then its whole text
+// pass the scan again. A missing, unreadable or malformed file is a RecordError (exit 2); a scan finding a SafetyError.
+function readPending(workDir, id, cwd, context) {
+  const { checks, safety, home, platform } = context;
   checkRunId(id, checks, safety);
-  const file = pendingFile(workDir, id);
+  const label = `${PENDING_DIR}/${id}.json`;
+  let text;
   let pending;
   try {
-    pending = JSON.parse(readFileSync(file, "utf8"));
+    text = readFileSync(pendingFile(workDir, id), "utf8");
+    pending = JSON.parse(text);
   } catch (err) {
-    if (err?.code === "ENOENT") {
-      throw new RecordError(`there is no pending run ${id} in this work folder (${PENDING_DIR}/${id}.json); a4e run finish records a run that a4e run left pending because an output was too large to copy`);
-    }
-    throw new RecordError(`the pending run ${id} (${PENDING_DIR}/${id}.json) cannot be read as JSON; run the command again with a4e run`);
+    if (err?.code === "ENOENT") throw noPending(id);
+    throw new RecordError(`the pending run ${id} (${label}) cannot be read as JSON; run the command again with a4e run, or drop the run with a4e run discard`);
   }
-  if (pending?.schema !== PENDING_SCHEMA || pending.id !== id || !Array.isArray(pending.large) || !Array.isArray(pending.outputs) || typeof pending.root !== "string") {
-    throw new RecordError(`${PENDING_DIR}/${id}.json is not a pending run a4e run wrote (schema: ${PENDING_SCHEMA}); run the command again with a4e run`);
+  const malformed = (what) => new RecordError(`${label} is not a pending run a4e run wrote (${what}); run the command again with a4e run, or drop the run with a4e run discard`);
+  if (pending?.schema !== PENDING_SCHEMA || pending.id !== id) throw malformed(`schema: ${PENDING_SCHEMA}`);
+  const { root, record, code, outputs, large } = pending;
+  if (typeof root !== "string" || record === null || typeof record !== "object" || !Array.isArray(outputs) || !Array.isArray(large)
+    || code === null || typeof code !== "object" || !Array.isArray(code.copies) || !Array.isArray(code.listed)) {
+    throw malformed("its parts are missing");
   }
-  return pending;
+  const plain = (path) => isPlainRelPath(path, safety);
+  if (!outputs.every((o) => plain(o?.path) && HASH.test(o?.sha256))
+    || !large.every((l) => plain(l?.path) && HASH.test(l?.sha256) && Number.isInteger(l?.size) && l.size >= 0)
+    || !code.copies.every((c) => plain(c?.path) && typeof c?.text === "string")
+    || !code.listed.every((l) => plain(l?.path) && HASH.test(l?.sha256))
+    || (code.patch !== undefined && typeof code.patch !== "string")) {
+    throw malformed("a path in it is not a plain path inside the project, or a hash or size is not one");
+  }
+  const expected = realOrSelf(projectOf(workDir) ?? resolve(cwd));
+  if (realOrSelf(resolve(workDir, root)) !== expected) {
+    throw new RecordError(`${label} names a project folder other than the one this run would have (the folder holding the work folder, `
+      + "else the folder a4e runs in); finish the run from the folder it was made in, or drop it with a4e run discard");
+  }
+  const codeTexts = [
+    ...(code.patch === undefined ? [] : [{ label: `the patch in ${label}`, text: code.patch }]),
+    ...code.copies.map((c) => ({ label: `the untracked ${shown(c.path, safety)} in ${label}`, text: c.text }))
+  ];
+  const codeHits = codeTexts.flatMap((t) => [
+    ...checks.scanText(t.text, safety).map((h) => ({ path: t.label, kind: h.kind, line: h.line })),
+    ...homeLines(t.text, home, platform).map((line) => ({ path: t.label, kind: HOME_KIND, line }))
+  ]);
+  if (codeHits.length) throw new SafetyError(codeHits);
+  const hits = scanValue(checks, safety, label, text);
+  if (hits.length) throw new SafetyError(hits);
+  return { ...pending, root: resolve(workDir, root) };
+}
+
+// discardRun({ workDir, id, checks?, safety?, lock? }) -> the id. Drops the pending run `id` (C1, fix round 1): its
+// pending file is removed after the id checks finishRun makes, under the work folder's write lock, and nothing else.
+export async function discardRun({ workDir, id, checks, safety, lock }) {
+  if (checks === undefined) checks = await loadChecks();
+  if (safety === undefined) safety = (await loadPluginStandard()).safety;
+  checkRunId(id, checks, safety);
+  // Checked before the lock is taken, so a folder with no pending run is left as it is.
+  if (!existsSync(pendingFile(resolve(workDir), id)) || !discardPending(resolve(workDir), id, lock)) throw noPending(id);
+  return id;
 }
 
 // finishRun({ workDir, id, summaries: [{ original, summary }], method, cwd?, checks?, safety?, home?, platform?, lock? })
@@ -924,12 +728,12 @@ export async function finishRun({
   if (safety === undefined) safety = (await loadPluginStandard()).safety;
   const context = { checks, safety, home, platform };
   workDir = resolve(workDir);
-  const pending = readPending(workDir, id, checks, safety);
+  const pending = readPending(workDir, id, cwd, context);
   if (typeof method !== "string" || method.trim() === "") throw new RecordError("--method is required: say how each summary was made from its original (the command or the procedure)");
   const methodHits = [...scanValue(checks, safety, "the method", method),
     ...(holdsHome(method, home, platform) ? [{ path: "the method", kind: HOME_KIND, line: null }] : [])];
   if (methodHits.length) throw new SafetyError(methodHits);
-  const root = resolve(workDir, pending.root);
+  const root = pending.root;
   const largeList = pending.large.map((l) => shown(l.path, safety)).join(", ");
 
   // Each summary names one large output, read from the current folder; every large output needs one.
@@ -942,7 +746,11 @@ export async function finishRun({
     if (planned.some((p) => p.large === large)) throw new RecordError(`${shown(large.path, safety)} is given more than one summary; give each large output one`);
     const abs = resolve(cwd, summary);
     if (inside(workDir, abs) === null) {
-      throw new RecordError(`the summary ${shown(summary, safety)} must be inside the work folder: write it there (anywhere but evidence/results/) and finish the run again`);
+      throw new RecordError(`the summary ${shown(summary, safety)} must be inside the work folder: write it there (anywhere but evidence/) and finish the run again`);
+    }
+    if (inside(join(workDir, "evidence"), abs) !== null) {
+      throw new RecordError(`the summary ${shown(summary, safety)} is under the work folder's evidence/, where a4e keeps what it records; `
+        + "write it elsewhere in the work folder (summaries/, say) and finish the run again");
     }
     if (!isFile(abs)) throw new RecordError(`the summary ${shown(summary, safety)} is not a file`);
     const name = basename(abs);
@@ -984,21 +792,8 @@ export async function finishRun({
     .flatMap((o) => outputHits(o, o.label, context));
   if (hits.length) throw new SafetyError(hits);
 
-  // The code state was scanned before the run; the pending file sits in the work folder and could have been edited
-  // since, so its patch and untracked texts are scanned again before they are saved.
+  // The code state as observed before the run (readPending checked and scanned it again).
   const code = pending.code;
-  const codeTexts = [
-    ...(code?.patch === undefined ? [] : [{ label: `the patch in ${PENDING_DIR}/${id}.json`, text: code.patch }]),
-    ...(code?.copies ?? []).map((c) => ({ label: `the untracked ${shown(String(c?.path), safety)} in ${PENDING_DIR}/${id}.json`, text: c?.text }))
-  ];
-  if (code === null || typeof code !== "object" || codeTexts.some((t) => typeof t.text !== "string")) {
-    throw new RecordError(`${PENDING_DIR}/${id}.json is not a pending run a4e run wrote (its code state is malformed); run the command again with a4e run`);
-  }
-  const codeHits = codeTexts.flatMap((t) => [
-    ...checks.scanText(t.text, safety).map((h) => ({ path: t.label, kind: h.kind, line: h.line })),
-    ...homeLines(t.text, home, platform).map((line) => ({ path: t.label, kind: HOME_KIND, line }))
-  ]);
-  if (codeHits.length) throw new SafetyError(codeHits);
   return writeRun({
     workDir, id, own: id, checks, safety, lock,
     files: [...outputs.map((o) => ({ path: o.rel, bytes: o.bytes })), ...planned.map((p) => ({ path: p.rel, bytes: p.bytes }))],
