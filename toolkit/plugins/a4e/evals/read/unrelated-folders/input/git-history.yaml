@@ -4,7 +4,6 @@ commits:
     files:
       - tools/summarizer/README.md
       - tools/summarizer/eval.py
-      - tools/summarizer/.gitignore
   - message: Score the 120 summaries
     files:
       - tools/summarizer/results/scores.json

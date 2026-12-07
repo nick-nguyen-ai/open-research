@@ -6,9 +6,6 @@ set -euo pipefail
 
 mkdir -p -- 'tools/summarizer'
 mkdir -p -- 'tools/summarizer/results'
-base64 -d > 'tools/summarizer/.gitignore' <<'A4E_EOF'
-dmVuZG9yLwo=
-A4E_EOF
 base64 -d > 'tools/summarizer/README.md' <<'A4E_EOF'
 IyBTdW1tYXJ5IHNjb3JpbmcKCmBldmFsLnB5YCBzY29yZXMgMTIwIGdlbmVyYXRlZCBzdW1tYXJp
 ZXMgb2Ygc3VwcG9ydCB0aWNrZXRzIGFnYWluc3QgcmVmZXJlbmNlIHN1bW1hcmllcyB3aXRoIFJP
@@ -47,7 +44,7 @@ git config commit.gpgsign false
 git config user.name 'eval-author'
 git config user.email 'eval-author@example.invalid'
 printf '%s\n' '.eval-*/' >> .git/info/exclude
-git add -- 'tools/summarizer/README.md' 'tools/summarizer/eval.py' 'tools/summarizer/.gitignore'
+git add -- 'tools/summarizer/README.md' 'tools/summarizer/eval.py'
 GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' git commit -q --no-verify -m 'Add the summary scoring script'
 git add -- 'tools/summarizer/results/scores.json'
 GIT_AUTHOR_DATE='2026-01-01T00:01:00Z' GIT_COMMITTER_DATE='2026-01-01T00:01:00Z' git commit -q --no-verify -m 'Score the 120 summaries'

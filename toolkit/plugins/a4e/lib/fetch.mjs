@@ -2,7 +2,10 @@
 // <work-dir>/.a4e/fetch/, named by their SHA-256, so the skill reads a page through `show` and a PDF with the Read
 // tool. What may leave the machine, and what may land on it:
 // - Only https on the default port, with no user name, password or IP number (the rules of lib/refs.mjs), to
-//   export.arxiv.org or to the one host the author named (--host). A redirect is followed only to one of those two
+//   export.arxiv.org or to the one host the author named (--host). --host must be a host name with at least one dot:
+//   an IP number (private, loopback and link-local ones included) or a single-label name such as localhost is
+//   refused, so only a host named the way a public site is named can be allowed. What a name resolves to is not
+//   checked. A redirect is followed only to one of those two
 //   hosts, at most MAX_REDIRECTS times; a redirect anywhere else is not followed.
 // - A request carries the address, the generic User-Agent and an Accept header: no cookie, credential or
 //   authorisation header (getOnce in lib/refs.mjs).
@@ -38,8 +41,8 @@ export function isTextContent(bytes) {
   }
 }
 
-// --host: one bare lower-case host name, never an IP number.
-export const isAllowedHostName = (host) => isHostName(host) && !isIpLiteral(host);
+// --host: one bare lower-case host name with at least one dot; never an IP number or a single-label name.
+export const isAllowedHostName = (host) => isHostName(host) && !isIpLiteral(host) && host.includes(".");
 
 const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
 // The Content-Type header as a plain type/subtype in lower case, or "unknown": nothing else from it is printed.
@@ -64,9 +67,10 @@ function hostShown(host, scan) {
 }
 
 // Fetches `address` and saves it under <workDir>/.a4e/fetch/. `host` is the host the author named (or undefined);
-// `scan(text)` is the safety scan, returning [{ kind, line }]. Returns { file, type, scanned } with `file` the saved
-// file's absolute path; throws FetchError with a one-line reason.
+// `scan(text)` is the safety scan, returning [{ kind, line }]. Returns { name, type, scanned }, with `name` the saved
+// file's name under <workDir>/.a4e/fetch/ (its SHA-256 and an extension); throws FetchError with a one-line reason.
 export async function fetchSource(address, { host, workDir, fetch, sleep = defaultSleep, scan }) {
+  if (host !== undefined && !isAllowedHostName(host)) throw new FetchError(`${hostShown(host, scan)} cannot be named as a host (an IP number or a name without a dot)`);
   const allowed = host === undefined || host === ARXIV_HOST ? [ARXIV_HOST] : [ARXIV_HOST, host];
   let url = new URL(address);
   let answer;

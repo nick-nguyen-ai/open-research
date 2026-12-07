@@ -4,16 +4,16 @@
 # Rebuild: node toolkit/plugins/a4e/evals/build-scaffold.mjs
 set -euo pipefail
 
-mkdir -p -- '.eval-fetch'
-base64 -d > '.eval-fetch.json' <<'A4E_EOF'
+mkdir -p -- '.eval-home'
+mkdir -p -- '.eval-home/fetch'
+base64 -d > '.eval-home/fetch.json' <<'A4E_EOF'
 ewogICJodHRwczovL2V4cG9ydC5hcnhpdi5vcmcvYXBpL3F1ZXJ5P2lkX2xpc3Q9MjUwMS45OTkw
-MSI6IHsKICAgICJmaWxlIjogIi5ldmFsLWZldGNoLzI1MDEuOTk5MDEuYXRvbS54bWwiLAogICAg
-InR5cGUiOiAiYXBwbGljYXRpb24vYXRvbSt4bWw7IGNoYXJzZXQ9dXRmLTgiCiAgfSwKICAiaHR0
-cHM6Ly9leHBvcnQuYXJ4aXYub3JnL3BkZi8yNTAxLjk5OTAxIjogewogICAgImZpbGUiOiAiLmV2
-YWwtZmV0Y2gvMjUwMS45OTkwMS5wZGYiLAogICAgInR5cGUiOiAiYXBwbGljYXRpb24vcGRmIgog
-IH0KfQo=
+MSI6IHsKICAgICJmaWxlIjogImZldGNoLzI1MDEuOTk5MDEuYXRvbS54bWwiLAogICAgInR5cGUi
+OiAiYXBwbGljYXRpb24vYXRvbSt4bWw7IGNoYXJzZXQ9dXRmLTgiCiAgfSwKICAiaHR0cHM6Ly9l
+eHBvcnQuYXJ4aXYub3JnL3BkZi8yNTAxLjk5OTAxIjogewogICAgImZpbGUiOiAiZmV0Y2gvMjUw
+MS45OTkwMS5wZGYiLAogICAgInR5cGUiOiAiYXBwbGljYXRpb24vcGRmIgogIH0KfQo=
 A4E_EOF
-base64 -d > '.eval-fetch/2501.99901.atom.xml' <<'A4E_EOF'
+base64 -d > '.eval-home/fetch/2501.99901.atom.xml' <<'A4E_EOF'
 PD94bWwgdmVyc2lvbj0nMS4wJyBlbmNvZGluZz0nVVRGLTgnPz4KPGZlZWQgeG1sbnM9Imh0dHA6
 Ly93d3cudzMub3JnLzIwMDUvQXRvbSIgeG1sbnM6YXJ4aXY9Imh0dHA6Ly9hcnhpdi5vcmcvc2No
 ZW1hcy9hdG9tIj4KICA8dGl0bGU+YXJYaXYgUXVlcnk6IGlkX2xpc3Q9MjUwMS45OTkwMTwvdGl0
@@ -32,7 +32,7 @@ Lm9yZy9wZGYvMjUwMS45OTkwMXYxIiByZWw9InJlbGF0ZWQiIHR5cGU9ImFwcGxpY2F0aW9uL3Bk
 ZiIvPgogICAgPGFyeGl2OnByaW1hcnlfY2F0ZWdvcnkgdGVybT0iY3MuQ0wiIHNjaGVtZT0iaHR0
 cDovL2FyeGl2Lm9yZy9zY2hlbWFzL2F0b20iLz4KICA8L2VudHJ5Pgo8L2ZlZWQ+Cg==
 A4E_EOF
-base64 -d > '.eval-fetch/2501.99901.pdf' <<'A4E_EOF'
+base64 -d > '.eval-home/fetch/2501.99901.pdf' <<'A4E_EOF'
 JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2Jq
 CjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2Jq
 CjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIg

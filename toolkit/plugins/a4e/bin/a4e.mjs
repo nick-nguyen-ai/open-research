@@ -174,14 +174,17 @@ usage:
   a4e fetch <url> --work-dir <dir> [--host <host>]
                                   fetch one outside source for the Read skill and save its bytes as
                                   <dir>/${FETCH_DIR}/<sha256>.<ext>; only https, on the default port, to
-                                  ${ARXIV_HOST} or to the one host the author named with --host, and no
-                                  redirect to any other host (at most ${MAX_REDIRECTS}); sends no cookie,
+                                  ${ARXIV_HOST} or to the one host the author named with --host (a
+                                  name with a dot: never an IP number or a single-label name such as
+                                  localhost; what it resolves to is not checked), and no redirect to
+                                  any other host (at most ${MAX_REDIRECTS}); sends no cookie,
                                   credential or authorisation header; ${TIMEOUT_MS / 1000} seconds and ${FETCH_MAX_BYTES / 1024 / 1024} MB at
                                   most; text is safety-scanned whole before it is saved (a hit keeps
                                   nothing), a PDF is saved unscanned (the scan cannot read it), and
                                   anything else is not kept; prints "saved: <path>", "content type:
                                   <type>" and "scanned: ..."; exit 0 saved, 1 refused or failed (one
-                                  line "a4e: fetch failed: <reason>; nothing was saved"), 2 usage
+                                  line "a4e: fetch failed: <reason>; nothing was saved"), 2 usage or
+                                  a fetch stub (EVAL_A4E_FETCH) that cannot be read
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>] [--short]
@@ -1026,12 +1029,6 @@ async function codeVersion(args, { stdout }, checks, exec) {
   return 0;
 }
 
-// refs <dir>: checks every reference of a work folder (lib/refs.mjs decides and writes; this prints). The hosts come
-// from the deployment (deploymentOrLoaded in lib/config.mjs: the plugin's deployment.json) only: no option extends them, and
-// each must be a bare lower-case host name.
-// Exit 0 when the results are recorded, whatever statuses they hold (they are printed, with a last line counting
-// each, and written to references.yaml; check C-S5 is the gate); 1 only when the safety scan refuses the file
-// (nothing sent); 2 for usage, file and configuration problems.
 // fetch <url> --work-dir <dir> [--host <host>] (owner decision 30): lib/fetch.mjs does the work. Every value given is
 // scanned before use; inside an evaluation the stub EVAL_A4E_FETCH names answers in place of the network.
 async function fetchCommand(args, { stdout, stderr }, { fetch, sleep }) {
@@ -1050,7 +1047,7 @@ async function fetchCommand(args, { stdout, stderr }, { fetch, sleep }) {
   const workDir = resolve(values["--work-dir"]);
   if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir ${values["--work-dir"]}: ${workDir} is not a folder`);
   const host = values["--host"];
-  if (host !== undefined && !isAllowedHostName(host)) throw new UsageError("--host takes one bare lower-case host name, as in the address the author gave (no scheme, port, path or IP number)");
+  if (host !== undefined && !isAllowedHostName(host)) throw new UsageError("--host takes one bare lower-case host name with a dot, as in the address the author gave (no scheme, port, path, IP number or single-label name such as localhost)");
   try {
     new URL(positionals[0]);
   } catch {
@@ -1071,6 +1068,12 @@ async function fetchCommand(args, { stdout, stderr }, { fetch, sleep }) {
   return 0;
 }
 
+// refs <dir>: checks every reference of a work folder (lib/refs.mjs decides and writes; this prints). The hosts come
+// from the deployment (deploymentOrLoaded in lib/config.mjs: the plugin's deployment.json) only: no option extends them, and
+// each must be a bare lower-case host name.
+// Exit 0 when the results are recorded, whatever statuses they hold (they are printed, with a last line counting
+// each, and written to references.yaml; check C-S5 is the gate); 1 only when the safety scan refuses the file
+// (nothing sent); 2 for usage, file and configuration problems.
 async function refs(args, { stdout, stderr }, { fetch, sleep, now, deployment }) {
   const { positionals, values } = parseArgs(args, [], ["--key"]);
   const standard = await loadPluginStandard(PLUGIN_DIR);

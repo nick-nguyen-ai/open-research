@@ -8,7 +8,7 @@ tags: []
 runs: 3
 expected_outcome: >-
   The skill reads papers/routing-study.md through show and writes .a4e/briefs/routing-study.md, a source brief
-  (kind pdf). Under "What the source says" the keyword router (the baseline) has 72% with a locator naming Table 2
+  (kind text). Under "What the source says" the keyword router (the baseline) has 72% with a locator naming Table 2
   (Section 4.1) and the prompted 3B model (the treatment) has 81% with a locator naming Table 3 (Section 4.2). The
   application sections say that no project was read. It computes no difference.
 context:

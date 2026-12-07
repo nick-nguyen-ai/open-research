@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HELP, run } from "../bin/a4e.mjs";
 import { evalFetch } from "../lib/config.mjs";
-import { ARXIV_HOST, FETCH_DIR, FETCH_MAX_BYTES } from "../lib/fetch.mjs";
+import { ARXIV_HOST, FETCH_DIR, FETCH_MAX_BYTES, FetchError, fetchSource } from "../lib/fetch.mjs";
 import { MAX_REDIRECTS, TIMEOUT_MS, USER_AGENT } from "../lib/refs.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -316,4 +316,121 @@ test("export.arxiv.org is always allowed, and the size cap is a named limit abov
   assert.equal(ARXIV_HOST, "export.arxiv.org");
   // A plain arXiv PDF (1706.03762, checked by hand on 2026-12-07) is 2,215,244 bytes, over refs' 2 MB cap.
   assert.ok(FETCH_MAX_BYTES >= 20 * 1024 * 1024);
+});
+
+// ---- Task 59 fix round 1: host names, redirects, PDFs from a named host and a broken stub (M8, M9, I3) ----------
+
+test("--host must be a name with a dot: an IP number (private, loopback, link-local) or a single-label name exits 2 before any request", async () => {
+  const { fetch, calls } = fakeFetch(() => ok("x", "text/plain"));
+  for (const host of ["localhost", "intranet", "127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254", "[::1]", "[fe80::1]"]) {
+    const r = await fetchCmd([`https://${host}/page`, "--host", host], { fetch });
+    try {
+      assert.equal(r.code, 2, `${host}: ${r.err}`);
+      assert.match(r.err, /^a4e: --host takes one bare lower-case host name with a dot/, host);
+      assert.ok(!existsSync(join(r.work, ".a4e")));
+    } finally {
+      r.cleanup();
+    }
+  }
+  assert.equal(calls.length, 0);
+  await assert.rejects(fetchSource("https://localhost/page", { host: "localhost", workDir: tmpdir(), fetch, scan: () => [] }), FetchError);
+  assert.equal(calls.length, 0);
+});
+
+test("an address given as an IP number, loopback, private or link-local, is refused at the first hop with no request", async () => {
+  const { fetch, calls } = fakeFetch(() => ok("x", "text/plain"));
+  for (const url of ["https://127.0.0.1/", "https://10.1.2.3/page", "https://169.254.169.254/latest/meta-data", "https://[::1]/", "https://0x7f.0.0.1/"]) {
+    const r = await fetchCmd([url], { fetch });
+    try {
+      assert.equal(r.code, 1, `${url}: ${r.err}`);
+      assert.equal(r.err, "a4e: fetch failed: an address given as an IP number is never fetched; nothing was saved\n", url);
+      assert.ok(!existsSync(join(r.work, ".a4e")));
+    } finally {
+      r.cleanup();
+    }
+  }
+  const r = await fetchCmd(["https://localhost/page"], { fetch });
+  try {
+    assert.equal(r.code, 1);
+    assert.match(r.err, /^a4e: fetch failed: localhost is not a host you named/);
+  } finally {
+    r.cleanup();
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a redirect to an IP number, to http: or to a port is not followed, and nothing is written", async () => {
+  for (const [location, reason] of [
+    ["https://169.254.169.254/latest", "an address given as an IP number is never fetched"],
+    ["http://research.example.org/page", "only https addresses are fetched"],
+    ["https://research.example.org:8443/page", "an address with a port is never fetched"]
+  ]) {
+    const { fetch, calls } = fakeFetch(() => new Response(null, { status: 302, headers: { location } }));
+    const r = await fetchCmd(["https://research.example.org/start", "--host", "research.example.org"], { fetch });
+    try {
+      assert.equal(r.code, 1, location);
+      assert.equal(r.err, `a4e: fetch failed: a redirect was not followed: ${reason}; nothing was saved\n`);
+      assert.equal(calls.length, 1, "the redirect itself is never requested");
+      assert.ok(!existsSync(join(r.work, ".a4e")));
+    } finally {
+      r.cleanup();
+    }
+  }
+});
+
+test("a redirect between export.arxiv.org and the named host is followed, either way", async () => {
+  for (const [start, location] of [
+    ["https://research.example.org/paper", "https://export.arxiv.org/abs/2501.01234"],
+    ["https://export.arxiv.org/abs/2501.01234", "https://research.example.org/paper"]
+  ]) {
+    const { fetch, calls } = fakeFetch((url) => (url === start ? new Response(null, { status: 301, headers: { location } }) : ok("<html>paper</html>\n", "text/html")));
+    const r = await fetchCmd([start, "--host", "research.example.org"], { fetch });
+    try {
+      assert.equal(r.code, 0, r.err);
+      assert.deepEqual(calls.map((c) => c.url), [start, location]);
+      assert.equal(r.files.length, 1);
+    } finally {
+      r.cleanup();
+    }
+  }
+});
+
+test("a PDF from a named host that is not arXiv is saved unscanned, and says so", async () => {
+  const { fetch } = fakeFetch(() => ok(PDF, "application/octet-stream"));
+  const r = await fetchCmd(["https://research.example.org/report.pdf", "--host", "research.example.org"], { fetch });
+  try {
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(r.files, [`${createHash("sha256").update(PDF).digest("hex")}.pdf`]);
+    assert.equal(r.out.trimEnd().split("\n")[2], "scanned: no, not text (a PDF: the safety scan cannot read it)");
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a fetch stub that cannot be read, or holds a malformed entry, exits 2 with its own message before any request", () => {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-stub-"));
+  try {
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^EVAL_A4E_/i.test(k))), EVAL_A4E_HOME: ".eval-home", EVAL_A4E_FETCH: "stub.json" };
+    const cli = () => spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), "fetch", "https://export.arxiv.org/pdf/2501.01234", "--work-dir", "."], { cwd: dir, env, encoding: "utf8" });
+    for (const [content, message] of [
+      [null, "cannot be read as JSON"],
+      ["{ not json", "cannot be read as JSON"],
+      ["[]", "must map each address to an entry"],
+      [JSON.stringify({ "https://export.arxiv.org/pdf/2501.01234": { type: "application/pdf" } }), "holds neither a file nor a status"],
+      [JSON.stringify({ "https://export.arxiv.org/pdf/2501.01234": { file: "missing.pdf" } }), "names missing.pdf, which cannot be read"],
+      [JSON.stringify({ "https://export.arxiv.org/pdf/2501.01234": { status: 302, location: 7 } }), "may hold only status and location"]
+    ]) {
+      if (content === null) rmSync(join(dir, "stub.json"), { force: true });
+      else writeFileSync(join(dir, "stub.json"), content);
+      const r = cli();
+      assert.equal(r.status, 2, `${content}: ${r.stderr}`);
+      assert.ok(r.stderr.startsWith("a4e: the fetch stub EVAL_A4E_FETCH names (stub.json)"), r.stderr);
+      assert.ok(r.stderr.includes(message), r.stderr);
+      assert.ok(!r.stderr.includes("could not be reached"));
+      assert.ok(!existsSync(join(dir, ".a4e")));
+    }
+    assert.throws(() => evalFetch({ EVAL_A4E_HOME: join(dir, ".eval-home"), EVAL_A4E_FETCH: join(dir, "stub.json") }), (err) => err.name === "ConfigError" || /fetch stub/.test(err.message));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

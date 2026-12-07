@@ -104,6 +104,8 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
 
 36. **The site's platform name is A4E (AI for Everyone); the repository keeps its name.** A controller call made at the owner's question of 2026-12-07 (why the published Note and Tutorial still say "OpenResearch"), in Task 58a. The masthead, footer, page titles and suggested citation name A4E, read from `platform.config.json`. The repository name, its URLs, the npm package and command names and the folder names stay as they are, because they are addresses.
 
+37. **`a4e fetch` caps an answer at 20 MB, not refs' 2 MB.** A controller call in Task 59's review, logged here at owner level. Ruling 1 of Task 59 asked fetch to reuse the limits of `lib/refs.mjs`. The timeout (10 seconds) and the redirect limit (3) are reused, but refs' 2 MB cap is for small registry answers, and a plain arXiv PDF is often larger: 1706.03762 answers with 2,215,244 bytes, checked with one request on 2026-12-07. The cap is a named limit, `FETCH_MAX_BYTES` in `lib/fetch.mjs`. Cost if wrong: a fetch can hold up to 20 MB in memory before it is saved or refused.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.

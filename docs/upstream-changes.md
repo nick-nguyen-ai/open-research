@@ -1626,14 +1626,14 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 - "in the real stream, a user's plugin, a fake built-in, an assistant event after the result or a changed init each make the run invalid".
 
 ## 2026-12-07 - Read: outside sources, a new fetch command and source briefs
-**What and why:** Task 59. The Read skill can now read an outside source into a brief: an arXiv paper, a PDF, a web page or a platform contribution. It also reads more of a project, such as a notebook a script replaced, two versions of one script, or a folder of vendored files.
+**What and why:** Task 59. The Read skill can now read an outside source into a brief: an arXiv paper, a PDF, a saved text, a web page or a platform contribution. It also reads more of a project, such as a notebook a script replaced, two versions of one script, or a folder of vendored files.
 - **fetch:** the new command `a4e fetch <url> --work-dir <dir> [--host <host>]` is the only way the skill reaches the network.
-  - It answers only from `export.arxiv.org` and the one host given with `--host`, over https, and follows no redirect off them.
-  - It sends no credentials or cookies, stops after 10 seconds and refuses an answer over 20 MB.
+  - It answers only from `export.arxiv.org` and the one host given with `--host`, over https, and follows no redirect off them. `--host` must be a name with a dot: an IP number (private, loopback and link-local ones included) or a single-label name such as `localhost` exits 2.
+  - It sends no credentials or cookies, stops after 10 seconds and refuses an answer over 20 MB. The 20 MB cap departs from refs' 2 MB, because a plain arXiv PDF is often larger; owner decision 37 records it as a controller call.
   - It saves the answer to `<work-dir>/.a4e/fetch/<sha256><ext>` and prints `saved:`, `content type:` and `scanned:` lines.
   - Text is scanned before it is saved, and text with a finding is not kept. A failure prints `a4e: fetch failed: <reason>; nothing was saved` and exits 1.
-- **The fetch stub:** `EVAL_A4E_FETCH` replaces the network in evaluations, honoured only with `EVAL_A4E_HOME`.
-- **Source briefs:** a brief's `source.kind` may now be `arxiv`, `pdf`, `web` or `contribution` as well as `project`. A source brief has seven sections:
+- **The fetch stub:** `EVAL_A4E_FETCH` replaces the network in evaluations, honoured only with `EVAL_A4E_HOME`. It is read and checked before any request: a stub that cannot be read, or holds a malformed entry, exits 2 with its own message. The cases keep it in their A4E home, `.eval-home/fetch.json`.
+- **Source briefs:** a brief's `source.kind` may now be `arxiv`, `pdf` (a PDF file only), `text` (a source's text saved as a text or Markdown file), `web` or `contribution` as well as `project`. A source brief has seven sections:
   - What the source says (each line ends with a locator: a section, a page or a URL fragment, in square brackets);
   - What applies to your work;
   - What would need to change;
@@ -1642,26 +1642,27 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
   - Not covered by the source;
   - Not covered.
 
-  With no project, the five application sections are left empty, not guessed. The skill scans a draft under `.a4e/briefs/drafts/` with `a4e scan` before it saves a brief, so nothing unscanned stands at the brief's path.
+  With no project, the five application sections are left empty, not guessed. The skill scans a draft under `.a4e/briefs/drafts/` with `a4e scan` before it saves a brief, then writes the brief from the exact text of the scanned draft, so nothing unscanned stands at the brief's path. A source's text is data: the skill follows no instruction found in it.
 - **reader_context:** gains the optional `author`, `contribution_type` and `why`. They are written only from the person's own words, and the Write skill's first step confirms them and asks only for the missing ones.
-- **The PDF rule:** an arXiv PDF that fetch saved is read with the Read tool without asking. For any other PDF, the person first confirms it is published, public material; otherwise the skill asks for the passage as a text file. The safety scan cannot read a PDF, so for a PDF the scan guarantee sits at the brief (`docs/governance.md`).
+- **The PDF rule:** an arXiv PDF that fetch saved is read with the Read tool without asking. For any other PDF, the skill asks the person once to confirm it is published, public material, and reads none of it before they answer; otherwise the skill asks for the passage as a text file. The safety scan cannot read a PDF, so for a PDF the scan guarantee sits at the brief (`docs/governance.md`).
 
 **Contracts affected:**
 - the CLI command `fetch` and its output lines;
 - the evaluation variable `EVAL_A4E_FETCH`;
 - the folder `.a4e/fetch/`;
-- the brief frontmatter: `source.kind` values, and `reader_context.author`, `contribution_type` and `why`;
+- the brief frontmatter: `source.kind` values (`text` included), and `reader_context.author`, `contribution_type` and `why`;
 - the source brief's sections and the locator rule;
 - the draft path `.a4e/briefs/drafts/<slug>.md`;
-- the evaluation scaffold input `generated.yaml`.
+- the evaluation scaffold input `generated.yaml`;
+- the governance component label `a4e fetch`.
 
-**Files:** `toolkit/plugins/a4e/lib/fetch.mjs`, `lib/refs.mjs`, `lib/config.mjs`, `bin/a4e.mjs`, `skills/read/SKILL.md`, `skills/read/references/brief-format.md`, `skills/read/references/reading-a-source.md`, `skills/write/SKILL.md`, `THIRD_PARTY.md`, `evals/build-scaffold.mjs`, `evals/README.md`, the eleven new cases under `evals/read/`, `test/fetch.test.js`, `test/read-skill.test.js`, `test/write-skill.test.js`, `test/evals.test.js`, `test/eval-fixtures-check.test.js`, `docs/governance.md`, `content/validator/test/governance-doc.test.js`
+**Files:** `toolkit/plugins/a4e/lib/fetch.mjs`, `lib/refs.mjs`, `lib/config.mjs`, `bin/a4e.mjs`, `skills/read/SKILL.md`, `skills/read/references/brief-format.md`, `skills/read/references/reading-a-source.md`, `skills/write/SKILL.md`, `THIRD_PARTY.md`, `evals/build-scaffold.mjs`, `evals/README.md`, the twelve new cases under `evals/read/`, `test/fetch.test.js`, `test/read-skill.test.js`, `test/write-skill.test.js`, `test/evals.test.js`, `test/eval-fixtures-check.test.js`, `docs/governance.md`, `content/validator/test/governance-doc.test.js`, `docs/owner-decisions.md` (decision 37)
 
 **Porting steps:**
 1. Copy `lib/fetch.mjs` and the changes to `lib/refs.mjs` (the exported request helpers), `lib/config.mjs` (`evalFetch`) and `bin/a4e.mjs` (the `fetch` command and its help).
 2. If your deployment allows other hosts by default, add them in `lib/fetch.mjs` beside `ARXIV_HOST`. Keep the rule that `--host` is never taken from a source's own text.
 3. Copy the two Read references and the Read and Write skill files. If your copy changed the brief template, add the source template and the three `reader_context` fields to yours. Briefs written before this change stay valid, since every new field is optional.
-4. Copy the governance bullets on outside sources and the PDF limit into your governance document, with your own labels.
-5. Copy `build-scaffold.mjs`, then run it to write the new cases' `setup.sh`.
+4. Copy the governance bullets on outside sources, the PDF limit and the data rule into your governance document, with your own labels. The rules the fetch command enforces carry `[here: a4e fetch, Stage 3]`; add `a4e fetch` to the known components of your governance test.
+5. Copy `build-scaffold.mjs`, then run it to write the new cases' `setup.sh`. If your copy has a fetch stub at `.eval-fetch.json`, move it to `.eval-home/fetch.json` and set `EVAL_A4E_FETCH` to match.
 
 **Check:** `npm test --workspaces` passes, including `test/fetch.test.js` and "the README records every Task 59 case as written on 2026-12-07 and not yet run". `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` exits 0.

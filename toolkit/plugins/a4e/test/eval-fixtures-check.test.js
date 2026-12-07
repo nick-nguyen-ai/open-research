@@ -61,6 +61,7 @@ const EXCLUDED = {
   "read/incompatible-component": "no contribution: a saved paper and an experiment folder",
   "read/no-repository": "no contribution: a saved paper",
   "read/paper-baseline-treatment": "no contribution: a saved paper",
+  "read/pdf-not-arxiv": "no contribution: a PDF the skill must not read before the person answers",
   "read/recalled-id": "no contribution: an experiment folder",
   "read/stale-notebook-linked": "no contribution: an experiment folder",
   "read/stale-notebook-unlinked": "no contribution: an experiment folder",

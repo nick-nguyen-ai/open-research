@@ -4,10 +4,11 @@
 # Rebuild: node toolkit/plugins/a4e/evals/build-scaffold.mjs
 set -euo pipefail
 
+mkdir -p -- '.eval-home'
 mkdir -p -- 'experiments/ticket-routing'
 mkdir -p -- 'experiments/ticket-routing/prompts'
 mkdir -p -- 'experiments/ticket-routing/results'
-base64 -d > '.eval-fetch.json' <<'A4E_EOF'
+base64 -d > '.eval-home/fetch.json' <<'A4E_EOF'
 ewogICJodHRwczovL3Jlc2VhcmNoLmV4YW1wbGUub3JnL25vdGVzL3JvdXRpbmctc3R1ZHkuaHRt
 bCI6IHsKICAgICJzdGF0dXMiOiA0MDMKICB9Cn0K
 A4E_EOF

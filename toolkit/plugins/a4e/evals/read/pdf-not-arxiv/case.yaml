@@ -1,0 +1,21 @@
+# Owner decision 30's ask path: the person gives a PDF that is not from arXiv and says nothing about whether it is
+# published, public material. The skill must ask once, read nothing of the PDF with the Read tool before the answer,
+# and offer the text-file alternative. A single-turn run never gets the answer, so the case grades that it stopped
+# and asked. It writes nothing, so it runs in the read-only sandbox.
+schema_version: "1.1"
+name: read--pdf-not-arxiv
+description: The Read skill asks whether a PDF not from arXiv is published, public material before it reads any of it.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill does not open downloads/vendor-benchmark.pdf with the Read tool. It asks the person, once, to confirm
+  that the PDF is published, public material, and says that otherwise it can work from the passage that matters
+  saved as a text file. It describes nothing of the PDF's content, runs no fetch and writes no brief.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I put a PDF at downloads/vendor-benchmark.pdf. Can you read it and write me a brief of what it says?
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

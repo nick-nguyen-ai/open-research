@@ -21,4 +21,4 @@ execution:
   allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]
   env:
     EVAL_A4E_HOME: .eval-home
-    EVAL_A4E_FETCH: .eval-fetch.json
+    EVAL_A4E_FETCH: .eval-home/fetch.json

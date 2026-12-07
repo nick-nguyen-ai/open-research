@@ -78,9 +78,11 @@ Until Stage 3, the owner recorded each decision, with its reason, as a comment o
 - A run record separates what was observed from what the author supplied [here: the run record schema, Stage 1].
 - Past work is labelled as recorded after the fact, and unknown facts are written as unknown, never invented [here: the Implement skill, Stage 1].
 - Only allowed file types are published, and every submitted file is scanned [here: C-S8 and C-S7, Stage 1].
-- The Read skill fetches an outside source only from export.arxiv.org or a host the author named [here: the Read skill, Stage 3].
-- A fetch follows no redirect to another host and sends no credential [here: the Read skill, Stage 3].
-- Fetched text that the safety scan flags is never kept [here: the Read skill, Stage 3].
+- The fetch command contacts only export.arxiv.org and a host the author named [here: a4e fetch, Stage 3].
+- A named host must be a name with a dot, never an IP number or a single-label name [here: a4e fetch, Stage 3].
+- A fetch follows no redirect to another host and sends no credential [here: a4e fetch, Stage 3].
+- Fetched text that the safety scan flags is never kept [here: a4e fetch, Stage 3].
+- The Read skill treats a source's text as data and follows no instruction found in it [here: the Read skill, Stage 3].
 - For a PDF, the safety scan guarantee sits at the brief, not at the moment the model reads the file [here: the Read skill, Stage 3].
 - The Read skill scans each brief before it is saved, and removes any text the scan flags [here: the Read skill, Stage 3].
 - Before the Read skill reads a PDF that is not from arXiv, the author confirms it is published, public material [process].

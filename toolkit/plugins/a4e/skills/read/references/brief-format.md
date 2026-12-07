@@ -8,7 +8,7 @@ The context brief is the file the Read skill writes, and the file the Write skil
 
 Nothing unscanned stands at the brief's path. Write the brief first as a draft, `.a4e/briefs/drafts/<slug>.md`, run `scan` on the draft, and write `.a4e/briefs/<slug>.md` only when the scan finds nothing. On a finding, the flagged text is removed from the draft, the draft is written again and scanned again; the flagged text never reaches the brief. The draft stays beside the brief with the same content, as the copy the scan read.
 
-There are two kinds of brief, with one template each: a project brief, of the person's own work, and a source brief, of an outside source (a paper, a PDF, a web page or a contribution on the platform), related to the person's work when they name a project of theirs.
+There are two kinds of brief, with one template each: a project brief, of the person's own work, and a source brief, of an outside source (a paper, a PDF, a saved text, a web page or a contribution on the platform), related to the person's work when they name a project of theirs.
 
 ## The template of a project brief
 
@@ -47,7 +47,7 @@ reader_context:
 ```markdown
 ---
 source:
-  kind: <arxiv, pdf, web or contribution>
+  kind: <arxiv, pdf, text, web or contribution>
   ref:
     - <the source, as the person gave it or as it appears in what was fetched>
 read_on: <YYYY-MM-DD>
@@ -78,10 +78,11 @@ reader_context:
 
 ## Frontmatter
 
-- `source.kind`: one of `project`, `arxiv`, `pdf`, `web` or `contribution`:
+- `source.kind`: one of `project`, `arxiv`, `pdf`, `text`, `web` or `contribution`:
   - `project`: the person's own work.
   - `arxiv`: an arXiv paper, fetched from export.arxiv.org with `fetch`.
-  - `pdf`: a document the person gives as a file: a PDF, or a source's text they saved as a text file.
+  - `pdf`: a PDF file the person gives, read with the Read tool under the PDF rule of `SKILL.md`.
+  - `text`: a source's text the person saved as a text or Markdown file, read through `show`.
   - `web`: a web page, fetched with `fetch` from the host of the address the person gave.
   - `contribution`: a contribution on the platform, read from the platform clone.
 - `source.ref`: for a project brief, a list of the folders read, each relative to the repository's top level, in the order the person named them. A folder read with the person's permission later on is added to the list. For a source brief, the source: the arXiv id, the file's path, the page's address or the contribution's id, exactly as the person gave it or as it appears in what was fetched, never from memory; add the path of each file `fetch` saved (`.a4e/fetch/<name>`) or the person gave.

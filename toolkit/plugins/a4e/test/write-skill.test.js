@@ -929,4 +929,7 @@ test("Task 59: Write's first step confirms the brief's reader_context and asks o
   const skill = read("skills/write/SKILL.md").replace(/\s+/g, " ");
   const step1 = skill.slice(skill.indexOf("## 1. Inventory"), skill.indexOf("## 2."));
   assert.ok(step1.includes("When the brief's `reader_context` holds `author`, `contribution_type` or `why`, confirm them with the person in one message and ask only for the ones it lacks."));
+  // The one-question rule and step 1 agree: confirming the given fields and asking for the missing ones is one question.
+  const rules = skill.slice(skill.indexOf("## Rules"), skill.indexOf("## 1. Inventory"));
+  assert.ok(rules.includes("Ask the person one question per message, and only for what the files cannot tell you. Say why you ask. One message that confirms what a brief's `reader_context` holds and asks for what it lacks counts as one question (step 1)."));
 });
