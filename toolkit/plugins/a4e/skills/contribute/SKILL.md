@@ -27,7 +27,7 @@ When the person wants to revise a contribution that is already published and has
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work import <project folder> --id <id>
 ```
 
-It prints the new work folder's path. Exit 1 says why nothing was imported (the id is not on main, or the folder exists already: use that folder). The person then revises the contribution with `a4e:write` and reviews it again with `a4e:review`, which adds a new round; every earlier round stays as it is. Come back to step 1 when that is done.
+It prints the new work folder's path. Exit 1 says why nothing was imported (the id is not on main; the folder exists already: use that folder; or the safety scan found something in a published file, named by path, kind and line: tell an editor on the platform, never the text). The person then revises the contribution with `a4e:write` and reviews it again with `a4e:review`, which adds a new round; every earlier round stays as it is. Come back to step 1 when that is done.
 
 Then check that a platform clone is configured:
 
@@ -124,7 +124,7 @@ It scans again, checks push access, refuses a clone with uncommitted changes, as
 - Exit 1 is a refusal; nothing was changed or sent. Show the line, explain it and give its next step (`references/pull-request.md` lists each one). Stop.
 - Exit 2, a line with `nothing was pushed: the branch <branch> was deleted and the platform clone is back on` (create or revise) or `nothing was pushed: the pull request is as it was` (update): a step failed before the push, and the clone is as it was. Show the reason and its next step, then stop.
 - Exit 2, a line with `nothing was pushed, but undoing the local steps did not finish`: nothing left the machine, but the clone may still be on the branch. Show the line and tell the person to look at the platform clone (`git status` there) before running Contribute again. Stop.
-- Exit 2, a line with `the branch was pushed but the submission did not finish`: show the `done:` list and the `finish with` command exactly as printed. The command is for a POSIX shell (Git Bash on Windows) and every value in it is single-quoted. The person runs it themselves in the platform clone; you do not run it or retry the submission. Stop.
+- Exit 2, a line with `the branch was pushed but the submission did not finish`: show the `done:` list and the `finish with` command exactly as printed. The command is for a POSIX shell (Git Bash on Windows) and every value in it is single-quoted. The person runs it themselves in the platform clone; you do not run it or retry the submission. When the `finish with` command is a `gh pr create` command, show the `then` line too: once the pull request is open it must be recorded, or the work folder cannot update it later. Run `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" submit <work-folder> --record <number>` only after the person says they ran the command and gives the number it printed (the end of the address `gh` printed). Exit 0 prints `recorded in a4e.yaml: pull request #<n> (<address>), branch <branch>, commit <short hash>`: tell them the next Contribute updates that pull request. Exit 1 (`not recorded: ...`): show the line and its next step (`references/pull-request.md`). Otherwise stop.
 - Any other exit 2 line: show it, explain it in plain words and stop.
 
 ## 7. Follow up: read the CI result

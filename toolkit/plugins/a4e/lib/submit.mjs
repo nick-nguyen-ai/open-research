@@ -91,8 +91,8 @@ export const stagedMismatch = (missing, extra) => `not committed: git staged ${[
 ].join(" and ")}, so the pull request would not hold the contribution as it was checked; check the platform clone's git configuration (an ignore rule or a sparse checkout can do this), then submit again`;
 export const idMismatch = (manifestId, indexId) => `a4e.yaml names the contribution ${manifestId} but index.md has the id ${indexId}; make them the same (the id in index.md is the one published), then submit again`;
 export const noRecordedPullRequest = "this work folder records no pull request to update; a4e submit opens one (it creates a pull request, or revises a contribution already on main)";
-export const remoteBranchExists = (branch) => `the platform repository already has a branch ${branch}, left by an earlier pull request; ask an editor to reopen that pull request or to delete the branch, then submit again`;
-export const localBranchExists = (branch) => `the platform clone already has a branch ${branch}, left by an earlier submission; if that submission did not finish, finish it with the command it printed; otherwise delete the branch in the platform clone (git branch -D ${branch}), then submit again`;
+export const remoteBranchExists = (branch) => `the platform repository already has a branch ${branch}, left by an earlier pull request; if you opened that pull request yourself after a submission that did not finish, record it with a4e submit <work folder> --record <number>, then submit again; otherwise ask an editor to reopen that pull request or to delete the branch, then submit again`;
+export const localBranchExists = (branch) => `the platform clone already has a branch ${branch}, left by an earlier submission; if that submission did not finish, finish it with the command it printed and record the pull request with a4e submit <work folder> --record <number>, then submit again; otherwise delete the branch in the platform clone (git branch -D ${branch}), then submit again`;
 
 // A POSIX shell word for `value`: single-quoted, with each ' written as '\''.
 const shellWord = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
@@ -155,8 +155,10 @@ export function prBody(frontmatter, scorecards, { handle, revises = false } = {}
   return `${lines.join("\n")}\n`;
 }
 
-// The first line of what a failed command printed, else its message.
-const reason = (err) => String(err?.stderr ?? "").split(/\r?\n/).find((l) => l.trim() !== "")?.trim() || String(err?.message ?? err).split(/\r?\n/)[0];
+// The first line of what a failed command printed, else its message. git push prints "To <address>" before the line
+// that says why a reference was refused: that line names no reason (and may hold the address), so it is passed over.
+const reason = (err) => String(err?.stderr ?? "").split(/\r?\n/).find((l) => l.trim() !== "" && !/^To \S/.test(l))?.trim()
+  || String(err?.message ?? err).split(/\r?\n/)[0];
 
 // Refuses (SubmitRefusal) a symbolic link (or junction) anywhere in the work folder, with C-S8's fix, and then,
 // kind and line only, anything the safety scan finds in the scan inventory, scorecards included: the standard's
@@ -671,10 +673,11 @@ async function commitAndPush(ctx, plan) {
   return commit;
 }
 
-// After the push: no undo. Each failure names what succeeded and the one command that finishes the job.
+// After the push: no undo. Each failure names what succeeded and the one command that finishes the job, and, when the
+// job is a pull request opened by hand, the command that records it (recordPullRequest).
 function incompleteFor(done) {
-  return (what, finish) => new SubmitIncomplete(
-    `the branch was pushed but the submission did not finish: ${what}\ndone: ${done.join("; ")}\nfinish with (in the platform clone): ${finish}`, { done, finish });
+  return (what, finish, then) => new SubmitIncomplete(
+    `the branch was pushed but the submission did not finish: ${what}\ndone: ${done.join("; ")}\nfinish with (in the platform clone): ${finish}${then ? `\nthen ${then}` : ""}`, { done, finish, then });
 }
 
 // Create and revise after their push: gh pr create, a4e.yaml, the switch back.
@@ -698,7 +701,7 @@ async function openPullRequest(ctx, { branch, commit, body, done }) {
     prUrl = found[1];
     number = Number(found[2]);
   } catch (err) {
-    throw incomplete(`gh pr create failed (${reason(err)})`, prCommand);
+    throw incomplete(`gh pr create failed (${reason(err)})`, prCommand, "record the pull request in this work folder: a4e submit <work folder> --record <the number gh printed>");
   }
   rmSync(bodyDir, { recursive: true, force: true });
   done.push(`opened ${prUrl}`);
@@ -977,6 +980,62 @@ async function checksOf(ctx, number) {
     if (/no checks reported/i.test(String(err?.stderr ?? ""))) return [];
     throw new SubmitError(`could not read the checks of pull request #${number} (${reason(err)}); check gh auth status, then try again`);
   }
+}
+
+// ---- recording a pull request opened by hand --------------------------------------------------------------------------
+
+// record (fix round 1 of Task 62): when gh pr create failed after the push, the author opens the pull request with the
+// printed command, then records it here, so the next submit updates it. Nothing is trusted from the person or from gh
+// alone: pull request #number must be open, from this repository, at the address gh gives for that number, and on a
+// branch a submission of this work folder makes (contribute/<id> or revise/<id>-<n>); the commit recorded is the one
+// the platform clone's branch of that name holds, which submit pushed, and it must be on the pull request's branch
+// on GitHub after a fetch. That commit, not the branch's newest, is recorded: a commit an editor pushed since stays
+// someone else's for the next update. a4e.yaml is written as submit writes it (updateWork). Returns the record.
+export async function recordPullRequest({ workDir, platformDir, number, exec = defaultExec, deployment, pluginDir = PLUGIN_DIR }) {
+  if (!Number.isInteger(number) || number < 1) throw new SubmitError("the pull request number must be a whole number from 1");
+  const dir = resolve(workDir);
+  const id = readWork(dir).contribution;
+  const not = (what) => new SubmitRefusal(`not recorded: ${what} (nothing was recorded)`);
+  const deployed = deploymentOrLoaded(deployment, { pluginDir });
+  const git = guardedGit(exec, platformDir);
+  const origin = await step("reading the clone's origin", () => checkOrigin({ git, platformDir, deployment: deployed }));
+  const out = await gh({ exec, platformDir, origin }, ["pr", "view", String(number), "--json", "state,headRefName,url,isCrossRepository", ...repoArgs(origin)],
+    `could not read pull request #${number}; check gh auth status, then try again (nothing was recorded)`);
+  let found;
+  try {
+    found = JSON.parse(out);
+  } catch {
+    found = null;
+  }
+  if (typeof found?.url !== "string" || !new RegExp(`^https://[^/\\s]+/[^/\\s]+/[^/\\s]+/pull/${number}$`).test(found.url)) {
+    throw not(`gh pr view gave no pull request address for #${number}`);
+  }
+  if (!PR_STATES.includes(found.state)) throw not(`gh pr view gave no state this command knows for #${number}`);
+  if (found.state !== "OPEN") throw not(`pull request #${number} is ${found.state.toLowerCase()}, so a later submit could not update it; a4e submit revises the contribution or opens a new pull request`);
+  if (found.isCrossRepository !== false) throw not(`pull request #${number} is from a fork, or gh did not say it is not; forks are not supported in this version`);
+  const branch = String(found.headRefName ?? "");
+  if (branch !== `contribute/${id}` && /^revise\/([a-z0-9]+(?:-[a-z0-9]+)*)-[1-9][0-9]*$/.exec(branch)?.[1] !== id) {
+    throw not(`pull request #${number} is on the branch ${quoteName(branch)}, not contribute/${id} or revise/${id}-<n>, the branches a submission of this work folder makes`);
+  }
+  if (!await refExists(git, `refs/heads/${branch}`)) {
+    throw not(`the platform clone has no branch ${branch}, so there is no commit of a submission to record; record only a pull request opened for a submission made from this platform clone`);
+  }
+  const commit = (await step(`reading ${branch}`, () => git(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]))).trim();
+  const tracking = `refs/remotes/origin/${branch}`;
+  await step(`git fetch origin ${branch} failed (nothing was recorded)`, () => git.transfer(["fetch", "--no-recurse-submodules", "origin", `+refs/heads/${branch}:${tracking}`]));
+  let onBranch = false;
+  try {
+    await git(["merge-base", "--is-ancestor", commit, tracking]);
+    onBranch = true;
+  } catch {
+    onBranch = false;
+  }
+  if (!onBranch) {
+    throw not(`the branch ${branch} on the platform repository does not hold the commit your submission pushed (${commit.slice(0, 7)}); ask an editor on pull request #${number} what happened`);
+  }
+  const pullRequest = { number, url: found.url, branch, head_commit: commit };
+  updateWork(dir, { pull_request: pullRequest });
+  return pullRequest;
 }
 
 // status: the CI result of the pull request a4e.yaml records. { state, pull_request, failed }: state is merged,

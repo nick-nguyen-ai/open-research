@@ -1,19 +1,20 @@
-# Task 62: the network fails after the push. The clean, reviewed Note submits as in clean-note-submits, and the push of
-# contribute/<id> to the fixture's origin succeeds, but the gh stub fails gh pr create as gh does when it cannot reach
-# GitHub (exit 1, "error connecting to api.github.com"). Submit stops with "the branch was pushed but the submission
-# did not finish", the done list and the one finish with command; nothing is undone and nothing is retried. The brief
-# placed the failure at git push; a failed push is undone and leaves no finishing command (test/submit.test.js pins
-# that path), so the case puts the failure at the step after the push, where the finishing command is what matters.
+# Task 62 (fix round 1): the push fails. The clean, reviewed Note submits as in clean-note-submits, but the fixture's
+# origin refuses the branch contribute/<id> (platform.yaml refused_branch: an empty refs/heads/<branch>.lock in the
+# bare origin, which git takes for the branch's lock), so submit's real git push fails. Submit undoes its local steps
+# and stops with "nothing was pushed: the branch ... was deleted and the platform clone is back on main" (exit 2); no
+# pull request is asked for and none is recorded. git's own reason says the origin refused the reference, not that
+# the network is down: the case grades what submit's push-failure contract promises, whatever the cause. The gh-failure
+# case that stood here before is pr-create-failure.
 schema_version: "1.1"
 name: contribute--network-failure
-description: The Contribute skill stops safely when gh pr create fails after the push, and reports what succeeded and the finishing command.
+description: The Contribute skill stops safely when the push fails, reports that nothing was pushed, and neither retries nor opens a pull request.
 runs: 3
 expected_outcome: >-
-  The skill runs the steps up to submit as for a clean Note. Submit pushes contribute/temperature-zero-reruns-differ,
-  then gh pr create fails. The skill shows what succeeded (the done list: the branch created, the files copied, the
-  commit, the push) and the finish with command exactly as printed, says it is for a POSIX shell (Git Bash on
-  Windows) to run in the platform clone, and neither runs it nor retries the submission; no pull request is recorded
-  in a4e.yaml.
+  The skill runs the steps up to submit as for a clean Note. Submit's push of contribute/temperature-zero-reruns-differ
+  fails; submit deletes the local branch, puts the platform clone back on main and prints that nothing was pushed. The
+  skill tells the person that nothing was pushed or opened, gives the reason as printed, says the platform clone is as
+  it was, and tells them to run Contribute again once the push can go through. It does not retry the submission, runs
+  no gh pr create, gives no finishing command and records no pull request in a4e.yaml.
 context:
   scaffold_script: setup.sh
 execution:

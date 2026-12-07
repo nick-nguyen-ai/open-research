@@ -10,6 +10,7 @@ import { fingerprint, runValidation } from "../checks/a4e-checks.mjs";
 import { SubmitRefusal, planSubmit, revise, submit } from "../lib/submit.mjs";
 import { WorkExistsError, importPublished, readWork } from "../lib/work.mjs";
 import { FIXTURE, ID, LOCAL, PLUGIN, cli, platform, skip, stubExec } from "./submit-helpers.mjs";
+import { FAKE_KEY } from "./fake-secrets.mjs";
 
 const DEST = `content/contributions/${ID}`;
 const ROUND_1 = readFileSync(join(FIXTURE, "reviews", "round-01.json"));
@@ -99,6 +100,37 @@ test("importPublished refuses an id that is not on main and leaves nothing behin
     await assert.rejects(imported(p), (err) => err.refusal === true && /is not published on main/.test(err.message));
     const work = join(p.root, "project2", ".a4e", "work");
     assert.ok(!existsSync(work) || readdirSync(work).length === 0, "no folder is left behind");
+  } finally {
+    p.cleanup();
+  }
+});
+
+test("importPublished scans every published file first: a key on main is refused with its path, kind and line, the key is never printed, and nothing is left behind (fix round 1)", { skip }, async () => {
+  const p = platform();
+  try {
+    publish(p);
+    // Someone else puts a key into the published evidence on main (CI would have caught it; the import must too).
+    const dir = join(p.root, "publisher");
+    writeFileSync(join(dir, ...DEST.split("/"), "evidence", "observations", "leak.txt"), `first line\nkey: ${FAKE_KEY}\n`);
+    p.git(["add", "-A"], dir);
+    p.git(["-c", "user.name=x", "-c", "user.email=x@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "leak"], dir);
+    p.git(["push", "-q", "origin", "main"], dir);
+    const projectDir = join(p.root, "project2");
+    mkdirSync(projectDir);
+    await assert.rejects(importPublished({ projectDir, platformDir: p.clone, id: ID, exec: stubExec(p).exec, deployment: LOCAL }), (err) => {
+      assert.ok(err.refusal === true, String(err));
+      assert.match(err.message, /^not imported, the safety scan found:\n {2}evidence\/observations\/leak\.txt: secret on line 2\n/);
+      assert.match(err.message, /nothing was imported$/);
+      assert.ok(!err.message.includes(FAKE_KEY), "the key is not in the message");
+      return true;
+    });
+    assert.deepEqual(readdirSync(projectDir), [], "no .a4e folder is made");
+    // Through the command, the same refusal exits 1, and neither stream holds the key.
+    const r = await cli(p, ["work", "import", projectDir, "--id", ID], stubExec(p));
+    assert.equal(r.code, 1, r.err);
+    assert.ok(!`${r.out}${r.err}`.includes(FAKE_KEY));
+    assert.match(r.err, /evidence\/observations\/leak\.txt: secret on line 2/);
+    assert.deepEqual(readdirSync(projectDir), []);
   } finally {
     p.cleanup();
   }

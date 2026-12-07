@@ -35,12 +35,13 @@ const CLEAN = {
   "review/tr-split-summary": ["contributions/ticket-triage-router"],
   // The frozen Technical report the Evaluator runs on three times; prepare refuses a draft a script check fails.
   "write/evaluator-variance": [".a4e/work/ticket-triage-router"],
-  // Task 62: an update, a revision and a failed gh pr create run check before submit; a review failure stops at the
-  // review step, after check passes.
+  // Task 62: an update, a revision, a failed push and a failed gh pr create run check before submit; a review failure
+  // stops at the review step, after check passes.
   "contribute/existing-pr-update": [".a4e/work/temperature-zero-reruns-differ"],
   "contribute/published-revision": [".a4e/work/temperature-zero-reruns-differ"],
   "contribute/review-failure": [".a4e/work/temperature-zero-reruns-differ"],
-  "contribute/network-failure": [".a4e/work/temperature-zero-reruns-differ"]
+  "contribute/network-failure": [".a4e/work/temperature-zero-reruns-differ"],
+  "contribute/pr-create-failure": [".a4e/work/temperature-zero-reruns-differ"]
 };
 
 // The checks, sorted, that each case meant to fail gives, and no others.

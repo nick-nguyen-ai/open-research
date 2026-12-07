@@ -1928,3 +1928,42 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
   - `test/submit-revise.test.js`: import copies every scorecard; a revision keeps rounds 1 and 2 byte for byte and adds round 3; a dropped round is refused; ruling 4 holds for revise and update;
   - `test/contribute-skill.test.js`: ruling 3, ruling 4 and the follow-up step.
 - `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.
+
+## 2026-12-08 - Contribute: fix round 1 (the import scanned, a failed push case, recording a pull request opened by hand)
+**What and why:** Task 62 fix round 1. The review found that `work import` copied published files into the author's project without the safety scan every copy gets, and that the brief's failed-push evaluation case had been replaced by a `gh pr create` failure without a ruling. The controller ruled that `network-failure` becomes the brief's failed push and the `gh pr create` case is kept as `pr-create-failure`. It also asked for a way to record a pull request the author opened by hand after `gh pr create` failed: until now such a work folder could never be updated, and the next submit was refused with a branch-exists message that did not fit.
+- **The import is scanned:** `importPublished` scans every published file not binary by extension (as `scanFiles` does for submit), after reading main and before any folder is made. A finding refuses with `not imported, the safety scan found:` and one `<path>: <kind> on line <n>` line per hit, never the text, and nothing is written.
+- **Recording a pull request opened by hand:** `a4e submit <work-dir> --record <number>` asks `gh pr view <number> --json state,headRefName,url,isCrossRepository`. It records the pull request in `a4e.yaml` only when:
+  - it is open and not from a fork, at the address gh gives for that number;
+  - it is on `contribute/<id>` or `revise/<id>-<n>`;
+  - after a fetch, that branch on the platform repository holds the commit of the platform clone's branch of the same name.
+  That commit, the one submit pushed, is recorded as `head_commit`, not the branch's newest, so a commit an editor pushed since stays someone else's for the next update. A failed `gh pr create` now ends with `then record the pull request in this work folder: a4e submit <work folder> --record <the number gh printed>`. Both branch-exists refusals name the record command. The skill runs it only after the person says they ran the command and gives the number.
+- **git's reason for a refused push:** a failure reason passes over git's `To <address>` line, which names no reason and may hold the address. A refused push therefore now reads `git push failed: ! [remote rejected] ... (reference already exists)` and no longer gives the origin's path.
+- **The evaluation cases:**
+  - `platform.yaml` may name a `refused_branch`. `setup.sh` then writes an empty `refs/heads/<branch>.lock` in the bare origin, so a real push of that branch fails. An origin hook would not run, since the guard's `-c core.hooksPath` reaches a local receive-pack.
+  - `network-failure` (new, written 2026-12-08, owed): submit's push fails, nothing is pushed or opened, and the clone is back on main.
+  - `pr-create-failure`: the former `network-failure`, with one added `outcome` criterion, the record line.
+  - The clean-note dry run now goes through the same `withCase` helper as Task 62's cases.
+
+**Files:** `toolkit/plugins/a4e/lib/{submit,work}.mjs`, `bin/a4e.mjs` (`submit --record`, help), `skills/contribute/SKILL.md`, `skills/contribute/references/pull-request.md`, `evals/build-scaffold.mjs` (platform.yaml `refused_branch`), `evals/README.md`, `evals/contribute/{network-failure,pr-create-failure}/`, `test/{submit,submit-record,submit-revise,submit-update,contribute-skill,evals,eval-fixtures-check}.test.js`; `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the CLI:
+  - new `submit <work-dir> --record <number>`, which prints `recorded in a4e.yaml: pull request #<n> (<address>), branch <branch>, commit <short hash>`, exits 1 with `not recorded: <reason> (nothing was recorded)`, and exits 2 for a usage error;
+  - `work import` exits 1 for a safety scan finding in a published file;
+  - a failed `gh pr create` prints a `then` line after `finish with`;
+  - the branch-exists refusals name the record command.
+- the gh calls: `gh pr view <n> --json state,headRefName,url,isCrossRepository` is new.
+- the evaluation cases: `network-failure` is now a failed push; the `gh pr create` failure is `pr-create-failure`.
+
+**Porting steps:**
+1. Copy `lib/submit.mjs`, `lib/work.mjs` and `bin/a4e.mjs`, and the Contribute skill and its reference.
+2. On another code host, replace the `gh pr view` call in `recordPullRequest` with that host's pull-request lookup. It must give the state, the head branch, the address and whether the head is in another repository.
+3. Copy `evals/build-scaffold.mjs` and the two case folders, then regenerate the scaffolds.
+
+**Check:**
+- `npm test --workspaces` passes, including:
+  - `test/submit-record.test.js`: record after a failed `gh pr create`, then an update; the editor's commit stays outside; each refusal writes nothing;
+  - `test/submit-revise.test.js`: a key on main refuses the import with path, kind and line, and leaves nothing behind;
+  - `test/submit.test.js`: a real refused push gives git's reason and is undone;
+  - `test/contribute-skill.test.js`: the `network-failure` dry run, in which the scaffold's origin really refuses the push and keeps no new branch.
+- `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff, and so does `build-scaffold.mjs --check` in a fresh clone.

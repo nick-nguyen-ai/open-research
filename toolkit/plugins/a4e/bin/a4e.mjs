@@ -24,7 +24,7 @@ import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from
 import { MAX_REDIRECTS, REFERENCES, RefsError, TIMEOUT_MS, resolveReferences } from "../lib/refs.mjs";
 import { ROLES, discardRun, finishRun, runAndRecord, runExec } from "../lib/run.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
-import { SubmitError, planSubmit, scanSubmission, status as prStatus, submit as submitWork } from "../lib/submit.mjs";
+import { SubmitError, planSubmit, recordPullRequest, scanSubmission, status as prStatus, submit as submitWork } from "../lib/submit.mjs";
 import { WorkError, importPublished, initWork, readWork, shown } from "../lib/work.mjs";
 import {
   WriteError, WriteRefusal, bindRecord, checkSavePath, evaluationFromEvaluator, evaluationFromFindings, keepRevision, mustPassIds, readEvaluation,
@@ -88,8 +88,10 @@ usage:
                                   included, with a new a4e.yaml (the type from index.md, the run ids
                                   of evidence/runs/, no pull request); the clone's working tree is
                                   not touched; prints the folder, then on stderr how many files came
-                                  from which main commit and the .gitignore note; an id not on main,
-                                  a folder that exists or a link on the way exits 1
+                                  from which main commit and the .gitignore note; every published file
+                                  is safety-scanned first; an id not on main, a scan finding (path,
+                                  kind and line, never the text), a folder that exists or a link on
+                                  the way exits 1, with nothing written
   a4e work snapshot <work-dir> --to <folder>
                                   copy the draft files (index.md, evidence/claims.yaml,
                                   evidence/references.yaml), byte for byte, to a new folder
@@ -250,8 +252,18 @@ usage:
                                   another person's commit, nothing new, no push access), 2 a
                                   configuration problem or a failed step (before the push the clone
                                   is put back; after it, the line names the one command, for a POSIX
-                                  shell, that finishes the job)
-  a4e status <work-dir>           the CI result of the pull request a4e.yaml records, read with gh pr
+                                  shell, that finishes the job, and when that opens the pull request,
+                                  the record command below)
+  a4e submit <work-dir> --record <number>
+                                  record in a4e.yaml a pull request opened by hand after gh pr create
+                                  failed, so the next submit updates it: gh pr view <number> must
+                                  show it open, from this repository, on contribute/<id> or
+                                  revise/<id>-<n>, and that branch on the platform repository must
+                                  hold the commit the platform clone's branch of that name holds
+                                  (the one submit pushed), which is recorded as head_commit; exit 0
+                                  recorded, 1 refused (nothing written), 2 a usage error or a failed
+                                  step
+  a4e status <work-dir>          the CI result of the pull request a4e.yaml records, read with gh pr
                                   view and gh pr checks from the configured platform clone: prints
                                   "pull request <url>: <state>" (pending, failed, waiting for an
                                   editor or the owner, passed, merged or closed), then for a failed
@@ -1514,18 +1526,27 @@ export function withheldLines(message, checks, safety) {
 export const NO_HANDLE_OFFLINE = "not found without the network: neither --handle nor git config a4e.handle is set, so submit asks the signed-in gh user";
 
 // submit <work-dir> [--dry-run] [--handle <login>]: lib/submit.mjs's submit, which creates, revises or updates (it
-// chooses; the dry run plans the same choice offline). The platform clone is the
-// configured one (config set platform); without it, exit 2 naming that command. Every printed line passes the safety
-// lists. A refusal exits 1; a failed step or a configuration problem exits 2 (thrown to run's handler).
+// chooses; the dry run plans the same choice offline); submit <work-dir> --record <number>: recordPullRequest, for a
+// pull request opened by hand after gh pr create failed. The platform clone is the configured one (config set
+// platform); without it, exit 2 naming that command. Every printed line passes the safety lists. A refusal exits 1; a failed step or a configuration problem exits 2 (thrown to run's handler).
 async function submitCommand(args, { stdout, stderr }, { home, exec, deployment }) {
-  const usage = "usage: a4e submit <work-dir> [--dry-run] [--handle <login>]";
-  const { positionals, flags, values } = parseArgs(args, ["--dry-run"], ["--handle"]);
+  const usage = "usage: a4e submit <work-dir> [--dry-run] [--handle <login>] | --record <number>";
+  const { positionals, flags, values } = parseArgs(args, ["--dry-run"], ["--handle", "--record"]);
   if (positionals.length !== 1) throw new UsageError(usage);
+  const record = values["--record"];
+  if (record !== undefined && (!/^[1-9][0-9]{0,8}$/.test(record) || flags.has("--dry-run") || values["--handle"] !== undefined)) throw new UsageError(usage);
   const workDir = resolve(positionals[0]);
   if (!stat(workDir)?.isDirectory()) throw new UsageError(`${positionals[0]}: ${workDir} is not a folder`);
   const checks = await loadChecks(PLUGIN_DIR);
   const standard = await loadPluginStandard(PLUGIN_DIR);
   try {
+    if (record !== undefined) {
+      // A pull request the author opened by hand after gh pr create failed: checked, then written to a4e.yaml.
+      const platform = await platformDir({ home, exec });
+      const pr = await recordPullRequest({ workDir, platformDir: platform, number: Number(record), exec, deployment });
+      stdout.write(`${withheldLines(`recorded in a4e.yaml: pull request #${pr.number} (${pr.url}), branch ${pr.branch}, commit ${pr.head_commit.slice(0, 7)}`, checks, standard.safety)}\n`);
+      return 0;
+    }
     // Nothing else runs before the safety scan: not the platform check, not the handle lookup (which may ask gh).
     readWork(workDir);
     scanSubmission(workDir, checks, standard.safety);

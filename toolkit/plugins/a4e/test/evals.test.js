@@ -590,6 +590,42 @@ test("build-scaffold refuses a pull_request with an unknown key, a bad number or
   }
 });
 
+test("platform.yaml refused_branch makes the bare origin refuse a push to that branch with a <branch>.lock ref file, after main is pushed (fix round 1)", () => {
+  const { evals, dir, input } = fixtureSuite({ history: false });
+  try {
+    rmSync(join(input, ".eval-home"), { recursive: true, force: true });
+    writeFile(join(input, ".eval-platform", "clone", "README.md"), "# Platform\n");
+    writeFile(join(input, "platform.yaml"), "configure: false\nrefused_branch: contribute/my-note\n");
+    const script = buildSetup(dir);
+    const lines = [
+      "git -C '.eval-platform/clone' push -q -u origin main",
+      "mkdir -p -- '.eval-platform/origin.git/refs/heads/contribute'",
+      ": > '.eval-platform/origin.git/refs/heads/contribute/my-note.lock'"
+    ];
+    let at = -1;
+    for (const line of lines) {
+      const next = script.indexOf(line, at + 1);
+      assert.ok(next > at, `in order: ${line}`);
+      at = next;
+    }
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("build-scaffold refuses a refused_branch that is main, not a branch name this command makes, or not text", () => {
+  for (const value of ["main", "contribute/../main", "contribute/My Note", "/contribute/x", "contribute/x.lock", "7", "[a]"]) {
+    const { evals, dir, input } = fixtureSuite({ history: false });
+    try {
+      writeFile(join(input, ".eval-platform", "clone", "README.md"), "# Platform\n");
+      writeFile(join(input, "platform.yaml"), `configure: false\nrefused_branch: ${value}\n`);
+      assert.throws(() => buildSetup(dir), (e) => e instanceof ScaffoldError && /refused_branch/.test(e.message), value);
+    } finally {
+      rmSync(evals, { recursive: true, force: true });
+    }
+  }
+});
+
 test("build-scaffold never runs a fixture file: a planted script stays inert", () => {
   const { evals, dir, input } = fixtureSuite({ history: false });
   try {

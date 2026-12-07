@@ -9,7 +9,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { getValidator, parseYaml, scanText, stringifyYaml, unavailableTypeMessage } from "../checks/a4e-checks.mjs";
+import { BINARY_EXTENSIONS, getValidator, parseYaml, scanText, stringifyYaml, unavailableTypeMessage } from "../checks/a4e-checks.mjs";
 import { checkFolderWay, checkWritable, makeFolder } from "./contained.mjs";
 
 export const MANIFEST = "a4e.yaml";
@@ -52,6 +52,21 @@ export function shown(value, safety) {
   const text = String(value);
   const kinds = [...new Set(scanText(text, safety).map((h) => h.kind))];
   return kinds.length ? `<withheld: safety scan found ${kinds.join(" and ")}>` : text;
+}
+
+// Refuses (WorkRefusal), before anything is made, a published file in which the safety scan finds anything, with its
+// path, kind and line, never the text: every file but those binary by extension is scanned as UTF-8 text, as
+// scanFiles does for submit (images are not scanned). A path the scan flags is withheld too.
+function refuseScanned(files, safety) {
+  const extension = (path) => {
+    const name = path.split("/").pop();
+    return name.lastIndexOf(".") <= 0 ? "" : name.slice(name.lastIndexOf("."));
+  };
+  const hits = files.filter((f) => !BINARY_EXTENSIONS.includes(extension(f.path)))
+    .flatMap((f) => scanText(f.bytes.toString("utf8"), safety).map((h) => `  ${shown(f.path, safety)}: ${h.kind} on line ${h.line}`));
+  if (hits.length === 0) return;
+  throw new WorkRefusal(`not imported, the safety scan found:\n${hits.join("\n")}\n`
+    + "the published contribution holds it on main: tell an editor on the platform which file and line (never the text), so it is removed; nothing was imported");
 }
 
 // A name Windows reserves for a device (con, prn, aux, nul, com0-9, lpt0-9), alone or before an extension: a
@@ -222,6 +237,7 @@ export async function importPublished({ projectDir, platformDir, id, exec, deplo
   if (exists()) throw new WorkExistsError(`the work folder ${shown(workDir, safety)} already exists; continue in that folder, or move it away and import again`);
   const { readPublished } = await import("./submit.mjs");
   const published = await readPublished({ platformDir, id, exec, deployment, ...(pluginDir === undefined ? {} : { pluginDir }) });
+  refuseScanned(published.files, safety);
   const index = published.files.find((f) => f.path === "index.md");
   const front = index && /^---\r?\n([\s\S]*?)\r?\n---/.exec(index.bytes.toString("utf8"));
   let frontmatter = null;

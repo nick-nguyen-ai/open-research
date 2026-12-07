@@ -119,7 +119,8 @@ test("an update never force-pushes", { skip }, async () => {
     assert.doesNotMatch(push, FORCE, push);
     assert.equal(push, `push --no-verify --no-follow-tags --no-recurse-submodules origin ${result.commit}:refs/heads/${BRANCH}`);
     // A push the origin refuses as not a fast-forward is a plain failure, never retried with force: nothing is
-    // recorded and gh is asked nothing more than the pull request's state (the brief's network-failure scenario).
+    // recorded and gh is asked nothing more than the pull request's state (a failed push of a first submission is
+    // evals/contribute/network-failure).
     const q = platform();
     try {
       const recorded = await opened(q);

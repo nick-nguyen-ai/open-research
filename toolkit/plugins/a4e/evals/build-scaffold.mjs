@@ -30,6 +30,7 @@
 //     url: https://github.com/eval-org/eval-platform/pull/7
 //     work: .a4e/work/<id>          # the work folder; its a4e.yaml gets the pull_request block
 //     submitted: .eval-platform/submitted   # the files submitted, as content/contributions/<id>/ held them
+//   refused_branch: contribute/<id> # optional: a branch the origin refuses to take (Task 62 fix round 1)
 // The files under input/.eval-platform/clone/ are recreated like every other file; setup.sh then makes that folder a
 // git repository with one commit on main (as eval-author at 2026-01-01T00:00:00Z, signing off), creates the bare
 // repository .eval-platform/origin.git, adds it as the clone's origin by its absolute path and pushes main to it, so
@@ -41,6 +42,10 @@
 // main ("contribute: <id>"), pushes the branch, switches back to main and appends to <work>/a4e.yaml the pull_request
 // block (number, url, branch and head_commit, the commit's id read with git rev-parse), then removes `submitted`.
 // <id> is the work folder's name. The files under `submitted` are recreated like every other file first.
+// With refused_branch, setup.sh last writes an empty refs/heads/<branch>.lock in the bare origin: git holds that file
+// as the lock of the branch, so a real push of it fails ("reference already exists") and the origin keeps no such
+// branch. It is how a case makes submit's push fail without a stub of git (the guard's -c core.hooksPath reaches a
+// local receive-pack, so an origin hook would not run). Only contribute/<id> or revise/<id>-<n> is accepted.
 //
 // input/generated.yaml (optional; not itself recreated): many small files setup.sh writes in a loop instead of
 // embedding each, such as a vendor folder a case needs only so that it can be skipped.
@@ -204,12 +209,16 @@ function readPlatform(input, files, where) {
   }
   const bad = (msg) => new ScaffoldError(`${where}: input/${PLATFORM}: ${msg}`);
   if (doc === null || typeof doc !== "object" || Array.isArray(doc)) throw bad("must be a mapping with `configure`");
-  for (const key of Object.keys(doc)) if (key !== "configure" && key !== "pull_request") throw bad(`unknown key "${key}" (expected configure, pull_request)`);
+  for (const key of Object.keys(doc)) if (!["configure", "pull_request", "refused_branch"].includes(key)) throw bad(`unknown key "${key}" (expected configure, pull_request, refused_branch)`);
   if (typeof doc.configure !== "boolean") throw bad("configure must be true or false");
   if (!files.some((f) => f.startsWith(`${PLATFORM_CLONE}/`))) throw bad(`input/${PLATFORM_CLONE}/ must hold at least one file, the platform's main branch`);
   if (files.some((f) => f.startsWith(`${PLATFORM_ORIGIN}/`))) throw bad(`input/${PLATFORM_ORIGIN}/ is made by setup.sh; remove it from input/`);
   if (doc.configure && files.includes(".eval-home/config.json")) throw bad("configure: true writes .eval-home/config.json; remove it from input/");
-  return { configure: doc.configure, pullRequest: doc.pull_request === undefined ? null : readPullRequest(doc.pull_request, files, bad) };
+  const refused = doc.refused_branch;
+  if (refused !== undefined && (typeof refused !== "string" || !/^(contribute\/[a-z0-9]+(-[a-z0-9]+)*|revise\/[a-z0-9]+(-[a-z0-9]+)*-[1-9][0-9]*)$/.test(refused))) {
+    throw bad("refused_branch must be a branch submit makes: contribute/<id> or revise/<id>-<n>");
+  }
+  return { configure: doc.configure, pullRequest: doc.pull_request === undefined ? null : readPullRequest(doc.pull_request, files, bad), refusedBranch: refused ?? null };
 }
 
 // The pull_request block of input/platform.yaml (see the top of this file).
@@ -327,6 +336,15 @@ function platformLines(platform) {
       git("switch -q main"),
       `printf 'pull_request:\\n  number: %s\\n  url: %s\\n  branch: %s\\n  head_commit: %s\\n' ${pr.number} ${quote(pr.url)} ${quote(branch)} "$head" >> ${quote(`${pr.work}/a4e.yaml`)}`,
       `rm -rf -- ${quote(pr.submitted)}`
+    );
+  }
+  if (platform.refusedBranch) {
+    const ref = `${PLATFORM_ORIGIN}/refs/heads/${platform.refusedBranch}`;
+    lines.push(
+      "",
+      `# The origin refuses ${platform.refusedBranch}: git takes this file for the branch's lock, so a push of it fails.`,
+      `mkdir -p -- ${quote(ref.slice(0, ref.lastIndexOf("/")))}`,
+      `: > ${quote(`${ref}.lock`)}`
     );
   }
   return lines;

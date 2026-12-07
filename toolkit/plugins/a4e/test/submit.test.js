@@ -319,6 +319,28 @@ test("a failure before push deletes the local branch and restores the previous b
   }
 });
 
+test("a push the origin really refuses gives git's reason, not its \"To <address>\" line, and is undone (Task 62 fix round 1)", { skip }, async () => {
+  const p = platform();
+  try {
+    // An empty <branch>.lock in the bare origin: git takes it for the branch's lock and refuses the reference.
+    mkdirSync(join(p.origin, "refs", "heads", "contribute"), { recursive: true });
+    writeFileSync(join(p.origin, "refs", "heads", "contribute", `${ID}.lock`), "");
+    const s = stubExec(p);
+    await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: LOCAL }), (err) => {
+      assert.ok(err instanceof SubmitError && !(err instanceof SubmitRefusal) && !(err instanceof SubmitIncomplete), String(err));
+      assert.match(err.message, new RegExp(`^not submitted: git push failed: ! \\[remote rejected\\] .*contribute/${ID} \\(reference already exists\\); nothing was pushed: the branch ${BRANCH} was deleted and the platform clone is back on main$`));
+      assert.ok(!err.message.includes("To "), err.message);
+      return true;
+    });
+    assert.equal(p.git(["for-each-ref", "--format=%(refname)"], p.origin), "refs/heads/main\n");
+    assert.equal(p.git(["branch", "--list", BRANCH]), "");
+    assert.equal(s.gitCalls().filter((c) => c.startsWith("push ")).length, 1, "no second push");
+    assert.equal(s.ghCalls().filter((c) => c.args[1] === "create").length, 0);
+  } finally {
+    p.cleanup();
+  }
+});
+
 test("M8: an undo removes only the folders the copy created; folders already in the clone stay", { skip }, async () => {
   const p = platform();
   try {
