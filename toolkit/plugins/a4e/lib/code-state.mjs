@@ -214,15 +214,16 @@ function untrackedOf(paths, realTop, skipped, plan, context) {
     if (scanValue(checks, safety, "", path).length) return failed("an untracked file whose name the safety scan flags cannot be named in the record");
     const info = lstatSync(abs, { throwIfNoEntry: false });
     if (!info?.isFile()) return failed(`${named(path)} is not a regular file (a link, say)`);
-    const twin = twinOf(abs, info.size, plan);
-    if (twin !== null) {
-      listed.push({ path, sha256: checks.hashFile(twin.abs), same_as: twin.rel });
-      continue;
-    }
+    // Every name the record holds, listed or copied, is one every system can hold (and run finish checks it so).
     try {
       for (const segment of path.split("/")) checkName(segment, safety);
     } catch {
       return failed(`${named(path)} has a name Windows cannot hold`);
+    }
+    const twin = twinOf(abs, info.size, plan);
+    if (twin !== null) {
+      listed.push({ path, sha256: checks.hashFile(twin.abs), same_as: twin.rel });
+      continue;
     }
     if (!checks.isText(path)) {
       nonText++;

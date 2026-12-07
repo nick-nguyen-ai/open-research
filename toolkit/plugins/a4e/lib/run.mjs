@@ -680,7 +680,7 @@ function readPending(workDir, id, cwd, context) {
   if (!outputs.every((o) => plain(o?.path) && HASH.test(o?.sha256))
     || !large.every((l) => plain(l?.path) && HASH.test(l?.sha256) && Number.isInteger(l?.size) && l.size >= 0)
     || !code.copies.every((c) => plain(c?.path) && typeof c?.text === "string")
-    || !code.listed.every((l) => plain(l?.path) && HASH.test(l?.sha256))
+    || !code.listed.every((l) => plain(l?.path) && HASH.test(l?.sha256) && typeof l?.same_as === "string" && l.same_as.startsWith("code/") && plain(l.same_as))
     || (code.patch !== undefined && typeof code.patch !== "string")) {
     throw malformed("a path in it is not a plain path inside the project, or a hash or size is not one");
   }

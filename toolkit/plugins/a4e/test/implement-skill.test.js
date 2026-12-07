@@ -582,7 +582,7 @@ test("clean-run.md teaches the clean run as the run command behaves", () => {
     // I4: the code is copied byte for byte, into evidence/code/ and into the fresh folder, never re-typed.
     'mkdir -p "<work-folder>/evidence/code" && cp "<full path of a file>" "<full path of another file>" "<work-folder>/evidence/code/"',
     // Task 60 fix round 1: evidence/code/untracked/ (earlier runs' copies) is not copied into a fresh folder.
-    'mkdir -p "<fresh-folder>/evidence/code" && find "<work-folder>/evidence/code" -mindepth 1 -maxdepth 1 ! -name untracked -exec cp -R {} "<fresh-folder>/evidence/code/" \\; && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"',
+    'mkdir -p "<fresh-folder>/evidence/code" && find "<work-folder>/evidence/code" -mindepth 1 -maxdepth 1 ! -name untracked -exec sh -c \'cp -R "$@" "$0"\' "<fresh-folder>/evidence/code/" {} + && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"',
     "Never re-type a file with Write",
     // Task 60: the record lists the fresh folder's files with their hashes; a twin of evidence/code/ is listed, not copied.
     "the record lists each with its hash under `observed.code.untracked`",

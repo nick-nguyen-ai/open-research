@@ -847,7 +847,8 @@ test("Important 1: run finish refuses a pending file whose paths leave the proje
     const edits = {
       "a copied untracked file": (json) => { json.code.copies[0].path = "../../escape.py"; },
       "an output": (json) => { json.large[0].path = "../escape.bin"; },
-      "a listed file": (json) => { json.code.listed.push({ path: "/abs/escape.py", sha256: "0".repeat(64) }); }
+      "a listed file": (json) => { json.code.listed.push({ path: "/abs/escape.py", sha256: "0".repeat(64), same_as: "code/escape.py" }); },
+      "a listed file's same_as": (json) => { json.code.listed.push({ path: "escape.py", sha256: "0".repeat(64), same_as: "../../escape.py" }); }
     };
     for (const [what, edit] of Object.entries(edits)) {
       const json = JSON.parse(original);

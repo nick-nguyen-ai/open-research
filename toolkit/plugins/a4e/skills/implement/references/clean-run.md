@@ -81,10 +81,10 @@ The run is made in a new folder inside the project folder, `<project-folder>/a4e
 Make it with one command that copies the work folder's code byte for byte, never by re-typing a file:
 
 ```bash
-mkdir -p "<fresh-folder>/evidence/code" && find "<work-folder>/evidence/code" -mindepth 1 -maxdepth 1 ! -name untracked -exec cp -R {} "<fresh-folder>/evidence/code/" \; && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"
+mkdir -p "<fresh-folder>/evidence/code" && find "<work-folder>/evidence/code" -mindepth 1 -maxdepth 1 ! -name untracked -exec sh -c 'cp -R "$@" "$0"' "<fresh-folder>/evidence/code/" {} + && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"
 ```
 
-- `evidence/code/`: every file of the work folder's `evidence/code/`, as the script expects to find them, except its `untracked/` folder, which holds earlier runs' copies of their untracked files, not the tutorial's code;
+- `evidence/code/`: every file of the work folder's `evidence/code/`, as the script expects to find them, except its `untracked/` folder, which holds earlier runs' copies of their untracked files, not the tutorial's code (`find` hands the files to `cp` in one go, so a copy that fails stops the command);
 - `tutorial.sh` and the lock file once more, at the top of the folder (`requirements.txt`, `package-lock.json`): `run` records the lock file's hash only from a lock file in the folder the command runs in (or the one `--lock` names); with none, it records the environment with `lockfile: none`. With no lock file, leave `"<work-folder>/evidence/code/<lock file>"` out of the last `cp`.
 
 Then write `a4e-run.yaml` into the fresh folder with Write. It is the run input, which declares that the environment is fresh:
