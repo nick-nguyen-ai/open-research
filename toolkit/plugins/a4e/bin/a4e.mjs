@@ -134,8 +134,9 @@ usage:
                                   ended, so a script reads those, not a4e's own exit status; 1 for
                                   a run id already used (also by another run that finished first:
                                   its outputs stay where the command wrote them), a scan hit (an
-                                  output holding the home folder's path is one), an output over 5 MB or a data file over 200 KB not declared synthetic
-                                  (nothing is copied: the run is left pending in the work folder's
+                                  output holding the home folder's path is one), an output over 5 MB
+                                  or a data file over 200 KB not declared synthetic (nothing is
+                                  copied: the run is left pending in the work folder's
                                   .pending/<id>.json for a4e run finish), or a command that exits
                                   0 having written nothing (nothing is copied); 2 for a bad option
                                   or run input, or a command that cannot be started
@@ -192,7 +193,8 @@ usage:
                                   handle came from); exit 0 opened (it prints the pull request's
                                   address, the branch and commit, the number recorded in a4e.yaml
                                   and the branch the clone is back on), 1 refused (a
-                                  scan hit, a symbolic link, a4e.yaml and index.md ids that differ,
+                                  scan hit, a symbolic link, a run a4e run left pending, a4e.yaml
+                                  and index.md ids that differ,
                                   a dirty clone, an origin that goes elsewhere, an id already on
                                   main, a pull request already recorded, no push access), 2 a
                                   configuration problem or a failed step (before the push the clone

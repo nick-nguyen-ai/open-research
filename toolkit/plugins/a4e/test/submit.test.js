@@ -437,6 +437,27 @@ test("a work folder with a recorded pull request is refused", { skip }, async ()
   }
 });
 
+test("a work folder with a pending run is refused: the run is finished or its pending file deleted first (Task 60)", { skip }, async () => {
+  const p = platform();
+  try {
+    mkdirSync(join(p.workDir, ".pending"));
+    writeFileSync(join(p.workDir, ".pending", "treatment-01.json"), "{\"schema\": \"a4e/pending-run@1\"}\n");
+    const s = stubExec(p);
+    for (const call of [() => planCreate({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec }),
+      () => submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: LOCAL })]) {
+      await assert.rejects(call(), (err) => {
+        assert.ok(err instanceof SubmitRefusal);
+        assert.equal(err.message, "not submitted: run treatment-01 is pending (.pending/treatment-01.json): an output was too large to copy; "
+          + "record it with a4e run finish, or delete .pending/treatment-01.json to drop the run, then submit again (nothing was planned or sent)");
+        return true;
+      });
+    }
+    assert.equal(s.calls.length, 0, "nothing ran");
+  } finally {
+    p.cleanup();
+  }
+});
+
 test("a failure before push deletes the local branch and restores the previous branch", { skip }, async () => {
   const p = platform();
   try {

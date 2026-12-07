@@ -7,7 +7,7 @@ The `submit` command makes the pull request; the skill never runs git or gh itse
 Each step runs only when the one before it succeeded.
 
 1. No symbolic link in the work folder, then the safety scan of every file that will be submitted, scorecards included. Nothing else runs before it, not even the lookup of the person's handle.
-2. The work folder must have no pull request recorded in `a4e.yaml`, and `a4e.yaml` and `index.md` must name the same id.
+2. The work folder must hold no pending run (`.pending/<id>.json`, left by the `run` command when an output was too large to copy), must have no pull request recorded in `a4e.yaml`, and `a4e.yaml` and `index.md` must name the same id.
 3. Where the clone's origin goes, then push access. When the plugin names the platform repository, every address origin fetches from and pushes to must be that repository, on the host the plugin names (GitHub unless the deployment says otherwise), and gh is then asked, on that host, whether the person can push to it. A local test platform, whose origin is a folder on this machine, skips this step.
 4. The platform clone must have no uncommitted changes, and no branch `contribute/<id>` left by an earlier submission.
 5. Fresh main from the platform repository (a fetch). The contribution must not be on main, and the branch `contribute/<id>` must not exist there.
@@ -32,6 +32,7 @@ It prints four lines: `pull request opened: <address>`, `branch contribute/<id>,
 | The line says | Next step |
 |---|---|
 | `not submitted, the safety scan found:` and one line per file, kind and line | Remove what it found from each file. A safety scan finding cannot be appealed. |
+| `not submitted: run <id> is pending (.pending/<id>.json): an output was too large to copy; ...` | The person records the run with the `run finish` command (its help says how: a summary of each large output and the method that made it), or deletes the pending file if the run is not wanted. Then run Contribute again. |
 | `this work folder already has a pull request (<address>); updating it arrives in a later release` | Push changes to that pull request's branch by hand until updating arrives. |
 | `this contribution is already published; revising it arrives in a later release` | A revision is a new pull request made by hand until revising arrives. |
 | `you need write access to <repository>; forks are not supported in this version` | Ask the owner for write access to the platform repository. |

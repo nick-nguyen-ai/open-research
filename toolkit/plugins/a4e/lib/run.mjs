@@ -984,7 +984,21 @@ export async function finishRun({
     .flatMap((o) => outputHits(o, o.label, context));
   if (hits.length) throw new SafetyError(hits);
 
+  // The code state was scanned before the run; the pending file sits in the work folder and could have been edited
+  // since, so its patch and untracked texts are scanned again before they are saved.
   const code = pending.code;
+  const codeTexts = [
+    ...(code?.patch === undefined ? [] : [{ label: `the patch in ${PENDING_DIR}/${id}.json`, text: code.patch }]),
+    ...(code?.copies ?? []).map((c) => ({ label: `the untracked ${shown(String(c?.path), safety)} in ${PENDING_DIR}/${id}.json`, text: c?.text }))
+  ];
+  if (code === null || typeof code !== "object" || codeTexts.some((t) => typeof t.text !== "string")) {
+    throw new RecordError(`${PENDING_DIR}/${id}.json is not a pending run a4e run wrote (its code state is malformed); run the command again with a4e run`);
+  }
+  const codeHits = codeTexts.flatMap((t) => [
+    ...checks.scanText(t.text, safety).map((h) => ({ path: t.label, kind: h.kind, line: h.line })),
+    ...homeLines(t.text, home, platform).map((line) => ({ path: t.label, kind: HOME_KIND, line }))
+  ]);
+  if (codeHits.length) throw new SafetyError(codeHits);
   return writeRun({
     workDir, id, own: id, checks, safety, lock,
     files: [...outputs.map((o) => ({ path: o.rel, bytes: o.bytes })), ...planned.map((p) => ({ path: p.rel, bytes: p.bytes }))],

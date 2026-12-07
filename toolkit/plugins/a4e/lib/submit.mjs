@@ -45,6 +45,7 @@ import { fileURLToPath } from "node:url";
 import { defaultExec, deploymentOrLoaded, ghCommand, isRepoName, loadChecks, loadPluginStandard } from "./config.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "./git.mjs";
 import { isHostName } from "./refs.mjs";
+import { PENDING_DIR } from "./record.mjs";
 import { readWork, updateWork } from "./work.mjs";
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -149,11 +150,25 @@ export function scanSubmission(workDir, checks, safety) {
   }
 }
 
-// The work folder's facts every operation needs; refuses any safety scan hit and a recorded pull request first.
+// Refuses (SubmitRefusal) a work folder holding a run a4e run left pending (lib/record.mjs, PENDING_DIR): the pending
+// file is part of the folder's inventory, and an unfinished run is not part of the contribution.
+function refusePending(inventory) {
+  const pending = inventory.submission.map((f) => f.path).filter((p) => p.startsWith(`${PENDING_DIR}/`)).sort();
+  if (pending.length === 0) return;
+  const runs = pending.map((p) => {
+    const id = /^\.pending\/([a-z0-9][a-z0-9-]*)\.json$/.exec(p)?.[1];
+    return id === undefined ? `${p} is in the pending runs' folder: delete it`
+      : `run ${id} is pending (${p}): an output was too large to copy; record it with a4e run finish, or delete ${p} to drop the run`;
+  });
+  throw new SubmitRefusal(`not submitted: ${runs.join("; ")}, then submit again (nothing was planned or sent)`);
+}
+
+// The work folder's facts every operation needs; refuses any safety scan hit, a pending run and a recorded pull request first.
 async function readWorkFolder(workDir, checks, safety) {
   const manifest = readWork(workDir);
   const inventory = checks.inventories(workDir);
   scanSubmission(workDir, checks, safety);
+  refusePending(inventory);
   if (manifest.pull_request) throw new SubmitRefusal(prRecorded(manifest.pull_request.url));
   const frontmatter = checks.loadContribution(workDir).contributions[0]?.frontmatter;
   if (typeof frontmatter?.title !== "string" || frontmatter.title.trim() === "") {

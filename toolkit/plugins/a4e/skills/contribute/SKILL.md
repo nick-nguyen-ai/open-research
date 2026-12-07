@@ -47,6 +47,7 @@ Exit 1 is a refusal; show its line and act on it:
 
 - `the safety scan found`: go to step 2, which lists every finding, and stop there.
 - `is a symbolic link`: show the line; the person replaces each link with a regular file or deletes it. Stop.
+- `is pending`: show the line; a run waits for a summary of an output too large to copy. The person records it with the `run finish` command, or deletes the pending file to drop the run. Stop.
 - `a4e.yaml names the contribution`: show the line; the person makes the two ids the same. Stop.
 - `already has a pull request`: this version opens a new pull request only. Updating one arrives in a later release; until then the person pushes changes to that pull request's branch by hand. Stop.
 - `already published`: the contribution is on main. Revising it arrives in a later release. Stop.

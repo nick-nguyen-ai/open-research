@@ -214,6 +214,57 @@ test("a 6 MB output leaves a pending run, and run finish with a summary complete
   }
 });
 
+test("a pending run from a dirty tree keeps its code state: run finish saves the patch and the untracked copy", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("eval.py", "import helper\nprint(2)\n");
+    p.file("helper.py", "def f():\n    return 1\n");
+    const big = join(p.root, "out", "big.bin");
+    await assert.rejects(wrap(p, { id: "treat-01", exec: fakeExec({ onRun: () => p.file("out/big.bin", Buffer.alloc(6 * MB, 5)) }) }), TooLargeError);
+    // The tree changes after the run: the record keeps the state the command ran with.
+    p.file("eval.py", "import helper\nprint(3)\n");
+    const summary = join(p.workDir, "big-summary.json");
+    writeFileSync(summary, "{\"mean\": 5}\n");
+    const done = await cli(["run", "finish", "--work-dir", p.workDir, "treat-01", "--summary", `${big}=${summary}`, "--method", "summarize"]);
+    assert.equal(done.code, 0, done.stderr);
+    const record = checks.parseYaml(recordText(p, "treat-01"));
+    valid(record);
+    const patch = join(p.workDir, "evidence", "runs", "treat-01.patch");
+    const copy = join(untrackedDir(p, "treat-01"), "helper.py");
+    assert.match(readFileSync(patch, "utf8"), /^\+print\(2\)$/m);
+    assert.equal(readFileSync(copy, "utf8"), "def f():\n    return 1\n");
+    assert.deepEqual(record.observed.code, {
+      repository: basename(p.root), commit: p.head, dirty: true, patch: "runs/treat-01.patch", patch_sha256: checks.hashFile(patch),
+      untracked: [{ path: "helper.py", sha256: checks.hashFile(copy) }]
+    });
+  } finally {
+    p.done();
+  }
+});
+
+test("run finish scans the pending code state again: a secret put into the pending file is refused by kind, never the text", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("eval.py", "import helper\nprint(2)\n");
+    const big = join(p.root, "out", "big.bin");
+    await assert.rejects(wrap(p, { id: "treat-01", exec: fakeExec({ onRun: () => p.file("out/big.bin", Buffer.alloc(6 * MB, 5)) }) }), TooLargeError);
+    const pending = join(p.workDir, PENDING_DIR, "treat-01.json");
+    const json = JSON.parse(readFileSync(pending, "utf8"));
+    json.code.patch += `+KEY = "${KEY}"\n`;
+    writeFileSync(pending, JSON.stringify(json));
+    const summary = join(p.workDir, "big-summary.json");
+    writeFileSync(summary, "{\"mean\": 5}\n");
+    const done = await cli(["run", "finish", "--work-dir", p.workDir, "treat-01", "--summary", `${big}=${summary}`, "--method", "summarize"]);
+    assert.equal(done.code, 1);
+    assert.match(done.stderr, /the patch in \.pending\/treat-01\.json/);
+    assert.ok(!done.stderr.includes(KEY) && !done.stdout.includes(KEY));
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-01.patch")), false);
+    assert.ok(existsSync(pending), "the pending run is kept");
+  } finally {
+    p.done();
+  }
+});
+
 test("run finish without --method exits 2", needsGit, async () => {
   const p = repo();
   try {
