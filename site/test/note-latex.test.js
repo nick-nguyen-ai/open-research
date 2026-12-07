@@ -115,6 +115,11 @@ test("emphasis, strong text and inline code keep their meaning; inline code may 
   assert.ok(main.includes("\\afecode{a/\\afeB{}b\\_\\afeb{}c.\\afeb{}py\\afesp{}--\\afeb{}x}"), main);
 });
 
+test("a hard line break in a paragraph stays a line break", async () => {
+  const main = mainOf(await bodyOf("## Context\n\nFirst line  \nsecond line.\n"));
+  assert.ok(main.includes("First line\\newline{}second line."), main);
+});
+
 test("a commit hash in inline code has no break point, so it stays whole", async () => {
   const main = mainOf(await bodyOf("## Context\n\nCommit `d9bae997e793a015ed38bb1605be9eb58c00284f`.\n"));
   assert.ok(main.includes("\\afecode{d9bae997e793a015ed38bb1605be9eb58c00284f}"), main);
