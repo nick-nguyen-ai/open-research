@@ -46,7 +46,10 @@ export const isOwnershipRefusal = (stderr) => /detected dubious ownership in rep
 // Callers find exact renames and copies (-M100%, -C100%), which needs no file content, except code-version's
 // similarity check at a file's first add, which compares committed blobs only and passes --no-textconv and
 // --no-ext-diff; status does not look inside submodules (--ignore-submodules=dirty; their own config would apply
-// there). A pager is not reached: git's output is not a terminal and no call prints a diff.
+// there). A pager is not reached: git's output is not a terminal. One call prints a diff: the live run's capture of
+// a dirty tree (lib/run.mjs, `git diff HEAD`, after safeFilters), with --no-ext-diff, --no-textconv, --no-color,
+// fixed a/ and b/ prefixes and --ignore-submodules=dirty, so no external diff program or text conversion a
+// repository's config names runs, and the patch is one `git apply` reads.
 export const GIT_GUARDS = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=off", "-c", "color.ui=never",
   "-c", "log.follow=false", "-c", "log.showRoot=true", "-c", "diff.relative=false"];
 export const GIT_GUARD_ENV = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1", LC_ALL: "C" };
@@ -75,6 +78,19 @@ export function guardedGit(exec, dir) {
     env: { ...process.env, ...GIT_GUARD_ENV, ...env }, maxBuffer: 64 * 1024 * 1024, ...(input === undefined ? {} : { input })
   });
   const git = async (gitArgs, input) => String((await run(gitArgs, input)).stdout);
+  // git.bytes(args, maxBytes) resolves to git's standard output as bytes (a patch is saved byte for byte); output
+  // longer than `maxBytes` rejects with { tooLarge: true }.
+  git.bytes = async (gitArgs, maxBytes) => {
+    try {
+      const r = await exec("git", [...where, ...GIT_GUARDS, ...filterGuards, ...gitArgs], {
+        env: { ...process.env, ...GIT_GUARD_ENV }, maxBuffer: maxBytes, encoding: "buffer"
+      });
+      return Buffer.isBuffer(r.stdout) ? r.stdout : Buffer.from(String(r.stdout));
+    } catch (err) {
+      if (err?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw Object.assign(new Error("the output is over the limit"), { tooLarge: true });
+      throw err;
+    }
+  };
   git.withStderr = async (gitArgs) => {
     const r = await run(gitArgs);
     return { stdout: String(r.stdout), stderr: String(r.stderr ?? "") };

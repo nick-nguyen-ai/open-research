@@ -19,7 +19,7 @@ import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
 import { MAX_REDIRECTS, REFERENCES, RefsError, TIMEOUT_MS, resolveReferences } from "../lib/refs.mjs";
-import { ROLES, runAndRecord, runExec } from "../lib/run.mjs";
+import { ROLES, finishRun, runAndRecord, runExec } from "../lib/run.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
 import { SubmitError, planCreate, scanSubmission, submit as submitWork } from "../lib/submit.mjs";
 import { WorkError, initWork, readWork, shown } from "../lib/work.mjs";
@@ -91,37 +91,64 @@ usage:
                                   leaves it as it was; names each reference the restore removes;
                                   a snapshot of another work folder exits 1
   a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>]
-          [--setup <command> --env-path <path>] --watch <path>... -- <command>
+          [--setup <command> --env-path <path> [--lock <file>]] [--tool <name>=<version>]...
+          --watch <path>... -- <command>
                                   run the command (no shell; its input and output are the
                                   terminal's) in the current folder and write a live run record,
                                   evidence/runs/<id>.yaml: the command, the code version (git
-                                  origin, else the project folder's name, and HEAD; a dirty tree is
-                                  recorded as not rebuildable), the runtime, the environment
-                                  (--setup and --env-path, with the first lock file in the folder:
+                                  origin, else the project folder's name, and HEAD) and the code
+                                  state read before the run (a dirty tree's git diff HEAD saved as
+                                  evidence/runs/<id>.patch; each untracked file listed with its
+                                  hash and copied to evidence/code/untracked/<id>/, or only listed
+                                  when it is byte for byte the work folder's evidence/code/ copy;
+                                  left out: the watch paths, the environment, .a4e/, .claude/,
+                                  .harness/, other a4e-clean-runs/ folders, git-ignored files,
+                                  .gitignore, .gitattributes and credential or settings files by
+                                  name: .env*, *.pem, id_*, credentials*, settings.local.json; a
+                                  patch or untracked file that fails the safety scan, is not text
+                                  or passes 5 MB is not saved, and the record says why, as
+                                  unrebuildable), the runtime, the platform (the OS and its
+                                  release), the environment (--setup and --env-path, with the
+                                  lock file --lock names, else the first in the folder:
                                   package-lock.json, uv.lock, poetry.lock, requirements.txt, then
-                                  npm, pnpm, yarn, pylock and conda ones), the start and end times,
-                                  the exit code and the outputs: the files under the --watch paths
-                                  (inside the project, the folder holding .a4e) that the command
-                                  wrote, copied to evidence/results/<id>/ under their path in the
-                                  project; supplied fields come from --input (default a4e-run.yaml,
-                                  schema: a4e/run-input@1); the id defaults to <role>-<NN>; files
-                                  changed outside the watch paths (not git-ignored, not in the
-                                  environment) are listed, never copied; the paths it records are
-                                  relative to the project; --work-dir is required; the id, run input,
-                                  command and watch paths are checked before the command runs (the
-                                  path of your home folder in the command, the setup command or a
-                                  run input value refuses the run, exit 1), and
-                                  a note (no run input, no lock file) is printed before it starts;
+                                  npm, pnpm, yarn, pylock and conda ones, else lockfile: none),
+                                  the start and end times, the exit code and the outputs: the
+                                  files under the --watch paths (inside the project, the folder
+                                  holding .a4e) that the command wrote, copied to
+                                  evidence/results/<id>/ under their path in the project; supplied
+                                  fields come from --input (default a4e-run.yaml, schema:
+                                  a4e/run-input@1) and each --tool, as given; the id defaults to
+                                  <role>-<NN>; files changed outside the watch paths (not
+                                  git-ignored, not in the environment) are listed, never copied;
+                                  the paths it records are relative to the project (the patch and
+                                  untracked files to the repository's top); --work-dir is
+                                  required; the id, run input, tools, command and watch paths are
+                                  checked before the command runs (the path of your home folder in
+                                  the command, the setup command, a tool or a run input value
+                                  refuses the run, exit 1), and
+                                  a note (no run input, no lock file, code that will not be
+                                  rebuildable) is printed before it starts;
                                   exit 0 when the record is written, whatever the command's exit
                                   code: the line "recorded run ...: the command exited with code
                                   <n>" and observed.exit_code in the record say how the command
                                   ended, so a script reads those, not a4e's own exit status; 1 for
                                   a run id already used (also by another run that finished first:
                                   its outputs stay where the command wrote them), a scan hit (an
-                                  output holding the home folder's path is one), an output over 5 MB or a data file over 200 KB not declared synthetic,
-                                  or a command that exits 0 having written nothing (nothing is
-                                  copied); 2 for a bad option or run input, or a command that cannot
-                                  be started
+                                  output holding the home folder's path is one), an output over 5 MB or a data file over 200 KB not declared synthetic
+                                  (nothing is copied: the run is left pending in the work folder's
+                                  .pending/<id>.json for a4e run finish), or a command that exits
+                                  0 having written nothing (nothing is copied); 2 for a bad option
+                                  or run input, or a command that cannot be started
+  a4e run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>
+                                  record the run a4e run left pending because an output was too
+                                  large: each summary (a file inside the work folder) is scanned
+                                  and copied as an output beside where its original would have
+                                  been, with derived_from naming the original's path, hash and
+                                  size and --method; the original is never copied; finish is the
+                                  sub-verb only right after run (a command named finish goes after
+                                  --); 1 for a scan hit, a summary too large or an output changed
+                                  since the run; 2 for a bad option, no --method, an id with no
+                                  pending run, or a summary outside the work folder
   a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
              [--derived-from <summary>=<original> --method <text>]
                                   record a run done before the plugin was used: copies each output
@@ -953,16 +980,20 @@ async function record(args, { stdout, stderr }, checks) {
 // At most this many files changed outside the watch paths are printed by name.
 const UNEXPECTED_SHOWN = 20;
 
-// run --work-dir <dir> --role <role> [--id <id>] [--input <file>] [--setup <command> --env-path <path>]
-// --watch <path>... -- <command>. Everything after the first "--" is the command, run in the current folder; the
-// destination is never inferred (N12). Exit 0 when the record is written, whatever the command's exit code; 1 for a
-// refusal (run id taken, a scan hit, an output too large, a successful command that wrote nothing); 2 for usage
-// and run input errors and a command that cannot be started. Named runCommand: `run` is the dispatcher.
-async function runCommand(args, { stdout, stderr }, checks, exec) {
-  const usage = "usage: a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>] [--setup <command> --env-path <path>] --watch <path>... -- <command>";
+// run --work-dir <dir> --role <role> [--id <id>] [--input <file>] [--setup <command> --env-path <path> [--lock <file>]]
+// [--tool <name>=<version>]... --watch <path>... -- <command>. Everything after the first "--" is the command, run in
+// the current folder; the destination is never inferred (N12). Exit 0 when the record is written, whatever the
+// command's exit code; 1 for a refusal (run id taken, a scan hit, an output too large, which leaves the run pending,
+// a successful command that wrote nothing); 2 for usage and run input errors and a command that cannot be started.
+// `run finish` (finishCommand) is a sub-verb only as the first argument after run, before any option: a command
+// named finish goes after "--" like any other. Named runCommand: `run` is the dispatcher.
+async function runCommand(args, io, checks, exec) {
+  if (args[0] === "finish") return finishCommand(args.slice(1), io, checks);
+  const { stdout, stderr } = io;
+  const usage = "usage: a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>] [--setup <command> --env-path <path> [--lock <file>]] [--tool <name>=<version>]... --watch <path>... -- <command>";
   const at = args.indexOf("--");
   const command = at < 0 ? [] : args.slice(at + 1);
-  const { positionals, values } = parseArgs(at < 0 ? args : args.slice(0, at), [], ["--work-dir", "--role", "--id", "--input", "--setup", "--env-path"], ["--watch"]);
+  const { positionals, values } = parseArgs(at < 0 ? args : args.slice(0, at), [], ["--work-dir", "--role", "--id", "--input", "--setup", "--env-path", "--lock"], ["--watch", "--tool"]);
   if (positionals.length) throw new UsageError(`the command goes after --\n${usage}`);
   if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e run never guesses which work folder to write to\n${usage}`);
   if (!values["--role"]) throw new UsageError(`--role is required: ${ROLES.join(", ")}\n${usage}`);
@@ -972,6 +1003,17 @@ async function runCommand(args, { stdout, stderr }, checks, exec) {
   if ((values["--setup"] === undefined) !== (values["--env-path"] === undefined)) {
     throw new UsageError("--setup and --env-path go together: the command that made the environment, and where the environment is");
   }
+  if (values["--lock"] !== undefined && values["--setup"] === undefined) {
+    throw new UsageError("--lock names the lock file the environment was made from: give it with --setup and --env-path");
+  }
+  // Each tool the author names, as given (supplied.tools): never inferred.
+  const tools = (values["--tool"] ?? []).map((value) => {
+    const split = value.indexOf("=");
+    const [name, version] = split < 0 ? [value, ""] : [value.slice(0, split), value.slice(split + 1)];
+    if (name.trim() === "" || version.trim() === "") throw new UsageError(`--tool takes <name>=<version>, such as --tool gh=2.96.0\n${usage}`);
+    return { name, version };
+  });
+  if (new Set(tools.map((t) => t.name.toLowerCase())).size !== tools.length) throw new UsageError("--tool names each tool once, with the version that ran");
   const standard = await loadPluginStandard(PLUGIN_DIR);
   const safety = standard.safety;
   try {
@@ -982,7 +1024,8 @@ async function runCommand(args, { stdout, stderr }, checks, exec) {
     // Notes (no run input read, no lock file) go to stderr as soon as they are known, before the command starts.
     const { record: written, unexpected } = await runAndRecord({
       command, cwd: process.cwd(), workDir, id: values["--id"], role: values["--role"], inputFile: values["--input"], watch: values["--watch"],
-      setupCommand: values["--setup"], environmentPath: values["--env-path"], exec: exec === defaultExec ? runExec : exec, checks, safety,
+      setupCommand: values["--setup"], environmentPath: values["--env-path"], lockFile: values["--lock"], tools: tools.length ? tools : undefined,
+      exec: exec === defaultExec ? runExec : exec, checks, safety,
       onNote: (note) => stderr.write(`${withheldLines(`a4e: note: ${note}`, checks, safety)}\n`)
     });
     const n = written.observed.outputs.length;
@@ -994,6 +1037,43 @@ async function runCommand(args, { stdout, stderr }, checks, exec) {
       if (unexpected.length > UNEXPECTED_SHOWN) lines.push(`  and ${unexpected.length - UNEXPECTED_SHOWN} more`);
     }
     stdout.write(`${withheldLines(lines.join("\n"), checks, safety)}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, safety)}\n`);
+    return 1;
+  }
+}
+
+// run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>: records the run a4e run
+// left pending because an output was too large to copy (N53), with a summary of each large output (lib/run.mjs
+// finishRun). Exit 0 when the record is written; 1 for a refusal (a scan hit, an output changed since the run, a
+// summary too large); 2 for usage errors, an id with no pending run and a summary outside the work folder.
+async function finishCommand(args, { stdout, stderr }, checks) {
+  const usage = "usage: a4e run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>";
+  const { positionals, values } = parseArgs(args, [], ["--work-dir", "--method"], ["--summary"]);
+  if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e run finish never guesses which work folder to write to\n${usage}`);
+  if (positionals.length !== 1) throw new UsageError(`name the pending run's id once\n${usage}`);
+  if (!values["--method"]) throw new UsageError(`--method is required: say how each summary was made from its original (the command or the procedure)\n${usage}`);
+  if (!values["--summary"]) throw new UsageError(`--summary is required: name each large output and its summary as <large file>=<summary file>\n${usage}`);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const safety = standard.safety;
+  try {
+    refuseFlaggedRunId(positionals[0], checks, safety);
+    const workDir = resolve(values["--work-dir"]);
+    if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
+    const summaries = values["--summary"].map((value) => {
+      const pair = filePair(value);
+      if (pair === null) throw new UsageError("--summary takes <large file>=<summary file>, two files that exist");
+      return { original: pair[0], summary: pair[1] };
+    });
+    const written = await finishRun({ workDir, id: positionals[0], summaries, method: values["--method"], cwd: process.cwd(), checks, safety });
+    const n = written.observed.outputs.length;
+    const k = written.observed.outputs.filter((o) => o.derived_from).length;
+    // As in record, no ":" or "=" follows the id.
+    const done = `recorded run ${written.id} in evidence/runs/${written.id}.yaml: the command exited with code ${written.observed.exit_code}, `
+      + `${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/, ${k} of them a summary of a large output`;
+    stdout.write(`${withheldLines(done, checks, safety)}\n`);
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;

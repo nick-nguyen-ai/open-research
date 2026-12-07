@@ -583,7 +583,10 @@ test("clean-run.md teaches the clean run as the run command behaves", () => {
     'mkdir -p "<work-folder>/evidence/code" && cp "<full path of a file>" "<full path of another file>" "<work-folder>/evidence/code/"',
     'mkdir -p "<fresh-folder>/evidence/code" && cp -R "<work-folder>/evidence/code/." "<fresh-folder>/evidence/code/" && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"',
     "Never re-type a file with Write",
-    "in this version the record does not hold their hashes",
+    // Task 60: the record lists the fresh folder's files with their hashes; a twin of evidence/code/ is listed, not copied.
+    "the record lists each with its hash under `observed.code.untracked`",
+    "was byte for byte the work folder's own `evidence/code/` file when the run started",
+    "with `lockfile: none`",
     // I2: stderr goes into a shown output only when the error is the expected output; a home path in an output is refused.
     "Add `2>&1` only to a step whose expected output is the error message itself",
     "that output holds the home folder's path",

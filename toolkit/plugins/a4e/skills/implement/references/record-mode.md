@@ -16,6 +16,7 @@ An observed fact is something you can point at: a line a file holds (read throug
 | `seeds`, `settings`, `models`, `data`, `hardware` | a file the run used or wrote states them, or the person says them | leave the field out |
 | `synthetic` | the person declares that the data is synthetic and names its generator | leave it out |
 | `environment_clean` | the person declares it | leave it out |
+| `tools` (each other tool the run used, with its version: `- { name: claude-code, version: 2.1.331 }`) | the person names the version, or a file the run wrote states it | leave it out; never look a version up |
 
 A commit's date is when the commit was made, not when the run started or ended: never use it for `started` or `ended`. A file's modification time is not evidence either: copying or checking out a project changes it.
 
@@ -28,7 +29,7 @@ Some evidence is not a script's result but a file the person fetched or copied (
 - `role` is still the person's to give, as the table says. A fetch is usually `other`: offer that in your one question, unless they already said.
 - `command` is the fetch command as the person or a log gives it, and `exit_code` as they give it.
 - `code` is `unknown`: the run used none of the person's code, so there is no code file to give `code-version`. Say so in your summary, so that `unknown` is not read as a lost fact. A commit or tag named in the command (the version of the fetched file) stays in the command, as the person recorded it.
-- `runtime` is the tool that fetched it and its version (`gh 2.96.0`), when the person or a file states it. This is the one place a run record holds a tool's version. For any other tool or model the Note names, tell the person their version goes to `a4e:write` for the Note's `tools`, as their own statement.
+- `runtime` is the tool that fetched it and its version (`gh 2.96.0`), when the person or a file states it. Any other tool's version the person gives goes under `tools` (`- { name: claude-code, version: 2.1.331 }`). For a model the Note names, tell the person its version goes to `a4e:write` for the Note's `tools`, as their own statement.
 - `started` and `ended` come from a file the person kept or from the person; otherwise `unknown`.
 - The fetched file is the output (`--output`). An excerpt of it is recorded in the same command with `--derived-from <excerpt>=<fetched file> --method <text>` (see `SKILL.md`, step 7).
 

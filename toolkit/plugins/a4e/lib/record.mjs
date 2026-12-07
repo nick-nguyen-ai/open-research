@@ -15,7 +15,8 @@
 // removeLeftovers).
 //
 // The live run wrapper (lib/run.mjs) shares the run id check (claimRunId), the size limits, the scan of an output
-// and the write path (writeRun).
+// and the write path (writeRun), which also saves a live run's code state (a patch in evidence/runs/<id>.patch and
+// untracked files in evidence/code/untracked/<id>/), and a run left pending by a large output (writePending).
 //
 // No message quotes anything the person gave (an id, a key, a name, a path) before the scan has passed it (shown).
 import { randomBytes } from "node:crypto";
@@ -144,8 +145,9 @@ function checkInput(input, checks, safety, home, platform) {
   if (inHome.length) throw new SafetyError(inHome);
 }
 
-// Removes what an interrupted record left: a staging folder (.<id>.partial-<hex>) in evidence/results/ and a
-// temporary record (<id>.yaml.<hex>.partial) in evidence/runs/, when it is this run id's (this call owns the id)
+// Removes what an interrupted record left: a staging folder (.<id>.partial-<hex>) in evidence/results/ or
+// evidence/code/untracked/, a temporary record or patch (<id>.yaml.<hex>.partial, <id>.patch.<hex>.partial) in
+// evidence/runs/ and a temporary pending record (<id>.json.<hex>.partial) in .pending/, when it is this run id's (this call owns the id)
 // or older than an hour (no record takes that long). A fresh one of another id may be a record still running.
 // Only names this module makes match: a run id, the exact suffix, and the right kind of entry (a folder in
 // results/, a file in runs/), so a person's ".my notes.partial-..." is never touched. An entry another process
@@ -168,7 +170,9 @@ export function removeLeftovers(evidence, id, now, readdir = readdirSync) {
     }
   };
   sweep(join(evidence, "results"), /^\.([a-z0-9][a-z0-9-]*)\.partial-[0-9a-f]{12}$/, true);
-  sweep(join(evidence, "runs"), /^([a-z0-9][a-z0-9-]*)\.yaml\.[0-9a-f]{12}\.partial$/, false);
+  sweep(join(evidence, "code", "untracked"), /^\.([a-z0-9][a-z0-9-]*)\.partial-[0-9a-f]{12}$/, true);
+  sweep(join(evidence, "runs"), /^([a-z0-9][a-z0-9-]*)\.(?:yaml|patch)\.[0-9a-f]{12}\.partial$/, false);
+  sweep(join(evidence, "..", PENDING_DIR), /^([a-z0-9][a-z0-9-]*)\.json\.[0-9a-f]{12}\.partial$/, false);
 }
 
 // The first `cap` + 1 bytes of a file at most: a result longer than `cap` means the file is over the limit.
@@ -218,27 +222,37 @@ export function refuseFlaggedRunId(id, checks, safety) {
 
 const takenError = (id, safety) => new RunExistsError(`run ${shown(id, safety)} already exists in this work folder; run ids are never reused, so choose another id`);
 
-// Checks that `id` is a run id this work folder can take (N51): scanned first, well formed, not a Windows device
-// name, and not used by a record, a results folder or an entry in a4e.yaml. Returns the work folder's manifest.
-export function claimRunId(workDir, id, checks, safety) {
+// A live run left pending by an output too large to copy (N53) is held in <work folder>/.pending/<id>.json until
+// `a4e run finish` records it; its id is taken meanwhile.
+export const PENDING_DIR = ".pending";
+export const pendingFile = (workDir, id) => join(workDir, PENDING_DIR, `${id}.json`);
+
+// Checks that `id` is well formed: scanned first, then the pattern, then not a Windows device name.
+export function checkRunId(id, checks, safety) {
   refuseFlaggedRunId(id, checks, safety);
   if (typeof id !== "string" || !RUN_ID.test(id)) throw new RecordError(`"${shown(id, safety)}" is not a run id: use lower-case letters, digits and hyphens, starting with a letter or digit`);
   if (isWindowsDeviceName(id)) throw new RecordError(`"${id}" is a Windows device name, which cannot be a file name on Windows; choose another run id`);
-  const evidence = join(workDir, "evidence");
-  if (existsSync(join(evidence, "runs", `${id}.yaml`)) || existsSync(join(evidence, "results", id))) throw takenError(id, safety);
-  const manifest = readWork(workDir);
-  if (manifest.runs.includes(id)) throw takenError(id, safety);
-  return manifest;
 }
 
-// The ids a work folder already uses: in a4e.yaml, as records in evidence/runs/ and as folders in evidence/results/.
+// Checks that `id` is a run id this work folder can take (N51): well formed (checkRunId) and not used by a record, a
+// results folder, a saved patch or untracked copy, a pending run or an entry in a4e.yaml. Returns the work folder's
+// manifest.
+export function claimRunId(workDir, id, checks, safety) {
+  checkRunId(id, checks, safety);
+  if (idTaken(workDir, id)) throw takenError(id, safety);
+  return readWork(workDir);
+}
+
+// The ids a work folder already uses: in a4e.yaml, as records in evidence/runs/, as folders in evidence/results/ and
+// as pending runs.
 export function usedRunIds(workDir) {
   const evidence = join(workDir, "evidence");
   const names = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
   return new Set([
     ...readWork(workDir).runs,
     ...names(join(evidence, "runs")).filter((n) => n.endsWith(".yaml")).map((n) => n.slice(0, -".yaml".length)),
-    ...names(join(evidence, "results"))
+    ...names(join(evidence, "results")),
+    ...names(join(workDir, PENDING_DIR)).filter((n) => n.endsWith(".json")).map((n) => n.slice(0, -".json".length))
   ]);
 }
 
@@ -273,32 +287,49 @@ const readText = (path) => {
   }
 };
 
+// What a lock put back in place of a set-aside lock that could not be read holds: no holder's token, so no holder
+// removes it; it expires by age like any lock.
+const PLACEHOLDER_LOCK = "a set-aside lock that could not be read was put back as this placeholder";
+
 // Removes the lock at `lock` only if it still holds `content` (the stale lock a waiter judged), so of two waiters that
 // both judged one lock stale only one removes it, and neither removes the lock one of them took meanwhile. The lock is
 // renamed aside first (only one waiter's rename succeeds). A lock that turns out to be another one is put back by an
 // exclusive create, which works without hard links and never overwrites a lock taken meanwhile; if that fails, the
-// set-aside file is left in place, deleted only once it is older than the stale limit (removeStaleAsides).
-// `beforePutBack` is for tests. Returns true if it removed the lock.
-export function removeStaleLock(lock, content, { beforePutBack = () => {} } = {}) {
+// set-aside file is left in place, deleted only once it is older than the stale limit (removeStaleAsides). A
+// set-aside file that is gone (ENOENT) was swept as an old one, so nothing is put back; one that exists but cannot be
+// read now (a sharing violation, say: Stage 2 review T6) may be another waiter's live lock, so a placeholder lock is
+// put back, which keeps the writers apart at the cost of a wait. `beforePutBack` and `read` are for tests. Returns
+// true if it removed the lock.
+export function removeStaleLock(lock, content, { beforePutBack = () => {}, read = (path) => readFileSync(path, "utf8") } = {}) {
   const aside = `${lock}.${randomBytes(6).toString("hex")}.stale`;
   try {
     renameSync(lock, aside);
   } catch {
     return false; // another waiter moved it first, or it was released
   }
-  const moved = readText(aside);
-  if (moved === null) return false; // swept meanwhile as an old set-aside lock (removeStaleAsides): nothing to put back
+  let moved;
+  try {
+    moved = read(aside);
+  } catch (err) {
+    if (err?.code === "ENOENT") return false; // swept meanwhile as an old set-aside lock (removeStaleAsides): nothing to put back
+    moved = null; // there, but unreadable now
+  }
   if (moved === content) {
     rmSync(aside, { force: true });
     return true;
   }
   beforePutBack();
   try {
-    writeFileSync(lock, moved ?? "", { flag: "wx" });
-    rmSync(aside, { force: true });
+    writeFileSync(lock, moved ?? PLACEHOLDER_LOCK, { flag: "wx" });
   } catch {
     // another lock was taken meanwhile: the set-aside one stays where it is, and its holder, finding its token gone
     // from the lock, removes nothing when it releases
+    return false;
+  }
+  try {
+    rmSync(aside, { force: true });
+  } catch {
+    // held open, or not a file: left for removeStaleAsides
   }
   return false;
 }
@@ -354,46 +385,99 @@ function withWriteLock(workDir, busy, fn, { waitMs = WRITE_LOCK_WAIT_MS, staleMs
   }
 }
 
-// True when a record, a results folder or an entry in a4e.yaml (read now) has the id.
-function idTaken(workDir, id) {
+// True when a record, a results folder, a saved patch or untracked copy, a pending run (other than `own`, the pending
+// run being finished) or an entry in a4e.yaml (read now) has the id.
+function idTaken(workDir, id, own) {
   const evidence = join(workDir, "evidence");
-  return existsSync(join(evidence, "runs", `${id}.yaml`)) || existsSync(join(evidence, "results", id)) || readWork(workDir).runs.includes(id);
+  return existsSync(join(evidence, "runs", `${id}.yaml`)) || existsSync(join(evidence, "results", id)) || existsSync(join(evidence, "runs", `${id}.patch`))
+    || existsSync(join(evidence, "code", "untracked", id)) || (id !== own && existsSync(pendingFile(workDir, id))) || readWork(workDir).runs.includes(id);
+}
+
+// Picks the id to write under the lock: `id` when it is free, else `nextId()` (when given), else `whenTaken(id)` is thrown.
+function freeId(workDir, id, { nextId, whenTaken, own }) {
+  if (!idTaken(workDir, id, own)) return id;
+  if (nextId === undefined) throw whenTaken(id);
+  const next = nextId();
+  if (idTaken(workDir, next, own)) throw whenTaken(next);
+  return next;
+}
+
+// Writes `text` to `file` through a renamed temporary file, refusing (whenTaken) if `file` exists by then.
+function placeFile(file, text, taken) {
+  mkdirSync(dirname(file), { recursive: true });
+  const partial = `${file}.${randomBytes(6).toString("hex")}.partial`;
+  writeFileSync(partial, text);
+  try {
+    if (existsSync(file)) throw taken();
+    renameSync(partial, file);
+  } finally {
+    rmSync(partial, { force: true });
+  }
+}
+
+const busyError = () => Object.assign(new RecordError("another a4e command has held this work folder's write lock for longer than a write takes, so nothing was written; "
+  + `if none is running, remove ${WRITE_LOCK} from the work folder and try again`), { refusal: true });
+
+// Writes a pending run (N53) under the work folder's write lock: the id is checked as writeRun checks it (`nextId`,
+// `whenTaken`), then `makePending(id)` is written to .pending/<id>.json. Returns the id.
+export function writePending({ workDir, id, makePending, nextId, whenTaken, safety, lock }) {
+  return withWriteLock(workDir, busyError, () => {
+    const runId = freeId(workDir, id, { nextId, whenTaken: whenTaken ?? ((taken) => takenError(taken, safety)) });
+    removeLeftovers(join(workDir, "evidence"), runId, Date.now());
+    placeFile(pendingFile(workDir, runId), `${JSON.stringify(makePending(runId), null, 2)}\n`, () => takenError(runId, safety));
+    return runId;
+  }, lock);
 }
 
 // Writes a run whose every part has passed the scan, under the work folder's write lock. The id is checked again
 // there, against the folder and a4e.yaml as they are now: when another command took it meanwhile, `nextId()` (when
-// given) picks another, else `whenTaken(id)` is thrown (a RunExistsError by default). Then `files` ([{ path, bytes }],
-// `path` relative and "/"-separated) go into a staging folder in evidence/results/, renamed to
-// evidence/results/<id>/; the record `makeRecord(copies, id)` builds from the copies ([{ path, abs }]) is
-// validated, scanned as written, and written to evidence/runs/<id>.yaml through a renamed temporary file; and the id
-// is added to a4e.yaml as read under the lock. A thrown error removes what this call created. Returns the record.
+// given) picks another, else `whenTaken(id)` is thrown (a RunExistsError by default); `own` names the pending run
+// this write finishes, whose pending record does not count as taking the id and is removed once the run is written.
+// Then `files` ([{ path, bytes }], `path` relative and "/"-separated) go into a staging folder in
+// evidence/results/, and `code.untracked` ([{ path, text }]) into one in evidence/code/untracked/; `code.patch`
+// (text) is written beside the record as evidence/runs/<id>.patch. The record `makeRecord(copies, id, saved)`
+// builds from the copies ([{ path, abs }]) and what was saved ({ patch: abs or undefined, untracked: [{ path, abs }] })
+// is validated and scanned as written; then the staging folders are renamed to evidence/results/<id>/ and
+// evidence/code/untracked/<id>/, the patch and the record are put in place through renamed temporary files, and the
+// id is added to a4e.yaml as read under the lock. A thrown error removes what this call created. Returns the record.
 // `lock` ({ waitMs, staleMs, now }) is for tests.
-export function writeRun({ workDir, id, files, makeRecord, checks, safety, nextId, whenTaken = (taken) => takenError(taken, safety), lock }) {
-  const busy = () => Object.assign(new RecordError("another a4e command has held this work folder's write lock for longer than a write takes, so nothing was written; "
-    + `if none is running, remove ${WRITE_LOCK} from the work folder and try again`), { refusal: true });
-  return withWriteLock(workDir, busy, () => {
-    let runId = id;
-    if (idTaken(workDir, runId)) {
-      if (nextId === undefined) throw whenTaken(runId);
-      runId = nextId();
-      if (idTaken(workDir, runId)) throw whenTaken(runId);
-    }
+export function writeRun({
+  workDir, id, files, code = {}, makeRecord, checks, safety, nextId, whenTaken = (taken) => takenError(taken, safety), own, lock
+}) {
+  return withWriteLock(workDir, busyError, () => {
+    const runId = freeId(workDir, id, { nextId, whenTaken, own });
     const evidence = join(workDir, "evidence");
     const resultsDir = join(evidence, "results", runId);
+    const untrackedDir = join(evidence, "code", "untracked", runId);
     const recordFile = join(evidence, "runs", `${runId}.yaml`);
+    const patchFile = join(evidence, "runs", `${runId}.patch`);
+    const untracked = code.untracked ?? [];
     removeLeftovers(evidence, runId, Date.now());
     mkdirSync(join(evidence, "results"), { recursive: true });
-    const stage = join(evidence, "results", `.${runId}.partial-${randomBytes(6).toString("hex")}`);
-    let placed = false;
+    const hex = () => randomBytes(6).toString("hex");
+    const stage = join(evidence, "results", `.${runId}.partial-${hex()}`);
+    const untrackedStage = join(evidence, "code", "untracked", `.${runId}.partial-${hex()}`);
+    const patchStage = `${patchFile}.${hex()}.partial`;
+    const created = [];
     try {
-      mkdirSync(stage);
-      const copies = files.map((f) => {
-        const abs = join(stage, ...f.path.split("/"));
-        mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, f.bytes, { flag: "wx" });
-        return { path: f.path, abs };
-      });
-      const record = makeRecord(copies, runId);
+      const stageFiles = (dir, list) => {
+        mkdirSync(dir, { recursive: true });
+        return list.map((f) => {
+          const abs = join(dir, ...f.path.split("/"));
+          mkdirSync(dirname(abs), { recursive: true });
+          writeFileSync(abs, f.bytes, { flag: "wx" });
+          return { path: f.path, abs };
+        });
+      };
+      const copies = stageFiles(stage, files);
+      const saved = { patch: undefined, untracked: [] };
+      if (untracked.length) saved.untracked = stageFiles(untrackedStage, untracked.map((u) => ({ path: u.path, bytes: Buffer.from(u.text, "utf8") })));
+      if (code.patch !== undefined) {
+        mkdirSync(dirname(patchStage), { recursive: true });
+        writeFileSync(patchStage, Buffer.from(code.patch, "utf8"), { flag: "wx" });
+        saved.patch = patchStage;
+      }
+      const record = makeRecord(copies, runId, saved);
       const validate = checks.getValidator("run-record");
       if (!validate(record)) {
         throw new RecordError(`the run record would not be valid: ${(validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`).join("; ")}`);
@@ -403,27 +487,30 @@ export function writeRun({ workDir, id, files, makeRecord, checks, safety, nextI
       const recordHits = scanValue(checks, safety, "the run record", text);
       if (recordHits.length) throw new SafetyError(recordHits);
 
+      const taken = () => whenTaken(runId);
       renameSync(stage, resultsDir);
-      placed = true;
-      mkdirSync(dirname(recordFile), { recursive: true });
-      const partial = `${recordFile}.${randomBytes(6).toString("hex")}.partial`;
-      writeFileSync(partial, text);
-      try {
-        if (existsSync(recordFile)) throw whenTaken(runId);
-        renameSync(partial, recordFile);
-      } finally {
-        rmSync(partial, { force: true });
+      created.push(resultsDir);
+      if (untracked.length) {
+        renameSync(untrackedStage, untrackedDir);
+        created.push(untrackedDir);
       }
+      if (saved.patch !== undefined) {
+        if (existsSync(patchFile)) throw taken();
+        renameSync(patchStage, patchFile);
+        created.push(patchFile);
+      }
+      placeFile(recordFile, text, taken);
       try {
         updateWork(workDir, { runs: [...readWork(workDir).runs, runId] });
       } catch (err) {
         rmSync(recordFile, { force: true });
         throw err;
       }
+      if (own !== undefined) rmSync(pendingFile(workDir, own), { force: true });
       return record;
     } catch (err) {
-      rmSync(stage, { recursive: true, force: true });
-      if (placed && !existsSync(recordFile)) rmSync(resultsDir, { recursive: true, force: true });
+      for (const path of [stage, untrackedStage, patchStage]) rmSync(path, { recursive: true, force: true });
+      if (!existsSync(recordFile)) for (const path of created) rmSync(path, { recursive: true, force: true });
       throw err;
     }
   }, lock);

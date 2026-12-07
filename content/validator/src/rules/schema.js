@@ -27,18 +27,24 @@ function explain(e, place) {
   if (e.keyword === "required" && e.schemaPath.includes("/oneOf/")) return null;
   // The branches of an "any of" each fail on their own; the "anyOf" error says it once.
   if (e.schemaPath.includes("/anyOf/")) return null;
+  if (e.keyword === "anyOf" && e.schemaPath === "#/then/anyOf" && e.instancePath.endsWith("/code")) {
+    return {
+      message: `${e.instancePath} has dirty: true, so it must have "patch" or "unrebuildable", or list the untracked files it saved under "untracked"`,
+      fix: 'add "patch" with its "patch_sha256" (the saved git diff), "untracked" (the untracked files saved), or "unrebuildable" with the reason the code could not be saved'
+    };
+  }
+  if (e.keyword === "not" && e.schemaPath === "#/not" && e.instancePath.endsWith("/code")) {
+    return {
+      message: `${e.instancePath} has both "patch" and "unrebuildable"; a saved patch means the code can be rebuilt`,
+      fix: 'keep "patch" with its "patch_sha256" when the diff was saved, or "unrebuildable" with the reason it could not be, not both'
+    };
+  }
   if (e.keyword === "anyOf") {
     const field = (e.instancePath || "/").split("/").filter(Boolean).pop();
     const accepted = ANY_OF[field];
     return {
       message: `${e.instancePath || "/"} is not an accepted value${accepted ? `; ${accepted}` : ""}`,
       fix: `correct ${e.instancePath || "/"}${accepted ? `: ${accepted}` : ""}`
-    };
-  }
-  if (e.keyword === "oneOf" && (e.instancePath || "/").endsWith("/code")) {
-    return {
-      message: `${e.instancePath} has dirty: true, so it must have exactly one of "patch" or "unrebuildable"`,
-      fix: 'add "patch" with its "patch_sha256" (the saved git diff), or "unrebuildable" with the reason the diff could not be saved, but not both'
     };
   }
   if (e.keyword === "oneOf") {
@@ -117,6 +123,7 @@ function explain(e, place) {
 const ANY_OF = {
   exit_code: 'an integer, or "unknown"',
   code: 'a code object, or "unknown"',
+  lockfile: 'the lock file\'s path and sha256, or "none" when the environment was made without one',
   started: 'a date-time such as 2026-11-20T09:14:00Z, or "unknown"',
   ended: 'a date-time such as 2026-11-20T09:52:10Z, or "unknown"'
 };

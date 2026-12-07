@@ -280,6 +280,7 @@ test("runValidation: dirty code without patch or unrebuildable is explained", ()
     const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "typechecks-note");
     assert.equal(findings.length, 1);
     assert.match(findings[0].message, /dirty: true.*"patch" or "unrebuildable"/);
+    assert.match(findings[0].message, /"untracked"/);
   } finally {
     s.done();
   }

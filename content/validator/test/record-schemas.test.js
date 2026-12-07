@@ -244,7 +244,7 @@ test("a data entry needs name, version, access and classification", () => {
   }
 });
 
-test("dirty code needs exactly one of patch and unrebuildable", () => {
+test("dirty code needs a patch, untracked files or unrebuildable, and never both patch and unrebuildable", () => {
   const code = { repository: "r", commit: "c", dirty: true };
   assert.equal(runOk(liveWith({ code })), false);
   assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H } })), true);
@@ -253,6 +253,27 @@ test("dirty code needs exactly one of patch and unrebuildable", () => {
   assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch" } })), false);
   const untracked = [{ path: "helper.py", sha256: H }];
   assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H, untracked } })), true);
+  // A tree dirty only through untracked files has no diff to save (Task 60).
+  assert.equal(runOk(liveWith({ code: { ...code, untracked } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked: [] } })), false);
+  // A patch that could not be saved leaves the untracked files that could.
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "the patch holds a secret", untracked } })), true);
+});
+
+test("a live record may name its platform, an environment made without a lock file, and the tools the author gave (Task 60)", () => {
+  assert.equal(runOk(liveWith({ platform: "Linux 6.8.0-49-generic" })), true);
+  assert.equal(runOk(liveWith({ platform: "" })), false);
+  const environment = { setup_command: "claude plugin install a4e@a4e", path: "home", lockfile: "none" };
+  assert.equal(runOk(liveWith({ environment })), true);
+  assert.equal(runOk(liveWith({ environment: { ...environment, lockfile: "missing" } })), false);
+  const { lockfile, ...noLock } = environment;
+  assert.equal(runOk(liveWith({ environment: noLock })), false);
+  const tools = [{ name: "claude-code", version: "2.1.331" }, { name: "gh", version: "2.96.0" }];
+  assert.equal(runOk({ ...liveRecord, supplied: { ...liveRecord.supplied, tools } }), true);
+  assert.equal(runOk({ ...afterRecord, supplied: { ...afterRecord.supplied, tools } }), true);
+  assert.equal(runOk({ ...liveRecord, supplied: { tools: [{ name: "gh" }] } }), false);
+  assert.equal(runOk({ ...liveRecord, supplied: { tools: [{ name: "gh", version: "1", url: "x" }] } }), false);
+  assert.equal(runOk({ ...afterRecord, observed: { ...afterRecord.observed, platform: "Linux 6.8" } }), false, "after the fact, nothing but the outputs is observed");
 });
 
 test("a synthetic declaration needs a generator; a conversion needs all four parts", () => {

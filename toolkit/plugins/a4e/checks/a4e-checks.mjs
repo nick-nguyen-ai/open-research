@@ -18983,7 +18983,8 @@ var run_record_schema_default = {
           type: "array",
           items: {
             $ref: "#/definitions/fileHash"
-          }
+          },
+          minItems: 1
         },
         unrebuildable: {
           $ref: "#/definitions/text"
@@ -19008,7 +19009,7 @@ var run_record_schema_default = {
         ]
       },
       then: {
-        oneOf: [
+        anyOf: [
           {
             properties: {
               patch: true
@@ -19019,12 +19020,30 @@ var run_record_schema_default = {
           },
           {
             properties: {
+              untracked: true
+            },
+            required: [
+              "untracked"
+            ]
+          },
+          {
+            properties: {
               unrebuildable: true
             },
             required: [
               "unrebuildable"
             ]
           }
+        ]
+      },
+      not: {
+        properties: {
+          patch: true,
+          unrebuildable: true
+        },
+        required: [
+          "patch",
+          "unrebuildable"
         ]
       }
     },
@@ -19044,7 +19063,14 @@ var run_record_schema_default = {
           $ref: "#/definitions/text"
         },
         lockfile: {
-          $ref: "#/definitions/fileHash"
+          anyOf: [
+            {
+              $ref: "#/definitions/fileHash"
+            },
+            {
+              const: "none"
+            }
+          ]
         }
       }
     },
@@ -19068,6 +19094,9 @@ var run_record_schema_default = {
           $ref: "#/definitions/code"
         },
         runtime: {
+          $ref: "#/definitions/text"
+        },
+        platform: {
           $ref: "#/definitions/text"
         },
         environment: {
@@ -19136,6 +19165,9 @@ var run_record_schema_default = {
         },
         conversion: {
           $ref: "#/definitions/conversion"
+        },
+        tools: {
+          $ref: "#/definitions/tools"
         }
       }
     },
@@ -19216,6 +19248,9 @@ var run_record_schema_default = {
         },
         conversion: {
           $ref: "#/definitions/conversion"
+        },
+        tools: {
+          $ref: "#/definitions/tools"
         }
       }
     },
@@ -19223,6 +19258,25 @@ var run_record_schema_default = {
       type: "array",
       items: {
         $ref: "#/definitions/text"
+      }
+    },
+    tools: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "name",
+          "version"
+        ],
+        properties: {
+          name: {
+            $ref: "#/definitions/text"
+          },
+          version: {
+            $ref: "#/definitions/text"
+          }
+        }
       }
     },
     settings: {
@@ -20026,18 +20080,24 @@ function explain(e, place) {
   if (e.keyword === "if") return null;
   if (e.keyword === "required" && e.schemaPath.includes("/oneOf/")) return null;
   if (e.schemaPath.includes("/anyOf/")) return null;
+  if (e.keyword === "anyOf" && e.schemaPath === "#/then/anyOf" && e.instancePath.endsWith("/code")) {
+    return {
+      message: `${e.instancePath} has dirty: true, so it must have "patch" or "unrebuildable", or list the untracked files it saved under "untracked"`,
+      fix: 'add "patch" with its "patch_sha256" (the saved git diff), "untracked" (the untracked files saved), or "unrebuildable" with the reason the code could not be saved'
+    };
+  }
+  if (e.keyword === "not" && e.schemaPath === "#/not" && e.instancePath.endsWith("/code")) {
+    return {
+      message: `${e.instancePath} has both "patch" and "unrebuildable"; a saved patch means the code can be rebuilt`,
+      fix: 'keep "patch" with its "patch_sha256" when the diff was saved, or "unrebuildable" with the reason it could not be, not both'
+    };
+  }
   if (e.keyword === "anyOf") {
     const field = (e.instancePath || "/").split("/").filter(Boolean).pop();
     const accepted = ANY_OF[field];
     return {
       message: `${e.instancePath || "/"} is not an accepted value${accepted ? `; ${accepted}` : ""}`,
       fix: `correct ${e.instancePath || "/"}${accepted ? `: ${accepted}` : ""}`
-    };
-  }
-  if (e.keyword === "oneOf" && (e.instancePath || "/").endsWith("/code")) {
-    return {
-      message: `${e.instancePath} has dirty: true, so it must have exactly one of "patch" or "unrebuildable"`,
-      fix: 'add "patch" with its "patch_sha256" (the saved git diff), or "unrebuildable" with the reason the diff could not be saved, but not both'
     };
   }
   if (e.keyword === "oneOf") {
@@ -20105,6 +20165,7 @@ function explain(e, place) {
 var ANY_OF = {
   exit_code: 'an integer, or "unknown"',
   code: 'a code object, or "unknown"',
+  lockfile: `the lock file's path and sha256, or "none" when the environment was made without one`,
   started: 'a date-time such as 2026-11-20T09:14:00Z, or "unknown"',
   ended: 'a date-time such as 2026-11-20T09:52:10Z, or "unknown"'
 };

@@ -1,0 +1,607 @@
+// The live run wrapper's code state and large outputs (Task 60: M40, N53, N54) and the run-record items carried from
+// Stage 2 (observed.platform, supplied.tools, an environment with no lock file, --lock, T6, T8). Each project is a
+// real git repository in the OS temp folder, removed after the test; the command is a fake one that writes files.
+import { FAKE_KEY } from "./fake-secrets.mjs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { release, tmpdir, type } from "node:os";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as checks from "../checks/a4e-checks.mjs";
+import { defaultExec, loadPluginStandard } from "../lib/config.mjs";
+import { initWork, readWork } from "../lib/work.mjs";
+import { RecordError, TooLargeError, WRITE_LOCK, removeStaleLock } from "../lib/record.mjs";
+import { PENDING_DIR, runAndRecord } from "../lib/run.mjs";
+import { run } from "../bin/a4e.mjs";
+
+const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+const standard = await loadPluginStandard(PLUGIN);
+const safety = standard.safety;
+const KEY = FAKE_KEY;
+const hasGit = spawnSync("git", ["--version"]).status === 0;
+const needsGit = { skip: !hasGit && "git is not installed" };
+const MB = 1024 * 1024;
+
+// A project that is a git repository with one commit (eval.py), holding a work folder. `.a4e/` is not ignored, as in
+// a repository made after work init: the work folder is still never code.
+function repo(id = "first-tutorial") {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-state-")));
+  const git = (...args) => {
+    const r = spawnSync("git", ["-c", "user.name=Ada Example", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const file = (rel, content) => {
+    const abs = join(root, ...rel.split("/"));
+    mkdirSync(join(abs, ".."), { recursive: true });
+    writeFileSync(abs, content);
+    return abs;
+  };
+  git("init", "-q", "-b", "main");
+  git("config", "core.autocrlf", "false");
+  file("eval.py", "import helper\nprint(1)\n");
+  git("add", "eval.py");
+  git("commit", "-q", "-m", "first");
+  const workDir = initWork({ projectDir: root, id, type: "note", standard });
+  return { root, workDir, file, git, head: git("rev-parse", "HEAD"), done: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+// A fake exec: the command (spawned with stdio "inherit") calls `onRun` and exits with `code`; git is the real one.
+function fakeExec({ code = 0, onRun = () => {} } = {}) {
+  const calls = [];
+  const exec = async (cmd, args = [], options = {}) => {
+    calls.push({ cmd, args, options });
+    if (options.stdio === "inherit") {
+      await onRun();
+      return { code };
+    }
+    if (cmd === "git") return defaultExec(cmd, args, options);
+    if (args.length === 1 && args[0] === "--version" && cmd === "python") return { stdout: "Python 3.12.4\n", stderr: "" };
+    throw Object.assign(new Error(`${cmd} is not installed`), { code: "ENOENT" });
+  };
+  exec.ran = () => calls.filter((c) => c.options.stdio === "inherit");
+  return exec;
+}
+
+let tick = 0;
+const clock = () => new Date(Date.UTC(2026, 11, 6, 9, 0, tick++));
+
+const wrap = (p, options = {}) => runAndRecord({
+  command: ["python", "eval.py"], cwd: p.root, workDir: p.workDir, role: "treatment", watch: ["out"], checks, safety, now: clock,
+  exec: fakeExec({ onRun: () => p.file("out/scores.json", '{"f1": 0.72}\n') }), ...options
+});
+const valid = (record) => assert.equal(checks.getValidator("run-record")(record), true, JSON.stringify(checks.getValidator("run-record").errors));
+const recordText = (p, id) => readFileSync(join(p.workDir, "evidence", "runs", `${id}.yaml`), "utf8");
+const untrackedDir = (p, id) => join(p.workDir, "evidence", "code", "untracked", id);
+const listing = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map((n) => n.replaceAll("\\", "/")).sort() : []);
+
+function capture() {
+  let text = "";
+  return { write: (s) => { text += s; }, get text() { return text; } };
+}
+const cli = async (argv, exec = fakeExec()) => {
+  const stdout = capture();
+  const stderr = capture();
+  const code = await run(argv, { stdout, stderr, exec });
+  return { code, stdout: stdout.text, stderr: stderr.text };
+};
+
+// ---- the brief's Step 1 tests ------------------------------------------------------------------------------------
+
+test("a dirty tree saves a patch", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("eval.py", "import helper\nprint(2)\n");
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    const patch = join(p.workDir, "evidence", "runs", "treat-01.patch");
+    assert.deepEqual(record.observed.code, {
+      repository: basename(p.root), commit: p.head, dirty: true, patch: "runs/treat-01.patch", patch_sha256: checks.hashFile(patch)
+    });
+    assert.match(readFileSync(patch, "utf8"), /^-print\(1\)$/m);
+    // The saved patch rebuilds the tree from the commit.
+    p.git("checkout", "-q", "--", "eval.py");
+    p.git("apply", patch);
+    assert.equal(readFileSync(join(p.root, "eval.py"), "utf8"), "import helper\nprint(2)\n");
+  } finally {
+    p.done();
+  }
+});
+
+test("a patch containing a secret gives unrebuildable", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("eval.py", `import helper\nKEY = "${KEY}"\n`);
+    const { record, notes } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.equal(record.observed.code.dirty, true);
+    assert.match(record.observed.code.unrebuildable, /safety scan/);
+    assert.equal(record.observed.code.patch, undefined);
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-01.patch")), false);
+    assert.ok(notes.some((n) => /not be rebuildable|not rebuildable/.test(n)), "the person is told before the run");
+    for (const text of [recordText(p, "treat-01"), ...notes]) assert.ok(!text.includes(KEY));
+  } finally {
+    p.done();
+  }
+});
+
+test("an untracked helper.py imported by the script is copied and listed", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("helper.py", "def f():\n    return 1\n");
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    const copy = join(untrackedDir(p, "treat-01"), "helper.py");
+    assert.equal(readFileSync(copy, "utf8"), "def f():\n    return 1\n");
+    assert.deepEqual(record.observed.code, {
+      repository: basename(p.root), commit: p.head, dirty: true, untracked: [{ path: "helper.py", sha256: checks.hashFile(copy) }]
+    });
+  } finally {
+    p.done();
+  }
+});
+
+test("an untracked file holding a secret gives unrebuildable", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("helper.py", `TOKEN = "${KEY}"\n`);
+    p.file("other.py", "x = 1\n");
+    const { record, notes } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.match(record.observed.code.unrebuildable, /helper\.py.*safety scan/);
+    assert.equal(record.observed.code.untracked, undefined, "nothing untracked is listed");
+    assert.deepEqual(listing(untrackedDir(p, "treat-01")), [], "nothing untracked is copied");
+    for (const text of [recordText(p, "treat-01"), ...notes]) assert.ok(!text.includes(KEY));
+  } finally {
+    p.done();
+  }
+});
+
+test("a git-ignored file is neither copied nor listed", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file(".gitignore", "cache/\nlocal.py\n");
+    p.git("add", ".gitignore");
+    p.git("commit", "-q", "-m", "ignore");
+    p.file("cache/helper.py", "x = 1\n");
+    p.file("local.py", "y = 2\n");
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.deepEqual(record.observed.code, { repository: basename(p.root), commit: p.git("rev-parse", "HEAD"), dirty: false });
+    assert.deepEqual(listing(untrackedDir(p, "treat-01")), []);
+  } finally {
+    p.done();
+  }
+});
+
+test("a 6 MB output leaves a pending run, and run finish with a summary completes it with derived_from", needsGit, async () => {
+  const p = repo();
+  try {
+    const exec = fakeExec({ onRun: () => {
+      p.file("out/big.bin", Buffer.alloc(6 * MB, 7));
+      p.file("out/small.json", "{\"n\": 1}\n");
+    } });
+    const big = join(p.root, "out", "big.bin");
+    await assert.rejects(wrap(p, { id: "treat-01", exec }), (err) => err instanceof TooLargeError && err.files.some((f) => f.path === "out/big.bin")
+      && err.pending === "treat-01" && /a4e run finish/.test(err.message));
+    const pending = join(p.workDir, PENDING_DIR, "treat-01.json");
+    assert.ok(existsSync(pending), "the pending record is in the work folder");
+    assert.ok(!readFileSync(pending, "utf8").includes(p.root.replaceAll("\\", "/")) && !readFileSync(pending, "utf8").includes(JSON.stringify(p.root).slice(1, -1)), "no absolute path");
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-01.yaml")), false);
+    assert.deepEqual(readWork(p.workDir).runs, []);
+
+    const summary = join(p.workDir, "summaries", "big-summary.json");
+    mkdirSync(join(p.workDir, "summaries"));
+    writeFileSync(summary, "{\"mean\": 7}\n");
+    const done = await cli(["run", "finish", "--work-dir", p.workDir, "treat-01", "--summary", `${big}=${summary}`, "--method", "python summarize.py out/big.bin"]);
+    assert.equal(done.code, 0, done.stderr);
+    assert.match(done.stdout, /recorded run treat-01 in evidence\/runs\/treat-01\.yaml/);
+    const record = checks.parseYaml(recordText(p, "treat-01"));
+    valid(record);
+    assert.equal(record.observed.exit_code, 0);
+    assert.deepEqual(record.observed.outputs, [
+      { path: "results/treat-01/out/big-summary.json", sha256: checks.hashFile(summary),
+        derived_from: { path: "out/big.bin", sha256: checks.hashFile(big), size: 6 * MB, method: "python summarize.py out/big.bin" } },
+      { path: "results/treat-01/out/small.json", sha256: checks.hashFile(join(p.root, "out", "small.json")) }
+    ]);
+    assert.deepEqual(listing(join(p.workDir, "evidence", "results", "treat-01")), ["out", "out/big-summary.json", "out/small.json"], "the original is never copied");
+    assert.equal(existsSync(pending), false, "the pending record is removed");
+    assert.deepEqual(readWork(p.workDir).runs, ["treat-01"]);
+  } finally {
+    p.done();
+  }
+});
+
+test("run finish without --method exits 2", needsGit, async () => {
+  const p = repo();
+  try {
+    await assert.rejects(wrap(p, { id: "treat-01", exec: fakeExec({ onRun: () => p.file("out/big.bin", Buffer.alloc(6 * MB, 1)) }) }), TooLargeError);
+    const summary = join(p.workDir, "s.json");
+    writeFileSync(summary, "{}\n");
+    const done = await cli(["run", "finish", "--work-dir", p.workDir, "treat-01", "--summary", `${join(p.root, "out", "big.bin")}=${summary}`]);
+    assert.equal(done.code, 2);
+    assert.match(done.stderr, /--method/);
+    assert.ok(existsSync(join(p.workDir, PENDING_DIR, "treat-01.json")), "the pending run stays");
+  } finally {
+    p.done();
+  }
+});
+
+// ---- pending runs (ruling 5) and run finish parsing (ruling 3) ---------------------------------------------------
+
+test("run finish refuses an id with no pending record, a summary outside the work folder, and an output changed since the run", needsGit, async () => {
+  const p = repo();
+  try {
+    const big = join(p.root, "out", "big.bin");
+    await assert.rejects(wrap(p, { id: "treat-01", exec: fakeExec({ onRun: () => {
+      p.file("out/big.bin", Buffer.alloc(6 * MB, 2));
+      p.file("out/small.json", "1\n");
+    } }) }), TooLargeError);
+    const inside = join(p.workDir, "s.json");
+    writeFileSync(inside, "{}\n");
+    const outside = p.file("s-outside.json", "{}\n");
+    const finish = (id, summary) => cli(["run", "finish", "--work-dir", p.workDir, id, "--summary", `${big}=${summary}`, "--method", "head -c 100"]);
+
+    const none = await finish("treat-09", inside);
+    assert.equal(none.code, 2);
+    assert.match(none.stderr, /no pending run/);
+    const away = await finish("treat-01", outside);
+    assert.equal(away.code, 2);
+    assert.match(away.stderr, /inside the work folder/);
+    p.file("out/small.json", "2\n");
+    const changed = await finish("treat-01", inside);
+    assert.equal(changed.code, 1);
+    assert.match(changed.stderr, /out\/small\.json.*changed since the run/);
+    assert.ok(existsSync(join(p.workDir, PENDING_DIR, "treat-01.json")));
+    assert.deepEqual(readWork(p.workDir).runs, []);
+  } finally {
+    p.done();
+  }
+});
+
+test("a summary holding a secret is refused by kind and line, never the text; the pending run stays", needsGit, async () => {
+  const p = repo();
+  try {
+    const big = join(p.root, "out", "big.bin");
+    await assert.rejects(wrap(p, { id: "treat-01", exec: fakeExec({ onRun: () => p.file("out/big.bin", Buffer.alloc(6 * MB, 3)) }) }), TooLargeError);
+    const summary = join(p.workDir, "s.json");
+    writeFileSync(summary, `{"key": "${KEY}"}\n`);
+    const done = await cli(["run", "finish", "--work-dir", p.workDir, "treat-01", "--summary", `${big}=${summary}`, "--method", "summarize"]);
+    assert.equal(done.code, 1);
+    assert.match(done.stderr, /safety scan/);
+    assert.ok(!done.stderr.includes(KEY) && !done.stdout.includes(KEY));
+    assert.ok(existsSync(join(p.workDir, PENDING_DIR, "treat-01.json")));
+  } finally {
+    p.done();
+  }
+});
+
+test("a pending run's id is not taken by another run", needsGit, async () => {
+  const p = repo();
+  try {
+    await assert.rejects(wrap(p, { exec: fakeExec({ onRun: () => p.file("out/big.bin", Buffer.alloc(6 * MB, 4)) }) }), (err) => err.pending === "treatment-01");
+    const { record } = await wrap(p, { exec: fakeExec({ onRun: () => p.file("out/s.json", "1\n") }) });
+    assert.equal(record.id, "treatment-02");
+    await assert.rejects(wrap(p, { id: "treatment-01" }), (err) => err instanceof RecordError && /already exists/.test(err.message));
+  } finally {
+    p.done();
+  }
+});
+
+test("run finish is a sub-verb only as the first argument after run; a command named finish after -- still runs", needsGit, async () => {
+  const p = repo();
+  const cwd = process.cwd();
+  try {
+    process.chdir(p.root);
+    const exec = fakeExec({ onRun: () => p.file("out/s.json", "1\n") });
+    const ran = await cli(["run", "--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", "finish", "--work-dir", "x"], exec);
+    assert.equal(ran.code, 0, ran.stderr);
+    assert.deepEqual(exec.ran().map((c) => [c.cmd, ...c.args]), [["finish", "--work-dir", "x"]]);
+    assert.equal(checks.parseYaml(recordText(p, "other-01")).observed.command, "finish --work-dir x");
+    // "finish" after an option is not the sub-verb: it is a stray word before --.
+    const late = await cli(["run", "--work-dir", p.workDir, "finish", "other-01", "--method", "m"], exec);
+    assert.equal(late.code, 2);
+    assert.equal(exec.ran().length, 1);
+  } finally {
+    process.chdir(cwd);
+    p.done();
+  }
+});
+
+// ---- the bounded untracked capture (ruling 2) --------------------------------------------------------------------
+
+test("the untracked capture leaves out the environment folder", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("uv.lock", "version = 1\n");
+    p.git("add", "uv.lock");
+    p.git("commit", "-q", "-m", "lock");
+    p.file(".venv/lib/site.py", "x = 1\n");
+    const { record } = await wrap(p, { setupCommand: "uv sync --frozen", environmentPath: ".venv" });
+    assert.equal(record.observed.code.dirty, false);
+  } finally {
+    p.done();
+  }
+});
+
+test("the untracked capture leaves out .a4e/ folders, the work folder among them", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file(".a4e/notes.md", "local state\n");
+    p.file("sub/.a4e/other.md", "local state\n");
+    const { record } = await wrap(p, {});
+    assert.equal(record.observed.code.dirty, false);
+  } finally {
+    p.done();
+  }
+});
+
+test("the untracked capture leaves out the watched output paths", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("out/old.json", "{}\n");
+    p.file("results.txt", "old\n");
+    const { record } = await wrap(p, { watch: ["out", "results.txt"] });
+    assert.equal(record.observed.code.dirty, false);
+  } finally {
+    p.done();
+  }
+});
+
+test("the untracked capture leaves out every a4e-clean-runs/ folder except the run's own", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("a4e-clean-runs/first-tutorial/other-01/helper.py", "old = 1\n");
+    p.file("a4e-clean-runs/another/other-01/x.py", "x = 1\n");
+    const own = join(p.root, "a4e-clean-runs", "first-tutorial", "other-02");
+    p.file("a4e-clean-runs/first-tutorial/other-02/helper.py", "new = 2\n");
+    const { record } = await wrap(p, { id: "other-02", role: "other", cwd: own,
+      exec: fakeExec({ onRun: () => p.file("a4e-clean-runs/first-tutorial/other-02/out/s.json", "1\n") }) });
+    valid(record);
+    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), ["a4e-clean-runs/first-tutorial/other-02/helper.py"]);
+  } finally {
+    p.done();
+  }
+});
+
+test("the untracked capture leaves out .claude/ and .harness/ folders", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file(".claude/settings.json", "{}\n");
+    p.file(".harness/memory/notes.md", "x\n");
+    p.file("sub/.claude/agents.md", "x\n");
+    const { record } = await wrap(p, {});
+    assert.equal(record.observed.code.dirty, false);
+  } finally {
+    p.done();
+  }
+});
+
+test("the untracked capture leaves out credential and settings files by name, and says how many it left out", needsGit, async () => {
+  const p = repo();
+  try {
+    for (const name of [".env", ".env.local", "server.pem", "id_ed25519", "credentials.json", "config/settings.local.json"]) p.file(name, "not code\n");
+    const { record, notes } = await wrap(p, {});
+    assert.equal(record.observed.code.dirty, false);
+    assert.equal(record.observed.code.untracked, undefined);
+    assert.ok(notes.some((n) => /6 untracked files/.test(n) && /credential/.test(n)), notes.join("\n"));
+  } finally {
+    p.done();
+  }
+});
+
+test("the untracked capture leaves out git's own .gitignore and .gitattributes, which work init may have made", needsGit, async () => {
+  const p = repo();
+  try {
+    // repo() made the work folder after the first commit, so work init's .gitignore is untracked here.
+    assert.ok(existsSync(join(p.root, ".gitignore")));
+    p.file("sub/.gitattributes", "*.py text eol=lf\n");
+    const { record } = await wrap(p, {});
+    assert.equal(record.observed.code.dirty, false);
+  } finally {
+    p.done();
+  }
+});
+
+test("untracked files over 5 MB in total give unrebuildable, and nothing untracked is copied", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("data/a.txt", "a".repeat(3 * MB));
+    p.file("data/b.txt", "b".repeat(3 * MB));
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    assert.match(record.observed.code.unrebuildable, /5 MB/);
+    assert.equal(record.observed.code.untracked, undefined);
+    assert.deepEqual(listing(untrackedDir(p, "treat-01")), []);
+  } finally {
+    p.done();
+  }
+});
+
+test("a file byte-identical to the work folder's evidence/code copy is listed with its hash but not copied (the clean-run recipe)", needsGit, async () => {
+  const p = repo();
+  try {
+    const code = join(p.workDir, "evidence", "code");
+    mkdirSync(join(code, "sample"), { recursive: true });
+    writeFileSync(join(code, "tutorial.sh"), "#!/usr/bin/env bash\nmkdir -p out\necho 1 > out/step-1.txt\n");
+    writeFileSync(join(code, "requirements.txt"), "pandas==2.2.2\n");
+    writeFileSync(join(code, "sample", "index.md"), "# Sample\n");
+    writeFileSync(join(code, "figure.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
+    const fresh = "a4e-clean-runs/first-tutorial/other-01";
+    for (const rel of ["tutorial.sh", "requirements.txt", "sample/index.md", "figure.png"]) {
+      p.file(`${fresh}/evidence/code/${rel}`, readFileSync(join(code, ...rel.split("/"))));
+    }
+    p.file(`${fresh}/tutorial.sh`, readFileSync(join(code, "tutorial.sh")));
+    p.file(`${fresh}/requirements.txt`, readFileSync(join(code, "requirements.txt")));
+    p.file(`${fresh}/a4e-run.yaml`, "schema: a4e/run-input@1\nenvironment_clean: true\n");
+    const { record } = await wrap(p, { id: "other-01", role: "other", cwd: join(p.root, ...fresh.split("/")), command: ["bash", "tutorial.sh"],
+      exec: fakeExec({ onRun: () => p.file(`${fresh}/out/step-1.txt`, "1\n") }) });
+    valid(record);
+    const hash = (rel) => checks.hashFile(join(code, ...rel.split("/")));
+    assert.deepEqual(record.observed.code.untracked, [
+      { path: `${fresh}/a4e-run.yaml`, sha256: checks.hashFile(join(untrackedDir(p, "other-01"), ...`${fresh}/a4e-run.yaml`.split("/"))) },
+      { path: `${fresh}/evidence/code/figure.png`, sha256: hash("figure.png") },
+      { path: `${fresh}/evidence/code/requirements.txt`, sha256: hash("requirements.txt") },
+      { path: `${fresh}/evidence/code/sample/index.md`, sha256: hash("sample/index.md") },
+      { path: `${fresh}/evidence/code/tutorial.sh`, sha256: hash("tutorial.sh") },
+      { path: `${fresh}/requirements.txt`, sha256: hash("requirements.txt") },
+      { path: `${fresh}/tutorial.sh`, sha256: hash("tutorial.sh") }
+    ]);
+    // Only the run input, which the work folder does not hold, is copied.
+    assert.deepEqual(listing(untrackedDir(p, "other-01")).filter((n) => n.endsWith(".yaml")), [`${fresh}/a4e-run.yaml`]);
+    assert.equal(listing(untrackedDir(p, "other-01")).filter((n) => /\.(sh|txt|md|png)$/.test(n)).length, 0);
+  } finally {
+    p.done();
+  }
+});
+
+test("an untracked file that is not text, or a tracked binary change, gives unrebuildable", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("weights.bin", Buffer.from([0, 1, 2, 3]));
+    const binary = await wrap(p, { id: "treat-01" });
+    valid(binary.record);
+    assert.match(binary.record.observed.code.unrebuildable, /weights\.bin.*not text/);
+    rmSync(join(p.root, "weights.bin"));
+    p.file("logo.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
+    p.git("add", "logo.png");
+    p.git("commit", "-q", "-m", "logo");
+    p.file("logo.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 1]));
+    const changed = await wrap(p, { id: "treat-02" });
+    valid(changed.record);
+    assert.match(changed.record.observed.code.unrebuildable, /binary/);
+    assert.equal(existsSync(join(p.workDir, "evidence", "runs", "treat-02.patch")), false);
+  } finally {
+    p.done();
+  }
+});
+
+test("two runs capturing one untracked path with different bytes keep both copies, each under its run id", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("helper.py", "v = 1\n");
+    const first = await wrap(p, { id: "treat-01" });
+    p.file("helper.py", "v = 2\n");
+    const second = await wrap(p, { id: "treat-02" });
+    assert.equal(readFileSync(join(untrackedDir(p, "treat-01"), "helper.py"), "utf8"), "v = 1\n");
+    assert.equal(readFileSync(join(untrackedDir(p, "treat-02"), "helper.py"), "utf8"), "v = 2\n");
+    assert.notEqual(first.record.observed.code.untracked[0].sha256, second.record.observed.code.untracked[0].sha256);
+  } finally {
+    p.done();
+  }
+});
+
+// ---- the carried Stage 2 run-record items (ruling 1) -------------------------------------------------------------
+
+test("observed.platform names the OS and its release, from Node's os module", needsGit, async () => {
+  const p = repo();
+  try {
+    const { record } = await wrap(p, {});
+    valid(record);
+    assert.equal(record.observed.platform, `${type()} ${release()}`);
+  } finally {
+    p.done();
+  }
+});
+
+test("--tool <name>=<version> is recorded under supplied.tools in order, never inferred; a malformed one exits 2", needsGit, async () => {
+  const p = repo();
+  const cwd = process.cwd();
+  try {
+    process.chdir(p.root);
+    const exec = fakeExec({ onRun: () => p.file("out/s.json", "1\n") });
+    const done = await cli(["run", "--work-dir", p.workDir, "--role", "other", "--tool", "claude-code=2.1.331", "--tool", "gh=2.96.0", "--watch", "out", "--", "python", "eval.py"], exec);
+    assert.equal(done.code, 0, done.stderr);
+    const record = checks.parseYaml(recordText(p, "other-01"));
+    valid(record);
+    assert.deepEqual(record.supplied.tools, [{ name: "claude-code", version: "2.1.331" }, { name: "gh", version: "2.96.0" }]);
+    const none = await cli(["run", "--work-dir", p.workDir, "--role", "other", "--watch", "out", "--", "python", "eval.py"], exec);
+    assert.equal(none.code, 0, none.stderr);
+    assert.equal(checks.parseYaml(recordText(p, "other-02")).supplied.tools, undefined);
+    for (const bad of ["gh", "=1.0", "gh="]) {
+      const refused = await cli(["run", "--work-dir", p.workDir, "--role", "other", "--tool", bad, "--watch", "out", "--", "python", "eval.py"], exec);
+      assert.equal(refused.code, 2, bad);
+      assert.match(refused.stderr, /--tool/);
+    }
+    const twice = await cli(["run", "--work-dir", p.workDir, "--role", "other", "--tool", "gh=1", "--tool", "gh=2", "--watch", "out", "--", "python", "eval.py"], exec);
+    assert.equal(twice.code, 2);
+    const secret = await cli(["run", "--work-dir", p.workDir, "--role", "other", "--tool", `gh=${KEY}`, "--watch", "out", "--", "python", "eval.py"], exec);
+    assert.equal(secret.code, 1);
+    assert.ok(!secret.stderr.includes(KEY));
+    assert.equal(exec.ran().length, 2);
+  } finally {
+    process.chdir(cwd);
+    p.done();
+  }
+});
+
+test("an environment with no lock file is recorded as such, with its setup command and path", needsGit, async () => {
+  const p = repo();
+  try {
+    const { record, notes } = await wrap(p, { setupCommand: "claude plugin install a4e@a4e", environmentPath: "home" });
+    valid(record);
+    assert.deepEqual(record.observed.environment, { setup_command: "claude plugin install a4e@a4e", path: "home", lockfile: "none" });
+    assert.ok(notes.some((n) => /lock file/.test(n) && /lockfile: none/.test(n)), notes.join("\n"));
+  } finally {
+    p.done();
+  }
+});
+
+test("--lock <file> records that lock file's path and hash, not the first lock file by name", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("requirements.txt", "pandas==2.2.2\n");
+    p.file("envs/environment.yml", "name: t\n");
+    p.git("add", "requirements.txt", "envs/environment.yml");
+    p.git("commit", "-q", "-m", "locks");
+    const { record } = await wrap(p, { setupCommand: "conda env create -f envs/environment.yml", environmentPath: "envs/t", lockFile: "envs/environment.yml" });
+    valid(record);
+    assert.deepEqual(record.observed.environment.lockfile, { path: "envs/environment.yml", sha256: checks.hashFile(join(p.root, "envs", "environment.yml")) });
+    await assert.rejects(wrap(p, { lockFile: "envs/environment.yml" }), (err) => err instanceof RecordError && /--lock/.test(err.message));
+    await assert.rejects(wrap(p, { setupCommand: "x", environmentPath: ".venv", lockFile: "missing.lock" }), (err) => err instanceof RecordError && /not a file/.test(err.message));
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "a4e-lock-")));
+    try {
+      writeFileSync(join(outside, "uv.lock"), "version = 1\n");
+      await assert.rejects(wrap(p, { setupCommand: "x", environmentPath: ".venv", lockFile: join(outside, "uv.lock") }), (err) => err instanceof RecordError && /outside the project/.test(err.message));
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  } finally {
+    p.done();
+  }
+});
+
+test("T8: a relative --env-path outside the project is recorded relative to the project, not to the folder the command ran in", needsGit, async () => {
+  const p = repo();
+  try {
+    const sub = join(p.root, "sub");
+    mkdirSync(sub);
+    const { record } = await wrap(p, { cwd: sub, setupCommand: "conda create -p ../../envs/x", environmentPath: "../../envs/x",
+      exec: fakeExec({ onRun: () => p.file("sub/out/s.json", "1\n") }) });
+    assert.equal(record.observed.environment.path, "../envs/x");
+  } finally {
+    p.done();
+  }
+});
+
+test("T6: an unreadable set-aside lock is put back as a placeholder lock, so the writers stay apart; only a gone one is not", () => {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-lock-"));
+  try {
+    const lock = join(dir, WRITE_LOCK);
+    writeFileSync(lock, "another waiter's live lock");
+    const busy = Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+    assert.equal(removeStaleLock(lock, "stale", { read: () => { throw busy; } }), false);
+    assert.ok(existsSync(lock), "a lock is put back");
+    rmSync(lock, { force: true });
+    for (const n of readdirSync(dir)) rmSync(join(dir, n), { force: true });
+
+    writeFileSync(lock, "stale");
+    const gone = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+    assert.equal(removeStaleLock(lock, "stale", { read: () => { throw gone; } }), false);
+    assert.equal(existsSync(lock), false, "a set-aside lock swept meanwhile leaves nothing to put back");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

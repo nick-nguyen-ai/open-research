@@ -17,7 +17,7 @@ import {
   RecordError, RunExistsError, SafetyError, TooLargeError, WRITE_LOCK, WRITE_LOCK_STALE_MS, WRITE_LOCK_WAIT_MS, removeStaleLock
 } from "../lib/record.mjs";
 import {
-  DIRTY_UNREBUILDABLE, LOCK_FILES, caseCollision, holdsHome, quoteCommand, repositoryName, runAndRecord, runExec, withoutHome
+  LOCK_FILES, PENDING_DIR, caseCollision, holdsHome, quoteCommand, repositoryName, runAndRecord, runExec, withoutHome
 } from "../lib/run.mjs";
 import { HELP, run } from "../bin/a4e.mjs";
 
@@ -42,8 +42,9 @@ function project(id = "first-tutorial") {
   return { root, workDir, file };
 }
 
-// The git a fake exec answers with: null is no repository at all; otherwise { top, head, origin, status }.
-const REPO = (root, extra = {}) => ({ top: root, head: HEAD, origin: "https://example.org/team/proj.git", status: "", ...extra });
+// The git a fake exec answers with: null is no repository at all; otherwise { top, head, origin, diff, untracked }
+// (`git diff HEAD` and the untracked files, "/"-separated from the top).
+const REPO = (root, extra = {}) => ({ top: root, head: HEAD, origin: "https://example.org/team/proj.git", diff: "", untracked: [], ...extra });
 
 // The git sub-command and its arguments, after guardedGit's -C, -c and --no-optional-locks.
 function gitCommand(args) {
@@ -64,7 +65,8 @@ function fakeGit(state, args, options = {}) {
   const [sub, ...rest] = gitCommand(args);
   const out = (text) => ({ stdout: `${text}\n`, stderr: "" });
   const ignored = state.ignored ?? [];
-  if (sub === "ls-files") return { stdout: ignored.map((p) => `${p}\0`).join(""), stderr: "" };
+  if (sub === "ls-files") return { stdout: (rest.includes("--ignored") ? ignored : state.untracked ?? []).map((p) => `${p}\0`).join(""), stderr: "" };
+  if (sub === "diff") return { stdout: Buffer.from(state.diff ?? ""), stderr: "" };
   if (sub === "check-ignore") {
     const hits = String(options.input ?? "").split("\0").filter(Boolean)
       .filter((p) => ignored.some((i) => (i.endsWith("/") ? p.startsWith(i) : p === i)));
@@ -81,7 +83,6 @@ function fakeGit(state, args, options = {}) {
     return out(state.origin);
   }
   if (sub === "config") throw failed("", 1); // no filter driver is configured
-  if (sub === "status") return { stdout: state.status, stderr: "" };
   throw failed(`unexpected git ${sub}`, 129);
 }
 
@@ -394,7 +395,7 @@ test("the runtime and the environment are recorded", async () => {
   }
 });
 
-test("the environment is recorded only whole: setup and path go together, and without a lock file a note says so", async () => {
+test("the environment is recorded only whole: setup and path go together, and without a lock file it is recorded with lockfile: none and a note says so", async () => {
   const p = project();
   try {
     let n = 0;
@@ -402,7 +403,7 @@ test("the environment is recorded only whole: setup and path go together, and wi
     await assert.rejects(wrap(p, { exec, setupCommand: "uv sync" }), (err) => err instanceof RecordError && /environment/.test(err.message));
     await assert.rejects(wrap(p, { exec, environmentPath: ".venv" }), RecordError);
     const { record, notes } = await wrap(p, { exec, setupCommand: "pip install pandas", environmentPath: ".venv" });
-    assert.equal(record.observed.environment, undefined);
+    assert.deepEqual(record.observed.environment, { setup_command: "pip install pandas", path: ".venv", lockfile: "none" });
     assert.ok(notes.some((note) => /lock file/.test(note)));
     assert.equal(checks.getValidator("run-record")(record), true);
   } finally {
@@ -533,7 +534,7 @@ test("an output with a secret stops recording and copies nothing", async () => {
   }
 });
 
-test("an output over 5 MB, or a data file over 200 KB not declared synthetic, throws TooLargeError and writes nothing", async () => {
+test("an output over 5 MB, or a data file over 200 KB not declared synthetic, throws TooLargeError, copies nothing and leaves the run pending", async () => {
   const p = project();
   try {
     await assert.rejects(wrap(p, { id: "treat-01", exec: fakeExec({ onRun: () => p.file("out/big.bin.json", "x".repeat(checks.MAX_FILE_BYTES + 1)) }) }),
@@ -541,6 +542,7 @@ test("an output over 5 MB, or a data file over 200 KB not declared synthetic, th
     const csv = `a,b\n${"1,2\n".repeat(60000)}`;
     await assert.rejects(wrap(p, { id: "treat-02", exec: fakeExec({ onRun: () => p.file("out/data.csv", csv) }) }), TooLargeError);
     assert.deepEqual(listing(join(p.workDir, "evidence", "results")), []);
+    assert.deepEqual(listing(join(p.workDir, PENDING_DIR)), ["treat-01.json", "treat-02.json"]);
     p.file("a4e-run.yaml", "schema: a4e/run-input@1\nsynthetic: { generator: make.py }\n");
     const { record } = await wrap(p, { id: "treat-03", exec: fakeExec({ onRun: () => p.file("out/data.csv", `${csv}3,4\n`) }) });
     assert.deepEqual(record.observed.outputs.map((o) => o.path), ["results/treat-03/out/data.csv"]);
@@ -589,13 +591,15 @@ test("an ssh origin keeps its user git, which it needs to stay cloneable; an ori
   }
 });
 
-test("a dirty tree records unrebuildable", async () => {
+test("a dirty tree records its patch, saved beside the record (run-state.test.js covers the code state with a real git)", async () => {
   const p = project();
   try {
-    const exec = fakeExec({ git: REPO(p.root, { status: " M eval.py\0" }), onRun: () => p.file("out/s.json", "{}\n") });
-    const { record } = await wrap(p, { exec });
-    assert.deepEqual(record.observed.code, { repository: "https://example.org/team/proj.git", commit: HEAD, dirty: true, unrebuildable: DIRTY_UNREBUILDABLE });
-    assert.equal(DIRTY_UNREBUILDABLE, "dirty-tree capture is not available in this version");
+    const diff = "diff --git a/eval.py b/eval.py\n--- a/eval.py\n+++ b/eval.py\n@@ -1 +1 @@\n-print(1)\n+print(2)\n";
+    const exec = fakeExec({ git: REPO(p.root, { diff }), onRun: () => p.file("out/s.json", "{}\n") });
+    const { record } = await wrap(p, { id: "treat-01", exec });
+    const patch = join(p.workDir, "evidence", "runs", "treat-01.patch");
+    assert.equal(readFileSync(patch, "utf8"), diff);
+    assert.deepEqual(record.observed.code, { repository: "https://example.org/team/proj.git", commit: HEAD, dirty: true, patch: "runs/treat-01.patch", patch_sha256: checks.hashFile(patch) });
     assert.equal(checks.getValidator("run-record")(record), true);
   } finally {
     rmSync(p.root, { recursive: true, force: true });
@@ -623,7 +627,8 @@ test("with a real git: old outputs in a watched folder leave the tree clean, an 
     assert.deepEqual(clean.record.observed.code, { repository: basename(p.root), commit: head, dirty: false });
     p.file("eval.py", "print(2)\n");
     const dirty = await wrap(p, { exec });
-    assert.deepEqual(dirty.record.observed.code, { repository: basename(p.root), commit: head, dirty: true, unrebuildable: DIRTY_UNREBUILDABLE });
+    const patch = join(p.workDir, "evidence", "runs", `${dirty.record.id}.patch`);
+    assert.deepEqual(dirty.record.observed.code, { repository: basename(p.root), commit: head, dirty: true, patch: `runs/${dirty.record.id}.patch`, patch_sha256: checks.hashFile(patch) });
     // A file git ignores, made by the run, is not listed as unexpected; one it does not ignore is.
     p.file(".gitignore", "__pycache__/\n");
     git("add", ".gitignore");
@@ -1259,8 +1264,12 @@ test("removeStaleLock puts nothing back when the set-aside lock is gone before i
   const dir = mkdtempSync(join(tmpdir(), "a4e-lock-"));
   try {
     const lock = join(dir, WRITE_LOCK);
-    mkdirSync(lock); // moved aside like a lock, but unreadable, as a lock swept between the move and the read is
-    assert.equal(removeStaleLock(lock, "stale"), false);
+    writeFileSync(lock, "stale");
+    // swept between the move and the read (one still there but unreadable is run-state.test.js's T6 test)
+    const gone = () => {
+      throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+    };
+    assert.equal(removeStaleLock(lock, "stale", { read: gone }), false);
     assert.equal(existsSync(lock), false, "no empty lock is put back to hold up the writers");
   } finally {
     rmSync(dir, { recursive: true, force: true });

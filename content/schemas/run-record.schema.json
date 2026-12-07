@@ -266,7 +266,8 @@
           "type": "array",
           "items": {
             "$ref": "#/definitions/fileHash"
-          }
+          },
+          "minItems": 1
         },
         "unrebuildable": {
           "$ref": "#/definitions/text"
@@ -291,7 +292,7 @@
         ]
       },
       "then": {
-        "oneOf": [
+        "anyOf": [
           {
             "properties": {
               "patch": true
@@ -302,12 +303,30 @@
           },
           {
             "properties": {
+              "untracked": true
+            },
+            "required": [
+              "untracked"
+            ]
+          },
+          {
+            "properties": {
               "unrebuildable": true
             },
             "required": [
               "unrebuildable"
             ]
           }
+        ]
+      },
+      "not": {
+        "properties": {
+          "patch": true,
+          "unrebuildable": true
+        },
+        "required": [
+          "patch",
+          "unrebuildable"
         ]
       }
     },
@@ -327,7 +346,14 @@
           "$ref": "#/definitions/text"
         },
         "lockfile": {
-          "$ref": "#/definitions/fileHash"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/fileHash"
+            },
+            {
+              "const": "none"
+            }
+          ]
         }
       }
     },
@@ -351,6 +377,9 @@
           "$ref": "#/definitions/code"
         },
         "runtime": {
+          "$ref": "#/definitions/text"
+        },
+        "platform": {
           "$ref": "#/definitions/text"
         },
         "environment": {
@@ -419,6 +448,9 @@
         },
         "conversion": {
           "$ref": "#/definitions/conversion"
+        },
+        "tools": {
+          "$ref": "#/definitions/tools"
         }
       }
     },
@@ -499,6 +531,9 @@
         },
         "conversion": {
           "$ref": "#/definitions/conversion"
+        },
+        "tools": {
+          "$ref": "#/definitions/tools"
         }
       }
     },
@@ -506,6 +541,25 @@
       "type": "array",
       "items": {
         "$ref": "#/definitions/text"
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/definitions/text"
+          },
+          "version": {
+            "$ref": "#/definitions/text"
+          }
+        }
       }
     },
     "settings": {
