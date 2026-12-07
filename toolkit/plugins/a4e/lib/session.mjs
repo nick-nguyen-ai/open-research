@@ -238,19 +238,23 @@ function isWithin(path, folder) {
   return rel === "" || (rel.split(sep)[0] !== ".." && !isAbsolute(rel));
 }
 
-// The path with every link resolved, or the path itself when it does not exist.
+// The path with every link resolved and, where the file system ignores case, each name as it is on disk; or the path
+// itself when it does not exist.
 const realOrSelf = (path) => {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return path;
   }
 };
 
-// The `content/` folder of a repository (a folder named content beside a .git) that holds `path`, or null.
+// The `content/` folder of a repository (a folder named content beside a .git) that holds `path`, or null. Where the
+// file system ignores case (Windows, macOS), CONTENT/ is the same folder, so the name is compared without case there.
+const IGNORES_CASE = process.platform === "win32" || process.platform === "darwin";
 function contentTreeOf(path) {
   for (let at = path; ; at = dirname(at)) {
-    if (basename(at) === "content" && existsSync(join(dirname(at), ".git"))) return at;
+    const name = IGNORES_CASE ? basename(at).toLowerCase() : basename(at);
+    if (name === "content" && existsSync(join(dirname(at), ".git"))) return at;
     if (dirname(at) === at) return null;
   }
 }

@@ -364,11 +364,16 @@ test("the run root is kept apart from the case, the standard and any content/ tr
   mkdirSync(join(cand, "runs"));
   await assert.rejects(calibrate(ctx, { standardDir: cand, runRoot: join(cand, "runs") }), (err) => err instanceof SessionError && /standard/.test(err.message));
   // A content/ tree of a repository: the platform's own, and one in any other clone.
-  await assert.rejects(calibrate(ctx, { runRoot: join(REPO, "content", "calibration-runs") }), (err) => err instanceof SessionError && /content/.test(err.message));
+  const contentTree = (err) => err instanceof SessionError && /a content\/ tree of a repository/.test(err.message);
+  await assert.rejects(calibrate(ctx, { runRoot: join(REPO, "content", "calibration-runs") }), contentTree);
   const clone = temp("a4e-calibration-clone-");
   mkdirSync(join(clone, ".git"));
   mkdirSync(join(clone, "content", "runs"), { recursive: true });
-  await assert.rejects(calibrate(ctx, { runRoot: join(clone, "content", "runs") }), (err) => err instanceof SessionError && /content/.test(err.message));
+  await assert.rejects(calibrate(ctx, { runRoot: join(clone, "content", "runs") }), contentTree);
+  // Where the file system ignores case, CONTENT/ is the same folder.
+  if (process.platform === "win32" || process.platform === "darwin") {
+    await assert.rejects(calibrate(ctx, { runRoot: join(clone, "CONTENT", "runs") }), contentTree);
+  }
   assert.deepEqual(list(join(clone, "content", "runs")), []);
   assert.deepEqual(sessionFiles(ctx.home), []);
 
