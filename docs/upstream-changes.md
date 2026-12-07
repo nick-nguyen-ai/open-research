@@ -1386,10 +1386,11 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 - **Scope semantics.**
   - `scope` is `null` or `{ changed: Set, records: Set }`, and anything else throws.
   - With a scope (only CI's `--changed-files` gives one), publication rules are given only the contributions in `scope.changed`. A check added later never reaches a published contribution that a pull request does not touch.
-  - With `scope: null` (`npm run validate`, a push to main, `a4e check`, `review prepare`, `submit`), publication rules are given every loaded contribution, as before. `contributionDir` loads its one folder, so it is checked as before.
+  - With `scope: null` (`npm run validate`, a push to main, `a4e check`, `review prepare`, `submit`), publication rules are given every loaded contribution, as before. `contributionDir` is treated as changed whatever the scope, so its one folder always gets the publication checks, as before; scorecard verification still needs a scope that names it.
   - Benchmarks, the watchlist and the records are given to every rule unchanged.
   - `ctx.allContributions` holds every loaded contribution. `crossrefs` resolves `related.internal` and `resulting_contribution` against it, so a changed contribution may name an unchanged one.
   - U9, the only check that depends on today's date, still does not run on a whole root with no scope.
+  - With a scope, cross-references and links are checked only from changed contributions. A pull request that deletes a benchmark or a contribution that an unchanged contribution names passes the gate, and the next push to main reports it.
 - **The departure from the brief (S3-1).** The brief had publication rules run on nothing when the scope is null. Instead they run on every contribution, so a whole-tree run stays a health check. The cost: a push to main measures contributions that are already published by checks added after them. A new publication check that an old contribution fails therefore fails the push to main until the contribution is updated, though no pull request is blocked by it. The regression test still runs with scope null, and a copy of the frozen Note seeded with an unresolved claim marker must get C-S3, so that test cannot pass vacuously.
 - **`affectedIds`** puts `<id>` into `records` for every changed path `content/records/rulings/`, `verifications/` or `discrepancies/` `<id>--<rest>`, directly in that folder (S3-34). A path can reach a contribution both ways.
 - **The scorecard rule (B03, B10).** It still does nothing without a scope (S3-2), so `contributionDir` with no scope gives no scorecard finding.
@@ -1404,7 +1405,7 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 
 **Contracts affected:**
 - every rule module exports `KIND`, and `runValidation` throws on a rule without a valid one, or on a scope that is not null or two Sets;
-- publication rules see only `scope.changed` when a scope is given;
+- publication rules see only `scope.changed` when a scope is given on a content root;
 - new `ctx.allContributions`;
 - new rule module `scorecard-immutable` in `RULES`;
 - `affectedIds(...).records`;
@@ -1419,7 +1420,7 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 2. Give any rule of your own `KIND`. Make it `"invariant"` only if it must hold for every contribution and record whatever a pull request changes, as safety and file checks do. Otherwise make it `"publication"`.
 3. A rule of yours that looks up other contributions by id reads `ctx.allContributions`. With a scope, `content.contributions` holds only the changed ones.
 4. Code that builds a scope by hand passes `{ changed: Set, records: Set }`.
-5. If a push to main must not fail on published work when you add a publication check, run that push with an empty scope, `{ changed: new Set(), records: new Set() }`, instead of none. That skips every publication check on the push, so keep a scheduled whole-tree run somewhere.
+5. If a push to main must not fail on published work when you add a publication check, run that push with an empty scope, `{ changed: new Set(), records: new Set() }`, instead of none. That skips the publication checks on every contribution (benchmarks and the watchlist are still checked), so keep a scheduled whole-tree run somewhere.
 
 **Check:** `npm test` passes, including:
 - in `content/validator/test/rule-scorecard.test.js`: "a later editor ruling that accepts every failed item: the scorecard stays valid and unchanged, the effective decision passes", "a ruling on an older fingerprint has no effect on current content", "a ruling arriving after a scorecard does not invalidate it", "a record-only pull request on an old contribution with an outdated criteria_version gives no finding", "a Technical report with a split and no ruling fails, and the finding names the split check and how to resolve it", "a Technical report with a split and a pass ruling passes" and "only active rulings bound to the scorecard's file and fingerprint are passed to effective";

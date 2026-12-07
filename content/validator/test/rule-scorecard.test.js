@@ -305,6 +305,10 @@ test("through runValidation with a base root, an edited round gives one finding 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].rule, "scorecard");
   assert.ok(findings[0].fix);
+  // Immutability is an invariant: a scope that does not name the contribution still reports the edit.
+  const scoped = runValidation(pr, { standardDir: STANDARD_DIR, baseRoot: base, scope: scope("another-id") });
+  assert.deepEqual(scoped.map((f) => f.rule), ["scorecard"]);
+  assert.match(scoped[0].message, /is on main and was modified/);
 });
 
 test("through runValidation, a changed contribution with a good scorecard is clean and a stale one is not", () => {

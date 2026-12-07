@@ -239,6 +239,16 @@ test("runValidation with contributionDir and no scope gives no scorecard finding
     const scoped = runValidation(null, { contributionDir: folder, standardDir, scope: { changed: new Set(["prompt-cache-evals"]), records: new Set() } });
     assert.deepEqual(scoped.map((f) => f.rule), ["scorecard"]);
     assert.match(scoped[0].message, /no author scorecard/);
+    // The folder is treated as changed whatever the scope: a scope naming another id still runs the content checks
+    // on it, and scorecard verification, which follows scope.changed alone, does not run.
+    const given = [];
+    RULES.push({ KIND: "publication", CHECKS: [], check: (content) => (given.push(content.contributions.map((c) => c.dirName)), []) });
+    try {
+      assert.deepEqual(runValidation(null, { contributionDir: folder, standardDir, scope: { changed: new Set(["another"]), records: new Set() } }), []);
+    } finally {
+      RULES.pop();
+    }
+    assert.deepEqual(given, [["prompt-cache-evals"]]);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

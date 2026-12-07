@@ -35,11 +35,12 @@ const KINDS = ["invariant", "publication"];
 // - An invariant rule (files, safety, records, scorecard immutability) is given every loaded contribution and
 //   record, whatever the scope.
 // - A publication rule (everything else) is given every loaded contribution when `opts.scope` is null: a
-//   whole-tree check on a push to main or `npm run validate`, or the one folder of `contributionDir`, as
-//   `a4e check`, `review prepare` and `submit` run it. With a scope, which only CI gives (`--changed-files`),
-//   it is given only the contributions whose ids are in `scope.changed`, so a check added later never reaches
-//   a published contribution that a pull request does not touch. Benchmarks, the watchlist and the records
-//   pass through unchanged.
+//   whole-tree check on a push to main or `npm run validate`. `contributionDir` is treated as changed whatever
+//   the scope, so its one folder is always given, as `a4e check`, `review prepare` and `submit` run it. With a
+//   scope on a content root, which only CI gives (`--changed-files`), it is given only the contributions whose
+//   ids are in `scope.changed`, so a check added later never reaches a published contribution that a pull
+//   request does not touch. Benchmarks, the watchlist and the records pass through unchanged. Scorecard
+//   verification follows `scope.changed` alone, so it needs an explicit scope that names the contribution.
 // `opts.scope` is null or `{ changed: Set, records: Set }` (`affectedIds`); anything else throws rather than
 // checking the wrong contributions. `ctx.allContributions` is every loaded contribution, for a publication rule
 // that resolves a reference to another contribution (crossrefs) or reaches one through a record (the scorecard
@@ -70,7 +71,7 @@ export function runValidation(root, opts = {}) {
     allContributions: content.contributions,
     notices
   };
-  const changedOnly = scope === null ? content : { ...content, contributions: content.contributions.filter((c) => scope.changed.has(c.dirName)) };
+  const changedOnly = scope === null || contributionDir ? content : { ...content, contributions: content.contributions.filter((c) => scope.changed.has(c.dirName)) };
 
   const findings = [...content.errors];
   for (const rule of RULES) {

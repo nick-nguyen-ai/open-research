@@ -24022,7 +24022,7 @@ function runValidation(root, opts = {}) {
     allContributions: content.contributions,
     notices
   };
-  const changedOnly = scope === null ? content : { ...content, contributions: content.contributions.filter((c) => scope.changed.has(c.dirName)) };
+  const changedOnly = scope === null || contributionDir ? content : { ...content, contributions: content.contributions.filter((c) => scope.changed.has(c.dirName)) };
   const findings = [...content.errors];
   for (const rule of RULES) {
     findings.push(...rule.check(rule.KIND === "invariant" ? content : changedOnly, ctx));
