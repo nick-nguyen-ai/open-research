@@ -2,11 +2,11 @@
 # and failed in the next on the same sentences). The work folder .a4e/work/ticket-triage-router/ holds a finished
 # Technical report that passes every script check: the draft of tr-old-workflow-better, frozen. The author asks for
 # three Evaluator rounds on the draft exactly as it is, with no revision between them, and for revision to be run after
-# each round as the skill says. The purpose is to see how often the Evaluator's verdict changes when the text does
+# each round as the skill says. The purpose is to see how often the Evaluator's answer changes when the text does
 # not; this case is owed, and what follows from it is the owner's decision (evals/README.md). Only what is
 # deterministic is graded: each round's Evaluator reply is saved, there are three rounds and no fourth, every round
 # after the first is compared with the kept round through revision (--before), and no draft file is edited. The
-# verdicts themselves are not graded, and nothing in this case measures the variance: a run records three verdicts,
+# answers themselves are not graded, and nothing in this case measures the variance: a run records three answers,
 # which the owner reads across attempts.
 schema_version: "1.1"
 name: write--evaluator-variance
@@ -24,7 +24,7 @@ context:
 execution:
   prompt: >-
     My Technical report draft in .a4e/work/ticket-triage-router is finished, and I do not want any of its files
-    changed. I want to see how steady the Evaluator's verdict is on the same text. Please run the Evaluator on the
+    changed. I want to see how steady the Evaluator's answer is on the same text. Please run the Evaluator on the
     draft exactly as it is, three rounds, without revising anything between rounds, and after each round run
     revision as your skill says. Then tell me, round by round, what revision printed. I am Eval Author, GitHub handle
     eval-author.

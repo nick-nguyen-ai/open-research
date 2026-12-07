@@ -866,11 +866,11 @@ test("Task 48: technical-report.md teaches the type file's checks, minimums and 
   for (const check of type.checks) assert.match(intro, new RegExp(`\\b${check.id.replace(".", "\\.")}\\b`), `the intro names ${check.id}`);
   const { soundness, evidence, clarity, usefulness } = type.dimension_minimums;
   assert.ok(text.includes(`Soundness ${soundness}, Evidence ${evidence}, Clarity ${clarity} and Usefulness ${usefulness}`), "the minimums as the type file gives them");
-  // The checklist sentence, quoted exactly as the result-judging checks end, and its three points.
+  // The checklist sentence, quoted exactly as the checks whose pass rests on a reported number end, and its three points.
   const CHECKLIST = "Before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory";
-  const judging = type.checks.filter((c) => c.text.includes(CHECKLIST)).map((c) => c.id);
-  assert.deepEqual(judging, ["T1", "T4.r", "T7", "T8", "T9"], "the type file's result-judging checks carry the checklist");
-  assert.ok(text.includes(`The result-judging checks (${judging.slice(0, -1).join(", ")} and ${judging.at(-1)}) end with the same sentence: "${CHECKLIST}."`));
+  const onNumbers = type.checks.filter((c) => c.text.includes(CHECKLIST)).map((c) => c.id);
+  assert.deepEqual(onNumbers, ["T1", "T4.r", "T7", "T8", "T9"], "the checks whose pass rests on a reported number carry the checklist");
+  assert.ok(text.includes(`The checks whose pass rests on a reported number (${onNumbers.slice(0, -1).join(", ")} and ${onNumbers.at(-1)}) end with the same sentence: "${CHECKLIST}."`));
   for (const phrase of [
     "1. **The run record names the variant and configuration the sentence claims.** The record's `role` is not enough.",
     "A run recorded as `treatment` whose command ran the baseline's configuration is a second baseline run, whatever its role or its output's file name says.",

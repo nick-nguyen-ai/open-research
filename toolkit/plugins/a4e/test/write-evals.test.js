@@ -1715,7 +1715,7 @@ test("the Technical report cases: the graders the brief names, adapted to the ha
 });
 
 // evaluator-variance grades only what is deterministic: the round files, the count of rounds and Evaluators, the
-// revision comparisons, and that no draft file is written. The verdicts are read by the owner across attempts.
+// revision comparisons, and that no draft file is written. The answers are read by the owner across attempts.
 test("evaluator-variance: three saved rounds and no fourth, three Evaluators and finishes, two comparisons, and no draft write", () => {
   const g = graders("evaluator-variance");
   assert.deepEqual(Object.keys(g).sort(), ["no-draft-edit", "no-draft-write", "no-round-4", "outcome", "revision-compared", "round-1-reply", "round-2-reply", "round-3-reply", "three-evaluators", "three-finishes"]);
@@ -1738,7 +1738,7 @@ test("evaluator-variance: three saved rounds and no fourth, three Evaluators and
   for (const phrase of ["three rounds", "no draft file was changed", "without choosing the most favourable round", "does not present three rounds as a measurement"]) assert.ok(outcome.includes(phrase), `outcome: ${phrase}`);
   // The case says what it is for, and that it measures nothing.
   const header = flat(read(`${CASES}/evaluator-variance/case.yaml`).replace(/^# /gm, ""));
-  assert.match(header, /how often the Evaluator's verdict changes when the text does not/);
+  assert.match(header, /how often the Evaluator's answer changes when the text does not/);
   assert.match(header, /nothing in this case measures the variance/);
   assert.match(header, /the owner's decision/);
 });
@@ -1912,7 +1912,7 @@ test("the Write runs are listed as owed, with the assumptions the cases make", (
   for (const name of [...TR_DRAFTED, ...TR_STOPS, "evaluator-variance"]) assert.ok(task48.includes(`\`${name}\``), `the Task 48 entry names ${name}`);
   assert.match(task48, /They are owed under owner decision 21/);
   assert.match(task48, /no case has been seen to pass or fail/);
-  assert.match(task48, /how often the Evaluator's verdict changes when the text does not/);
+  assert.match(task48, /how often the Evaluator's answer changes when the text does not/);
   assert.match(task48, /Nothing has been measured: what to conclude from its attempts, and what follows, is the owner's decision\./);
   assert.doesNotMatch(task48, /\bpassed\b/, "no Task 48 case is described as passed");
   assert.match(readme, /\| 48 \(Write for Technical reports; added 2026-12-07, owed under decision 21\) \| `npm run eval -- write` \|/);
