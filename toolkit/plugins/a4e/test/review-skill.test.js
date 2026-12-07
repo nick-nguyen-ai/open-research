@@ -118,8 +118,53 @@ test("the Review skill runs prepare and finish in the accepted form, one --outpu
   for (const status of ["unavailable-type", "script-findings", "cached", "ready"]) assert.ok(skill.includes(`\`${status}\``), status);
   for (const rule of ["`scorecard`", "`prepare`"]) assert.ok(skill.includes(rule), `the script-findings rule ${rule}`);
   assert.ok(skill.includes("a4e:reviewer"), "the reviewer agent by its plugin name");
-  assert.ok(skill.includes("docs/pilot-note.md"), "the appeal route of Stages 1 and 2");
+  assert.ok(skill.includes("docs/PULL_REQUEST_TEMPLATE/appeal.md"), "the appeal route from Stage 3");
+  assert.ok(!skill.includes("docs/pilot-note.md"), "the Stages 1 and 2 route is gone");
   assert.ok(skill.includes("compat.json"), "the Claude Code version warning");
+});
+
+// The item of step 6 that starts with `- Decision <decision>`, flattened.
+function nextStep(skill, decision) {
+  const m = skill.match(new RegExp(`^- Decision \`?${decision}\`?:[\\s\\S]*?(?=^- |^## |(?![\\s\\S]))`, "m"));
+  assert.ok(m, `step 6 has an item for decision ${decision}`);
+  return flat(m[0]);
+}
+
+test("the Review skill's needs-editor branch names each split check with both reviewers' answers and the route to an editor's ruling", () => {
+  const skill = read(SKILL);
+  const step = nextStep(skill, "needs-editor");
+  assert.ok(step.includes("Technical report"), "a split happens between the two reviewers of a Technical report");
+  assert.match(step, /name each split check with both reviewers' answers/i, "each split check with both answers");
+  assert.ok(step.includes("`trigger: reviewer-split`"), "the ruling's trigger");
+  assert.ok(step.includes("`docs/PULL_REQUEST_TEMPLATE/appeal.md`"), "the appeal template's path");
+  assert.ok(step.includes("as a comment on the contribution's pull request"), "where the request is posted");
+  assert.ok(step.includes("`a4e:write`") && step.includes("new round"), "or a revision and a new round");
+  assert.doesNotMatch(flat(skill), /cannot happen/, "a split is no longer impossible");
+  // Step 5 reads the split from the short scorecard, so the explanation never needs the round file.
+  const fields = flat(skill.match(/^## 5\. Explain the result[\s\S]*?(?=^## 6\.)/m)[0]);
+  assert.ok(fields.includes("`split`"), "step 5 reads `split`");
+  assert.ok(fields.includes("each reviewer's `n`, `pass`, `expects` and `shows`"), "both answers' fields");
+  assert.ok(fields.includes("each item of `split`"), "step 5 explains each split");
+});
+
+test("the Review skill names the Technical report, and only its dimensions decide the round", () => {
+  const skill = read(SKILL);
+  assert.match(frontmatter(skill).description, /a Note, a Tutorial or a Technical report/);
+  assert.doesNotMatch(frontmatter(skill).description, /\(a Note or a Tutorial\)/);
+  const text = flat(skill);
+  assert.ok(text.includes("For a Technical report each dimension must reach its minimum, and one below it fails the round; for a Note or a Tutorial the scores are published but do not decide the round"), "the dimensions line");
+});
+
+test("the Review skill waits for every reviewer, never runs with fewer, and retries the whole execution once", () => {
+  const text = flat(read(SKILL));
+  assert.ok(text.includes("wait until every one of them has replied"), "waits for all");
+  assert.ok(text.includes("the execution has failed as a whole and nothing is written"), "a failed reviewer fails the execution");
+  assert.ok(text.includes("Never run `finish` with fewer files than `reviewers`"), "never fewer reviewers");
+  assert.ok(text.includes("retry once"), "one retry");
+});
+
+test("the Review skill does not offer re-runs (deferred to Stage 5, owner decision 25)", () => {
+  assert.doesNotMatch(read(SKILL), /re-?runs?\b|--rerun/i);
 });
 
 test("no em dash in the reviewer prompt, the reviewer agent file, the skill or its output format", () => {

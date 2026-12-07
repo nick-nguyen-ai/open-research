@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { finish, prepare, sandboxPath, SessionError } from "../lib/session.mjs";
+import { shortScorecard } from "../bin/a4e.mjs";
 
 // A child environment without the caller's EVAL_A4E_* and A4E_HOME, so a developer's shell cannot redirect the A4E home.
 const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
@@ -432,6 +433,57 @@ test("the wrong number of outputs throws ReviewOutputError", async () => {
   assertKept(home, r.sessionId);
 });
 
+// ---- two reviewers (Task 55) -------------------------------------------------------------------------
+// A session whose type needs two reviewers, as the Technical report does: the Note in a plugin copy whose type file
+// says `reviewers: 2`, so these tests do not depend on a Technical report fixture.
+
+async function twoReviewerSession() {
+  const { dir, home } = setup();
+  const plugin = pluginCopy();
+  editFile(join(plugin, "standard", "types", "note.yaml"), /^reviewers: 1\r?$/m, "reviewers: 2");
+  const r = await prep({ dir, home, pluginDir: plugin });
+  assert.equal(r.status, "ready");
+  assert.equal(r.reviewers, 2);
+  return { dir, home, plugin, r };
+}
+
+test("a two-reviewer session given one output throws ReviewOutputError and writes nothing", async () => {
+  const { dir, home, plugin, r } = await twoReviewerSession();
+  const one = (err) => isOutputError(err) && /expected 2 reviewers, got 1/.test(err.message);
+  await assert.rejects(fin({ sessionId: r.sessionId, outputs: [output(home, r.sessionId)], home, pluginDir: plugin }), one);
+  assert.deepEqual(reviewsOf(dir), [], "no round file");
+  assert.ok(!existsSync(join(home, ".a4e", "rounds")), "no snapshot of a round");
+  assertKept(home, r.sessionId);
+});
+
+test("a two-reviewer session given two valid outputs writes one round with both reviewers", async () => {
+  const { dir, home, plugin, r } = await twoReviewerSession();
+  const done = await fin({ sessionId: r.sessionId, outputs: [output(home, r.sessionId), output(home, r.sessionId, { score: 2 })], home, pluginDir: plugin });
+  assert.deepEqual(reviewsOf(dir), ["round-01.json"]);
+  assert.equal(done.scorecard.decision, "pass");
+  assert.deepEqual(done.scorecard.reviewers.map((x) => x.n), [1, 2]);
+  assert.deepEqual(Object.values(done.scorecard.combined.dimensions), [2, 2, 2, 2], "each dimension takes the lower score");
+  assert.deepEqual(shortScorecard(done.scorecard).split, [], "no split");
+  assertCleaned(home, r.sessionId);
+});
+
+test("two reviewers who split on a must-pass check give needs-editor, and the short scorecard names the split with both answers", async () => {
+  const { dir, home, plugin, r } = await twoReviewerSession();
+  const done = await fin({ sessionId: r.sessionId, outputs: [output(home, r.sessionId), output(home, r.sessionId, { failing: ["N1.r"] })], home, pluginDir: plugin });
+  assert.deepEqual(reviewsOf(dir), ["round-01.json"]);
+  assert.equal(done.scorecard.decision, "needs-editor");
+  assert.deepEqual(done.scorecard.failed, [], "a split check is not a failed item");
+  assert.equal(done.scorecard.combined.checks.find((c) => c.id === "N1.r").result, "split");
+  const short = shortScorecard(done.scorecard);
+  assert.deepEqual(short.split, [{
+    id: "N1.r", must_pass: true,
+    answers: [
+      { n: 1, pass: true, expects: "what it expects", shows: "what it shows" },
+      { n: 2, pass: false, expects: "what it expects", shows: "what it shows", what: "N1.r what", where: "N1.r where", fix: "N1.r fix" }
+    ]
+  }]);
+});
+
 // ---- the Evaluator ----------------------------------------------------------------------------------
 
 test("evaluator mode for a test type configured with 2 reviewers accepts one output, returns findings and leaves reviews/ empty", async () => {
@@ -544,7 +596,7 @@ test("a4e review finish --short prints the scorecard cut to the fields the skill
   assert.ok(Object.hasOwn(written, "manifest") && Object.hasOwn(written.reviewers[0], "checks"), "the round file is the whole scorecard");
   assert.deepEqual(Object.keys(res.json), ["mode", "scorecard", "file"]);
   assert.deepEqual(res.json.scorecard, {
-    round: 1, decision: "fail", failed: written.failed,
+    round: 1, decision: "fail", failed: written.failed, split: [],
     combined: { dimensions: written.combined.dimensions },
     reviewer_version: { claude_code_version: written.reviewer_version.claude_code_version },
     fingerprint: written.fingerprint,

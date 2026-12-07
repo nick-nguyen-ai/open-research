@@ -152,14 +152,22 @@ test("THIRD_PARTY.md: the claim-check rows are idea only (task 15 wrote the rule
   }
 });
 
-test("the review and contribute skills point to the pilot note by its path in the platform repository (Task 34; Task 36 keeps it)", () => {
+test("the review and contribute skills point to platform repository documents by their path in the platform repository (Task 34; Tasks 36 and 55 keep it)", () => {
   // The plugin is self-contained (D1): a skill cannot read a repository file from an installed plugin, so it names
-  // the path in words and never reads it.
-  assert.ok(existsSync(repoFile("docs/pilot-note.md")), "the pilot note exists");
-  for (const name of ["review", "contribute"]) {
+  // the path in words and never reads it. Contribute names the pilot note; from Stage 3 Review names the appeal
+  // template and the governance document instead (Task 55).
+  const named = {
+    review: ["docs/PULL_REQUEST_TEMPLATE/appeal.md", "docs/governance.md"],
+    contribute: ["docs/pilot-note.md"]
+  };
+  for (const [name, paths] of Object.entries(named)) {
     const text = read(`skills/${name}/SKILL.md`);
-    const mentions = text.match(/`docs\/pilot-note\.md`[^\n]*/g) ?? [];
-    assert.ok(mentions.length > 0, `${name} names docs/pilot-note.md`);
-    for (const m of mentions) assert.match(m, /^`docs\/pilot-note\.md` in the platform repository/, `${name}: ${m}`);
+    for (const path of paths) {
+      assert.ok(existsSync(repoFile(path)), `${path} exists`);
+      const mentions = text.split(`\`${path}\``).slice(1);
+      assert.ok(mentions.length > 0, `${name} names ${path}`);
+      for (const m of mentions) assert.match(m, /^ in the platform repository/, `${name}: ${path}${m.slice(0, 60)}`);
+    }
+    for (const m of text.matchAll(/`(docs\/[^`]+)`/g)) assert.ok(paths.includes(m[1]), `${name} names ${m[1]}, which this test does not check`);
   }
 });

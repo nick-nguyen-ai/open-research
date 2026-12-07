@@ -1151,11 +1151,22 @@ async function session(command, args, { stdout }, { home, exec }) {
 
 // review prepare --short (cached) and review finish --short: the scorecard cut to the fields the Review and Contribute
 // skills read, under the same names, so a caller reads them without the manifest and every answer to every check.
+// `split` is the one field not in the scorecard under that name: each check of `combined.checks` whose result is
+// `split` (two reviewers gave different answers), with each reviewer's answer to it, so the Review skill can name the
+// split and both answers without the round file. It is empty when no check is split.
 export function shortScorecard(card) {
   return {
     round: card.round,
     decision: card.decision,
     failed: card.failed,
+    split: (card.combined?.checks ?? []).filter((c) => c.result === "split").map((c) => ({
+      id: c.id,
+      must_pass: c.must_pass,
+      answers: (card.reviewers ?? []).map((r) => {
+        const a = (r.checks ?? []).find((x) => x.id === c.id) ?? {};
+        return { n: r.n, pass: a.pass, expects: a.expects, shows: a.shows, ...(a.pass === false ? { what: a.what, where: a.where, fix: a.fix } : {}) };
+      })
+    })),
     combined: { dimensions: card.combined?.dimensions },
     reviewer_version: { claude_code_version: card.reviewer_version?.claude_code_version },
     fingerprint: card.fingerprint,

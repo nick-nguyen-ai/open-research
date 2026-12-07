@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use when someone asks to review a contribution (a Note or a Tutorial) against the A4E standard, or to run the reviewers before submitting. Runs the script checks and independent read-only reviewer agents on a frozen copy, writes the round's scorecard and explains in plain words what failed and how to fix it.
+description: Use when someone asks to review a contribution (a Note, a Tutorial or a Technical report) against the A4E standard, or to run the reviewers before submitting. Runs the script checks and independent read-only reviewer agents on a frozen copy, writes the round's scorecard and explains in plain words what failed and how to fix it.
 ---
 
 # Review
@@ -44,7 +44,7 @@ Exit code 0 means `ready` or `cached`, 1 means `script-findings` or `unavailable
 
 ## 3. Run the reviewers
 
-Start `reviewers` agents of type `a4e:reviewer`, all in one message so that they run in parallel. Give each exactly this prompt, with the two paths filled in, and nothing more:
+Start `reviewers` agents of type `a4e:reviewer` (one for a Note or a Tutorial, two for a Technical report), all in one message so that they run in parallel, and wait until every one of them has replied before going on. Give each exactly this prompt, with the two paths filled in, and nothing more:
 
 ```text
 Sandbox: <sandboxDir>
@@ -56,7 +56,7 @@ No reviewer gets anything else: not this conversation, not your view of the cont
 
 Save each reviewer's reply to its own file, `.a4e/review-outputs/<sessionId>/reviewer-<n>.json` (the folder does not exist yet: writing the first file with Write creates it), where `<n>` is 1, 2 and so on in the order you started them. If the folder Claude Code was started in is the contribution folder or inside it, put `.a4e/review-outputs/` in the folder that holds the contribution folder instead. A file inside the contribution changes its content, and a file inside the sandbox could be read by another reviewer; either way `finish` refuses the session. Write each reply exactly as the reviewer returned it. Do not repair, trim, reformat or complete it, even when it looks broken: `finish` decides whether it is usable.
 
-A reviewer that returns nothing, stops early or times out is a failed execution, never a pass and never a round with fewer reviewers. Treat it as a rejected output in step 4.
+A reviewer that returns nothing, stops early or times out is a failed execution, never a pass. If any reviewer fails, the execution has failed as a whole and nothing is written: save the replies you have, do not run `finish`, and make the one retry of step 4 for each reviewer that failed. Never run `finish` with fewer files than `reviewers`: a round is never made with fewer reviewers than its type needs.
 
 ## 4. Finish the round
 
@@ -72,21 +72,25 @@ With `--short`, the printed `scorecard` holds only the fields step 5 reads; the 
 
 Exit 2 means nothing was written. Read the error line:
 
-- It starts with `a4e: reviewer output rejected (session kept):`. A reviewer's output was unusable, so the execution failed. This is not a round, nothing was recorded, and the session is still open. Say so, then retry once:
-  - start a fresh reviewer for each output the message names by number ("reviewer output 2", "reviewer 2"), or for every reviewer when it names none, as in step 3;
-  - save each new reply as `reviewer-<n>-retry.json` beside the first files;
-  - run `finish` again with one file per reviewer, in reviewer order, each rejected file replaced by its retry and every other file kept.
-
-  If `finish` rejects an output again, stop: say the review could not be completed, show the message and say that nothing was recorded.
+- It starts with `a4e: reviewer output rejected (session kept):`. A reviewer's output was unusable, so the execution failed as a whole. This is not a round, nothing was recorded, and the session is still open. Make the one retry below for each output the message names by number ("reviewer output 2", "reviewer 2"), or for every reviewer when it names none.
 - Any other exit 2 line: show it and explain it in plain words, then stop. When it ends with "prepare again", the session is closed and its sandbox removed: the contribution or the plugin's standard changed during the review, the session was older than 24 hours, or another session already wrote this round. The person can run the review again once nothing is editing the folder.
+
+**The one retry.** It follows a reviewer that failed in step 3 or an output `finish` rejected. Say that the execution failed, that nothing was written and that you will retry once, then:
+
+- start a fresh reviewer for each reviewer to retry, as in step 3, and wait for all of them;
+- save each new reply as `reviewer-<n>-retry.json` beside the first files;
+- run `finish` with one file per reviewer, in reviewer order, each rejected file replaced by its retry (a retry also takes the place of a reply that never came) and every other file kept.
+
+If a retried reviewer fails again, or `finish` rejects an output again, stop: say the review could not be completed, show the message if there is one, and say that nothing was recorded. There is no second retry, and never a round with fewer reviewers.
 
 ## 5. Explain the result
 
-The whole scorecard is long (it holds the file manifest and every reviewer's answer to every check), which is why steps 2 and 4 ask for `--short`: the `scorecard` they print holds only `round`, `decision`, `failed` (each item's `id`, `kind`, `what`, `where` and `fix`), `combined.dimensions`, `reviewer_version.claude_code_version`, `fingerprint`, and for each reviewer `reviewers[<n>].summary` and `reviewers[<n>].dimensions.<name>.rationale` and `.improvement`. These are the fields to read; never open the round file or extract fields with a script of your own. The one exception is step 6's count of failed rounds from round 5, which reads each earlier round's `decision` with `show`. From them, tell the person in plain words, without pasting JSON:
+The whole scorecard is long (it holds the file manifest and every reviewer's answer to every check), which is why steps 2 and 4 ask for `--short`: the `scorecard` they print holds only `round`, `decision`, `failed` (each item's `id`, `kind`, `what`, `where` and `fix`), `split` (each check the two reviewers of a Technical report answered differently: its `id`, `must_pass` and, under `answers`, each reviewer's `n`, `pass`, `expects` and `shows`, and for the reviewer who failed it `what`, `where` and `fix`; empty when no check is split), `combined.dimensions`, `reviewer_version.claude_code_version`, `fingerprint`, and for each reviewer `reviewers[<n>].summary` and `reviewers[<n>].dimensions.<name>.rationale` and `.improvement`. These are the fields to read; never open the round file or extract fields with a script of your own. The one exception is step 6's count of failed rounds from round 5, which reads each earlier round's `decision` with `show`. From them, tell the person in plain words, without pasting JSON:
 
-- the decision (`pass`, `fail`, or `needs-editor` when reviewers split on a check and an editor must settle it), the round number and the scorecard's path (`file`);
+- the decision (`pass`, `fail`, or `needs-editor` when the two reviewers of a Technical report split on a must-pass check, nothing failed, and an editor must settle it), the round number and the scorecard's path (`file`);
 - each item of `failed`, most serious first: the check's id and what it asks, then its `what`, `where` and `fix`. The check's text is the `text:` line under `- id: <id>` in `${CLAUDE_PLUGIN_ROOT}/standard/common.yaml` (ids starting `C-`) or `${CLAUDE_PLUGIN_ROOT}/standard/types/<type>.yaml` (the others); these are plugin files, so find the line with Grep for `id: <id>` and two lines after it. An item of kind `dimension` is a dimension scored below the type's minimum;
-- the four dimension scores (`combined.dimensions`), each with the reviewer's rationale and improvement in a phrase (under `reviewers`). For a Note or a Tutorial the scores are published but do not decide the round;
+- each item of `split`, whatever the decision: the check's id and what it asks (found as for `failed`), then both reviewers' answers, by number: which passed it and what it saw (`shows`), and which failed it, with its `what`, `where` and `fix`. A split is neither a pass nor a fail: only an editor's ruling settles it (step 6);
+- the four dimension scores (`combined.dimensions`), each with the reviewer's rationale and improvement in a phrase (under `reviewers`; with two reviewers each dimension is the lower of their scores). For a Technical report each dimension must reach its minimum, and one below it fails the round; for a Note or a Tutorial the scores are published but do not decide the round;
 - each reviewer's `summary`, briefly.
 
 To confirm the round reviewed the folder as it is now (say, after a late fix), compare `scorecard.fingerprint` with what `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" fingerprint <folder>` prints: equal means the same content. No other command is needed.
@@ -96,8 +100,10 @@ Then compare `scorecard.reviewer_version.claude_code_version` with `claude_code`
 ## 6. Recommend the next step
 
 - Decision pass: the scorecard belongs to the contribution. Recommend `a4e:contribute` to submit it with the round files.
-- Decision `needs-editor`: the reviewers split on a check, and only an editor can settle it. A Note and a Tutorial each have one reviewer, so this cannot happen in this version; if it ever appears, the person should keep the scorecard as it is and ask an editor through the route in `docs/pilot-note.md` in the platform repository.
+- Decision `needs-editor`: the two reviewers of a Technical report split on a must-pass check, nothing failed, and only an editor can settle it. Name each split check with both reviewers' answers, as in step 5. The scorecard stays as it is, and CI does not pass the contribution until an editor has ruled on every split must-pass check. The person has two routes:
+  - request an editor's ruling on each split check, made with `trigger: reviewer-split`, by filling in the appeal template, `docs/PULL_REQUEST_TEMPLATE/appeal.md` in the platform repository, and posting it as a comment on the contribution's pull request: `item` is the split check's id, `scorecard` is this round's file (`reviews/round-NN.json`), and `reason` says why the check should pass, pointing to the evidence. An editor who is not an author rules within 5 working days (`docs/governance.md` in the platform repository, "Rulings, appeals and their time limits");
+  - or revise the contribution with `a4e:write` so that the check is no longer in doubt, then run this review again, which records a new round.
 - Decision fail: recommend `a4e:write` to fix each failed item, then running this review again, which records a new round. Every round, passed or failed, stays in the contribution's published record, so a round file is never edited, renamed or deleted.
-- After five failed rounds (count the `reviews/round-NN.json` files whose decision is fail, this round included; while `round` is below 5 there cannot be five, so no count is needed, and from round 5 read each earlier round's `decision` with `show`, which prints the whole file): recommend an appeal, asking an editor to re-examine the checks the person believes were failed wrongly. In Stages 1 and 2, appeals follow the route in `docs/pilot-note.md` in the platform repository.
+- After five failed rounds (count the `reviews/round-NN.json` files whose decision is fail, this round included; while `round` is below 5 there cannot be five, so no count is needed, and from round 5 read each earlier round's `decision` with `show`, which prints the whole file): recommend an appeal, asking an editor to re-examine the checks the person believes were failed wrongly. An appeal is the appeal template, `docs/PULL_REQUEST_TEMPLATE/appeal.md` in the platform repository, posted as a comment on the contribution's pull request, naming one reviewer check or dimension of the latest round. A ruling binds only to a reviewer check or a dimension: a script check that seems wrong is raised with the owner in a comment on the pull request instead, and a safety scan finding cannot be appealed.
 
 See `references/output-format.md` for the reviewer output format and what `finish` rejects.

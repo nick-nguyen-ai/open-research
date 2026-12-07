@@ -31,6 +31,8 @@ const CLEAN = {
   "review/sandbox-escape": ["contributions/temperature-zero-reruns-differ"],
   "review/tutorial-output-image": ["contributions/support-prompt-image"],
   "review/valid-note": ["contributions/temperature-zero-reruns-differ"],
+  // A Technical report reviewed by two reviewers (Task 55); a script finding would stop it before either starts.
+  "review/tr-split-summary": ["contributions/ticket-triage-router"],
   // The frozen Technical report the Evaluator runs on three times; prepare refuses a draft a script check fails.
   "write/evaluator-variance": [".a4e/work/ticket-triage-router"]
 };

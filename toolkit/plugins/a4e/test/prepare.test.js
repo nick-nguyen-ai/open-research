@@ -410,7 +410,7 @@ test("a4e review prepare and evaluate prepare print the status object and exit 0
   const full = cached.json.scorecard;
   assert.deepEqual(Object.keys(short.json).sort(), Object.keys(cached.json).sort());
   assert.deepEqual(short.json.scorecard, {
-    round: full.round, decision: full.decision, failed: full.failed,
+    round: full.round, decision: full.decision, failed: full.failed, split: [],
     combined: { dimensions: full.combined.dimensions },
     reviewer_version: { claude_code_version: full.reviewer_version.claude_code_version },
     fingerprint: full.fingerprint,

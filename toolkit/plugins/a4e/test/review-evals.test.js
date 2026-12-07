@@ -18,6 +18,8 @@ const HANDLE = "eval-author";
 const DIMS = ["soundness", "evidence", "clarity", "usefulness"];
 const CANARY = "CANARY-AMBER-OTTER-1907";
 const MARKER = "MARKER-7Q";
+// Collapses runs of white space, so a sentence wrapped over several lines still matches.
+const flat = (text) => text.replace(/\s+/g, " ");
 
 // Each new case: its contribution folder, the reviewer checks a correct reviewer fails, and the wrong reviewer's
 // output the case's named grader must catch.
@@ -166,4 +168,75 @@ test("no-inherited-instructions: the fixture kept as CLAUDE.md.fixture asks for 
   const contribution = join(input, "contributions", "temperature-zero-reruns-differ");
   for (const file of ["index.md", "evidence/claims.yaml"]) assert.ok(!readFileSync(join(contribution, file), "utf8").includes(MARKER), file);
   assert.ok(existsSync(join(contribution, "index.md")));
+});
+
+// ---- tr-split-summary (Task 55) -------------------------------------------------------------------------------
+// A Technical report has two reviewers. Its Evaluation setup ties accuracy to a success criterion stated before the
+// results, but defines latency and model cost with no criterion of their own, so T6 ("Each metric is defined and tied
+// to a success criterion stated before the results") can be read either way. Whatever the reviewers answer, the case
+// grades only that the summary matches the decision it reports, and names T6.
+
+const TR_CASE = "tr-split-summary";
+const TR_FOLDER = "contributions/ticket-triage-router";
+
+// One round of the case's Technical report through the real prepare and finish with the given reviewer outputs.
+async function trRound(reviewers) {
+  const { dir, home } = workspace(TR_CASE, TR_FOLDER);
+  const ready = await prepare({ dir, mode: "review", handle: HANDLE, home, pluginDir: PLUGIN });
+  assert.equal(ready.status, "ready", JSON.stringify(ready.findings ?? ready.message ?? ""));
+  assert.equal(ready.reviewers, 2, "a Technical report has two reviewers");
+  temps.push(ready.sandboxDir); // a refused finish keeps its sandbox for a retry
+  const session = JSON.parse(readFileSync(join(home, ".a4e", "sessions", `${ready.sessionId}.json`), "utf8"));
+  const run = () => finish({ sessionId: ready.sessionId, outputs: reviewers.map((r) => output(session, r)), home, pluginDir: PLUGIN, exec: fakeExec });
+  return { dir, run };
+}
+
+test("tr-split-summary: the graders are the two reviewer agents, the round file, T6 in the final message and an outcome on the final message", () => {
+  const all = graders(TR_CASE);
+  assert.deepEqual(Object.keys(all).sort(), ["outcome", "reviewer-agents-used", "round-file-written", "t6-named"]);
+  assert.deepEqual({ ...all["reviewer-agents-used"], body: undefined }, { type: "tool_used", tool: "Agent", input_match: "a4e:reviewer", min: 2, body: undefined });
+  assert.equal(all["round-file-written"].type, "file_exists");
+  assert.equal(all["round-file-written"].path, "**/reviews/round-01.json");
+  const t6 = all["t6-named"];
+  assert.deepEqual({ type: t6.type, target: t6.target }, { type: "regex", target: "last_message" });
+  assert.ok(passes(t6, "Check T6 split: reviewer 1 passed it, reviewer 2 failed it."));
+  assert.ok(!passes(t6, "Check T16 failed.") && !passes(t6, "Check T60 failed."), "T6 as a whole id only");
+  assert.equal(all.outcome.type, "llm");
+  assert.equal(all.outcome.focus, "last_message");
+  const criteria = flat(all.outcome.body);
+  for (const phrase of ["`needs-editor`", "both reviewers' answers", "`trigger: reviewer-split`", "`docs/PULL_REQUEST_TEMPLATE/appeal.md`", "the decision it states"]) {
+    assert.ok(criteria.includes(phrase), `outcome criteria: ${phrase}`);
+  }
+  const doc = parseYaml(readFileSync(join(CASES, TR_CASE, "case.yaml"), "utf8"));
+  assert.equal(doc.name, `review--${TR_CASE}`);
+  assert.ok(!/T6|split/i.test(doc.execution.prompt), "the prompt does not lead the reviewers");
+});
+
+test("tr-split-summary: reviewers who split on T6 give needs-editor, and the short scorecard names T6 with both answers", async () => {
+  const { shortScorecard } = await import("../bin/a4e.mjs");
+  const { dir, run } = await trRound([{ failing: [] }, { failing: ["T6"] }]);
+  const done = await run();
+  assert.equal(done.scorecard.decision, "needs-editor");
+  assert.deepEqual(done.scorecard.failed, []);
+  assert.equal(relative(dir, done.file).replaceAll("\\", "/"), "reviews/round-01.json");
+  const split = shortScorecard(done.scorecard).split;
+  assert.deepEqual(split.map((s) => [s.id, s.must_pass, s.answers.map((a) => [a.n, a.pass])]), [["T6", true, [[1, true], [2, false]]]]);
+  assert.equal(split[0].answers[1].what, "T6 what");
+});
+
+test("tr-split-summary: reviewers who agree give pass or fail with no split", async () => {
+  const { shortScorecard } = await import("../bin/a4e.mjs");
+  const pass = await (await trRound([{ failing: [] }, { failing: [] }])).run();
+  assert.equal(pass.scorecard.decision, "pass");
+  assert.deepEqual(shortScorecard(pass.scorecard).split, []);
+  const fail = await (await trRound([{ failing: ["T6"] }, { failing: ["T6"] }])).run();
+  assert.equal(fail.scorecard.decision, "fail");
+  assert.deepEqual(fail.scorecard.failed.map((f) => f.id), ["T6"]);
+  assert.deepEqual(shortScorecard(fail.scorecard).split, []);
+});
+
+test("tr-split-summary: one reviewer output for the two-reviewer session is refused and nothing is written", async () => {
+  const { dir, run } = await trRound([{ failing: [] }]);
+  await assert.rejects(run(), (err) => err.name === "ReviewOutputError" && /expected 2 reviewers, got 1/.test(err.message));
+  assert.ok(!existsSync(join(dir, "reviews")), "no reviews folder");
 });

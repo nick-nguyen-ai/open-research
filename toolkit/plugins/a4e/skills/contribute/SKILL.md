@@ -1,6 +1,6 @@
 ---
 name: contribute
-description: Use when someone asks to submit, contribute or publish a finished A4E contribution (in this version, a Note or a Tutorial) from their work folder. Checks everything CI will check, in order (inventory, safety scan, references, script checks, review), reports every problem at once with its fix, and then opens a pull request on the platform repository from the person's clone of it.
+description: Use when someone asks to submit, contribute or publish a finished A4E contribution (in this version, a Note, a Tutorial or a Technical report) from their work folder. Checks everything CI will check, in order (inventory, safety scan, references, script checks, review), reports every problem at once with its fix, and then opens a pull request on the platform repository from the person's clone of it.
 ---
 
 # Contribute

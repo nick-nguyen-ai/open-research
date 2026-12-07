@@ -80,6 +80,7 @@ test("the skill is no longer a stub and keeps the pilot-note pointer", () => {
   const front = parseYaml(/^---\n([\s\S]*?)\n---/.exec(text)[1]);
   assert.equal(front.name, "contribute");
   assert.doesNotMatch(front.description, /not yet available/i);
+  assert.match(front.description, /\(in this version, a Note, a Tutorial or a Technical report\)/, "the types this version submits");
   assert.match(text, /^In the pilot, `docs\/pilot-note\.md` in the platform repository says/m);
 });
 
