@@ -234,9 +234,9 @@ test("with lualatex: real PDFs, metadata from the front matter, hostile input in
     assert.deepEqual(errors.map((e) => [e.slug, e.code]), [["glyph-note", "missing-glyph"]]);
     assert.match(lines.error[0], /glyph-note: no PDF: missing-glyph: note-a4: the fonts have no 漢 \(U\+6F22\)/);
 
-    // The printed text of the busy Note, where the TeX distribution has pdftotext beside lualatex (MiKTeX and
-    // TeX Live both ship it): the quotes as written, every level of the list numbered 1., 2., every address
-    // in a footnote, and the fifth mark on the page a doubled dagger.
+    // The printed text of the busy Note, only where pdftotext sits beside lualatex (MiKTeX ships it there; a
+    // distribution without it skips these checks): the quotes as written, every level of the list numbered 1.,
+    // 2., every address in a footnote, and the fifth mark on the page a doubled dagger.
     const pdftotext = join(dirname(LUALATEX), process.platform === "win32" ? "pdftotext.exe" : "pdftotext");
     if (!existsSync(pdftotext)) return;
     for (const format of ["a4", "phone"]) {
