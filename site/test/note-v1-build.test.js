@@ -6,12 +6,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { fromHtml } from "hast-util-from-html";
 import { checkDist } from "../scripts/check-links.mjs";
+import { findLualatex } from "../scripts/build-pdf.mjs";
 
 const SITE = fileURLToPath(new URL("..", import.meta.url));
 const FIXTURES = join(SITE, "test", "fixtures");
@@ -96,20 +97,42 @@ const buildOne = () => cached("one", () => {
   buildOnce([join(FIXTURES, "note-v1")], join(oneTmp, "content"), join(oneTmp, "data"), oneDist);
   return true;
 });
+// The published Note's build stands in for the PDF step with a manifest and two stub PDFs written by hand, so the
+// page's PDF line and the served files are tested on every machine, with or without TeX (build-pdf.test.js
+// compiles real ones where lualatex is installed).
+const STUB_PDF = "%PDF-1.5 stand-in for the test";
+function stubPdfs(data) {
+  mkdirSync(join(data, "pdf"), { recursive: true });
+  const notes = {};
+  for (const format of ["a4", "phone"]) writeFileSync(join(data, "pdf", `${PUBLISHED_NOTE.slug}-${format}.pdf`), `${STUB_PDF} ${format}`);
+  notes[PUBLISHED_NOTE.slug] = { a4: `/pdf/${PUBLISHED_NOTE.slug}-a4.pdf`, phone: `/pdf/${PUBLISHED_NOTE.slug}-phone.pdf`, source_sha256: "stub" };
+  writeFileSync(join(data, "note-pdfs.json"), JSON.stringify({ dir: join(data, "pdf"), notes }));
+}
 const buildPublished = () => cached("published", () => {
-  buildOnce([PUBLISHED], join(pubTmp, "content"), join(pubTmp, "data"), pubDist);
+  buildOnce([PUBLISHED], join(pubTmp, "content"), join(pubTmp, "data"), pubDist, { pdf: stubPdfs });
   return true;
 });
-// fixtures: content roots, each holding a contributions/ folder.
-function buildOnce(fixtures, root, data, dist) {
+// The PATH of this process without any folder that holds lualatex: the other builds run the real PDF step as a
+// machine without TeX runs it.
+function envWithoutTex(env) {
+  const out = Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== "PATH"));
+  const sep = process.platform === "win32" ? ";" : ":";
+  const path = Object.entries(env).find(([k]) => k.toUpperCase() === "PATH")?.[1] ?? "";
+  out.PATH = path.split(sep).filter((dir) => findLualatex({ PATH: dir }) === null).join(sep);
+  return out;
+}
+// fixtures: content roots, each holding a contributions/ folder. pdf: a stand-in for the PDF step, given the data folder.
+function buildOnce(fixtures, root, data, dist, { pdf = null } = {}) {
   for (const fixture of fixtures) {
     cpSync(join(fixture, "contributions"), join(root, "contributions"), { recursive: true });
   }
   // ASTRO_TELEMETRY_DISABLED: astro build would otherwise send usage telemetry; tests make no network requests.
-  const env = { ...process.env, A4E_CONTENT_ROOT: root, A4E_SITE_DATA: data, ASTRO_TELEMETRY_DISABLED: "1" };
+  const env = envWithoutTex({ ...process.env, A4E_CONTENT_ROOT: root, A4E_SITE_DATA: data, ASTRO_TELEMETRY_DISABLED: "1" });
   const run = (args) => execFileSync(process.execPath, args, { cwd: SITE, env, stdio: "pipe", encoding: "utf8" });
   // The scripts read the content root and the data folder from the environment when given no arguments.
   run([join(SITE, "scripts", "derive.mjs")]);
+  if (pdf) pdf(data);
+  else run([join(SITE, "scripts", "build-pdf.mjs")]);
   run([join(SITE, "scripts", "build-digest.mjs")]);
   run([ASTRO, "build", "--outDir", dist]);
   run([join(SITE, "scripts", "build-index.mjs"), root, dist]);
@@ -294,6 +317,33 @@ test("the site builds with the published Note, check-links passes, and its page 
   for (const sentence of PUBLISHED_NOTE.sentences) assert.ok(body.includes(sentence), `"${sentence}" in the body`);
   for (const heading of ["Summary", "Context", "Evidence", "Limitations", "References"]) {
     assert.ok(els.some((e) => e.tagName === "h2" && textOf(e).trim() === heading), `the ${heading} heading`);
+  }
+});
+
+test("a Note the PDF step listed shows a quiet PDF line under its byline, and the site serves both PDFs", () => {
+  buildPublished();
+  const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug, "index.html"), "utf8")));
+  const [line] = byClass(els, "pdfline");
+  assert.ok(line, "the page has a PDF line");
+  assert.equal(textOf(line).replace(/\s+/g, " ").trim(), "PDF: A4 · phone");
+  assert.ok("dataPagefindIgnore" in line.properties, "search leaves the line out");
+  const links = elements(line).filter((e) => e.tagName === "a").map((a) => a.properties.href);
+  assert.deepEqual(links, [`/pdf/${PUBLISHED_NOTE.slug}-a4.pdf`, `/pdf/${PUBLISHED_NOTE.slug}-phone.pdf`]);
+  // The line follows the byline, near the title.
+  const article = els.find((e) => e.tagName === "article");
+  const blocks = article.children.filter((c) => c.type === "element");
+  assert.equal(blocks[blocks.indexOf(byClass(els, "byline")[0]) + 1], line);
+  for (const format of ["a4", "phone"]) {
+    assert.equal(readFileSync(join(pubDist, "pdf", `${PUBLISHED_NOTE.slug}-${format}.pdf`), "utf8"), `${STUB_PDF} ${format}`);
+  }
+});
+
+test("without TeX the PDF step lists no PDF, and no page shows a PDF line or serves a PDF", () => {
+  build();
+  assert.deepEqual(JSON.parse(readFileSync(join(data, "note-pdfs.json"), "utf8")).notes, {});
+  assert.ok(!existsSync(join(dist, "pdf")), "no /pdf/ folder");
+  for (const file of listFiles(dist).filter((f) => f.endsWith(".html"))) {
+    assert.ok(!readFileSync(file, "utf8").includes("pdfline"), `${file} has no PDF line`);
   }
 });
 

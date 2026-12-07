@@ -5,10 +5,11 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
-    "dev": "node scripts/derive.mjs && node scripts/build-digest.mjs && astro dev",
-    "build": "node scripts/derive.mjs && node scripts/build-index.mjs && node scripts/build-digest.mjs && astro build && pagefind --site dist",
+    "dev": "node scripts/derive.mjs && node scripts/build-pdf.mjs && node scripts/build-digest.mjs && astro dev",
+    "build": "node scripts/derive.mjs && node scripts/build-pdf.mjs && node scripts/build-index.mjs && node scripts/build-digest.mjs && astro build && pagefind --site dist",
     "index": "node scripts/build-index.mjs",
     "digest": "node scripts/build-digest.mjs",
+    "pdf": "node scripts/build-pdf.mjs",
     "test": "node --test"
   },
   "dependencies": {

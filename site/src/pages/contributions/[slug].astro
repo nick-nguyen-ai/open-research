@@ -13,7 +13,9 @@ import PeerReview from "../../components/PeerReview.astro";
 import Changelog from "../../components/Changelog.astro";
 import Discussions from "../../components/Discussions.astro";
 import evidence from "../../data/evidence.json";
+import notePdfs from "../../data/note-pdfs.json";
 import { fmtDate, readTime, typeLabel, slugifyName } from "../../lib/format.mjs";
+import { pdfLinks } from "../../lib/note-pdf.mjs";
 
 export async function getStaticPaths() {
   const entries = await getCollection("contributions", (e) => e.data.lifecycle === "published");
@@ -37,6 +39,8 @@ const reviews = ev.reviews ?? [];
 const reviewWord = reviews.some((r) => r.reviewer.kind === "human")
   ? "Peer-reviewed" : reviews.length > 0 ? "Machine-reviewed" : null;
 const isNote = type === "note";
+// A Note's typeset PDFs, when the build's PDF step produced them (owner decision 38).
+const pdf = pdfLinks(notePdfs, slug, type);
 ---
 <Base title={fm.title} description={fm.title}>
   <main class="max-w-[1080px] mx-auto px-6 pt-8">
@@ -53,6 +57,7 @@ const isNote = type === "note";
           {fm.authors.map((a, i) => <Fragment>{i > 0 && ", "}<a class="pl" href={`/people/${slugifyName(a.name)}`}><b>{a.name}</b></a>{a.handle && <Fragment> <span class="handle">@{a.handle}</span></Fragment>}{a.team && ` (${a.team})`}</Fragment>)}
           {!isNote && ` · ${fmtDate(fm.updated, "long")} · ${readTime(entry.body)}`}
         </p>
+        {pdf && <p class="pdfline" data-pagefind-ignore>PDF: <a href={pdf.a4}>A4</a> · <a href={pdf.phone}>phone</a></p>}
         {!isNote && <ActionRow benchmarks={fm.benchmarks ?? []} />}
         {(type === "technical-report" || type === "paper") && <ContentsList headings={h2s} />}
         <div class="article-body">
@@ -87,4 +92,10 @@ const isNote = type === "note";
   .byline a.pl { color: inherit; text-decoration: none; border-bottom: 1px solid var(--hairline); }
   .byline a.pl:hover { border-color: var(--oxblood); }
   .byline .handle { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+  /* The PDF line sits under the byline in the byline's quiet style; a printed page needs no links to itself. */
+  .byline:has(+ .pdfline) { margin-bottom: 4px; }
+  .pdfline { font-family: system-ui, sans-serif; font-size: 12.5px; color: var(--slate); margin: 0 0 20px; }
+  .pdfline a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--hairline); }
+  .pdfline a:hover { border-color: var(--oxblood); }
+  @media print { .pdfline { display: none; } .byline:has(+ .pdfline) { margin-bottom: 20px; } }
 </style>

@@ -1967,3 +1967,29 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
   - `test/submit.test.js`: a real refused push gives git's reason and is undone;
   - `test/contribute-skill.test.js`: the `network-failure` dry run, in which the scaffold's origin really refuses the push and keeps no new branch.
 - `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff, and so does `build-scaffold.mjs --check` in a fresh clone.
+
+## 2026-12-08 - Notes typeset as PDF with LaTeX
+**What and why:** Owner decision 38: a published Note is also offered as a LaTeX-typeset PDF, in A4 and phone sizes; Tutorials stay web pages. The site build compiles each Note's PDF from its own `index.md`, claims and references, so the PDF and the web page never differ in text. No PDF is committed.
+- **The converter (`site/scripts/note-latex.mjs`):** reads the Markdown tree the site itself renders (Astro's parser with the site's `markdownConfig`: GFM, SmartyPants, HTML shown as text, refused links and images), so the text is the page's text. Claim markers become superscript numbers linked to "Claims and their evidence"; citations become the numbers of their References entries (the author's entries in order, then keys only `references.yaml` lists). A construct the PDF cannot show (a first- or fourth-level heading, a thematic break, a footnote, struck text, a task list item, an image inside text, a remote image, an image that is not PNG or JPEG) fails that Note with a named error, never dropped.
+- **Safety:** every author string is escaped (`\ { } $ & # ^ _ % ~`) and control characters are refused; a code block is written to its own file and read with `\VerbatimInput`; a link is a link only when it is https, with its target percent-encoded outside a fixed set. `lualatex` runs with `-no-shell-escape -interaction=nonstopmode -halt-on-error` in a temporary folder, and only the PDFs are copied out. A character the fonts lack stops the compile (`\tracinglostchars=3`) and is named.
+- **Without TeX:** the PDF step prints one warning and writes an empty manifest, and Note pages show no PDF line. `A4E_REQUIRE_PDF=1` (a release build) makes a missing `lualatex` or a Note without a PDF fail the build.
+- **The page:** a Note listed in the manifest shows "PDF: A4 · phone" under its byline, hidden in print. `/pdf/<slug>-a4.pdf` and `/pdf/<slug>-phone.pdf` are served by `src/pages/pdf/[name].pdf.js` from the manifest only.
+
+**Contracts affected:**
+- the site build: `npm run build -w site` (and `dev`) runs `node scripts/build-pdf.mjs` after `derive.mjs`; new script `npm run pdf -w site`;
+- the environment: `A4E_REQUIRE_PDF=1` is new; the PDF step honours `A4E_CONTENT_ROOT` and `A4E_SITE_DATA`;
+- site data: `<A4E_SITE_DATA>/note-pdfs.json`, `{ dir, notes: { <slug>: { a4, phone, source_sha256 } } }`, where `source_sha256` is the sha256 of the Note's `index.md`, and the PDFs in `<A4E_SITE_DATA>/pdf/` (git-ignored with `site/src/data/`);
+- site routes: `/pdf/<slug>-a4.pdf`, `/pdf/<slug>-phone.pdf`;
+- the design: `site/latex/a4e-note-preamble.tex` (LuaLaTeX, Libertinus Serif with Inconsolata; the fonts and packages of a full TeX Live or MiKTeX). The footer names the platform from `platform.config.json` (decision 36).
+
+**Files:** `site/scripts/{note-latex,build-pdf}.mjs`, `site/latex/a4e-note-preamble.tex`, `site/src/lib/note-pdf.mjs`, `site/src/pages/pdf/[name].pdf.js`, `site/src/pages/contributions/[slug].astro`, `site/package.json`, `site/test/{note-latex,build-pdf,note-v1-build}.test.js`, `docs/pilot-note.md`, `docs/owner-decisions.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy the files above. No npm package is added: the converter has no dependency, and the build step uses the site's own `@astrojs/markdown-remark` and the validator's loader.
+2. If your Notes use a construct the converter refuses, either rewrite those Notes or extend `noteToLatex` and its tests; never let a construct fall through silently.
+3. To publish PDFs, install a TeX distribution with LuaLaTeX and the fonts Libertinus, Inconsolata (`inconsolata` package) and DejaVu Sans Mono on the machine that builds the site, and set `A4E_REQUIRE_PDF=1` there. Without TeX the site builds as before, with no PDF links.
+4. If you renamed the platform, `platform.config.json`'s `name` and `expansion` set the PDF's footer and subject; nothing else changes.
+
+**Check:**
+- `npm test -w site` passes: `note-latex.test.js` (constructs, hostile payloads in every field, text identity against `index.md` and against the rendered page) and `build-pdf.test.js` (manifest, no TeX, `A4E_REQUIRE_PDF=1`; its compile test runs only where `lualatex` is on PATH and is skipped otherwise);
+- `npm run build -w site` passes with `lualatex` on PATH (`site/dist/pdf/` holds two PDFs per published Note) and without it (one warning, no `site/dist/pdf/`); `node site/scripts/check-links.mjs` passes after both.

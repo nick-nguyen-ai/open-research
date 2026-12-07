@@ -4,12 +4,12 @@ A4E is in its pilot. The rules are complete, but some machinery that enforces th
 
 ## What you can publish
 
-Notes, Tutorials and Technical reports are available. A Note makes one claim from your own experience; a Tutorial teaches an existing tool; a Technical report measures a workflow built from existing tools. Each holds its evidence in its folder. The skills refuse Papers.
+Notes, Tutorials and Technical reports are available. A Note makes one claim from your own experience; a Tutorial teaches an existing tool; a Technical report measures a workflow built from existing tools. Each holds its evidence in its folder. The skills refuse Papers. A Note is also published as a typeset PDF.
 
 ## When a check fails
 
-1. Read the comment CI posts on your pull request. It lists each failed check: what is wrong, where, and how to fix it.
-2. Fix it; the Write skill can help. Run the Review skill again: the latest round must be on the current content.
+1. Read the comment CI posts on your pull request. It lists each failed check and how to fix it.
+2. Fix it; the Write skill can help. Run the Review skill again on the current content.
 3. Push the fix. CI runs again and replaces its comment.
 
 When every check passes, CI merges the pull request, or says it waits for an editor or the owner.
