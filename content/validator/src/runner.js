@@ -17,8 +17,9 @@ import * as technicalReportRule from "./rules/typechecks/technical-report.js";
 import * as recordsRule from "./rules/records.js";
 import * as scorecardImmutableRule from "./rules/scorecard-immutable.js";
 import * as scorecardRule from "./rules/scorecard.js";
+import * as updatesRule from "./rules/updates.js";
 
-export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, safetyRule, filesRule, claimsRule, numbersRule, referencesRule, styleRule, noteRule, tutorialRule, technicalReportRule, recordsRule, scorecardImmutableRule, scorecardRule];
+export const RULES = [schemaRule, templateRule, crossrefRule, linksRule, safetyRule, filesRule, claimsRule, numbersRule, referencesRule, styleRule, noteRule, tutorialRule, technicalReportRule, recordsRule, updatesRule, scorecardImmutableRule, scorecardRule];
 
 const KINDS = ["invariant", "publication"];
 

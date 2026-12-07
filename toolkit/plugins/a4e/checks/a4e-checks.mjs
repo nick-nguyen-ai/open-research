@@ -20117,11 +20117,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check17 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check18 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check17, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check18, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -23666,11 +23666,11 @@ function readOne(typeConfig2, applicable, reviewer) {
   const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
   const checks = [];
   const failed = [];
-  for (const check17 of reviewerChecks(applicable)) {
-    const answer = answers.get(check17.id);
+  for (const check18 of reviewerChecks(applicable)) {
+    const answer = answers.get(check18.id);
     const result = answer.pass ? "pass" : "fail";
-    checks.push({ id: check17.id, must_pass: check17.must_pass, result });
-    if (check17.must_pass && result === "fail") failed.push({ id: check17.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
+    checks.push({ id: check18.id, must_pass: check18.must_pass, result });
+    if (check18.must_pass && result === "fail") failed.push({ id: check18.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
   }
   const dimensions = {};
   const minimums = typeConfig2.dimension_minimums ?? {};
@@ -23699,11 +23699,11 @@ function combine(typeConfig2, applicable, reviewers) {
   const failedItem = (reading, id, kind) => reading.failed.find((f) => f.id === id && f.kind === kind);
   const checks = [];
   const failed = [];
-  readings[0].checks.forEach((check17, i) => {
+  readings[0].checks.forEach((check18, i) => {
     const results = readings.map((r) => r.checks[i].result);
     const result = results.every((x) => x === results[0]) ? results[0] : "split";
-    checks.push({ id: check17.id, must_pass: check17.must_pass, result });
-    if (check17.must_pass && result === "fail") failed.push(failedItem(readings.find((r) => failedItem(r, check17.id, "check")), check17.id, "check"));
+    checks.push({ id: check18.id, must_pass: check18.must_pass, result });
+    if (check18.must_pass && result === "fail") failed.push(failedItem(readings.find((r) => failedItem(r, check18.id, "check")), check18.id, "check"));
   });
   const dimensions = {};
   for (const name2 of DIMENSIONS3) {
@@ -23743,11 +23743,11 @@ function effective(original, rulings, { blocksOnDimensions } = {}) {
   const items = [];
   let failed = false;
   let split = false;
-  for (const check17 of original?.combined?.checks ?? []) {
-    const it = item(check17.id, "check", check17.result);
+  for (const check18 of original?.combined?.checks ?? []) {
+    const it = item(check18.id, "check", check18.result);
     items.push(it);
-    if (check17.must_pass && it.effective === "fail") failed = true;
-    if (check17.must_pass && it.effective === "split") split = true;
+    if (check18.must_pass && it.effective === "fail") failed = true;
+    if (check18.must_pass && it.effective === "split") split = true;
   }
   if (blocksOnDimensions) {
     const below = new Set(failedDimensions);
@@ -23801,12 +23801,12 @@ function decisionFinding(file, at, data, result) {
   const failed = result.items.filter((it) => blocking(it) && it.effective === "fail").map((it) => it.id);
   const split = result.items.filter((it) => blocking(it) && it.effective === "split").map((it) => it.id);
   const scorecard = `reviews/${basename5(file)}`;
-  const askEditor = `ask an editor for a ruling on ${plural2(split, "it", "each")}, with trigger: reviewer-split, bound to ${scorecard}`;
+  const askEditor2 = `ask an editor for a ruling on ${plural2(split, "it", "each")}, with trigger: reviewer-split, bound to ${scorecard}`;
   if (result.decision === "needs-editor") {
     return finding2(
       file,
       `${at} has effective decision needs-editor: the reviewers split on the must-pass ${plural2(split, "check", "checks")} ${split.join(", ")} and no editor has ruled on ${plural2(split, "it", "them")}`,
-      `request an editor ruling: ${askEditor}; or revise the contribution and run the Review skill again to add a new round`
+      `request an editor ruling: ${askEditor2}; or revise the contribution and run the Review skill again to add a new round`
     );
   }
   const parts = [];
@@ -23815,7 +23815,7 @@ function decisionFinding(file, at, data, result) {
   return finding2(
     file,
     `${at} has effective decision ${result.decision}${parts.length ? ` (${parts.join("; ")})` : ""}; an earlier pass does not count`,
-    `fix what the scorecard lists, then run the Review skill again to add a new round; if you believe a failed item is wrong, request an appeal: an editor's ruling of pass (trigger: appeal) makes it pass${split.length ? `; for a split check, ${askEditor}` : ""}`
+    `fix what the scorecard lists, then run the Review skill again to add a new round; if you believe a failed item is wrong, request an appeal: an editor's ruling of pass (trigger: appeal) makes it pass${split.length ? `; for a split check, ${askEditor2}` : ""}`
   );
 }
 function manifestDifference(recorded, actual) {
@@ -23994,8 +23994,110 @@ function check16(content, ctx) {
   return findings;
 }
 
+// content/validator/src/rules/updates.js
+var updates_exports = {};
+__export(updates_exports, {
+  CHECKS: () => CHECKS17,
+  KIND: () => KIND17,
+  check: () => check17
+});
+var CHECKS17 = [];
+var KIND17 = "publication";
+var RULE5 = "updates";
+var finding3 = (file, message, fix) => ({ file, rule: RULE5, message, fix });
+var handles2 = (fm) => Array.isArray(fm?.authors) ? fm.authors.map((a) => a?.handle).filter((h) => typeof h === "string").map((h) => h.toLowerCase()) : null;
+function typeChange(was, now) {
+  if (typeof was?.type !== "string" || typeof now?.type !== "string" || was.type === now.type) return null;
+  return `its type changed from ${was.type} on main to ${now.type}`;
+}
+function authorsChange(was, now) {
+  const before2 = handles2(was);
+  const after = handles2(now);
+  if (!before2 || !after) return null;
+  const added = [...new Set(after)].filter((h) => !before2.includes(h));
+  const removed = [...new Set(before2)].filter((h) => !after.includes(h));
+  if (!added.length && !removed.length) return null;
+  const parts = [];
+  if (added.length) parts.push(`adds ${added.join(", ")}`);
+  if (removed.length) parts.push(`removes ${removed.join(", ")}`);
+  return `its author list changed from main: it ${parts.join(" and ")}`;
+}
+function askEditor(c, item, supersedes) {
+  return `ask an editor who is not an author of the contribution for an update ruling: a file content/records/rulings/${c.dirName}--<seq>.yaml with trigger: update, item: ${item}, decision: pass${supersedes ? ` and supersedes: ${supersedes}` : ""}, bound to the new version's latest scorecard (scorecard, fingerprint, role and round copied from it)`;
+}
+function authorise(content, c, item, change, current) {
+  const validate = getValidator("ruling");
+  const all = activeRulings((content.rulings ?? []).filter((r) => validate(r.data))).filter((r) => r.data.contribution === c.dirName && r.data.trigger === "update" && r.data.item === item);
+  const bound = all.filter((r) => r.data.fingerprint === current);
+  const failed = bound.filter((r) => r.data.decision !== "pass");
+  if (bound.length && !failed.length) return null;
+  const at = `the contribution "${c.dirName}" is an update: ${change}`;
+  if (failed.length) {
+    return finding3(
+      c.file,
+      `${at}, and the update ruling ${failed.map(rulingName).join(", ")} on item ${item} has decision fail`,
+      `revert the change: an editor's fail ruling stands until a later ruling names it in supersedes. If there are new grounds, ${askEditor(c, item, rulingName(failed[0]))}`
+    );
+  }
+  const older = all.length ? ` (the update ruling ${all.map(rulingName).join(", ")} is for another version: its fingerprint is not the contribution's current one)` : "";
+  return finding3(c.file, `${at}, and there is no active update ruling on item ${item} for its current content${older}`, `${askEditor(c, item)}; or revert the change`);
+}
+function updates(content, c, was, findings) {
+  const now = c.frontmatter;
+  const changes = [["type", typeChange(was, now)], ["authors", authorsChange(was, now)]].filter(([, change]) => change);
+  if (!changes.length) return;
+  let current;
+  try {
+    current = fingerprint(c.dir);
+  } catch (err) {
+    if (!(err instanceof FingerprintError)) throw err;
+    for (const [item, change] of changes) {
+      findings.push(finding3(c.file, `the contribution "${c.dirName}" is an update (${change}), but its fingerprint, which an update ruling on item ${item} must name, cannot be computed: ${err.message}`, "remove the file the message names, then review again and ask an editor for the update ruling"));
+    }
+    return;
+  }
+  for (const [item, change] of changes) {
+    const f = authorise(content, c, item, change, current);
+    if (f) findings.push(f);
+  }
+}
+function lifecycle(c, was, existing, findings) {
+  const now = c.frontmatter;
+  if (now?.lifecycle === "superseded" && typeof now.superseded_by === "string") {
+    if (now.superseded_by === c.dirName) {
+      findings.push(finding3(c.file, `the contribution "${c.dirName}" is superseded_by itself`, "set superseded_by to the id of the existing contribution that replaces this one, which is another contribution"));
+    } else if (!existing.has(now.superseded_by)) {
+      findings.push(finding3(c.file, `the contribution "${c.dirName}" is superseded_by "${now.superseded_by}", but there is no contribution with that id`, "set superseded_by to the id of an existing contribution, the folder name under content/contributions/ of the contribution that replaces this one"));
+    }
+  }
+  if (was?.lifecycle === "superseded" && now?.lifecycle === "published") {
+    findings.push(finding3(
+      c.file,
+      `the contribution "${c.dirName}" is superseded on main and this pull request sets it back to published`,
+      `this is not allowed: a superseded contribution stays superseded; restore lifecycle: superseded and superseded_by from main${typeof was.superseded_by === "string" ? ` (${was.superseded_by})` : ""}, and put new work in the contribution that replaces it`
+    ));
+  }
+}
+function check17(content, ctx) {
+  const findings = [];
+  const scope = ctx?.scope;
+  if (!scope || ctx.contributionDir || !ctx.baseContent || content.partial) return findings;
+  if (!(scope.changed instanceof Set) || !(scope.records instanceof Set)) {
+    throw new Error("the updates rule needs ctx.scope to be null or { changed: Set, records: Set }");
+  }
+  const existing = new Set((ctx.allContributions ?? content.contributions).map((c) => c.dirName));
+  const base = new Map(ctx.baseContent.contributions.map((c) => [c.dirName, c]));
+  for (const c of content.contributions) {
+    if (!scope.changed.has(c.dirName)) continue;
+    const was = base.get(c.dirName)?.frontmatter;
+    lifecycle(c, was, existing, findings);
+    if (was) updates(content, c, was, findings);
+  }
+  return findings;
+}
+
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, tutorial_exports, technical_report_exports, records_exports, scorecard_immutable_exports, scorecard_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, tutorial_exports, technical_report_exports, records_exports, updates_exports, scorecard_immutable_exports, scorecard_exports];
 var KINDS = ["invariant", "publication"];
 function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today: today2, baseRoot, governanceDir, changedPaths = [], notices = [] } = opts;

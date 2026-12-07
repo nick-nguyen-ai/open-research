@@ -1435,3 +1435,24 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 - "a record-only pull request's notice is shown under Notices in the waiting comment, after the findings" and "a notice the safety scan flags is left out of the comment and counted, never echoed" in `toolkit/plugins/a4e/test/ci-result.test.js`.
 
 `npm run validate` passes, and `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Update rules and lifecycle
+**What and why:** Task 53. CI compares a pull request's frontmatter with main's: a change of type or author list needs an editor's passing `update` ruling, and the lifecycle moves only forward (spec 5.6, 6.6 step 2, 6.8, 9.10; O4, M31, M38, N59).
+- **Rule `updates`** (`src/rules/updates.js`, `CHECKS = []`, `KIND = "publication"`, registered in `RULES` after `records` and before the two scorecard modules). Findings carry `rule: "updates"`, no `check`, and the contribution's `index.md` as `file`. It runs only with a scope, a base (`--base-root`) and a content root: with `scope` null (a push to main, `npm run validate`), a lone contribution folder (`a4e check`, `review prepare`, `submit`) or no base, it reports nothing.
+- For each id in `scope.changed` that is on main:
+  - a changed `type`, or a changed set of author handles (compared without case; order, names and teams do not count), needs an update ruling for that item: one the ruling schema accepts, active after `activeRulings`, naming the contribution, with `trigger: update`, `item: type` or `item: authors`, and a `fingerprint` equal to the contribution's current fingerprint. The change is authorised when there is at least one such ruling and every one has `decision: pass`. Each changed item is its own finding. The fix asks an editor who is not an author for an update ruling in `content/records/rulings/<id>--<seq>.yaml`, bound to the new version's latest scorecard, or to revert the change; after a fail ruling it says to revert, or to ask for a new ruling naming the fail one in `supersedes`. A ruling for an older fingerprint is named in the message as being for another version.
+  - `lifecycle: published` on a contribution that is `superseded` on main is a finding; the fix says this is not allowed.
+- For each id in `scope.changed`, on main or new: `lifecycle: superseded` with a `superseded_by` that names itself or no contribution in the pull request's tree is a finding (a missing `superseded_by` stays the schema rule's finding). The target is looked up in `ctx.allContributions`, so an unchanged contribution counts.
+- The rule does not check again what the invariant `records` rule checks on the same gate: that the ruling's scorecard is in the contribution with the same fingerprint, role and round, and that its editor is listed on its date and is not an author.
+- No standard file changed, so no release.
+
+**Contracts affected:** new rule module `updates` in `RULES`; its findings; `update` rulings now authorise a change of type or author list in CI.
+
+**Files:** `content/validator/src/runner.js`, `content/validator/src/rules/updates.js`, `content/validator/test/rule-updates.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`, `docs/internal-integration.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy `rules/updates.js`, register it in `RULES` and run `npm run bundle:checks`.
+2. Make sure your CI passes main's content as `--base-root` together with `--changed-files`; without both, the rule reports nothing.
+3. Before merging this, give every contribution of yours whose type or author list a pending pull request changes an editor's `update` ruling bound to its new latest scorecard, or the pull request fails.
+
+**Check:** `npm test` passes, including "a type change without an update ruling fails", "through runValidation with a scope, a type change without an update ruling gives one finding with a fix", "a type change with a bound passing update ruling passes", "a type change with a bound fail update ruling fails", "an authorship change without a ruling fails", "adding evidence and a new passing round passes", "superseded_by naming a missing id fails", "a superseded contribution cannot return to published", "a new contribution (absent from base) is not an update" and "with scope null, with --contribution, or without a base, the rule reports nothing" in `content/validator/test/rule-updates.test.js`; `npm run validate` passes; `npm run bundle:checks` leaves no diff.
