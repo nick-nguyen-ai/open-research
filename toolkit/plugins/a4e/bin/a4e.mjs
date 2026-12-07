@@ -175,7 +175,8 @@ usage:
                                   prints one JSON object (status ready, cached, script-findings
                                   or unavailable-type) with the handle used and handle_from, where
                                   it came from; --short cuts a cached scorecard to round,
-                                  decision, failed, combined.dimensions, reviewer_version
+                                  decision, failed, split (each split check with every
+                                  reviewer's answer), combined.dimensions, reviewer_version
                                   .claude_code_version, fingerprint and each reviewer's n,
                                   summary and dimensions
   a4e evaluate prepare <dir> [--handle <login>] [--save <file>]

@@ -240,3 +240,29 @@ test("tr-split-summary: one reviewer output for the two-reviewer session is refu
   await assert.rejects(run(), (err) => err.name === "ReviewOutputError" && /expected 2 reviewers, got 1/.test(err.message));
   assert.ok(!existsSync(join(dir, "reviews")), "no reviews folder");
 });
+
+test("tr-split-summary: a4e review finish with two --output files and --short exits 1 for needs-editor and prints the split", async () => {
+  const { run } = await import("../bin/a4e.mjs");
+  const { work, dir, home } = workspace(TR_CASE, TR_FOLDER);
+  const ready = await prepare({ dir, mode: "review", handle: HANDLE, home, pluginDir: PLUGIN });
+  assert.equal(ready.status, "ready");
+  temps.push(ready.sandboxDir);
+  const session = JSON.parse(readFileSync(join(home, ".a4e", "sessions", `${ready.sessionId}.json`), "utf8"));
+  const outDir = join(work, ".a4e", "review-outputs", ready.sessionId);
+  mkdirSync(outDir, { recursive: true });
+  const files = [{ failing: [] }, { failing: ["T6"] }].map((r, i) => {
+    const file = join(outDir, `reviewer-${i + 1}.json`);
+    writeFileSync(file, JSON.stringify(output(session, r), null, 2));
+    return file;
+  });
+  let out = "";
+  let err = "";
+  const code = await run(["review", "finish", "--session", ready.sessionId, "--output", files[0], "--output", files[1], "--short"], {
+    home, exec: fakeExec, stdout: { write: (s) => { out += s; } }, stderr: { write: (s) => { err += s; } }
+  });
+  assert.equal(code, 1, err);
+  const printed = JSON.parse(out);
+  assert.equal(printed.scorecard.decision, "needs-editor");
+  assert.deepEqual(printed.scorecard.split.map((s) => [s.id, s.answers.map((a) => a.pass)]), [["T6", [true, false]]]);
+  assert.ok(existsSync(join(dir, "reviews", "round-01.json")));
+});
