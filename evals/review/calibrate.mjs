@@ -138,8 +138,9 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 // stream-json --verbose` output: one JSON event a line. `result` is the result event (null when there is none),
 // `observed` what the run reports about itself, and `problems` every reason the run cannot count as the reviewer's.
 //
-// The event shapes are the Agent SDK's (SDKSystemMessage init, SDKAssistantMessage, SDKResultMessage); they are
-// UNCONFIRMED against a real run until the smoke run. So the parser fails closed: a line that is not a JSON object with
+// The event shapes are the Agent SDK's (SDKSystemMessage init, SDKAssistantMessage, SDKResultMessage), checked against
+// the stream of the 2026-12-07 smoke run (Claude Code 2.1.331; a trimmed copy is test/fixtures/smoke-stream.jsonl). A
+// later Claude Code may change them, so the parser fails closed: a line that is not a JSON object with
 // a string `type`, a missing or repeated init or result event, or a field of an unexpected shape is a problem, and a
 // problem makes the run invalid, never valid.
 export function auditStream(stdout, stderr, sandboxDir, tools) {
@@ -149,8 +150,8 @@ export function auditStream(stdout, stderr, sandboxDir, tools) {
   const problems = [];
   const sandbox = resolve(sandboxDir);
   const observed = {
-    claude_code_version: null, agents: null, plugins: null, plugin_errors: null, tools: null, model: null, permission_mode: null,
-    assistant_models: [], usage_models: [], tool_calls: [], events: {}
+    claude_code_version: null, cwd: null, agents: null, plugins: null, builtin_plugins: null, plugin_errors: null, mcp_servers: null,
+    tools: null, model: null, permission_mode: null, assistant_models: [], usage_models: [], tool_calls: [], after_result: [], events: {}
   };
   const events = [];
   const lines = stdout.split(/\r?\n/).filter((l) => l.trim() !== "");
@@ -182,6 +183,8 @@ export function auditStream(stdout, stderr, sandboxDir, tools) {
     observed.model = typeof init.model === "string" ? init.model : null;
     if (Array.isArray(init.agents) && init.agents.every((a) => typeof a === "string")) observed.agents = [...init.agents].sort();
     if (Array.isArray(init.tools) && init.tools.every((t) => typeof t === "string")) observed.tools = [...init.tools];
+    observed.cwd = typeof init.cwd === "string" ? init.cwd : null;
+    if (Array.isArray(init.mcp_servers)) observed.mcp_servers = init.mcp_servers;
     if (Array.isArray(init.plugins)) observed.plugins = init.plugins.map((p) => (isObject(p) && typeof p.name === "string" ? p.name : null));
     if (init.plugin_errors !== undefined) observed.plugin_errors = init.plugin_errors;
     if (observed.agents === null) problems.push("the init event gives no list of agents");
@@ -191,9 +194,27 @@ export function auditStream(stdout, stderr, sandboxDir, tools) {
       problems.push(`the init event lists the tools ${observed.tools.join(", ") || "none"}, not exactly the reviewer's ${tools.join(", ")}`);
     }
     if (observed.model !== MODEL) problems.push(`the init event names the model ${observed.model}, not ${MODEL}`);
-    if (observed.plugins === null) problems.push("the init event gives no list of plugins");
-    else if (JSON.stringify(observed.plugins) !== JSON.stringify(["a4e"])) {
-      problems.push(`the init event lists the plugins ${observed.plugins.join(", ") || "none"}, not only a4e (a user's plugin loaded)`);
+    // Plugins: a4e once, and otherwise only Claude Code's own built-ins (source "<name>@builtin", path "builtin", such as
+    // cc-plugin-agents-md and cc-plugin-telemetry, seen in the 2026-12-07 smoke run). Any other plugin is a user's.
+    if (!Array.isArray(init.plugins)) problems.push("the init event gives no list of plugins");
+    else {
+      const builtin = (p) => isObject(p) && typeof p.name === "string" && p.path === "builtin" && typeof p.source === "string" && p.source.endsWith("@builtin");
+      observed.builtin_plugins = init.plugins.filter(builtin).map((p) => p.name);
+      const a4e = init.plugins.filter((p) => isObject(p) && p.name === "a4e" && !builtin(p));
+      const other = init.plugins.filter((p) => !builtin(p) && !(isObject(p) && p.name === "a4e"));
+      if (a4e.length !== 1) problems.push(`the init event lists the a4e plugin ${a4e.length} times, not once`);
+      if (other.length) {
+        const name = (p) => (isObject(p) ? `${p.name ?? "unnamed"} (${p.source ?? "no source"})` : JSON.stringify(p));
+        problems.push(`the init event lists a plugin that is neither a4e nor a Claude Code built-in: ${other.map(name).join(", ")}`);
+      }
+    }
+    if (observed.mcp_servers === null) problems.push("the init event gives no list of MCP servers");
+    else if (observed.mcp_servers.length > 0) problems.push(`the init event lists MCP servers: ${JSON.stringify(observed.mcp_servers).slice(0, 300)}`);
+    if (observed.permission_mode !== "dontAsk") problems.push(`the init event names the permission mode ${observed.permission_mode}, not dontAsk`);
+    if (observed.cwd === null) problems.push("the init event names no working folder");
+    else {
+      const same = (p) => (IS_WINDOWS ? resolve(p).toLowerCase() : resolve(p));
+      if (same(observed.cwd) !== same(sandbox)) problems.push(`the init event's working folder is ${observed.cwd}, not the sandbox`);
     }
     if (Array.isArray(init.plugin_errors) ? init.plugin_errors.length > 0 : init.plugin_errors !== undefined) {
       problems.push(`the init event reports plugin errors: ${JSON.stringify(init.plugin_errors).slice(0, 300)}`);
@@ -230,7 +251,14 @@ export function auditStream(stdout, stderr, sandboxDir, tools) {
   // The result event: the last event, with the models used.
   const results = events.filter((e) => e.type === "result");
   if (results.length !== 1) problems.push(`the stream holds ${results.length} result events, not 1`);
-  else if (events.at(-1) !== results[0]) problems.push("the result event is not the last event");
+  else {
+    // After the result, Claude Code may still send system events (a task_summary, in the smoke run); their subtypes are
+    // recorded. Any other event after the result is a problem.
+    for (const e of events.slice(events.indexOf(results[0]) + 1)) {
+      if (e.type === "system") observed.after_result.push(typeof e.subtype === "string" ? e.subtype : null);
+      else problems.push(`an event of type ${e.type} comes after the result event`);
+    }
+  }
   const result = results.length === 1 ? results[0] : null;
   if (result) {
     if (!isObject(result.modelUsage)) problems.push("the result event gives no modelUsage");

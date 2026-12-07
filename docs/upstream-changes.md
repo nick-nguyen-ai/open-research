@@ -1593,3 +1593,34 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 - "a run whose init event lists exactly the frontmatter's tools, in any order, is valid";
 - "declaredTools reads the reviewer's tools from its frontmatter, and refuses none or one the audit cannot check";
 - the run test's check that no argument is `--tools` or `--allowedTools`.
+
+## 2026-12-07 - Calibration: the audit matches a real reviewer stream
+**What and why:** Task 58 fix round 3. The first paid smoke run (one Note case, $0.27, logged in `docs/paid-runs.md`) confirmed most of the stream audit:
+- the init tools were exactly Read, Glob and Grep;
+- the model was `claude-opus-5-5` only;
+- `mcp_servers` was empty;
+- every tool path was inside the sandbox;
+- the reviewer JSON was valid.
+
+Two false alarms still marked the run invalid. The init event listed Claude Code's own built-in plugins beside a4e, and a `system` `task_summary` event followed the result event. Both are now allowed, and the field names the parser reads are confirmed against the real stream.
+- **Plugins:** the init event must list `a4e` once. Any other plugin must have a `source` ending in `@builtin` and `path` `builtin`. In 2.1.331 these are `cc-plugin-agents-md`, `cc-plugin-telemetry`, `cc-plugin-privacy` and `cc-plugin-plugin-authoring`. They are recorded as `observed.builtin_plugins`, and any other plugin is invalid.
+- **After the result:** only `system` events may follow the result event, and their subtypes are recorded as `observed.after_result`. Any other event type there is invalid.
+- **New init checks**, on fields confirmed in the real stream:
+  - `cwd` must be the sandbox;
+  - `permissionMode` must be `dontAsk`;
+  - `mcp_servers` must be an empty list.
+
+  All three are recorded.
+- **Fixture:** `evals/review/test/fixtures/smoke-stream.jsonl` is a trimmed copy of the real stream, with paths and session ids made neutral. It passes the audit.
+
+**Contracts affected:** what `auditStream` accepts and records (`builtin_plugins`, `after_result`, `cwd`, `mcp_servers`).
+
+**Files:** `evals/review/calibrate.mjs`, `evals/review/test/calibrate.test.js`, `evals/review/test/fixtures/smoke-stream.jsonl`, `evals/review/README.md`, `docs/paid-runs.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy `calibrate.mjs`, its test and the fixture.
+2. On another Claude Code version, run one case and compare its stream with the fixture before a full calibration.
+
+**Check:** `npm test -w evals/review` passes, including:
+- "the stream of the first real reviewer run passes the audit: Claude Code's built-in plugins and a system event after the result are allowed";
+- "in the real stream, a user's plugin, a fake built-in, an assistant event after the result or a changed init each make the run invalid".

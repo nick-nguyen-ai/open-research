@@ -4,3 +4,4 @@ The owner approved up to $200 in total for paid calibration and skill evaluation
 
 | Date | Run | Commit | Cost (USD) | Running total (USD) |
 |---|---|---|---|---|
+| 2026-12-07 | Task 58 calibration smoke, note-clean-real-1-clean, 1 run (invalid: over-strict audit, fixed in round 3) | 1a72a51 | 0.27 | 0.27 |
