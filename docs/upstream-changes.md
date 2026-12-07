@@ -1545,7 +1545,7 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 
 ## 2026-12-07 - Calibration reviewer isolation, proof of what ran, budget stops and resume
 **What and why:** Task 58 fix round 1, on the entry above. The review found that `--allowedTools Read,Glob,Grep` approved reads anywhere on the disk, so a reviewer could read the case labels one folder up; that the user's settings, hooks, plugins, CLAUDE.md and MCP servers loaded into every reviewer session; that nothing proved which agent and model ran; that a reply cut off by its budget was counted as invalid output; and that a re-run repeated every run. Owner decisions 34 and 35 (controller calls) cover `omitClaudeMd` and the gold changes. No paid call was made.
-- **The reviewer invocation is now** `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p --plugin-dir <plugin> --agent a4e:reviewer --model claude-opus-5-5 --output-format stream-json --verbose --no-session-persistence --permission-mode dontAsk --tools Read,Glob,Grep --setting-sources project,local --strict-mcp-config --settings <json> --max-budget-usd <left>`. The settings set `permissions.blockReadsOutsideWorkingDirectories: true` and `claudeMdExcludes` for every CLAUDE.md and rules file, the user's by its full path (`reviewerSettings(configDir)`). No `--allowedTools`.
+- **The reviewer invocation is now** `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p --plugin-dir <plugin> --agent a4e:reviewer --model claude-opus-5-5 --output-format stream-json --verbose --no-session-persistence --permission-mode dontAsk --tools Read,Glob,Grep --setting-sources project,local --strict-mcp-config --settings <json> --max-budget-usd <left>` (the next entry drops `--tools`). The settings set `permissions.blockReadsOutsideWorkingDirectories: true` and `claudeMdExcludes` for every CLAUDE.md and rules file, the user's by its full path (`reviewerSettings(configDir)`). No `--allowedTools`.
 - **Neutral case folders:** each case is built into `case-<n>`, so no folder a reviewer could list names a case or its defect.
 - **`auditStream(stdout, stderr, sandboxDir)`** reads the stream, stored as `reviewer-<n>.stream.jsonl`. The run is invalid unless the init event offers `a4e:reviewer`, lists exactly Read, Glob and Grep and names `claude-opus-5-5`, every assistant message and the result's `modelUsage` show that model and no other, no stderr line mentions an agent, and every tool path lies inside the sandbox. An unexpected line or shape is a problem (fails closed). The event field names are the Agent SDK's, to be confirmed by the smoke run.
 - **Run record schema `a4e/calibration-run@2`:** `requested_model`, `requested_agent` and `requested_tools` replace `model` and `agent`; each invocation adds `observed` (Claude Code version, agents, plugins, plugin errors, tools, model, permission mode, assistant and usage models, every tool call's paths, event counts), `problems` and `stream`. `loadStored` reads `requested_model`, or `model` from a `@1` record.
@@ -1568,3 +1568,28 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 4. Before the first paid calibration, run one case with a separate `--run-root` and read its `reviewer-1.stream.jsonl` and `run.json`: if a field name in `auditStream` does not match your Claude Code's stream, every run is invalid, and the parser is what to adjust.
 
 **Check:** `npm test -w evals/review` passes, including "a run starts each reviewer with only the read tools, reads blocked outside the sandbox and no user configuration, and records what it observed", the five "a run is invalid when its stream shows ..." tests, "a reply cut off by its budget is stopped, not invalid, and stops the calibration", "a re-run resumes: each case ends with exactly --runs counted runs, and a stopped run stays listed but is made again" and "a gold case runs through calibrate end to end: built at its commit, with its own as_of, reviewed and scored on its one check". `npm run calibrate -- --standard-dir toolkit/plugins/a4e/standard --dry-run --run-root <empty folder>` prints `planned invocations: 144 (34 reviewer cases x 3 runs, 48 reviewers a run; 0 counted runs already stored are not repeated)`.
+
+## 2026-12-07 - Calibration: the reviewer's own tools tell it from the default agent
+**What and why:** Task 58 fix round 2. With `--tools Read,Glob,Grep`, a session that fell back to the default agent would list the same three tools as the reviewer, and the init event's `agents` only shows that `a4e:reviewer` was offered. So `--tools` is dropped: the reviewer agent's own frontmatter `tools:` applies, as for a real reviewer, and a fallback would list the default tool set, which the audit refuses. `blockReadsOutsideWorkingDirectories` and `--permission-mode dontAsk` still keep reads in the sandbox. No paid call was made.
+- **The reviewer invocation:** as in the entry above, without `--tools`.
+- **`declaredTools(pluginDir)`** reads the `tools:` line of `agents/reviewer.md` at run time. It refuses a missing line, and a tool other than Read, Glob and Grep, whose paths the audit cannot check. `run.json` records it as `requested_tools`.
+- **`auditStream(stdout, stderr, sandboxDir, tools)`** now takes those tools. The run is invalid unless the init event lists exactly them, in any order.
+- **More fail-closed checks** from the re-review's minor findings:
+  - the init event must list the `a4e` plugin and no other, which proves that no plugin of the user's loaded;
+  - an assistant content block other than text, thinking or a tool call is a problem;
+  - a result whose subtype is not `success`, or whose `is_error` is not `false`, is invalid.
+- **`claudeMdExcludes`** also names `**/AGENTS.md`.
+
+**Contracts affected:** the reviewer command line; `auditStream`'s fourth argument; `requested_tools` comes from the agent file.
+
+**Files:** `evals/review/calibrate.mjs`, `evals/review/test/calibrate.test.js`, `evals/review/README.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy `calibrate.mjs` and its test.
+2. Give your reviewer agent a `tools:` line naming only tools the audit checks.
+
+**Check:** `npm test -w evals/review` passes, including:
+- "a run is invalid when its stream shows a fallback to the default agent, with the reviewer still offered: the default tool set";
+- "a run whose init event lists exactly the frontmatter's tools, in any order, is valid";
+- "declaredTools reads the reviewer's tools from its frontmatter, and refuses none or one the audit cannot check";
+- the run test's check that no argument is `--tools` or `--allowedTools`.

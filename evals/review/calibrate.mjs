@@ -27,21 +27,25 @@
 // non-interactive session (reviewerArgs):
 //   claude -p --plugin-dir <toolkit/plugins/a4e> --agent a4e:reviewer --model claude-opus-5-5
 //          --output-format stream-json --verbose --no-session-persistence --permission-mode dontAsk
-//          --tools Read,Glob,Grep --setting-sources project,local --strict-mcp-config --settings <json>
-//          --max-budget-usd <left>
+//          --setting-sources project,local --strict-mcp-config --settings <json> --max-budget-usd <left>
 // with the same three-line prompt on standard input and the session's sandbox as the working folder. What reaches it:
-// - Reads. --tools makes Read, Glob and Grep the only tools without approving any path, and --settings sets
-//   permissions.blockReadsOutsideWorkingDirectories, so a read outside the sandbox (the working folder) is refused
-//   whatever path is given. No --allowedTools is passed: a bare Read allow rule would approve reads anywhere.
+// - Tools and reads. No --tools is passed, so the agent's own frontmatter (`tools:` in agents/reviewer.md, read at run
+//   time by declaredTools) sets its tools, as for a real reviewer; a session that fell back to the default agent would
+//   list the default tools instead, and the audit below refuses it. --settings sets
+//   permissions.blockReadsOutsideWorkingDirectories and --permission-mode dontAsk refuses anything that would prompt,
+//   so a read outside the sandbox (the working folder) is refused whatever path is given. No --allowedTools is
+//   passed: a bare Read allow rule would approve reads anywhere.
 // - Configuration. --setting-sources project,local leaves out the user's settings, hooks, plugins, CLAUDE.md and rules;
 //   --strict-mcp-config leaves out every MCP server and connector; CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 leaves out auto
 //   memory; and --settings also gives claudeMdExcludes for every CLAUDE.md and rules file, the user's named
 //   explicitly, as agents/reviewer.md's omitClaudeMd does for a real reviewer (decision 34). Managed settings cannot be
 //   left out.
 // - Proof of what ran. The stream is stored as <run folder>/reviewer-<n>.stream.jsonl and read by auditStream: the run
-//   is invalid unless the init event offers the a4e:reviewer agent, lists exactly the tools Read, Glob and Grep and
-//   names the model claude-opus-5-5; every assistant message is from that model; the result's modelUsage holds that
-//   model and no other; no stderr line mentions an agent; and every path a tool call names lies inside the sandbox.
+//   is invalid unless the init event offers the a4e:reviewer agent, lists exactly the tools agents/reviewer.md
+//   declares (which tells the reviewer from a fallback to the default agent), names the model claude-opus-5-5 and
+//   shows the a4e plugin and no other; every assistant message is from that model and holds only text, thinking and
+//   tool calls; the result is a success whose modelUsage holds that model and no other; no stderr line mentions an
+//   agent; and every path a tool call names lies inside the sandbox.
 //   What was observed is recorded in run.json, beside what was requested. A line or event of a shape the parser does
 //   not expect makes the run invalid, never valid.
 // The result's text is saved unchanged as <run folder>/reviewer-<n>.json and given to finish, which decides whether it
@@ -78,8 +82,10 @@ const { a4eHome } = await import(pathToFileURL(join(PLUGIN, "lib", "config.mjs")
 // The reviewer model (decisions 24 and 28): passed explicitly to claude, and the model agents/reviewer.md pins.
 export const MODEL = "claude-opus-5-5";
 export const REVIEWER_AGENT = "a4e:reviewer";
-// The reviewer's tools (agents/reviewer.md), the only ones the session is given.
-export const REVIEWER_TOOLS = Object.freeze(["Read", "Glob", "Grep"]);
+// The tools whose paths the audit can check. agents/reviewer.md may declare only these; calibrate refuses another.
+export const AUDITED_TOOLS = Object.freeze(["Read", "Glob", "Grep"]);
+// The assistant content blocks a reviewer's reply may hold; any other block type is a problem.
+const BLOCKS = new Set(["text", "thinking", "redacted_thinking", "tool_use"]);
 export const MAX_RUNS = 20;
 // A reviewer that has not replied after this long is a failed invocation.
 const INVOCATION_TIMEOUT_MS = 30 * 60 * 1000;
@@ -93,21 +99,21 @@ const reviewerPrompt = (sandboxDir, promptPath) =>
   `Sandbox: ${sandboxDir}\nInstructions: ${promptPath}\nRead the instructions file first and follow it. Reply with the one JSON object it describes and nothing else.\n`;
 
 // The settings every reviewer session gets on top of its project and local ones: reads outside the working folder (the
-// sandbox) are refused, and no CLAUDE.md or rules file is loaded, the user's named explicitly. `configDir` is the
+// sandbox) are refused, and no CLAUDE.md, AGENTS.md or rules file is loaded, the user's named explicitly. `configDir` is the
 // user's Claude Code folder (CLAUDE_CONFIG_DIR, or ~/.claude).
 export function reviewerSettings(configDir) {
   const user = configDir.split(sep).join("/");
   const native = sep === "/" ? [] : [join(configDir, "CLAUDE.md")];
   return {
     permissions: { blockReadsOutsideWorkingDirectories: true },
-    claudeMdExcludes: [`${user}/CLAUDE.md`, ...native, `${user}/rules/**`, "**/CLAUDE.md", "**/CLAUDE.local.md", "**/.claude/rules/**"]
+    claudeMdExcludes: [`${user}/CLAUDE.md`, ...native, `${user}/rules/**`, "**/CLAUDE.md", "**/CLAUDE.local.md", "**/AGENTS.md", "**/.claude/rules/**"]
   };
 }
 
 // The arguments of one reviewer invocation; the prompt goes on standard input.
 export const reviewerArgs = (pluginDir, budget, settings) => [
   "-p", "--plugin-dir", pluginDir, "--agent", REVIEWER_AGENT, "--model", MODEL, "--output-format", "stream-json", "--verbose",
-  "--no-session-persistence", "--permission-mode", "dontAsk", "--tools", REVIEWER_TOOLS.join(","),
+  "--no-session-persistence", "--permission-mode", "dontAsk",
   "--setting-sources", "project,local", "--strict-mcp-config", "--settings", JSON.stringify(settings), "--max-budget-usd", budget
 ];
 
@@ -127,7 +133,8 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 
 // ---- the stream audit -------------------------------------------------------------------------------------------
 
-// auditStream(stdout, stderr, sandboxDir) -> { result, observed, problems }. Reads `claude -p --output-format
+// auditStream(stdout, stderr, sandboxDir, tools) -> { result, observed, problems }. `tools` is the list
+// agents/reviewer.md declares (declaredTools). Reads `claude -p --output-format
 // stream-json --verbose` output: one JSON event a line. `result` is the result event (null when there is none),
 // `observed` what the run reports about itself, and `problems` every reason the run cannot count as the reviewer's.
 //
@@ -135,7 +142,10 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 // UNCONFIRMED against a real run until the smoke run. So the parser fails closed: a line that is not a JSON object with
 // a string `type`, a missing or repeated init or result event, or a field of an unexpected shape is a problem, and a
 // problem makes the run invalid, never valid.
-export function auditStream(stdout, stderr, sandboxDir) {
+export function auditStream(stdout, stderr, sandboxDir, tools) {
+  if (!Array.isArray(tools) || tools.length === 0 || tools.some((t) => !AUDITED_TOOLS.includes(t))) {
+    throw new Error(`auditStream needs the reviewer's declared tools, each one of ${AUDITED_TOOLS.join(", ")}`);
+  }
   const problems = [];
   const sandbox = resolve(sandboxDir);
   const observed = {
@@ -177,10 +187,14 @@ export function auditStream(stdout, stderr, sandboxDir) {
     if (observed.agents === null) problems.push("the init event gives no list of agents");
     else if (!observed.agents.includes(REVIEWER_AGENT)) problems.push(`the init event does not offer the agent ${REVIEWER_AGENT} (it offers ${observed.agents.join(", ") || "none"})`);
     if (observed.tools === null) problems.push("the init event gives no list of tools");
-    else if (JSON.stringify([...observed.tools].sort()) !== JSON.stringify([...REVIEWER_TOOLS].sort())) {
-      problems.push(`the init event lists the tools ${observed.tools.join(", ") || "none"}, not exactly ${REVIEWER_TOOLS.join(", ")}`);
+    else if (JSON.stringify([...observed.tools].sort()) !== JSON.stringify([...tools].sort())) {
+      problems.push(`the init event lists the tools ${observed.tools.join(", ") || "none"}, not exactly the reviewer's ${tools.join(", ")}`);
     }
     if (observed.model !== MODEL) problems.push(`the init event names the model ${observed.model}, not ${MODEL}`);
+    if (observed.plugins === null) problems.push("the init event gives no list of plugins");
+    else if (JSON.stringify(observed.plugins) !== JSON.stringify(["a4e"])) {
+      problems.push(`the init event lists the plugins ${observed.plugins.join(", ") || "none"}, not only a4e (a user's plugin loaded)`);
+    }
     if (Array.isArray(init.plugin_errors) ? init.plugin_errors.length > 0 : init.plugin_errors !== undefined) {
       problems.push(`the init event reports plugin errors: ${JSON.stringify(init.plugin_errors).slice(0, 300)}`);
     }
@@ -201,8 +215,12 @@ export function auditStream(stdout, stderr, sandboxDir) {
       if (message.model !== MODEL) problems.push(`an assistant message comes from the model ${message.model}, not ${MODEL}`);
     }
     for (const block of message.content) {
-      if (!isObject(block) || block.type !== "tool_use") continue;
-      const call = auditToolCall(block, sandbox);
+      if (!isObject(block) || !BLOCKS.has(block.type)) {
+        problems.push(`an assistant message holds a block of type ${isObject(block) ? JSON.stringify(block.type) : "none"}`);
+        continue;
+      }
+      if (block.type !== "tool_use") continue;
+      const call = auditToolCall(block, sandbox, tools);
       observed.tool_calls.push(call.record);
       problems.push(...call.problems);
     }
@@ -231,12 +249,12 @@ export function auditStream(stdout, stderr, sandboxDir) {
 
 // One tool call: its paths, and why any of them lies outside the sandbox. A relative path is read against the sandbox,
 // the session's working folder; a pattern may not be absolute, start at the home folder or climb with "..".
-function auditToolCall(block, sandbox) {
+function auditToolCall(block, sandbox, tools) {
   const tool = typeof block.name === "string" ? block.name : null;
   const input = isObject(block.input) ? block.input : null;
   const record = { tool, paths: [] };
   const problems = [];
-  if (!REVIEWER_TOOLS.includes(tool)) problems.push(`a tool call uses ${tool ?? "an unnamed tool"}, not one of ${REVIEWER_TOOLS.join(", ")}`);
+  if (!tools.includes(tool)) problems.push(`a tool call uses ${tool ?? "an unnamed tool"}, not one of ${tools.join(", ")}`);
   if (input === null) {
     problems.push(`a ${tool} call has no input`);
     return { record, problems };
@@ -300,6 +318,19 @@ function run(command, args, { cwd, input, env, timeout = INVOCATION_TIMEOUT_MS }
   });
 }
 
+// The tools agents/reviewer.md declares, from its frontmatter `tools:` line, in order. Throws when there is no such line,
+// or when it names a tool whose paths the audit cannot check.
+export function declaredTools(pluginDir) {
+  const text = readFileSync(join(pluginDir, "agents", "reviewer.md"), "utf8");
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?$/m.exec(text)?.[1] ?? "";
+  const line = /^tools:[ \t]*(.*?)[ \t]*$/m.exec(frontmatter)?.[1];
+  const tools = line === undefined ? [] : line.split(",").map((t) => t.trim()).filter(Boolean);
+  if (tools.length === 0) throw new UsageError(`agents/reviewer.md declares no tools; a calibration needs them to tell the reviewer from the default agent`);
+  const unaudited = tools.filter((t) => !AUDITED_TOOLS.includes(t));
+  if (unaudited.length) throw new UsageError(`agents/reviewer.md declares ${unaudited.join(", ")}, whose paths calibrate cannot audit (only ${AUDITED_TOOLS.join(", ")})`);
+  return tools;
+}
+
 // The model agents/reviewer.md pins, from its frontmatter.
 function pinnedModel(pluginDir) {
   const text = readFileSync(join(pluginDir, "agents", "reviewer.md"), "utf8");
@@ -333,6 +364,7 @@ export async function calibrate({
   }
   const pinned = pinnedModel(pluginDir);
   if (pinned !== MODEL) throw new UsageError(`agents/reviewer.md pins the model ${pinned}, not ${MODEL}`);
+  const tools = declaredTools(pluginDir);
 
   // The run root: never inside a standard or a content tree. It may lie outside the repository, and is created when the
   // first record is written.
@@ -394,6 +426,7 @@ export async function calibrate({
       say(`arm: ${arm}`);
       say(`each reviewer: claude ${reviewerArgs(resolve(pluginDir), "<what is left of --max-cost>", settings).join(" ")}`);
       say("  with the Review skill's three-line prompt on standard input, in the run's sandbox folder, and CLAUDE_CODE_DISABLE_AUTO_MEMORY=1");
+      say(`  reviewer tools, from agents/reviewer.md: ${tools.join(", ")} (a run is valid only if its init event lists exactly these)`);
       for (const { c, run: r } of plan) say(`run ${r}: ${c.id} (${c.type}, ${reviewersOf.get(c.id)} reviewer${reviewersOf.get(c.id) === 1 ? "" : "s"})`);
       say(`script cases checked by the validator only: ${scriptOnly.length}`);
       say(`planned invocations: ${planned} (${reviewerCases.length} reviewer cases x ${runs} runs, ${perRun} reviewers a run; ${already} counted runs already stored are not repeated)`);
@@ -469,7 +502,7 @@ export async function calibrate({
       leftover.push(prep.sessionId);
       const record = {
         schema: "a4e/calibration-run@2", standard_sha256: hash, criteria_version: criteria, case: caseRecord(c, fingerprint),
-        requested_model: MODEL, requested_agent: REVIEWER_AGENT, requested_tools: [...REVIEWER_TOOLS],
+        requested_model: MODEL, requested_agent: REVIEWER_AGENT, requested_tools: [...tools],
         session: prep.sessionId, run: r, reviewers: prep.reviewers, status: "running", reason: null, started: now().toISOString(), invocations: []
       };
       const save = () => writeFileSync(join(prep.runDir, "run.json"), `${JSON.stringify(record, null, 2)}\n`);
@@ -489,7 +522,7 @@ export async function calibrate({
         });
         const stream = `reviewer-${n}.stream.jsonl`;
         writeFileSync(join(prep.runDir, stream), res.stdout, { flag: "wx" });
-        const audit = auditStream(res.stdout, res.stderr, prep.sandboxDir);
+        const audit = auditStream(res.stdout, res.stderr, prep.sandboxDir, tools);
         const reply = audit.result;
         const text = reply !== null && typeof reply.result === "string" ? reply.result : null;
         const cost = reply !== null && finiteNumber(reply.total_cost_usd) ? reply.total_cost_usd : null;
@@ -501,7 +534,7 @@ export async function calibrate({
           largest = Math.max(largest, cost);
         }
         const failure = res.timedOut ? "timed out" : res.code !== 0 ? `exited with ${res.code}` : reply === null ? "gave no result event"
-          : reply.is_error === true ? `reported an error (${reply.subtype ?? "no subtype"})` : text === null ? "returned no result" : cost === null ? "reported no cost" : null;
+          : reply.is_error !== false || reply.subtype !== "success" ? `reported an error or no success (${reply.subtype ?? "no subtype"})` : text === null ? "returned no result" : cost === null ? "reported no cost" : null;
         // A reply cut off by its budget, or that failed once the budget ran out, is the cost limit's doing.
         const cut = reply?.subtype === "error_max_budget_usd" || (failure !== null && cost !== null && total >= maxCost);
         record.invocations.push({

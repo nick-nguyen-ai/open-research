@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inject, loadCases } from "../inject.mjs";
-import { auditStream, main, MODEL, REVIEWER_AGENT } from "../calibrate.mjs";
+import { auditStream, declaredTools, main, MODEL, REVIEWER_AGENT } from "../calibrate.mjs";
 import { main as scoreMain } from "../score.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
@@ -67,8 +67,8 @@ const lines = [];
 const emit = (e) => lines.push(JSON.stringify(e));
 if (cfg.garbage) lines.push("not an event");
 emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: "s", model: cfg.initModel ?? model,
-  tools: cfg.tools ?? at("--tools").split(","), agents: cfg.agents ?? ["general-purpose", at("--agent")],
-  plugins: [{ name: "a4e", path: at("--plugin-dir") }], permissionMode: at("--permission-mode"), claude_code_version: "2.1.331" });
+  tools: cfg.tools ?? ["Read", "Glob", "Grep"], agents: cfg.agents ?? ["general-purpose", at("--agent")],
+  plugins: cfg.plugins ?? [{ name: "a4e", path: at("--plugin-dir") }], permissionMode: at("--permission-mode"), claude_code_version: "2.1.331" });
 const reads = [join(sandbox, "reviewer-prompt.md"), ...(cfg.reads ?? [])];
 reads.forEach((file_path, i) => {
   emit({ type: "assistant", parent_tool_use_id: null, message: { model: cfg.assistantModel ?? model, content: [{ type: "tool_use", id: "t" + i, name: "Read", input: { file_path } }] } });
@@ -81,7 +81,7 @@ if (cost > budget + 1e-9) {
 } else {
   const result = cfg.mode === "invalid" ? "This is not JSON." : JSON.stringify(output);
   emit({ type: "assistant", parent_tool_use_id: null, message: { model: cfg.assistantModel ?? model, content: [{ type: "text", text: result }] } });
-  const reply = { type: "result", subtype: "success", is_error: false, duration_ms: 90000, result, modelUsage: usage };
+  const reply = { type: "result", subtype: cfg.subtype ?? "success", is_error: false, duration_ms: 90000, result, modelUsage: usage };
   if (cfg.mode !== "nocost") reply.total_cost_usd = cost;
   emit(reply);
 }
@@ -141,6 +141,8 @@ function runFolders(runRoot, hash) {
 }
 
 const argOf = (call, flag) => call.args[call.args.indexOf(flag) + 1];
+// The default agent's tools, as a fallback session without --tools would list them.
+const DEFAULT_TOOLS = ["Agent", "Bash", "Edit", "Glob", "Grep", "NotebookEdit", "Read", "TodoWrite", "WebFetch", "WebSearch", "Write"];
 const STOPPED_REPORT = /^\d{8}T\d{6}Z-[0-9a-f]{6}-scripts-and-reviewers-stopped\.md$/;
 
 test("--dry-run lists cases x runs x reviewers, needs no --max-cost, and calls and writes nothing", async () => {
@@ -152,8 +154,9 @@ test("--dry-run lists cases x runs x reviewers, needs no --max-cost, and calls a
   assert.match(text, /planned invocations: 12 \(3 reviewer cases x 3 runs, 4 reviewers a run; 0 counted runs already stored are not repeated\)/);
   assert.match(text, /script cases checked by the validator only: 1/);
   assert.match(text, new RegExp(`claude -p --plugin-dir \\S+ --agent ${REVIEWER_AGENT} --model ${MODEL} --output-format stream-json --verbose`));
-  assert.match(text, /--tools Read,Glob,Grep --setting-sources project,local --strict-mcp-config --settings /);
-  assert.doesNotMatch(text, /--allowedTools/);
+  assert.match(text, /--permission-mode dontAsk --setting-sources project,local --strict-mcp-config --settings /);
+  assert.match(text, /reviewer tools, from agents\/reviewer\.md: Read, Glob, Grep/);
+  assert.doesNotMatch(text, /--tools|--allowedTools/);
   assert.equal(w.calls().length, 0);
   assert.ok(!existsSync(w.runRoot), "no run root is created");
   assert.ok(!existsSync(w.deps.reportsDir));
@@ -217,9 +220,10 @@ test("a run starts each reviewer with only the read tools, reads blocked outside
     assert.ok(call.args.includes("--verbose"));
     assert.equal(argOf(call, "--permission-mode"), "dontAsk");
     assert.ok(call.args.includes("--no-session-persistence"));
-    // Reads: the tools exist without any path being approved, and a read outside the working folder is refused.
-    assert.ok(!call.args.includes("--allowedTools"), "no allow rule, which would approve reads anywhere");
-    assert.equal(argOf(call, "--tools"), "Read,Glob,Grep");
+    // Tools: the agent's own frontmatter sets them, so no --tools; no allow rule, which would approve reads anywhere;
+    // and a read outside the working folder is refused.
+    assert.ok(!call.args.includes("--allowedTools"), "no allow rule");
+    assert.ok(!call.args.includes("--tools"), "no --tools, which would give a fallback agent the reviewer's tools");
     const settings = JSON.parse(argOf(call, "--settings"));
     assert.equal(settings.permissions.blockReadsOutsideWorkingDirectories, true);
     // Configuration: no user settings, no MCP server, no auto memory, and no CLAUDE.md, the user's named.
@@ -250,6 +254,7 @@ test("a run starts each reviewer with only the read tools, reads blocked outside
     assert.ok(existsSync(join(dir, "scorecard.json")));
     assert.equal(record.requested_model, "claude-opus-5-5");
     assert.equal(record.requested_agent, "a4e:reviewer");
+    assert.deepEqual(record.requested_tools, declaredTools(PLUGIN), "read from agents/reviewer.md at run time");
     for (const inv of record.invocations) {
       assert.equal(inv.cost_usd, 0.25);
       assert.ok(existsSync(join(dir, inv.output)), "the reviewer's reply is kept in the run folder");
@@ -284,9 +289,12 @@ test("a run starts each reviewer with only the read tools, reads blocked outside
 // A reviewer session that is not the reviewer's is invalid, whatever it replies: each of these streams carries a valid
 // reply, and each run is kept, with what was observed, and counted only in the invalid-output rate.
 for (const [what, cfg, reason] of [
-  ["the default agent (the plugin's agent not offered, more tools, and a warning on stderr)",
-    { agents: ["general-purpose"], tools: ["Bash", "Edit", "Glob", "Grep", "Read", "Write"], stderr: "Agent 'a4e:reviewer' not found; continuing with the default agent" },
-    /does not offer the agent a4e:reviewer.*not exactly Read, Glob, Grep.*stderr mentions an agent/],
+  ["a fallback to the default agent, with the reviewer still offered: the default tool set",
+    { tools: DEFAULT_TOOLS }, /the init event lists the tools Agent, Bash, .+, not exactly the reviewer's Read, Glob, Grep/],
+  ["the plugin's agent missing, the default tools and a warning on stderr",
+    { agents: ["general-purpose"], tools: DEFAULT_TOOLS, stderr: "Agent 'a4e:reviewer' not found; continuing with the default agent" },
+    /does not offer the agent a4e:reviewer.*not exactly the reviewer's Read, Glob, Grep.*stderr mentions an agent/],
+  ["a plugin of the user's beside a4e", { plugins: [{ name: "a4e" }, { name: "superpowers" }] }, /lists the plugins a4e, superpowers, not only a4e/],
   ["a foreign model in the result's usage", { extraModels: { "claude-haiku-4-5": { costUSD: 0.01 } } }, /modelUsage holds another model: claude-haiku-4-5/],
   ["a foreign model in the init event and the replies", { initModel: "claude-sonnet-5", assistantModel: "claude-sonnet-5" }, /init event names the model claude-sonnet-5.*assistant message comes from the model claude-sonnet-5/],
   ["a read outside the sandbox", { reads: [join(tmpdir(), "a4e-calibrate-cases-x", "case-1", "SOURCE.md")] }, /a Read call reads .+SOURCE\.md, outside the sandbox/],
@@ -305,12 +313,42 @@ for (const [what, cfg, reason] of [
   });
 }
 
+test("a result that is not a success is invalid, even when it carries a reply and no error flag", async () => {
+  const w = world([NOTE_CLEAN], { cost: 0.1, subtype: "error_during_execution" });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.status, "invalid");
+  assert.match(record.reason, /reported an error or no success \(error_during_execution\)/);
+  assert.ok(!existsSync(join(dir, "scorecard.json")));
+});
+
+test("a run whose init event lists exactly the frontmatter's tools, in any order, is valid", async () => {
+  const w = world([NOTE_CLEAN], { cost: 0.1, tools: ["Grep", "Read", "Glob"] });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  const [{ record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.status, "scored", record.reason);
+  assert.deepEqual(record.invocations[0].observed.tools, ["Grep", "Read", "Glob"]);
+});
+
+test("declaredTools reads the reviewer's tools from its frontmatter, and refuses none or one the audit cannot check", () => {
+  const plugin = (frontmatter) => {
+    const dir = temp("a4e-calibrate-agent-");
+    mkdirSync(join(dir, "agents"));
+    writeFileSync(join(dir, "agents", "reviewer.md"), `---\r\n${frontmatter.join("\r\n")}\r\n---\r\n\r\nThe body. tools: Bash\r\n`);
+    return dir;
+  };
+  assert.deepEqual(declaredTools(PLUGIN), ["Read", "Glob", "Grep"]);
+  assert.deepEqual(declaredTools(plugin(["name: reviewer", "tools: Grep, Read", "model: claude-opus-5-5"])), ["Grep", "Read"], "CRLF, and the body is not read");
+  assert.throws(() => declaredTools(plugin(["name: reviewer"])), /declares no tools/);
+  assert.throws(() => declaredTools(plugin(["tools: Read, Bash"])), /declares Bash, whose paths calibrate cannot audit/);
+});
+
 test("the stream audit fails closed on a shape it does not expect, and checks every path a tool names", () => {
   const sandbox = join(tmpdir(), "a4e-sandbox-20261207T100000Z-abcdef");
-  const init = { type: "system", subtype: "init", model: MODEL, tools: ["Read", "Glob", "Grep"], agents: [REVIEWER_AGENT] };
+  const init = { type: "system", subtype: "init", model: MODEL, tools: ["Read", "Glob", "Grep"], agents: [REVIEWER_AGENT], plugins: [{ name: "a4e" }] };
   const result = { type: "result", subtype: "success", is_error: false, result: "{}", total_cost_usd: 0.1, modelUsage: { [MODEL]: {} } };
   const call = (name, input) => ({ type: "assistant", parent_tool_use_id: null, message: { model: MODEL, content: [{ type: "tool_use", id: "x", name, input }] } });
-  const audit = (events, stderr = "") => auditStream(events.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("\n"), stderr, sandbox);
+  const audit = (events, stderr = "") => auditStream(events.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("\n"), stderr, sandbox, ["Read", "Glob", "Grep"]);
   assert.deepEqual(audit([init, call("Read", { file_path: join(sandbox, "contribution", "index.md") }), call("Glob", { pattern: "**/*.md" }), call("Grep", { pattern: "x", path: "contribution", glob: "*.md" }), result]).problems, []);
   const problems = (events, stderr) => audit(events, stderr).problems.join("; ");
   assert.match(problems([init, result].slice(1)), /0 init events, not 1/);
@@ -332,6 +370,10 @@ test("the stream audit fails closed on a shape it does not expect, and checks ev
   assert.match(problems([init, call("Grep", { pattern: "x", glob: "/etc/*" }), result]), /reaches outside the sandbox/);
   assert.match(problems([init, result], "warning: agent a4e:reviewer not found"), /stderr mentions an agent/);
   assert.match(problems([]), /the stream is empty/);
+  assert.match(problems([{ ...init, tools: DEFAULT_TOOLS }, result]), /not exactly the reviewer's Read, Glob, Grep/);
+  assert.match(problems([{ ...init, plugins: undefined }, result]), /gives no list of plugins/);
+  assert.match(problems([init, { type: "assistant", parent_tool_use_id: null, message: { model: MODEL, content: [{ type: "server_tool_use", name: "web_fetch", input: {} }] } }, result]), /a block of type "server_tool_use"/);
+  assert.throws(() => auditStream("", "", sandbox, ["Read", "Bash"]), /needs the reviewer's declared tools/);
 });
 
 test("before each run nothing starts when what is left of --max-cost is below the largest invocation so far times the run's reviewers", async () => {
