@@ -22,7 +22,7 @@
       "sha256": "9fbe2b25d11b4817fdde15a35b9b4e495416b2c833e20ca976a7ed6f9fe3789a"
     }
   ],
-  "standard_sha256": "3712ddbc7ff7505b3e6752d1f191511b6bec63de48d5bb1d565b073f4c1d99c3",
+  "standard_sha256": "287c630477b97ff91a70c90cde2b2b977100cc2d0e27fdf95d94dc45b404661b",
   "criteria_version": "2026.12.18",
   "reviewer_version": {
     "requested_model_id": "claude-opus-5-5",
@@ -33,9 +33,9 @@
     "handle": "ada-example",
     "role": "author"
   },
-  "session": "20261207T001606Z-a8487a",
+  "session": "20261207T004456Z-ec06cd",
   "isolation": "read-only reviewer subagent (Read, Glob, Grep) given only a temporary sandbox copy of the contribution",
-  "created": "2026-12-07T00:16:07.024Z",
+  "created": "2026-12-07T00:44:56.922Z",
   "calibration": false,
   "reviewers": [
     {

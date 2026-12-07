@@ -1,6 +1,5 @@
-import { sectionOf } from "../../prose.js";
 import { lineOffset } from "../claims.js";
-import { baselineAndTreatment, namedCodeFiles, withheldOrCode } from "./shared.js";
+import { baselineAndTreatment, namedCodeFiles, sectionText, withheldSentence } from "./shared.js";
 
 // The script checks that belong to the Technical report type only (spec 8.4; technical-report.yaml): T4.s a baseline
 // and a treatment run, each with exit code 0 and each named by a registered result (a value or a table, spec 5.3
@@ -10,21 +9,41 @@ export const CHECKS = ["T4.s", "T13.s"];
 
 const RULE = "typechecks-technical-report";
 const APPENDIX = "Appendix";
+const WHAT = {
+  baseline: "the old workflow (or a simple baseline)",
+  treatment: "the new workflow"
+};
+const list = (ids) => ids.map((id) => `"${id}"`).join(", ");
 
-const T4_FIX = "record the old workflow (or a simple baseline) with role: baseline and the new workflow with role: treatment, " +
-  "each through the run wrapper so it exits with code 0, then register a result value or result table from each run's output in evidence/claims.yaml";
+// The fix for one T4.s problem, from what is wrong with that role's runs: no run with the role; runs whose exit code is
+// not 0; or runs that exited 0 but that no registered result names.
+function runFix(detail) {
+  const { role } = detail;
+  const record = `record it with role: ${role} through the run wrapper (a4e run), or after the fact with a4e record, where a supplied exit_code: 0 is accepted`;
+  const register = (what) => `register a result value (its run) or a result table (its table.run) in evidence/claims.yaml from the output of ${what}`;
+  if (detail.missing) return `run ${WHAT[role]} on the same data, ${record}, and ${register("that run")}`;
+  const fixes = [];
+  if (detail.exit.length > 0) {
+    fixes.push(`fix what made run ${list(detail.exit)} fail and run ${WHAT[role]} again, ${record}, and ${register("the new run")}; ` +
+      "an exit code that is not 0 or is unknown is never edited to 0");
+  }
+  const unnamed = detail.unnamed.filter((id) => !detail.exit.includes(id));
+  if (unnamed.length > 0) fixes.push(register(`run ${list(unnamed)}`));
+  return fixes.join("; or ");
+}
 
 function checkRuns(c, findings) {
-  for (const problem of baselineAndTreatment(c).problems) {
-    findings.push({ file: c.file, rule: RULE, check: "T4.s", message: problem, fix: T4_FIX });
-  }
+  const { problems, details } = baselineAndTreatment(c, "a Technical report");
+  problems.forEach((message, i) => {
+    findings.push({ file: c.file, rule: RULE, check: "T4.s", message, fix: runFix(details[i]) });
+  });
 }
 
 function checkAppendix(c, findings) {
-  const section = sectionOf(c.body ?? "", APPENDIX);
+  const section = sectionText(c, APPENDIX);
   if (!section) return; // C-S2 reports a missing Appendix
-  if (withheldOrCode(c, APPENDIX)) return;
   const named = namedCodeFiles(c, APPENDIX);
+  if (named.some((f) => f.problem === null) || withheldSentence(c, APPENDIX)) return;
   const detail = named.length === 0
     ? "the Appendix names no file under evidence/code/"
     : `the Appendix names ${named.map((f) => `${f.path}, which ${f.problem}`).join("; ")}`;

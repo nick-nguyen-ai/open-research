@@ -41,51 +41,74 @@ const ROLE_WANTED = {
 
 // At least one run with `role: baseline` and one with `role: treatment`, each with exit code 0 and each named by a
 // registered result value or result table. One problem per role that has no such run; the problem names every run of
-// that role and why it does not count.
-export function baselineAndTreatment(contribution) {
+// that role and why it does not count. `typeName` is how the problem names the type that needs the runs ("a Technical
+// report", "a Paper"). `details` says, per problem, what is wrong, so a caller can give a fix for exactly that:
+// `{ role, missing: true }` when no run has the role, else `{ role, missing: false, exit: [ids], unnamed: [ids] }`, the
+// runs of that role whose exit code is not 0 and those that no registered result names.
+export function baselineAndTreatment(contribution, typeName = "the contribution") {
   const records = (contribution.evidence?.runs ?? []).map((r) => r.data).filter(isObject);
   const named = resultRuns(contribution);
   const problems = [];
+  const details = [];
   for (const role of ["baseline", "treatment"]) {
     const candidates = records.filter((r) => r.role === role);
     if (candidates.length === 0) {
-      problems.push(`no run record has role: ${role}; a Technical report needs ${ROLE_WANTED[role]} with exit code 0 that a registered result names`);
+      problems.push(`no run record has role: ${role}; ${typeName} needs ${ROLE_WANTED[role]} with exit code 0 that a registered result names`);
+      details.push({ role, missing: true });
       continue;
     }
+    const detail = { role, missing: false, exit: [], unnamed: [] };
     const reasons = candidates.map((r) => {
       const id = nonBlank(r.id) ? r.id : "?";
       const why = [];
       const exit = exitProblem(r);
-      if (exit) why.push(`run "${id}" ${exit}`);
-      if (!named.has(r.id)) why.push(`no result value or result table in evidence/claims.yaml names run "${id}"`);
+      if (exit) {
+        why.push(`run "${id}" ${exit}`);
+        detail.exit.push(id);
+      }
+      if (!named.has(r.id)) {
+        why.push(`no result value or result table in evidence/claims.yaml names run "${id}"`);
+        detail.unnamed.push(id);
+      }
       return why;
     });
     if (reasons.some((why) => why.length === 0)) continue;
     problems.push(`no ${role} run both exits with code 0 and backs a registered result: ${reasons.map((why) => why.join(", and ")).join("; ")}`);
+    details.push(detail);
   }
-  return { ok: problems.length === 0, problems };
+  return { ok: problems.length === 0, problems, details };
 }
 
 // ---- named code, or a stated reason for withholding it (T13.s, P11) ----------------------------------------
 
 const CODE_DIR = "evidence/code/";
-// A path under evidence/code/ written in the section: plain, in inline code, or as a link target.
-const CODE_PATH_RE = /(?:^|[\s`'"(\[=<])(?:\.\/)?(evidence\/code\/[^\s`'"()<>[\]]+)/g;
+// A path under evidence/code/ written in the section: plain, in inline code, as a link target, in bold or italics, in a
+// table cell, or after a label (`Code:evidence/code/x.py`). Any character that cannot be part of a path may come
+// before it; a path stops at white space, a quotation mark, a bracket, a pipe or an asterisk.
+const CODE_PATH_RE = /(?:^|[^A-Za-z0-9./-])(?:\.\/)?(evidence\/code\/[^\s`'"()<>[\]|*]+)/g;
+// Sentence punctuation, Markdown emphasis and a table's pipe after a path are not part of it.
+const PATH_TRAILER_RE = /[.,;:!?*_~|]+$/;
 const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g;
 const WITHHELD = "withheld";
 const MIN_WORDS = 10;
+
+// The section, found once by sectionOf (the first `## <name>` outside code), so both halves of the check read the same
+// text: { text, startLine } or null.
+export function sectionText(contribution, sectionName) {
+  return sectionOf(contribution.body ?? "", sectionName);
+}
 
 // Every path under evidence/code/ that the section names, each with why it is not a usable file (null when it is).
 // A path inside an HTML comment is not named: a reader never sees it. The section is read as written, with code
 // spans kept, because a path is usually written as inline code.
 export function namedCodeFiles(contribution, sectionName) {
-  const section = sectionOf(contribution.body ?? "", sectionName);
+  const section = sectionText(contribution, sectionName);
   if (!section) return [];
   const text = section.text.replace(COMMENT_RE, " ");
   const seen = new Map();
   for (const m of text.matchAll(CODE_PATH_RE)) {
-    const path = posix.normalize(m[1].replace(/[.,;:!?]+$/, ""));
-    if (!path.startsWith(CODE_DIR) || seen.has(path)) continue;
+    const path = posix.normalize(m[1].replace(PATH_TRAILER_RE, ""));
+    if (!path.startsWith(CODE_DIR) || path === CODE_DIR || seen.has(path)) continue;
     seen.set(path, codeFileProblem(contribution.dir, path));
   }
   return [...seen].map(([path, problem]) => ({ path, problem }));
@@ -103,26 +126,29 @@ function codeFileProblem(dir, path) {
   }
 }
 
+// The sentences of a prose unit, each split by the shared tokeniser: a paragraph's sentence, each sentence of a list
+// item, and each sentence of a block quote.
+function sentencesOf(unit) {
+  if (unit.kind === "sentence") return [unit.text];
+  if (unit.kind === "list-item") return (unit.sentences ?? [unit]).map((s) => s.text);
+  if (unit.kind === "quote") return proseUnits(unit.text).filter((u) => u.kind === "sentence").map((u) => u.text);
+  return [];
+}
+
 // True when the section has a `### Withheld` subsection holding a sentence of 10 or more words. Headings inside code
 // or comments are not read (the shared tokeniser blanks them); claim markers and citations are not words.
 export function withheldSentence(contribution, sectionName) {
-  const want = String(sectionName).toLowerCase();
+  const section = sectionText(contribution, sectionName);
+  if (!section) return false;
   let inside = false;
-  for (const unit of proseUnits(contribution.body ?? "")) {
-    if (String(unit.section ?? "").toLowerCase() !== want) {
-      inside = false;
-      continue;
-    }
+  for (const unit of proseUnits(section.text)) {
     if (unit.kind === "heading") {
       if (unit.level === 3) inside = unit.text.toLowerCase() === WITHHELD;
       else if (unit.level < 3) inside = false;
       continue;
     }
     if (!inside) continue;
-    const sentences = unit.kind === "sentence" ? [unit.text]
-      : unit.kind === "list-item" ? (unit.sentences ?? [unit]).map((s) => s.text)
-        : unit.kind === "quote" ? [unit.text] : [];
-    if (sentences.some((s) => wordCount(s.replace(/\[claim:[^\]]*\]|\[@[^\]]*\]/g, " ")) >= MIN_WORDS)) return true;
+    if (sentencesOf(unit).some((s) => wordCount(s.replace(/\[claim:[^\]]*\]|\[@[^\]]*\]/g, " ")) >= MIN_WORDS)) return true;
   }
   return false;
 }

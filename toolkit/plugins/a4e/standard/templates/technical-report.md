@@ -83,7 +83,7 @@ Table 1: <what the table shows> [claim:main-result]
 
 ## Appendix
 
-*Everything another team needs to repeat the work: the prompts, the configurations and the versions. Name each file under `evidence/code/` by its path, for example `evidence/code/config.yaml`.*
+*Everything another team needs to repeat the work: the prompts, the configurations and the versions. Keep each file under `evidence/code/` and name it here by its full path from the contribution folder, which starts with that folder.*
 
 - Prompts: <path under evidence/code/>
 - Configuration: <path under evidence/code/>

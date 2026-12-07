@@ -69,6 +69,10 @@ test("the skill's frontmatter names it and says when to use it", () => {
   assert.match(front.description, /^Use when /);
   assert.match(front.description, /A4E/);
   assert.doesNotMatch(front.description, /Not yet available/);
+  // The types it names are the standard's types (Task 47 made the Technical report available).
+  const types = readdirSync(plugin("standard/types")).map((f) => f.replace(/\.yaml$/, "")).sort();
+  assert.deepEqual(types, ["note", "technical-report", "tutorial"], "update the description when a type is added");
+  assert.ok(front.description.includes("(in this version, a Note, a Tutorial or a Technical report)"));
   for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md", "references/tutorial.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
 });
 
@@ -409,6 +413,9 @@ test("type-advice.md gives the four boundaries as questions, the agree and disag
     "**Observation Note to comparison Note:** add a method and a table",
     "I agree:", "I would not call this a Paper yet", "You decide.", "The person decides"
   ]) assert.ok(flatText.includes(phrase), `type-advice.md: ${phrase}`);
+  // The fallback offered when a type is not available is one this version offers: a Paper falls back to a Technical report.
+  assert.ok(flatText.includes("already supports a Technical report, which this version offers"));
+  assert.ok(!flatText.includes("also supports a Note on its main finding"), "the old example presumed the Technical report unavailable");
 });
 
 // The research note's 15 platform writing rules, by the key words of each rule's name.

@@ -168,12 +168,36 @@ test("T4.s gives one finding per missing role, and a run with role other counts 
 });
 
 test("baselineAndTreatment gives ok and no problems for a complete report, and the problems otherwise", () => {
-  contributionOf({}, (c) => assert.deepEqual(baselineAndTreatment(c), { ok: true, problems: [] }));
+  contributionOf({}, (c) => assert.deepEqual(baselineAndTreatment(c), { ok: true, problems: [], details: [] }));
   contributionOf({ runs: {}, claims: null }, (c) => {
     const r = baselineAndTreatment(c);
     assert.equal(r.ok, false);
     assert.equal(r.problems.length, 2);
+    assert.deepEqual(r.details, [{ role: "baseline", missing: true }, { role: "treatment", missing: true }]);
   });
+});
+
+test("baselineAndTreatment names the type it is given, so the Paper's P6 can reuse it", () => {
+  contributionOf({ runs: {}, claims: null }, (c) => {
+    assert.match(baselineAndTreatment(c, "a Paper").problems[0], /; a Paper needs a baseline run/);
+    assert.doesNotMatch(baselineAndTreatment(c).problems[0], /Technical report/);
+  });
+});
+
+test("each kind of T4.s problem gets its own fix", () => {
+  // No baseline run at all: make one, record it, register its result.
+  let [found] = only(run({ runs: { "treat-01": DEFAULT_RUNS["treat-01"] }, claims: [{ ...GAIN, values: [GAIN.values[1]] }] }), "T4.s");
+  assert.match(found.fix, /^run the old workflow \(or a simple baseline\) on the same data, record it with role: baseline/);
+  assert.match(found.fix, /a supplied exit_code: 0 is accepted/);
+  assert.doesNotMatch(found.fix, /wrapper so it exits/);
+  // A baseline that failed: run it again; the exit code is never edited.
+  const failed = { ...DEFAULT_RUNS, "base-01": afterTheFact("base-01", "baseline", { [BASE_OUT]: BASE_SCORES }, { exit: 1 }) };
+  [found] = only(run({ runs: failed }), "T4.s");
+  assert.match(found.fix, /^fix what made run "base-01" fail and run the old workflow \(or a simple baseline\) again/);
+  assert.match(found.fix, /never edited to 0/);
+  // A good baseline that no result names: only register a result from it.
+  [found] = only(run({ claims: [{ ...GAIN, text: "Accuracy reached 78.9%", values: [GAIN.values[1]] }] }), "T4.s");
+  assert.equal(found.fix, 'register a result value (its run) or a result table (its table.run) in evidence/claims.yaml from the output of run "base-01"');
 });
 
 // ---- T13.s -----------------------------------------------------------------------------------------
@@ -226,6 +250,47 @@ test("T13.s reads only the Appendix: a path or a Withheld heading elsewhere, in 
     body({ appendix: `No code.\n\n## Withheld\n\n${ten}` })
   ];
   for (const text of cases) assert.equal(only(run({ text }), "T13.s").length, 1, text);
+});
+
+test("T13.s accepts a path in bold, in italics, in an unpadded table cell or after a label", () => {
+  const forms = [
+    "The script is **evidence/code/eval.py**.",
+    "The script is _evidence/code/eval.py_.",
+    "The script is *evidence/code/eval.py*.",
+    "| File | Role |\n|---|---|\n|evidence/code/eval.py|scorer|",
+    "Code:evidence/code/eval.py",
+    "The script is ./evidence/code/eval.py, run once."
+  ];
+  for (const appendix of forms) assert.deepEqual(only(run({ text: body({ appendix }) }), "T13.s"), [], appendix);
+});
+
+test("T13.s resolves a path followed by emphasis or a pipe to the real file", () => {
+  // The file is empty, so the finding names the path T13.s resolved: the real file, not "eval.py**".
+  for (const appendix of ["The script is **evidence/code/eval.py**.", "|evidence/code/eval.py|", "The script is _evidence/code/eval.py_."]) {
+    const found = only(run({ text: body({ appendix }), files: { ...DEFAULT_FILES, "evidence/code/eval.py": "" } }), "T13.s");
+    assert.equal(found.length, 1, appendix);
+    assert.match(found[0].message, /^the Appendix names evidence\/code\/eval\.py, which is empty,/, appendix);
+  }
+});
+
+test("T13.s splits a block quote into sentences: two 5-word sentences fail, one 10-word sentence passes", () => {
+  const two = "### Withheld\n\n> The prompts quote customer tickets. We cannot share them here.";
+  assert.equal(only(run({ text: body({ appendix: two }) }), "T13.s").length, 1);
+  const one = "### Withheld\n\n> The prompts are withheld because they quote internal customer tickets.";
+  assert.deepEqual(only(run({ text: body({ appendix: one }) }), "T13.s"), []);
+});
+
+test("T13.s reads one Appendix: the first, for both the named code and the Withheld subsection", () => {
+  const ten = "The prompts are withheld because they quote internal customer tickets.";
+  const text = `${body({ appendix: "No code." })}\n\n## Appendix\n\n### Withheld\n\n${ten}`;
+  assert.equal(only(run({ text }), "T13.s").length, 1);
+});
+
+test("the untouched template, loaded as a Technical report, gives exactly one T13.s finding", () => {
+  const template = readFileSync(join(STANDARD_DIR, "templates", "technical-report.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+  const found = only(run({ text: template, files: {} }), "T13.s");
+  assert.equal(found.length, 1);
+  assert.match(found[0].message, /^the Appendix names no file under evidence\/code\//);
 });
 
 test("T13.s leaves a missing Appendix to C-S2", () => {

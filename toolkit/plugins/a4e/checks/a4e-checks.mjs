@@ -9847,15 +9847,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list, type) {
-      for (let i = 0; i < list.length; ++i)
-        if (list[i].type === type)
+    function includesToken(list2, type) {
+      for (let i = 0; i < list2.length; ++i)
+        if (list2[i].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list) {
-      for (let i = 0; i < list.length; ++i) {
-        switch (list[i].type) {
+    function findNonEmptyIndex(list2) {
+      for (let i = 0; i < list2.length; ++i) {
+        switch (list2[i].type) {
           case "space":
           case "comment":
           case "newline":
@@ -17693,8 +17693,8 @@ var require_dist2 = __commonJS({
         return ajv2;
       }
       const [formats, exportName] = opts.mode === "fast" ? [formats_1.fastFormats, fastName] : [formats_1.fullFormats, fullName];
-      const list = opts.formats || formats_1.formatNames;
-      addFormats2(ajv2, list, formats, exportName);
+      const list2 = opts.formats || formats_1.formatNames;
+      addFormats2(ajv2, list2, formats, exportName);
       if (opts.keywords)
         (0, limit_1.default)(ajv2);
       return ajv2;
@@ -17706,11 +17706,11 @@ var require_dist2 = __commonJS({
         throw new Error(`Unknown format "${name2}"`);
       return f;
     };
-    function addFormats2(ajv2, list, fs, exportName) {
+    function addFormats2(ajv2, list2, fs, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv2.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
-      for (const f of list)
+      for (const f of list2)
         ajv2.addFormat(f, fs[f]);
     }
     module2.exports = exports2 = formatsPlugin;
@@ -19764,9 +19764,9 @@ function readNumbers(path) {
     ensure(/^[a-z]+$/.test(word) && Number.isInteger(value) && value >= 0 && value <= 99, path, `number_words.${word} must map a lower-case word to a whole number from 0 to 99`);
   }
   ensure(isObject(forms), path, "expected unit_forms: a map from a unit to its written forms");
-  for (const [unit, list] of Object.entries(forms)) {
-    ensure(isTextList(list) && list.length > 0, path, `unit_forms.${unit} must be a non-empty list of strings`);
-    for (const form of list) ensure(form.split("{n}").length === 2, path, `unit_forms.${unit}: "${form}" must contain {n} exactly once`);
+  for (const [unit, list2] of Object.entries(forms)) {
+    ensure(isTextList(list2) && list2.length > 0, path, `unit_forms.${unit} must be a non-empty list of strings`);
+    for (const form of list2) ensure(form.split("{n}").length === 2, path, `unit_forms.${unit}: "${form}" must contain {n} exactly once`);
   }
   const names = NUMBER_LISTS;
   ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}, unit_forms and number_words`);
@@ -20673,9 +20673,9 @@ function runDataFindings(run) {
   const out = [];
   const id = typeof run.data?.id === "string" ? `run "${run.data.id}"` : "a run record";
   for (const part of ["observed", "supplied"]) {
-    const list = run.data?.[part]?.data;
-    if (!Array.isArray(list)) continue;
-    list.forEach((entry, i) => {
+    const list2 = run.data?.[part]?.data;
+    if (!Array.isArray(list2)) continue;
+    list2.forEach((entry, i) => {
       const missing = DATA_FIELDS.filter((k) => typeof entry?.[k] !== "string" || entry[k].trim() === "");
       if (missing.length === 0) return;
       out.push({
@@ -21565,7 +21565,7 @@ var MARKER_RE2 = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
 var HEADING_NUMBER_RE = /^(\d+)[.)][ \t]/;
 var BARE_URL_RE = /\b(?:https?|ftp):\/\/[^\s<>()]+/g;
 var escapeRe2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe2).join("|");
+var anyOf = (list2) => [...new Set(list2)].sort((a, b) => b.length - a.length).map(escapeRe2).join("|");
 var lower = (s) => s.trim().toLowerCase();
 var SIGNS = "+-\u2212";
 var isWordChar2 = (ch) => ch !== void 0 && /[\p{L}\p{N}_]/u.test(ch);
@@ -21939,11 +21939,11 @@ function identifierProblem(kind, value) {
   }
   return null;
 }
-function keyLines(file, list) {
+function keyLines(file, list2) {
   try {
     const lineCounter = new import_yaml4.LineCounter();
     const doc = (0, import_yaml4.parseDocument)(readFileSync7(file, "utf8"), { lineCounter });
-    return list.map((_, i) => {
+    return list2.map((_, i) => {
       const node = doc.contents?.items?.[i]?.get?.("key", true);
       return node?.range ? lineCounter.linePos(node.range[0]).line : void 0;
     });
@@ -22603,8 +22603,8 @@ function checkInstalls(c, findings, offset) {
   const parts = sectionParts(c.body ?? "", "Setup");
   if (!parts) return;
   const commands = setupCommands(parts);
-  const sectionText = sectionOf(c.body ?? "", "Setup").text;
-  const named = [...sectionText.matchAll(LOCK_PATH_RE)].map((m) => m[1]).concat(commands.flatMap((cmd) => cmd.files.map((f) => f.path)));
+  const sectionText2 = sectionOf(c.body ?? "", "Setup").text;
+  const named = [...sectionText2.matchAll(LOCK_PATH_RE)].map((m) => m[1]).concat(commands.flatMap((cmd) => cmd.files.map((f) => f.path)));
   const lockPaths = [...new Set(named.map((p) => codeFile(c, p)).filter(Boolean))];
   const fileOf = (file) => {
     const f = cleanPath(file);
@@ -22909,10 +22909,10 @@ function checkCleanRun(c, shown2, findings) {
   if (gaps.some((g) => g.missing.length + g.differs.length === 0)) return;
   const best = gaps.reduce((a, b) => b.missing.length + b.differs.length < a.missing.length + a.differs.length ? b : a);
   const split = shown2.every((p) => clean.some((record) => holds(outputsOf(record), p)));
-  const list = (paths) => paths.map((p) => `evidence/${p}`).join(", ");
+  const list2 = (paths) => paths.map((p) => `evidence/${p}`).join(", ");
   const lacks = [
-    best.missing.length > 0 ? `lacks ${list(best.missing)}` : "",
-    best.differs.length > 0 ? `recorded other content for ${list(best.differs)}` : ""
+    best.missing.length > 0 ? `lacks ${list2(best.missing)}` : "",
+    best.differs.length > 0 ? `recorded other content for ${list2(best.differs)}` : ""
   ].filter(Boolean).join(" and ");
   findings.push({
     file: c.file,
@@ -22969,42 +22969,56 @@ var ROLE_WANTED = {
   baseline: "a baseline run (the old workflow or a simple baseline)",
   treatment: "a treatment run (the new workflow)"
 };
-function baselineAndTreatment(contribution) {
+function baselineAndTreatment(contribution, typeName = "the contribution") {
   const records2 = (contribution.evidence?.runs ?? []).map((r) => r.data).filter(isObject6);
   const named = resultRuns(contribution);
   const problems = [];
+  const details = [];
   for (const role of ["baseline", "treatment"]) {
     const candidates = records2.filter((r) => r.role === role);
     if (candidates.length === 0) {
-      problems.push(`no run record has role: ${role}; a Technical report needs ${ROLE_WANTED[role]} with exit code 0 that a registered result names`);
+      problems.push(`no run record has role: ${role}; ${typeName} needs ${ROLE_WANTED[role]} with exit code 0 that a registered result names`);
+      details.push({ role, missing: true });
       continue;
     }
+    const detail = { role, missing: false, exit: [], unnamed: [] };
     const reasons = candidates.map((r) => {
       const id = nonBlank2(r.id) ? r.id : "?";
       const why = [];
       const exit = exitProblem(r);
-      if (exit) why.push(`run "${id}" ${exit}`);
-      if (!named.has(r.id)) why.push(`no result value or result table in evidence/claims.yaml names run "${id}"`);
+      if (exit) {
+        why.push(`run "${id}" ${exit}`);
+        detail.exit.push(id);
+      }
+      if (!named.has(r.id)) {
+        why.push(`no result value or result table in evidence/claims.yaml names run "${id}"`);
+        detail.unnamed.push(id);
+      }
       return why;
     });
     if (reasons.some((why) => why.length === 0)) continue;
     problems.push(`no ${role} run both exits with code 0 and backs a registered result: ${reasons.map((why) => why.join(", and ")).join("; ")}`);
+    details.push(detail);
   }
-  return { ok: problems.length === 0, problems };
+  return { ok: problems.length === 0, problems, details };
 }
 var CODE_DIR2 = "evidence/code/";
-var CODE_PATH_RE = /(?:^|[\s`'"(\[=<])(?:\.\/)?(evidence\/code\/[^\s`'"()<>[\]]+)/g;
+var CODE_PATH_RE = /(?:^|[^A-Za-z0-9./-])(?:\.\/)?(evidence\/code\/[^\s`'"()<>[\]|*]+)/g;
+var PATH_TRAILER_RE = /[.,;:!?*_~|]+$/;
 var COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g;
 var WITHHELD = "withheld";
 var MIN_WORDS = 10;
+function sectionText(contribution, sectionName) {
+  return sectionOf(contribution.body ?? "", sectionName);
+}
 function namedCodeFiles(contribution, sectionName) {
-  const section2 = sectionOf(contribution.body ?? "", sectionName);
+  const section2 = sectionText(contribution, sectionName);
   if (!section2) return [];
   const text = section2.text.replace(COMMENT_RE, " ");
   const seen = /* @__PURE__ */ new Map();
   for (const m of text.matchAll(CODE_PATH_RE)) {
-    const path = posix7.normalize(m[1].replace(/[.,;:!?]+$/, ""));
-    if (!path.startsWith(CODE_DIR2) || seen.has(path)) continue;
+    const path = posix7.normalize(m[1].replace(PATH_TRAILER_RE, ""));
+    if (!path.startsWith(CODE_DIR2) || path === CODE_DIR2 || seen.has(path)) continue;
     seen.set(path, codeFileProblem(contribution.dir, path));
   }
   return [...seen].map(([path, problem]) => ({ path, problem }));
@@ -23019,45 +23033,61 @@ function codeFileProblem(dir, path) {
     return "cannot be read";
   }
 }
+function sentencesOf(unit) {
+  if (unit.kind === "sentence") return [unit.text];
+  if (unit.kind === "list-item") return (unit.sentences ?? [unit]).map((s) => s.text);
+  if (unit.kind === "quote") return proseUnits(unit.text).filter((u) => u.kind === "sentence").map((u) => u.text);
+  return [];
+}
 function withheldSentence(contribution, sectionName) {
-  const want = String(sectionName).toLowerCase();
+  const section2 = sectionText(contribution, sectionName);
+  if (!section2) return false;
   let inside = false;
-  for (const unit of proseUnits(contribution.body ?? "")) {
-    if (String(unit.section ?? "").toLowerCase() !== want) {
-      inside = false;
-      continue;
-    }
+  for (const unit of proseUnits(section2.text)) {
     if (unit.kind === "heading") {
       if (unit.level === 3) inside = unit.text.toLowerCase() === WITHHELD;
       else if (unit.level < 3) inside = false;
       continue;
     }
     if (!inside) continue;
-    const sentences = unit.kind === "sentence" ? [unit.text] : unit.kind === "list-item" ? (unit.sentences ?? [unit]).map((s) => s.text) : unit.kind === "quote" ? [unit.text] : [];
-    if (sentences.some((s) => wordCount(s.replace(/\[claim:[^\]]*\]|\[@[^\]]*\]/g, " ")) >= MIN_WORDS)) return true;
+    if (sentencesOf(unit).some((s) => wordCount(s.replace(/\[claim:[^\]]*\]|\[@[^\]]*\]/g, " ")) >= MIN_WORDS)) return true;
   }
   return false;
-}
-function withheldOrCode(contribution, sectionName) {
-  if (namedCodeFiles(contribution, sectionName).some((f) => f.problem === null)) return true;
-  return withheldSentence(contribution, sectionName);
 }
 
 // content/validator/src/rules/typechecks/technical-report.js
 var CHECKS13 = ["T4.s", "T13.s"];
 var RULE = "typechecks-technical-report";
 var APPENDIX = "Appendix";
-var T4_FIX = "record the old workflow (or a simple baseline) with role: baseline and the new workflow with role: treatment, each through the run wrapper so it exits with code 0, then register a result value or result table from each run's output in evidence/claims.yaml";
-function checkRuns2(c, findings) {
-  for (const problem of baselineAndTreatment(c).problems) {
-    findings.push({ file: c.file, rule: RULE, check: "T4.s", message: problem, fix: T4_FIX });
+var WHAT = {
+  baseline: "the old workflow (or a simple baseline)",
+  treatment: "the new workflow"
+};
+var list = (ids2) => ids2.map((id) => `"${id}"`).join(", ");
+function runFix(detail) {
+  const { role } = detail;
+  const record = `record it with role: ${role} through the run wrapper (a4e run), or after the fact with a4e record, where a supplied exit_code: 0 is accepted`;
+  const register = (what) => `register a result value (its run) or a result table (its table.run) in evidence/claims.yaml from the output of ${what}`;
+  if (detail.missing) return `run ${WHAT[role]} on the same data, ${record}, and ${register("that run")}`;
+  const fixes = [];
+  if (detail.exit.length > 0) {
+    fixes.push(`fix what made run ${list(detail.exit)} fail and run ${WHAT[role]} again, ${record}, and ${register("the new run")}; an exit code that is not 0 or is unknown is never edited to 0`);
   }
+  const unnamed = detail.unnamed.filter((id) => !detail.exit.includes(id));
+  if (unnamed.length > 0) fixes.push(register(`run ${list(unnamed)}`));
+  return fixes.join("; or ");
+}
+function checkRuns2(c, findings) {
+  const { problems, details } = baselineAndTreatment(c, "a Technical report");
+  problems.forEach((message, i) => {
+    findings.push({ file: c.file, rule: RULE, check: "T4.s", message, fix: runFix(details[i]) });
+  });
 }
 function checkAppendix(c, findings) {
-  const section2 = sectionOf(c.body ?? "", APPENDIX);
+  const section2 = sectionText(c, APPENDIX);
   if (!section2) return;
-  if (withheldOrCode(c, APPENDIX)) return;
   const named = namedCodeFiles(c, APPENDIX);
+  if (named.some((f) => f.problem === null) || withheldSentence(c, APPENDIX)) return;
   const detail = named.length === 0 ? "the Appendix names no file under evidence/code/" : `the Appendix names ${named.map((f) => `${f.path}, which ${f.problem}`).join("; ")}`;
   findings.push({
     file: c.file,
@@ -23494,7 +23524,7 @@ function globToRegExp(glob) {
 }
 function autoMerge(changedPaths, rule) {
   const paths = changedPaths ?? [];
-  const compile = (list) => (rule?.[list] ?? []).map(globToRegExp);
+  const compile = (list2) => (rule?.[list2] ?? []).map(globToRegExp);
   const allow = [...compile("allow"), ...compile("also_allow")];
   const deny = compile("deny");
   const mergeable = (p) => allow.some((re) => re.test(p)) && !deny.some((re) => re.test(p));

@@ -1,6 +1,6 @@
 ---
 name: write
-description: Use when someone asks to write, draft or improve an A4E contribution (in this version, a Note or a Tutorial) from their context brief, recorded runs or results. Advises on the type, drafts the claims before the prose with every quantity registered, checks each reference as it is added, then checks the draft with the script checks and the Evaluator and revises it until it is ready, or says exactly what is missing.
+description: Use when someone asks to write, draft or improve an A4E contribution (in this version, a Note, a Tutorial or a Technical report) from their context brief, recorded runs or results. Advises on the type, drafts the claims before the prose with every quantity registered, checks each reference as it is added, then checks the draft with the script checks and the Evaluator and revises it until it is ready, or says exactly what is missing.
 ---
 
 # Write
