@@ -232,6 +232,15 @@ const isFolder = (path) => {
   }
 };
 
+// True when `path` is a folder itself, not a link (or junction) to one.
+const isRealFolder = (path) => {
+  try {
+    return lstatSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
 // True when `path` is `folder` or inside it (paths compared as the platform compares them).
 function isWithin(path, folder) {
   const rel = relative(folder, path);
@@ -259,11 +268,29 @@ function contentTreeOf(path) {
   }
 }
 
+// Refuses a folder a calibration run writes in (`what` names it in the message) that is, by its own path or by its real
+// path, inside the case folder, inside one of `standards` (the candidate and the plugin's own standard/), or inside a
+// content/ tree of a repository, so a calibration run never writes into a contribution or a standard.
+function refuseRunPlace(what, path, { caseDir, standards }) {
+  for (const real of [false, true]) {
+    const at = real ? realOrSelf(path) : path;
+    const inCase = real ? realOrSelf(caseDir) : caseDir;
+    if (isWithin(at, inCase)) throw new SessionError(`${what} ${path} is inside the case folder ${caseDir}; give a run root outside it`);
+    for (const standard of standards) {
+      if (isWithin(at, real ? realOrSelf(standard) : standard)) {
+        throw new SessionError(`${what} ${path} is inside the standard folder ${standard}; give a run root outside it`);
+      }
+    }
+    const content = contentTreeOf(at);
+    if (content !== null) throw new SessionError(`${what} ${path} is inside ${content}, a content/ tree of a repository; calibration output never goes there`);
+  }
+}
+
 // The calibration arguments, checked and resolved to absolute paths once (N17: each is explicit; nothing is derived
 // from the current folder, and `today` never falls back to the clock). The run root must already be a folder, apart
-// from the case folder, from the standard folder and from any content/ tree of a repository, so a calibration run can
-// never write into a contribution or the standard it reads.
-function calibrationArgs(contributionDir, { standardDir, caseId, runRoot, today }) {
+// from the case folder, from the candidate standard, from the plugin's own standard/ and from any content/ tree of a
+// repository, so a calibration run can never write into a contribution or a standard.
+function calibrationArgs(contributionDir, pluginStandard, { standardDir, caseId, runRoot, today }) {
   // "standard" is the copy's folder beside the run folder, so it cannot name a case.
   if (typeof caseId !== "string" || !CASE_ID.test(caseId) || caseId === "standard") {
     throw new SessionError(`${JSON.stringify(caseId)} is not a case id: use the case's id from cases.yaml (lower-case letters, digits and hyphens, at most 80)`);
@@ -275,20 +302,17 @@ function calibrationArgs(contributionDir, { standardDir, caseId, runRoot, today 
   if (typeof runRoot !== "string" || runRoot === "") throw new SessionError("a calibration run needs a run root, the folder its run folders go in (runRoot)");
   const standard = resolve(standardDir);
   const root = resolve(runRoot);
-  for (const [path, real] of [[root, false], [realOrSelf(root), true]]) {
+  refuseRunPlace("the run root", root, { caseDir: contributionDir, standards: [standard, pluginStandard] });
+  for (const real of [false, true]) {
     const caseDir = real ? realOrSelf(contributionDir) : contributionDir;
     const standardFolder = real ? realOrSelf(standard) : standard;
-    if (isWithin(path, caseDir)) throw new SessionError(`the run root ${root} is inside the case folder ${contributionDir}; give a run root outside it`);
-    if (isWithin(path, standardFolder)) throw new SessionError(`the run root ${root} is inside the standard folder ${standard}; give a run root outside it`);
-    const content = contentTreeOf(path);
-    if (content !== null) throw new SessionError(`the run root ${root} is inside ${content}, a content/ tree of a repository; calibration output never goes there`);
     if (isWithin(standardFolder, caseDir) || isWithin(caseDir, standardFolder)) {
       throw new SessionError(`the standard folder ${standard} and the case folder ${contributionDir} hold one another; keep them apart`);
     }
   }
   if (!isFolder(standard)) throw new SessionError(`the standard folder ${standard} is not a folder`);
   if (!isFolder(root)) throw new SessionError(`the run root ${root} is not a folder; create it first`);
-  return { candidate: standard, runRoot: root, caseId, today };
+  return { candidate: standard, runRoot: root, caseId, today, places: { caseDir: contributionDir, standards: [standard, pluginStandard] } };
 }
 
 // prepare({ dir, mode, role?, handle, home?, pluginDir?, now?, randomHex? }) -> one of (randomHex is for tests;
@@ -321,26 +345,33 @@ export async function prepare({
   }
 
   // Calibration: the candidate is checked to be a standard, then copied into the run's own folder under its hash.
-  const cal = calibrationArgs(contributionDir, { standardDir, caseId, runRoot, today });
+  const cal = calibrationArgs(contributionDir, join(pluginRoot, "standard"), { standardDir, caseId, runRoot, today });
   const hash = checks.loadStandard(cal.candidate).sha256;
   const hashDir = join(cal.runRoot, hash.slice(0, 12));
   const sessionId = claimSession(home, now, randomHex);
   const sessionFolder = join(hashDir, sessionId);
-  // Removes everything this call made: the sandbox, the session's folder and, when empty, its hash folder.
+  // Removes everything this call made: the sandbox, the session's folder and, when empty, its hash folder (never a
+  // link found in its place, which this call did not make).
   const undo = () => {
     rmSync(sandboxPath(sessionId), { recursive: true, force: true });
-    rmSync(sessionFolder, { recursive: true, force: true });
-    try {
-      rmdirSync(hashDir);
-    } catch {
-      // another run's folder is in it, or it is gone
+    if (isRealFolder(hashDir)) {
+      rmSync(sessionFolder, { recursive: true, force: true });
+      try {
+        rmdirSync(hashDir);
+      } catch {
+        // another run's folder is in it, or it is gone
+      }
     }
   };
   let result;
   try {
     mkdirSync(hashDir, { recursive: true });
+    // The hash folder may already exist (an earlier run of the same standard); it must be a real folder, not a link or
+    // junction that leads elsewhere, and the session folder is checked again where it really is.
+    if (!isRealFolder(hashDir)) throw new SessionError(`${hashDir} is not a folder (it is a link or a file); remove it and prepare again`);
     // Created without `recursive`, so a run folder is never reused.
     mkdirSync(sessionFolder);
+    refuseRunPlace("the run folder", sessionFolder, cal.places);
     const copy = join(sessionFolder, "standard");
     cpSync(cal.candidate, copy, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
     // The copy is the standard (N18): it is what is hashed, loaded and checked from here on.

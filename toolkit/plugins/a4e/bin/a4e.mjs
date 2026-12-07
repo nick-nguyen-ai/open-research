@@ -1127,7 +1127,7 @@ async function session(command, args, { stdout }, { home, exec }) {
   }
   const { positionals, values, flags } = parseArgs(rest, command === "review" ? ["--short", "--calibration"] : [],
     command === "review" ? ["--handle", ...CALIBRATION_OPTIONS] : ["--handle", "--save"]);
-  if (flags.has("--calibration")) return calibrationPrepare(positionals, values, { stdout }, { home });
+  if (flags.has("--calibration")) return calibrationPrepare(positionals, values, flags, { stdout }, { home });
   for (const option of CALIBRATION_OPTIONS) {
     if (values[option] !== undefined) throw new UsageError(`${option} is only for --calibration: ${CALIBRATION_USAGE}`);
   }
@@ -1173,7 +1173,9 @@ const CALIBRATION_OPTIONS = ["--standard-dir", "--case-id", "--run-root", "--tod
 const CALIBRATION_USAGE = "a4e review prepare <dir> --calibration --standard-dir <dir> --case-id <id> --run-root <dir> --today <YYYY-MM-DD>";
 
 // review prepare --calibration: the library call with every value from its flag. Prints the status object as JSON.
-async function calibrationPrepare(positionals, values, { stdout }, { home }) {
+async function calibrationPrepare(positionals, values, flags, { stdout }, { home }) {
+  // A calibration run never uses the cache, so there is no cached scorecard for --short to cut.
+  if (flags.has("--short")) throw new UsageError(`--short is not used with --calibration: a calibration run never returns a cached scorecard; ${CALIBRATION_USAGE}`);
   if (values["--handle"] !== undefined) throw new UsageError(`--handle is not used with --calibration: a calibration run is run by the handle calibration; ${CALIBRATION_USAGE}`);
   for (const option of CALIBRATION_OPTIONS) {
     if (values[option] === undefined) throw new UsageError(`${option} is required with --calibration: ${CALIBRATION_USAGE}`);
@@ -1183,8 +1185,7 @@ async function calibrationPrepare(positionals, values, { stdout }, { home }) {
     mode: "calibration", dir, standardDir: values["--standard-dir"], caseId: values["--case-id"], runRoot: values["--run-root"],
     today: values["--today"], home, pluginDir: PLUGIN_DIR
   });
-  stdout.write(`${JSON.stringify(result, null, 2)}
-`);
+  stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   return result.status === "ready" ? 0 : 1;
 }
 

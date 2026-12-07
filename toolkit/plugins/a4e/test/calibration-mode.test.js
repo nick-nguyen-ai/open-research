@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -285,7 +285,7 @@ test("the command line with --standard-dir, --case-id and --run-root produces th
   assert.equal(JSON.parse(readFileSync(result.file, "utf8")).calibration, true);
 });
 
-test("the command line refuses calibration flags without --calibration, a missing value, and --handle with --calibration", () => {
+test("the command line refuses calibration flags without --calibration, a missing value, --handle and --short with --calibration", () => {
   const ctx = setup();
   const a4e = (args) => spawnSync(process.execPath, [join(PLUGIN, "bin", "a4e.mjs"), ...args], { encoding: "utf8", env: cleanEnv({ A4E_HOME: ctx.home }) });
   const full = ["review", "prepare", ctx.dir, "--calibration", "--standard-dir", STANDARD, "--case-id", ctx.c.id, "--run-root", ctx.runRoot, "--today", ctx.c.as_of];
@@ -303,6 +303,9 @@ test("the command line refuses calibration flags without --calibration, a missin
   assert.match(h.stderr, /--handle/);
   assert.deepEqual(sessionFiles(ctx.home), []);
   assert.deepEqual(list(ctx.runRoot), []);
+  const short = a4e([...full, "--short"]);
+  assert.equal(short.status, 2);
+  assert.match(short.stderr, /--short is not used with --calibration/);
   const help = a4e(["--help"]).stdout;
   assert.ok(help.includes("a4e review prepare <dir> --calibration --standard-dir <dir> --case-id <id> --run-root <dir> --today <YYYY-MM-DD>"));
 });
@@ -389,4 +392,69 @@ test("review finish refuses a calibration session given to evaluate finish", asy
   await assert.rejects(fin({ sessionId: r.sessionId, outputs: [JSON.stringify(output(session))], home: ctx.home, mode: "evaluator" }),
     (err) => err instanceof SessionError && /review finish/.test(err.message));
   assert.ok(existsSync(sessionFile(ctx.home, r.sessionId)), "a mode mismatch keeps the session");
+});
+
+// ---- polish round (review minors M2, M3) ---------------------------------------------------------------------------
+
+// A copy of the plugin (its standard and compat.json; the bundle re-exports the real one, so its error classes are the
+// ones this file checks against).
+function pluginCopy() {
+  const plugin = temp("a4e-calibration-plugin-");
+  cpSync(STANDARD, join(plugin, "standard"), { recursive: true });
+  cpSync(join(PLUGIN, "compat.json"), join(plugin, "compat.json"));
+  mkdirSync(join(plugin, "checks"));
+  const real = pathToFileURL(join(PLUGIN, "checks", "a4e-checks.mjs")).href;
+  writeFileSync(join(plugin, "checks", "a4e-checks.mjs"), `export * from ${JSON.stringify(real)};\n`);
+  return plugin;
+}
+
+// A junction (Windows) or a symbolic link (elsewhere) at `path` to the folder `target`, or null when this machine refuses it.
+function linkFolder(target, path) {
+  try {
+    symlinkSync(target, path, "junction");
+    return path;
+  } catch (err) {
+    if (err.code === "EPERM") return null;
+    throw err;
+  }
+}
+
+test("a run root inside the plugin's own standard/ is refused, by its path and by its real path, when the candidate is elsewhere", async (t) => {
+  const ctx = setup();
+  const cand = candidate();
+  const isPluginStandard = (err) => err instanceof SessionError && /inside the standard folder .*standard/.test(err.message);
+  // The real plugin: refused before anything is looked up, so nothing is ever created under it.
+  await assert.rejects(calibrate(ctx, { standardDir: cand, runRoot: join(STANDARD, "runs") }), isPluginStandard);
+  assert.ok(!existsSync(join(STANDARD, "runs")));
+  // A plugin copy whose standard/ holds a run root folder, given directly and through a link.
+  const plugin = pluginCopy();
+  const inside = join(plugin, "standard", "runs");
+  mkdirSync(inside);
+  await assert.rejects(calibrate(ctx, { pluginDir: plugin, standardDir: cand, runRoot: inside }), isPluginStandard);
+  assert.deepEqual(list(inside), []);
+  const link = linkFolder(inside, join(temp("a4e-calibration-link-"), "runs"));
+  if (link === null) {
+    t.skip("creating a link needs extra rights on this machine (EPERM); the lexical case above still ran");
+    return;
+  }
+  await assert.rejects(calibrate(ctx, { pluginDir: plugin, standardDir: cand, runRoot: link }), isPluginStandard);
+  assert.deepEqual(list(inside), []);
+  assert.deepEqual(sessionFiles(ctx.home), []);
+});
+
+test("a hash folder under the run root that is a link to elsewhere is refused, and nothing is written through it", async (t) => {
+  const ctx = setup();
+  const clone = temp("a4e-calibration-clone-");
+  mkdirSync(join(clone, ".git"));
+  const target = join(clone, "content", "runs");
+  mkdirSync(target, { recursive: true });
+  const hashDir = join(ctx.runRoot, standard.sha256.slice(0, 12));
+  if (linkFolder(target, hashDir) === null) {
+    t.skip("creating a link needs extra rights on this machine (EPERM); CI on Linux runs this test");
+    return;
+  }
+  await assert.rejects(calibrate(ctx), (err) => err instanceof SessionError && /is not a folder \(it is a link or a file\)/.test(err.message));
+  assert.deepEqual(list(target), [], "nothing is written in the content tree");
+  assert.ok(lstatSync(hashDir).isSymbolicLink(), "the link this call did not make is left as it was");
+  assert.deepEqual(sessionFiles(ctx.home), []);
 });
