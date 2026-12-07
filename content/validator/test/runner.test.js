@@ -68,7 +68,9 @@ test("rules receive ctx with the documented defaults", () => {
   assert.equal(ctx.contributionDir, null);
   assert.equal(ctx.today, "2026-01-02");
   assert.equal(ctx.baseContent, null);
-  assert.equal(ctx.governance, null);
+  // No governance folder in the fixture and no base: the editors file is <root>/governance, absent, so no editors.
+  assert.equal(ctx.governance.file, join(validRoot, "governance", "editors.yaml"));
+  assert.deepEqual(ctx.governance.editors, []);
   assert.deepEqual([...ctx.changedPaths], []);
   assert.deepEqual(ctx.notices, []);
 });

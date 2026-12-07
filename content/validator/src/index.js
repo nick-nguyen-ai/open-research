@@ -1,5 +1,6 @@
 export { runValidation } from "./runner.js";
-export { loadContent, loadContribution } from "./load.js";
+export { loadContent, loadContribution, loadGovernance } from "./load.js";
+export { activeRulings, bindingKey, caseKey, editorOn, editorValidOn, isContributionLevel, rulingName } from "./rulings.js";
 export { getValidator } from "./schemas.js";
 export { main } from "./cli.js";
 export { renderReport, autoMerge, REPORT_MARKER } from "./report.js";

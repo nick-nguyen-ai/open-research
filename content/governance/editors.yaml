@@ -1,0 +1,9 @@
+# Editors (spec 5.6, governance 9.12). The owner fills this list before launch; until then it is
+# empty and no ruling is valid. Each entry is { handle, name, kind, since, until? }:
+#   kind   person or ai-stand-in, with no default (owner decision 26)
+#   since  the first day of the membership, YYYY-MM-DD
+#   until  the last day, added when the editor leaves; an entry is never deleted, so rulings dated
+#          inside the membership stay valid
+# CI reads this file from main, never from the pull request, and a pull request that changes it is
+# merged by an editor or the owner, never automatically. Schema: content/schemas/editors.schema.json.
+[]

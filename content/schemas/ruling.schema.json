@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Ruling (content/records/rulings/<contribution>--<seq>.yaml)",
+  "description": "An editor's ruling, in one of two forms (spec 5.6). The bound form names the scorecard, fingerprint, role and round it applies to. The contribution-level form is for misconduct only and names none of them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contribution", "item", "trigger", "decision", "reason", "editor", "date"],
+  "properties": {
+    "contribution": { "$ref": "#/definitions/id" },
+    "scorecard": { "type": "string", "pattern": "^reviews/(independent/)?round-[0-9]{2}\\.json$" },
+    "fingerprint": { "type": "string", "pattern": "^v1:[0-9a-f]{64}$" },
+    "role": { "enum": ["author", "independent"] },
+    "round": { "type": "integer", "minimum": 1 },
+    "item": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "trigger": { "enum": ["appeal", "reviewer-split", "discrepancy", "update", "misconduct"] },
+    "decision": { "enum": ["pass", "fail"] },
+    "reason": { "type": "string", "minLength": 30, "maxLength": 2000 },
+    "editor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["handle", "name", "kind"],
+      "properties": {
+        "handle": { "$ref": "#/definitions/handle" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kind": { "enum": ["person", "ai-stand-in"] }
+      }
+    },
+    "date": { "type": "string", "format": "date" },
+    "supersedes": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*--[0-9]{3}$" },
+    "reported_by": { "$ref": "#/definitions/handle" },
+    "discrepancy": { "type": "string", "pattern": "^content/records/discrepancies/[a-z0-9]+(-[a-z0-9]+)*--[A-Za-z0-9-]{1,39}--[0-9]+\\.yaml$" },
+    "confirms_discrepancy": { "type": "boolean" },
+    "sanction": { "const": "remove-stars" }
+  },
+  "if": { "properties": { "trigger": { "const": "misconduct" } }, "required": ["trigger"] },
+  "then": {
+    "required": ["sanction"],
+    "properties": {
+      "sanction": true,
+      "item": { "const": "contribution" },
+      "decision": { "const": "fail" },
+      "scorecard": false,
+      "fingerprint": false,
+      "role": false,
+      "round": false,
+      "reported_by": false,
+      "discrepancy": false,
+      "confirms_discrepancy": false
+    }
+  },
+  "else": {
+    "required": ["scorecard", "fingerprint", "role", "round"],
+    "properties": {
+      "scorecard": true,
+      "fingerprint": true,
+      "role": true,
+      "round": true,
+      "item": { "not": { "const": "contribution" } },
+      "sanction": false
+    }
+  },
+  "definitions": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 80 },
+    "handle": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}$" }
+  }
+}

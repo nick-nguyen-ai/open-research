@@ -28,10 +28,10 @@ You may change: the CI system and workflow, how pull requests are opened and mer
 **What this repository provides.** One GitHub Actions workflow, `.github/workflows/validate.yml`, with jobs `gate`, `pr-tests`, `secrets-scan`, `site-build`, `link-check` and `report`. `gate` checks out main beside the pull request and runs main's checks against the pull request's content:
 
 ```
-node trusted/toolkit/plugins/a4e/checks/validate.mjs --root pr/content --base-root trusted/content --governance trusted/content/governance --changed-files changed.txt --json --report report.md
+node trusted/toolkit/plugins/a4e/checks/validate.mjs --root pr/content --base-root trusted/content --changed-files changed.txt --json --report report.md
 ```
 
-`validate.mjs` uses the standard beside it and reads editors from main's `content/governance/`, so the pull request cannot change the checker or the standard it is judged by. `report` runs main's `toolkit/plugins/a4e/checks/ci-result.mjs`, which first deletes its earlier comments (hidden marker `<!-- a4e-ci-report -->`), then posts one comment when anything failed (one section per failed check or job with What, Where and Fix), merges the pull request when every job passed and every changed path is automatically mergeable, and otherwise posts a comment saying every check passed and naming the paths that wait for an editor or the owner. The paths are listed in `toolkit/plugins/a4e/checks/auto-merge-paths.json`; the changed-path list is taken with `git diff --no-renames`, so moving a protected file shows its old path too, and the merge names the head commit it was checked against (`--match-head-commit`).
+`validate.mjs` uses the standard beside it and reads editors from main's `content/governance/`, so the pull request cannot change the checker or the standard it is judged by, nor appoint its own editor. The editors folder is `--governance <dir>` when given; without it, `<base-root>/governance` when `--base-root` is given (here main's), else `<root>/governance`. A missing folder means no editors, so no ruling passes. `report` runs main's `toolkit/plugins/a4e/checks/ci-result.mjs`, which first deletes its earlier comments (hidden marker `<!-- a4e-ci-report -->`), then posts one comment when anything failed (one section per failed check or job with What, Where and Fix), merges the pull request when every job passed and every changed path is automatically mergeable, and otherwise posts a comment saying every check passed and naming the paths that wait for an editor or the owner. The paths are listed in `toolkit/plugins/a4e/checks/auto-merge-paths.json`; the changed-path list is taken with `git diff --no-renames`, so moving a protected file shows its old path too, and the merge names the head commit it was checked against (`--match-head-commit`).
 
 **Left simple on purpose.**
 - The workflow uses the `pull_request` trigger, so a pull request can edit the workflow it runs under, including the `report` job that merges. The path rule therefore does not bind a pull request that edits the workflow; the owner watches for such changes by hand.
@@ -117,7 +117,7 @@ When `platform_repo` in the plugin's `deployment.json` is `null`, `a4e submit` r
 **What to build or adapt.**
 1. Ruling deadlines: a scheduled job that lists open appeal, split and discrepancy pull requests older than 5 working days and notifies the owner. An overdue case never passes by default.
 2. Suspension of a person's publishing after a second confirmed misconduct case: a check in CI that refuses new contributions from a suspended handle for the stated period, reading a list in `content/governance/`.
-3. Fill `content/governance/editors.yaml` with your founding editors (3 to 5 before general launch; the pilot runs with two). Never delete an entry; set `until`.
+3. Fill `content/governance/editors.yaml` with your founding editors (3 to 5 before general launch; the pilot runs with two), each with `kind: person` or `kind: ai-stand-in` (no default; owner decision 26). Never delete an entry; set `until`, the last day of the membership.
 
 **Check it works.** Every **[deployment]** rule in `docs/governance.md` has an owner, a mechanism, and a test pull request that shows it working.
 

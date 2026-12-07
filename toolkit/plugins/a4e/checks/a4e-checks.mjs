@@ -13814,7 +13814,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve5.call(this, root, ref);
+      let _sch = resolve6.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -13841,7 +13841,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve5(root, ref) {
+    function resolve6(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -14472,55 +14472,55 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve5(baseURI, relativeURI, options2) {
+    function resolve6(baseURI, relativeURI, options2) {
       const schemelessOptions = options2 ? Object.assign({ scheme: "null" }, options2) : { scheme: "null" };
       const resolved = resolveComponent(parse4(baseURI, schemelessOptions), parse4(relativeURI, schemelessOptions), schemelessOptions, true);
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
-    function resolveComponent(base, relative4, options2, skipNormalization) {
+    function resolveComponent(base, relative5, options2, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
         base = parse4(serialize(base, options2), options2);
-        relative4 = parse4(serialize(relative4, options2), options2);
+        relative5 = parse4(serialize(relative5, options2), options2);
       }
       options2 = options2 || {};
-      if (!options2.tolerant && relative4.scheme) {
-        target.scheme = relative4.scheme;
-        target.userinfo = relative4.userinfo;
-        target.host = relative4.host;
-        target.port = relative4.port;
-        target.path = removeDotSegments(relative4.path || "");
-        target.query = relative4.query;
+      if (!options2.tolerant && relative5.scheme) {
+        target.scheme = relative5.scheme;
+        target.userinfo = relative5.userinfo;
+        target.host = relative5.host;
+        target.port = relative5.port;
+        target.path = removeDotSegments(relative5.path || "");
+        target.query = relative5.query;
       } else {
-        if (relative4.userinfo !== void 0 || relative4.host !== void 0 || relative4.port !== void 0) {
-          target.userinfo = relative4.userinfo;
-          target.host = relative4.host;
-          target.port = relative4.port;
-          target.path = removeDotSegments(relative4.path || "");
-          target.query = relative4.query;
+        if (relative5.userinfo !== void 0 || relative5.host !== void 0 || relative5.port !== void 0) {
+          target.userinfo = relative5.userinfo;
+          target.host = relative5.host;
+          target.port = relative5.port;
+          target.path = removeDotSegments(relative5.path || "");
+          target.query = relative5.query;
         } else {
-          if (!relative4.path) {
+          if (!relative5.path) {
             target.path = base.path;
-            if (relative4.query !== void 0) {
-              target.query = relative4.query;
+            if (relative5.query !== void 0) {
+              target.query = relative5.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative4.path[0] === "/") {
-              target.path = removeDotSegments(relative4.path);
+            if (relative5.path[0] === "/") {
+              target.path = removeDotSegments(relative5.path);
             } else {
               if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
-                target.path = "/" + relative4.path;
+                target.path = "/" + relative5.path;
               } else if (!base.path) {
-                target.path = relative4.path;
+                target.path = relative5.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative4.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative5.path;
               }
               target.path = removeDotSegments(target.path);
             }
-            target.query = relative4.query;
+            target.query = relative5.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -14528,7 +14528,7 @@ var require_fast_uri = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative4.fragment;
+      target.fragment = relative5.fragment;
       return target;
     }
     function equal(uriA, uriB, options2) {
@@ -14730,7 +14730,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve5,
+      resolve: resolve6,
       resolveComponent,
       equal,
       serialize,
@@ -17477,10 +17477,10 @@ var require_formats = __commonJS({
     function isLeapYear(year) {
       return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
     }
-    var DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
+    var DATE2 = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
     var DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     function date(str2) {
-      const matches = DATE.exec(str2);
+      const matches = DATE2.exec(str2);
       if (!matches)
         return false;
       const year = +matches[1];
@@ -17719,10 +17719,13 @@ var require_dist2 = __commonJS({
   }
 });
 
+// content/validator/src/runner.js
+import { join as join11 } from "node:path";
+
 // content/validator/src/load.js
 var import_gray_matter = __toESM(require_gray_matter(), 1);
 var import_yaml = __toESM(require_dist(), 1);
-import { readdirSync as readdirSync2, readFileSync, existsSync, statSync } from "node:fs";
+import { readdirSync as readdirSync2, readFileSync, existsSync, lstatSync as lstatSync2, statSync } from "node:fs";
 import { basename, join as join2, posix as posix2 } from "node:path";
 
 // content/validator/src/files.js
@@ -17933,6 +17936,8 @@ function loadContent(root) {
   }
   loadYamlDir(content, join2(root, "watchlist"), "watchlist");
   loadYamlDir(content, join2(root, "benchmarks"), "benchmarks");
+  content.editors = readRegistry(content, join2(root, "governance", "editors.yaml"));
+  loadRulings(content, join2(root, "records", "rulings"));
   return content;
 }
 function loadContribution(dir) {
@@ -17943,7 +17948,7 @@ function loadContribution(dir) {
   return content;
 }
 function emptyContent(root) {
-  return { root, contributions: [], benchmarks: [], watchlist: [], errors: [] };
+  return { root, contributions: [], benchmarks: [], watchlist: [], editors: [], rulings: [], errors: [] };
 }
 function loadFolder(content, dir, name2) {
   const file = join2(dir, "index.md");
@@ -18151,6 +18156,26 @@ function readRounds(content, dir, into) {
     }
   }
   into.sort((a, b) => a.round - b.round);
+}
+var RULING_SEQ = /--([0-9]+)\.yaml$/;
+function loadRulings(content, dir) {
+  if (!existsSync(dir) || !lstatSync2(dir).isDirectory()) return;
+  for (const name2 of readdirSync2(dir).sort()) {
+    if (!name2.endsWith(".yaml")) continue;
+    const file = join2(dir, name2);
+    if (!lstatSync2(file).isFile()) continue;
+    const { ok, data } = readYamlFile(content, file);
+    if (!ok) continue;
+    const m = RULING_SEQ.exec(name2);
+    content.rulings.push({ file, seq: m ? Number(m[1]) : null, data });
+  }
+}
+function loadGovernance(dir) {
+  if (!dir) return { dir: null, file: null, editors: [], errors: [] };
+  const file = join2(dir, "editors.yaml");
+  const holder = { errors: [] };
+  const editors2 = readRegistry(holder, file);
+  return { dir, file, editors: editors2, errors: holder.errors };
 }
 
 // content/validator/src/standard.js
@@ -18406,6 +18431,26 @@ var contribution_schema_default = {
         handle: { type: "string", pattern: "^[A-Za-z0-9-]{1,39}$" },
         team: { type: "string", minLength: 1 }
       }
+    }
+  }
+};
+
+// content/schemas/editors.schema.json
+var editors_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Editors (content/governance/editors.yaml)",
+  description: "Every editor, with membership dates. An entry is never deleted: a member who leaves gets an until date, so rulings dated inside the membership stay valid. kind has no default, so no entry reads as a person by omission (owner decision 26).",
+  type: "array",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    required: ["handle", "name", "kind", "since"],
+    properties: {
+      handle: { type: "string", pattern: "^[A-Za-z0-9-]{1,39}$" },
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      kind: { enum: ["person", "ai-stand-in"] },
+      since: { type: "string", format: "date" },
+      until: { type: "string", format: "date" }
     }
   }
 };
@@ -19258,6 +19303,74 @@ var run_record_schema_default = {
   }
 };
 
+// content/schemas/ruling.schema.json
+var ruling_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Ruling (content/records/rulings/<contribution>--<seq>.yaml)",
+  description: "An editor's ruling, in one of two forms (spec 5.6). The bound form names the scorecard, fingerprint, role and round it applies to. The contribution-level form is for misconduct only and names none of them.",
+  type: "object",
+  additionalProperties: false,
+  required: ["contribution", "item", "trigger", "decision", "reason", "editor", "date"],
+  properties: {
+    contribution: { $ref: "#/definitions/id" },
+    scorecard: { type: "string", pattern: "^reviews/(independent/)?round-[0-9]{2}\\.json$" },
+    fingerprint: { type: "string", pattern: "^v1:[0-9a-f]{64}$" },
+    role: { enum: ["author", "independent"] },
+    round: { type: "integer", minimum: 1 },
+    item: { type: "string", minLength: 1, maxLength: 64 },
+    trigger: { enum: ["appeal", "reviewer-split", "discrepancy", "update", "misconduct"] },
+    decision: { enum: ["pass", "fail"] },
+    reason: { type: "string", minLength: 30, maxLength: 2e3 },
+    editor: {
+      type: "object",
+      additionalProperties: false,
+      required: ["handle", "name", "kind"],
+      properties: {
+        handle: { $ref: "#/definitions/handle" },
+        name: { type: "string", minLength: 1, maxLength: 200 },
+        kind: { enum: ["person", "ai-stand-in"] }
+      }
+    },
+    date: { type: "string", format: "date" },
+    supersedes: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*--[0-9]{3}$" },
+    reported_by: { $ref: "#/definitions/handle" },
+    discrepancy: { type: "string", pattern: "^content/records/discrepancies/[a-z0-9]+(-[a-z0-9]+)*--[A-Za-z0-9-]{1,39}--[0-9]+\\.yaml$" },
+    confirms_discrepancy: { type: "boolean" },
+    sanction: { const: "remove-stars" }
+  },
+  if: { properties: { trigger: { const: "misconduct" } }, required: ["trigger"] },
+  then: {
+    required: ["sanction"],
+    properties: {
+      sanction: true,
+      item: { const: "contribution" },
+      decision: { const: "fail" },
+      scorecard: false,
+      fingerprint: false,
+      role: false,
+      round: false,
+      reported_by: false,
+      discrepancy: false,
+      confirms_discrepancy: false
+    }
+  },
+  else: {
+    required: ["scorecard", "fingerprint", "role", "round"],
+    properties: {
+      scorecard: true,
+      fingerprint: true,
+      role: true,
+      round: true,
+      item: { not: { const: "contribution" } },
+      sanction: false
+    }
+  },
+  definitions: {
+    id: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 80 },
+    handle: { type: "string", pattern: "^[A-Za-z0-9-]{1,39}$" }
+  }
+};
+
 // content/schemas/scorecard.schema.json
 var scorecard_schema_default = {
   $schema: "http://json-schema.org/draft-07/schema#",
@@ -19621,10 +19734,12 @@ var SCHEMAS = {
   benchmark: benchmark_schema_default,
   claims: claims_schema_default,
   contribution: contribution_schema_default,
+  editors: editors_schema_default,
   references: references_schema_default,
   "review-type": review_type_schema_default,
   "run-input": run_input_schema_default,
   "run-record": run_record_schema_default,
+  ruling: ruling_schema_default,
   scorecard: scorecard_schema_default,
   session: session_schema_default,
   watchlist: watchlist_schema_default,
@@ -19991,11 +20106,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check15 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check16 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check15, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check16, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -23109,18 +23224,295 @@ function check13(content, ctx) {
   return findings;
 }
 
-// content/validator/src/rules/scorecard.js
-var scorecard_exports = {};
-__export(scorecard_exports, {
+// content/validator/src/rules/records.js
+var records_exports = {};
+__export(records_exports, {
   CHECKS: () => CHECKS14,
   check: () => check14
 });
-import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync11, statSync as statSync5 } from "node:fs";
+import { existsSync as existsSync3, lstatSync as lstatSync3, statSync as statSync5 } from "node:fs";
+import { basename as basename4, join as join9, relative as relative2, resolve as resolve4 } from "node:path";
+
+// content/validator/src/rulings.js
+import { basename as basename3 } from "node:path";
+var EXTENSION = /\.ya?ml$/;
+function rulingName(ruling) {
+  return basename3(String(ruling?.file ?? "")).replace(EXTENSION, "");
+}
+function isContributionLevel(ruling) {
+  return ruling?.data?.trigger === "misconduct";
+}
+function bindingKey(ruling) {
+  const d = ruling?.data ?? {};
+  if (isContributionLevel(ruling)) return `${d.contribution}|contribution`;
+  return `${d.contribution}|${d.scorecard}|${d.item}`;
+}
+function caseKey(ruling) {
+  const d = ruling?.data ?? {};
+  if (isContributionLevel(ruling)) return `${d.contribution}|contribution`;
+  return `${d.contribution}|${d.fingerprint}|${d.item}`;
+}
+function activeRulings(rulings) {
+  const superseded = /* @__PURE__ */ new Set();
+  for (const r of rulings ?? []) {
+    const target = r?.data?.supersedes;
+    if (typeof target === "string" && target !== rulingName(r)) superseded.add(target);
+  }
+  return (rulings ?? []).filter((r) => !superseded.has(rulingName(r)));
+}
+var DATE = /^\d{4}-\d{2}-\d{2}$/;
+function editorOn(editors2, handle, date) {
+  if (!Array.isArray(editors2) || typeof handle !== "string" || typeof date !== "string" || !DATE.test(date)) return null;
+  for (const e of editors2) {
+    if (e?.handle !== handle || typeof e.since !== "string") continue;
+    if (date < e.since) continue;
+    if (e.until !== void 0 && e.until !== null && !(typeof e.until === "string" && date <= e.until)) continue;
+    return e;
+  }
+  return null;
+}
+function editorValidOn(editors2, handle, date) {
+  return editorOn(editors2, handle, date) !== null;
+}
+
+// content/validator/src/rules/records.js
+var CHECKS14 = [];
+var RULE2 = "records";
+var NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)--([0-9]{3})\.yaml$/;
+var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
+var UPDATE_ITEMS = ["type", "authors"];
+var STAGE_5 = "verifications and discrepancies are not available until Stage 5 (owner decision 25)";
+var FIX_REWRITE = "a ruling is written from the ruling template; correct the field the message names";
+var FIX_EDITOR = "a ruling is made by an editor listed in content/governance/editors.yaml on main whose membership covers the ruling's date; a pull request cannot appoint its own editor, because the editors file changes only through its own pull request, merged by an editor or the owner";
+var finding = (file, message, fix) => ({ file, rule: RULE2, message, fix });
+function editorsProblems(list2) {
+  const validate = getValidator("editors");
+  const problems = validate(list2) ? [] : [`the editors file is not valid: ${formatErrors(validate.errors)}`];
+  (Array.isArray(list2) ? list2 : []).forEach((e, i) => {
+    if (typeof e?.since === "string" && typeof e?.until === "string" && e.until < e.since) {
+      problems.push(`entry ${i + 1} ("${e.handle}") ends on ${e.until}, before it begins on ${e.since}`);
+    }
+  });
+  return problems;
+}
+function editors(content, ctx, findings) {
+  const own = join9(content.root, "governance", "editors.yaml");
+  const fix = "give each entry handle, name, kind (person or ai-stand-in), since and, after the editor leaves, until, as content/schemas/editors.schema.json says; never delete an entry";
+  if (existsSync3(own)) {
+    for (const p of editorsProblems(content.editors ?? [])) findings.push(finding(own, p, fix));
+  }
+  const gov = ctx.governance;
+  if (!gov?.file) return [];
+  const same = resolve4(gov.file) === resolve4(own);
+  if (!same) findings.push(...gov.errors ?? []);
+  if ((gov.errors ?? []).length) return [];
+  const problems = editorsProblems(gov.editors ?? []);
+  if (problems.length === 0) return gov.editors;
+  if (!same) {
+    findings.push(finding(gov.file, `the editors file the checks read is not valid, so no ruling can be valid: ${problems.join("; ")}`, `fix ${basename4(gov.file)} on main: ${fix}`));
+  }
+  return [];
+}
+function strayFiles(content, findings) {
+  const dir = join9(content.root, "records");
+  if (!existsSync3(dir) || !lstatSync3(dir).isDirectory()) return;
+  for (const f of listFiles(dir)) {
+    const parts = f.path.split("/");
+    if (parts[0] !== "rulings") {
+      findings.push(finding(f.abs, STAGE_5, "remove this file; verification and discrepancy records are accepted from Stage 5"));
+    } else if (f.symlink || parts.length !== 2 || !parts[1].endsWith(".yaml")) {
+      findings.push(finding(f.abs, `records/${f.path} is not a ruling file: a ruling is a file content/records/rulings/<contribution>--<seq>.yaml, not a link and not in a subfolder`, "move the ruling to content/records/rulings/<contribution>--<seq>.yaml, or remove the file"));
+    }
+  }
+}
+var handles = (c) => Array.isArray(c?.frontmatter?.authors) ? c.frontmatter.authors.map((a) => a?.handle).filter((h) => typeof h === "string") : [];
+function scorecardOf(c, path) {
+  for (const r of [...c.reviews?.author ?? [], ...c.reviews?.independent ?? []]) {
+    if (relative2(c.dir, r.file).split(/[\\/]/).join("/") === path) return r;
+  }
+  return null;
+}
+function checkBound(r, c, findings) {
+  const d = r.data;
+  const sc = scorecardOf(c, d.scorecard);
+  if (!sc) {
+    const there = existsSync3(join9(c.dir, ...d.scorecard.split("/")));
+    findings.push(finding(r.file, `the ruling names the scorecard ${d.scorecard}, which is not in the contribution "${c.dirName}"${there ? " as a readable scorecard" : ""}`, "name the scorecard file the ruling applies to, as a path inside the contribution folder such as reviews/round-02.json"));
+    return;
+  }
+  const card = sc.data ?? {};
+  const fix = `copy fingerprint, role and round from ${d.scorecard}; a ruling applies to one scorecard as it was written`;
+  if (d.fingerprint !== card.fingerprint) findings.push(finding(r.file, `the ruling's fingerprint ${d.fingerprint} differs from the scorecard's (${card.fingerprint}) in ${d.scorecard}`, fix));
+  if (d.role !== card.run_by?.role) findings.push(finding(r.file, `the ruling's role ${d.role} differs from the scorecard's ${card.run_by?.role} in ${d.scorecard}`, fix));
+  if (d.round !== card.round) findings.push(finding(r.file, `the ruling's round ${d.round} differs from the scorecard's round ${card.round} in ${d.scorecard}`, fix));
+  if (d.trigger === "update") {
+    if (!UPDATE_ITEMS.includes(d.item)) {
+      findings.push(finding(r.file, `the ruling's item is "${d.item}", but an update ruling's item is type or authors`, "set item to type for a change of type, or authors for a change of the author list"));
+    }
+    return;
+  }
+  const checks = Array.isArray(card.combined?.checks) ? card.combined.checks.map((x) => x?.id) : [];
+  if (!checks.includes(d.item) && !DIMENSIONS2.includes(d.item)) {
+    findings.push(finding(r.file, `the ruling's item "${d.item}" is neither a check in the scorecard's combined checks nor a dimension (${DIMENSIONS2.join(", ")})`, `name a check id listed in ${d.scorecard} under combined.checks, or a dimension`));
+  }
+}
+function checkDiscrepancy(r, content, findings) {
+  const d = r.data;
+  const missing = ["reported_by", "discrepancy", "confirms_discrepancy"].filter((k) => d[k] === void 0);
+  if (missing.length) {
+    findings.push(finding(r.file, `a discrepancy ruling needs reported_by, discrepancy and confirms_discrepancy; it has no ${missing.join(", ")}`, "add who filed the discrepancy, the path of its record and whether the editor confirms it"));
+  }
+  if (typeof d.discrepancy === "string") {
+    const file = join9(content.root, "records", "discrepancies", basename4(d.discrepancy));
+    if (!existsSync3(file) || !statSync5(file).isFile()) {
+      findings.push(finding(r.file, `the ruling names the discrepancy ${d.discrepancy}, which does not exist; ${STAGE_5}`, "rule on a discrepancy only once its record is in content/records/discrepancies/; until Stage 5, remove this ruling"));
+    }
+  }
+}
+function checkEditor(r, c, trusted, findings) {
+  const d = r.data;
+  const entry = editorOn(trusted, d.editor.handle, d.date);
+  if (!entry) {
+    findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is not an editor on ${d.date}: no entry in the editors file the checks read covers that date`, FIX_EDITOR));
+  } else if (entry.kind !== d.editor.kind) {
+    findings.push(finding(r.file, `the ruling's editor has kind ${d.editor.kind}, but the editors file lists "${entry.handle}" as ${entry.kind}`, `copy kind from the editors file: ${entry.kind}; it is read from there, never typed in`));
+  }
+  if (c) {
+    const lower2 = d.editor.handle.toLowerCase();
+    if (handles(c).some((h) => h.toLowerCase() === lower2)) {
+      findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${c.dirName}"; an editor never rules on their own work`, "ask an editor who is not an author of the contribution to make the ruling"));
+    }
+  }
+}
+function checkNames(rulings, findings) {
+  const seqs = /* @__PURE__ */ new Map();
+  for (const r of rulings) {
+    const name2 = basename4(r.file);
+    const m = NAME.exec(name2);
+    const contribution = typeof r.data?.contribution === "string" ? r.data.contribution : null;
+    if (!m || contribution !== null && m[1] !== contribution) {
+      findings.push(finding(r.file, `the file name ${name2} is not <contribution>--<seq>.yaml${contribution ? ` for the contribution "${contribution}" it names` : ""}, with seq three digits`, `name the file ${contribution ?? "<contribution>"}--<seq>.yaml, where seq is the next unused number for that contribution, from 001`));
+    }
+    const key = contribution ?? m?.[1];
+    if (key && r.seq !== null) {
+      const at = `${key}|${r.seq}`;
+      if (!seqs.has(at)) seqs.set(at, []);
+      seqs.get(at).push(r);
+    }
+  }
+  for (const [at, group] of seqs) {
+    if (group.length < 2) continue;
+    const [contribution, seq] = at.split("|");
+    for (const r of group.slice(1)) {
+      findings.push(finding(r.file, `seq ${seq} is used by more than one ruling on "${contribution}" (${group.map((g) => basename4(g.file)).join(", ")})`, "give each ruling on a contribution its own seq; seq counts that contribution's rulings from 001"));
+    }
+  }
+}
+function checkSupersession(valid, findings) {
+  const byName = new Map(valid.map((r) => [rulingName(r), r]));
+  for (const r of valid) {
+    const target = r.data.supersedes;
+    if (target === void 0) continue;
+    const own = rulingName(r);
+    if (target === own) {
+      findings.push(finding(r.file, `the ruling ${own} supersedes itself`, "name in supersedes the earlier ruling this one replaces, or remove supersedes"));
+      continue;
+    }
+    const t = byName.get(target);
+    if (!t) {
+      findings.push(finding(r.file, `the ruling supersedes ${target}, which does not exist as a valid ruling`, "name in supersedes an earlier ruling in content/records/rulings/, without .yaml"));
+      continue;
+    }
+    if (bindingKey(t) !== bindingKey(r)) {
+      findings.push(finding(r.file, `the ruling supersedes ${target}, which binds ${bindingKey(t)}, not ${bindingKey(r)}`, "a ruling supersedes only an earlier ruling on the same contribution, scorecard and item"));
+    }
+    if (!(typeof t.seq === "number" && typeof r.seq === "number" && t.seq < r.seq)) {
+      findings.push(finding(r.file, `the ruling supersedes ${target}, whose seq is not lower than its own`, "supersession goes backward: a ruling names only an earlier ruling, one with a lower seq"));
+    }
+  }
+  const reported = /* @__PURE__ */ new Set();
+  for (const start of valid) {
+    const path = [rulingName(start)];
+    let cur = start;
+    while (true) {
+      const next = cur.data.supersedes;
+      if (typeof next !== "string" || next === rulingName(cur)) break;
+      const n = byName.get(next);
+      if (!n) break;
+      if (next === path[0]) {
+        const key = [...path].sort().join(",");
+        if (!reported.has(key)) {
+          reported.add(key);
+          const loop = [...path, path[0]].join(" -> ");
+          for (const name2 of path) {
+            findings.push(finding(byName.get(name2).file, `the rulings ${loop} form a supersession cycle, so none of them is active`, "supersession goes backward only: remove supersedes from the earliest ruling of the cycle"));
+          }
+        }
+        break;
+      }
+      if (path.includes(next)) break;
+      path.push(next);
+      cur = n;
+    }
+  }
+  const groups = /* @__PURE__ */ new Map();
+  for (const r of activeRulings(valid)) {
+    const key = bindingKey(r);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  for (const [key, group] of groups) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+    const names = group.map(rulingName);
+    for (const r of group.slice(1)) {
+      findings.push(finding(r.file, `${names.join(" and ")} are both active rulings on ${key}; one binding has one active ruling`, `name the ruling this one replaces in supersedes (supersedes: ${names[0]}), or remove it`));
+    }
+  }
+}
+function check14(content, ctx) {
+  const findings = [];
+  if (content.partial) return findings;
+  const trusted = editors(content, ctx ?? {}, findings);
+  strayFiles(content, findings);
+  const rulings = content.rulings ?? [];
+  checkNames(rulings, findings);
+  const validate = getValidator("ruling");
+  const valid = [];
+  for (const r of rulings) {
+    if (!validate(r.data)) {
+      findings.push(finding(r.file, `the ruling is not valid: ${formatErrors(validate.errors)}`, FIX_REWRITE));
+    } else {
+      valid.push(r);
+    }
+  }
+  for (const r of valid) {
+    const d = r.data;
+    const c = content.contributions.find((x) => x.dirName === d.contribution) ?? null;
+    if (!c) {
+      findings.push(finding(r.file, `the ruling is on the contribution "${d.contribution}", which does not exist`, "name a contribution under content/contributions/; a ruling arrives with or after the contribution it rules on"));
+    } else if (d.trigger !== "misconduct") {
+      checkBound(r, c, findings);
+    }
+    if (d.trigger === "discrepancy") checkDiscrepancy(r, content, findings);
+    checkEditor(r, c, trusted, findings);
+  }
+  checkSupersession(valid, findings);
+  return findings;
+}
+
+// content/validator/src/rules/scorecard.js
+var scorecard_exports = {};
+__export(scorecard_exports, {
+  CHECKS: () => CHECKS15,
+  check: () => check15
+});
+import { existsSync as existsSync4, readdirSync as readdirSync4, readFileSync as readFileSync11, statSync as statSync6 } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { basename as basename3, join as join9 } from "node:path";
+import { basename as basename5, join as join10 } from "node:path";
 
 // content/validator/src/combine.js
-var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
+var DIMENSIONS3 = ["soundness", "evidence", "clarity", "usefulness"];
 var ReviewOutputError = class extends Error {
   constructor(message) {
     super(message);
@@ -23160,7 +23552,7 @@ function validateAnswers(applicable, reviewers, expectedCount) {
       }
     }
     for (const id of expected) if (!seen.has(id)) throw new ReviewOutputError(`${label2(r)} did not answer check ${id}`);
-    for (const name2 of DIMENSIONS2) {
+    for (const name2 of DIMENSIONS3) {
       const d = r.dimensions?.[name2];
       if (!d) throw new ReviewOutputError(`${label2(r)} did not score dimension ${name2}`);
       if (!Number.isInteger(d.score) || d.score < 1 || d.score > 4) throw new ReviewOutputError(`${label2(r)} gave dimension ${name2} a score that is not 1, 2, 3 or 4`);
@@ -23171,15 +23563,15 @@ function readOne(typeConfig2, applicable, reviewer) {
   const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
   const checks = [];
   const failed = [];
-  for (const check15 of reviewerChecks(applicable)) {
-    const answer = answers.get(check15.id);
+  for (const check16 of reviewerChecks(applicable)) {
+    const answer = answers.get(check16.id);
     const result = answer.pass ? "pass" : "fail";
-    checks.push({ id: check15.id, must_pass: check15.must_pass, result });
-    if (check15.must_pass && result === "fail") failed.push({ id: check15.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
+    checks.push({ id: check16.id, must_pass: check16.must_pass, result });
+    if (check16.must_pass && result === "fail") failed.push({ id: check16.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
   }
   const dimensions = {};
   const minimums = typeConfig2.dimension_minimums ?? {};
-  for (const name2 of DIMENSIONS2) {
+  for (const name2 of DIMENSIONS3) {
     const { score, rationale, improvement } = reviewer.dimensions[name2];
     dimensions[name2] = score;
     const minimum = minimums[name2];
@@ -23211,8 +23603,8 @@ function evaluate(typeConfig2, applicable, reviewer) {
 }
 
 // content/validator/src/rules/scorecard.js
-var CHECKS14 = [];
-var RULE2 = "scorecard";
+var CHECKS15 = [];
+var RULE3 = "scorecard";
 var ROUND_FILE = /^round-([0-9]+)\.json$/;
 var CANONICAL = /^round-[0-9]{2}\.json$/;
 var MAX_LISTED = 10;
@@ -23225,11 +23617,11 @@ var ids = (failed) => Array.isArray(failed) ? failed.map((f) => f?.id) : [];
 function scorecardFiles(dir) {
   const found = [];
   for (const sub of ["reviews", "reviews/independent"]) {
-    const folder = join9(dir, ...sub.split("/"));
-    if (!existsSync3(folder) || !statSync5(folder).isDirectory()) continue;
+    const folder = join10(dir, ...sub.split("/"));
+    if (!existsSync4(folder) || !statSync6(folder).isDirectory()) continue;
     for (const name2 of readdirSync4(folder).sort()) {
-      const abs = join9(folder, name2);
-      if (ROUND_FILE.test(name2) && statSync5(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
+      const abs = join10(folder, name2);
+      if (ROUND_FILE.test(name2) && statSync6(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
     }
   }
   return found;
@@ -23237,18 +23629,18 @@ function scorecardFiles(dir) {
 function immutability(content, ctx, findings) {
   if (!ctx.baseContent || content.partial) return;
   for (const base of ctx.baseContent.contributions) {
-    const dir = join9(content.root, "contributions", base.dirName);
+    const dir = join10(content.root, "contributions", base.dirName);
     for (const { rel, abs } of scorecardFiles(base.dir)) {
-      const now = join9(dir, ...rel.split("/"));
+      const now = join10(dir, ...rel.split("/"));
       const label3 = `contributions/${base.dirName}/${rel}`;
       let problem = null;
-      if (!existsSync3(now)) problem = "deleted";
-      else if (!statSync5(now).isFile()) problem = "replaced by something that is not a file";
+      if (!existsSync4(now)) problem = "deleted";
+      else if (!statSync6(now).isFile()) problem = "replaced by something that is not a file";
       else if (!readFileSync11(abs).equals(readFileSync11(now))) problem = "modified";
       if (problem) {
         findings.push({
           file: now,
-          rule: RULE2,
+          rule: RULE3,
           message: `the scorecard ${label3} is on main and was ${problem} in this pull request; a scorecard is never changed after it is written`,
           fix: "restore the scorecard from main; add a new round instead"
         });
@@ -23256,7 +23648,7 @@ function immutability(content, ctx, findings) {
     }
   }
 }
-var finding = (file, message, fix) => ({ file, rule: RULE2, message, fix });
+var finding2 = (file, message, fix) => ({ file, rule: RULE3, message, fix });
 function manifestDifference(recorded, actual) {
   const was = new Map(recorded.map((e) => [e.path, e.sha256]));
   const now = new Map(actual.map((e) => [e.path, e.sha256]));
@@ -23280,18 +23672,18 @@ function checkLatest(c, round, ctx, findings) {
     actualManifest = manifest(c.dir);
   } catch (err) {
     if (!(err instanceof FingerprintError)) throw err;
-    findings.push(finding(file, `${at} cannot be compared with the contribution: ${err.message}`, "remove the file the message names, then run the Review skill again"));
+    findings.push(finding2(file, `${at} cannot be compared with the contribution: ${err.message}`, "remove the file the message names, then run the Review skill again"));
     return;
   }
   if (data.fingerprint !== actualFingerprint) {
     const detail = isDeepStrictEqual(data.manifest, actualManifest) ? "" : ` (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`;
-    findings.push(finding(file, `${at} reviewed other content than the contribution has now${detail}`, "run the Review skill again on the current content"));
+    findings.push(finding2(file, `${at} reviewed other content than the contribution has now${detail}`, "run the Review skill again on the current content"));
   } else if (!isDeepStrictEqual(data.manifest, actualManifest)) {
-    findings.push(finding(file, `${at} records a file list that does not match the contribution (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`, "run the Review skill again; a scorecard is written by the skill and never edited"));
+    findings.push(finding2(file, `${at} records a file list that does not match the contribution (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`, "run the Review skill again; a scorecard is written by the skill and never edited"));
   }
   const wanted = standard.version.criteria_version;
   if (data.type !== c.frontmatter?.type) {
-    findings.push(finding(file, `${at} says type ${data.type} but the contribution is ${c.frontmatter?.type}`, "run the Review skill again for the type the contribution has now"));
+    findings.push(finding2(file, `${at} says type ${data.type} but the contribution is ${c.frontmatter?.type}`, "run the Review skill again for the type the contribution has now"));
   }
   const mismatched = [];
   if (data.standard_sha256 !== standard.sha256) mismatched.push("a standard whose files are not the current ones");
@@ -23299,18 +23691,18 @@ function checkLatest(c, round, ctx, findings) {
   if (data.reviewer_version?.requested_model_id !== standard.version.model_id) mismatched.push(`reviewer model ${data.reviewer_version?.requested_model_id} (current ${standard.version.model_id})`);
   if (data.reviewer_version?.prompt_sha256 !== standard.promptSha256) mismatched.push("a reviewer prompt that is not the current one");
   if (mismatched.length) {
-    findings.push(finding(file, `${at} was made with ${mismatched.join(", ")}`, `update the a4e plugin to version ${wanted} and review again`));
+    findings.push(finding2(file, `${at} was made with ${mismatched.join(", ")}`, `update the a4e plugin to version ${wanted} and review again`));
   }
   const typeCfg = typeConfig(standard, c.frontmatter?.type);
   if (!typeCfg) {
-    findings.push(finding(file, `${at} cannot be recomputed: type ${JSON.stringify(c.frontmatter?.type)} is not available in version ${wanted} of the A4E standard`, "use a type the standard has and review again"));
+    findings.push(finding2(file, `${at} cannot be recomputed: type ${JSON.stringify(c.frontmatter?.type)} is not available in version ${wanted} of the A4E standard`, "use a type the standard has and review again"));
   } else {
     let result = null;
     try {
       result = combine(typeCfg, applicableChecks(standard, c.frontmatter), data.reviewers);
     } catch (err) {
       if (!(err instanceof ReviewOutputError)) throw err;
-      findings.push(finding(file, `the reviewers' answers in ${at} cannot be combined: ${err.message}`, "run the Review skill again; a scorecard is written by the skill and never edited"));
+      findings.push(finding2(file, `the reviewers' answers in ${at} cannot be combined: ${err.message}`, "run the Review skill again; a scorecard is written by the skill and never edited"));
     }
     if (result) {
       const differs = [];
@@ -23318,30 +23710,30 @@ function checkLatest(c, round, ctx, findings) {
       if (!isDeepStrictEqual(data.failed, result.failed)) differs.push("failed");
       if (data.decision !== result.decision) differs.push(`decision (recorded ${data.decision}, the answers give ${result.decision})`);
       if (differs.length) {
-        findings.push(finding(file, `${at} does not match its own answers: ${differs.join(", ")}`, "restore the scorecard the Review skill wrote, or run the review again; a scorecard is never edited"));
+        findings.push(finding2(file, `${at} does not match its own answers: ${differs.join(", ")}`, "restore the scorecard the Review skill wrote, or run the review again; a scorecard is never edited"));
       }
     }
   }
   if (data.decision !== "pass") {
     const failedIds = ids(data.failed);
-    findings.push(finding(file, `${at} has decision ${data.decision}${failedIds.length ? ` (${failedIds.join(", ")})` : ""}; an earlier pass does not count`, "fix what the scorecard lists, then run the Review skill again to add a new round"));
+    findings.push(finding2(file, `${at} has decision ${data.decision}${failedIds.length ? ` (${failedIds.join(", ")})` : ""}; an earlier pass does not count`, "fix what the scorecard lists, then run the Review skill again to add a new round"));
   }
   const authors = Array.isArray(c.frontmatter?.authors) ? c.frontmatter.authors.map((a) => a?.handle) : [];
   if (!authors.includes(data.run_by?.handle)) {
-    findings.push(finding(file, `${at} was run by "${data.run_by?.handle}", who is not one of the contribution's authors (${authors.join(", ")})`, "ask an author to run the Review skill"));
+    findings.push(finding2(file, `${at} was run by "${data.run_by?.handle}", who is not one of the contribution's authors (${authors.join(", ")})`, "ask an author to run the Review skill"));
   }
 }
 function verify(c, ctx, findings) {
   const rounds = c.reviews?.author ?? [];
   if (rounds.length === 0) {
-    findings.push(finding(c.file, `the contribution "${c.dirName}" has no author scorecard in reviews/`, "run the Review skill on the contribution and commit the scorecard it writes"));
+    findings.push(finding2(c.file, `the contribution "${c.dirName}" has no author scorecard in reviews/`, "run the Review skill on the contribution and commit the scorecard it writes"));
     return;
   }
   const validate = getValidator("scorecard");
   const valid = /* @__PURE__ */ new Map();
   for (const r of rounds) {
     if (!validate(r.data)) {
-      findings.push(finding(r.file, `the scorecard is not valid: ${formatErrors(validate.errors)}`, "a scorecard is written by the Review skill and never edited; run the review again"));
+      findings.push(finding2(r.file, `the scorecard is not valid: ${formatErrors(validate.errors)}`, "a scorecard is written by the Review skill and never edited; run the review again"));
     } else {
       valid.set(r.round, r);
     }
@@ -23360,29 +23752,29 @@ function verify(c, ctx, findings) {
   }
   if (duplicated.length) parts.push(`${duplicated.length > 1 ? "rounds" : "round"} ${duplicated.map(roundText).join(", ")} ${duplicated.length > 1 ? "have" : "has"} more than one file`);
   if (parts.length) {
-    findings.push(finding(rounds[0].file, `author scorecards must be numbered 1 to the last round without gaps or repeats: ${parts.join("; ")} (the highest round is ${roundText(highest)})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
+    findings.push(finding2(rounds[0].file, `author scorecards must be numbered 1 to the last round without gaps or repeats: ${parts.join("; ")} (the highest round is ${roundText(highest)})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
   }
   for (const r of rounds) {
-    if (!CANONICAL.test(basename3(r.file))) {
-      findings.push(finding(r.file, `the scorecard file name ${basename3(r.file)} is not the form round-NN.json with two digits`, "scorecards are written by the Review skill; remove this file and review again"));
+    if (!CANONICAL.test(basename5(r.file))) {
+      findings.push(finding2(r.file, `the scorecard file name ${basename5(r.file)} is not the form round-NN.json with two digits`, "scorecards are written by the Review skill; remove this file and review again"));
     }
   }
   for (const r of rounds) {
     if (!valid.has(r.round)) continue;
     const { file, data } = r;
-    if (data.round !== r.round) findings.push(finding(file, `the file is round ${roundText(r.round)} but the scorecard says round ${data.round}`, "never rename or edit a scorecard; run the review again"));
-    if (data.contribution !== c.dirName) findings.push(finding(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
-    if (data.run_by?.role !== "author") findings.push(finding(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
+    if (data.round !== r.round) findings.push(finding2(file, `the file is round ${roundText(r.round)} but the scorecard says round ${data.round}`, "never rename or edit a scorecard; run the review again"));
+    if (data.contribution !== c.dirName) findings.push(finding2(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
+    if (data.run_by?.role !== "author") findings.push(finding2(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
     if (r.round >= 2) {
       const before2 = valid.get(r.round - 1);
       const prev = data.previous_round;
       if (prev?.round !== r.round - 1) {
-        findings.push(finding(file, `previous_round.round is ${prev?.round} but this is round ${roundText(r.round)}`, "never edit a scorecard; run the review again"));
+        findings.push(finding2(file, `previous_round.round is ${prev?.round} but this is round ${roundText(r.round)}`, "never edit a scorecard; run the review again"));
       } else if (before2) {
         const recorded = [...prev.failed ?? []].sort();
         const actual = ids(before2.data.failed).sort();
         if (!isDeepStrictEqual(recorded, actual)) {
-          findings.push(finding(file, `previous_round.failed lists ${recorded.join(", ") || "nothing"} but round ${r.round - 1} failed ${actual.join(", ") || "nothing"}`, "never edit a scorecard; run the review again"));
+          findings.push(finding2(file, `previous_round.failed lists ${recorded.join(", ") || "nothing"} but round ${r.round - 1} failed ${actual.join(", ") || "nothing"}`, "never edit a scorecard; run the review again"));
         }
       }
     }
@@ -23390,7 +23782,7 @@ function verify(c, ctx, findings) {
   const latest = rounds[rounds.length - 1];
   if (valid.has(latest.round)) checkLatest(c, latest, ctx, findings);
 }
-function check14(content, ctx) {
+function check15(content, ctx) {
   const findings = [];
   immutability(content, ctx, findings);
   if (!ctx.scope) return findings;
@@ -23403,9 +23795,9 @@ function check14(content, ctx) {
 }
 
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, tutorial_exports, technical_report_exports, scorecard_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, tutorial_exports, technical_report_exports, records_exports, scorecard_exports];
 function runValidation(root, opts = {}) {
-  const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
+  const { contributionDir, standardDir, scope = null, today: today2, baseRoot, governanceDir, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
   if (!standardDir) throw new ConfigError("runValidation needs the A4E standard: pass standardDir, the plugin's standard/ folder");
   const standard = loadStandard(standardDir);
@@ -23416,8 +23808,7 @@ function runValidation(root, opts = {}) {
     contributionDir: contributionDir ?? null,
     today: today2 ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
     baseContent: baseRoot ? loadContent(baseRoot) : null,
-    governance: null,
-    // Task 49
+    governance: loadGovernance(governanceDir ?? (baseRoot ? join11(baseRoot, "governance") : !contributionDir && root ? join11(root, "governance") : null)),
     changedPaths: new Set(changedPaths),
     notices
   };
@@ -23429,8 +23820,8 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync4, readFileSync as readFileSync12, statSync as statSync6, writeFileSync } from "node:fs";
-import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync5, readFileSync as readFileSync12, statSync as statSync7, writeFileSync } from "node:fs";
+import { dirname as dirname2, relative as relative4, resolve as resolve5 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -23447,7 +23838,7 @@ function affectedIds(changedPaths) {
 }
 
 // content/validator/src/report.js
-import { isAbsolute as isAbsolute2, relative as relative2, sep as sep3 } from "node:path";
+import { isAbsolute as isAbsolute2, relative as relative3, sep as sep3 } from "node:path";
 var REPORT_MARKER = "<!-- a4e-ci-report -->";
 var JOB_FIXES = {
   gate: "run `npm run validate` locally",
@@ -23466,7 +23857,7 @@ function checkText(standard, id) {
 }
 function displayPath(file, root) {
   if (!root || !isAbsolute2(file)) return file;
-  const rel = relative2(root, file);
+  const rel = relative3(root, file);
   if (rel === "" || rel.startsWith("..") || isAbsolute2(rel)) return file;
   return rel.split(sep3).join("/");
 }
@@ -23539,6 +23930,7 @@ var OPTIONS = {
   contribution: { type: "string" },
   "changed-files": { type: "string" },
   "base-root": { type: "string" },
+  governance: { type: "string" },
   standard: { type: "string" },
   today: { type: "string" },
   json: { type: "boolean" },
@@ -23548,21 +23940,21 @@ var OPTIONS = {
 var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
-  const path = resolve4(value);
-  if (!existsSync4(path) || !statSync6(path).isDirectory()) {
+  const path = resolve5(value);
+  if (!existsSync5(path) || !statSync7(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
-  const path = resolve4(value);
-  if (!existsSync4(path) || !statSync6(path).isFile()) {
+  const path = resolve5(value);
+  if (!existsSync5(path) || !statSync7(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
   return readFileSync12(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
-  const path = resolve4(value);
+  const path = resolve5(value);
   let rule;
   try {
     rule = JSON.parse(readFileSync12(path, "utf8"));
@@ -23597,8 +23989,9 @@ async function main(argv, { stdout, stderr }) {
     if (values.standard === void 0) {
       throw new UsageError("no A4E standard given: pass --standard <folder>, the plugin's standard/ folder");
     }
-    opts.standardDir = resolve4(values.standard);
+    opts.standardDir = resolve5(values.standard);
     if (values["base-root"] !== void 0) opts.baseRoot = existingDir("--base-root", values["base-root"]);
+    if (values.governance !== void 0) opts.governanceDir = existingDir("--governance", values.governance);
     if (values["changed-files"] !== void 0) {
       if (values["base-root"] === void 0) {
         throw new UsageError("--changed-files needs --base-root: without main's content a scorecard edited in the pull request cannot be detected");
@@ -23612,7 +24005,7 @@ async function main(argv, { stdout, stderr }) {
     if (values.report !== void 0) {
       const repoRoot = dirname2(root ?? opts.contributionDir);
       const standard = loadStandard(opts.standardDir);
-      writeFileSync(resolve4(values.report), renderReport({ findings, jobs: [] }, standard, { root: repoRoot }) ?? "");
+      writeFileSync(resolve5(values.report), renderReport({ findings, jobs: [] }, standard, { root: repoRoot }) ?? "");
       Object.assign(output, autoMerge(opts.changedPaths ?? [], mergeRule));
     }
     if (values.json) {
@@ -23625,7 +24018,7 @@ async function main(argv, { stdout, stderr }) {
 `);
     } else {
       for (const f of findings) {
-        stderr.write(`${relative3(process.cwd(), f.file)}  [${f.check ?? f.rule}]  ${f.message}
+        stderr.write(`${relative4(process.cwd(), f.file)}  [${f.check ?? f.rule}]  ${f.message}
 `);
         if (f.fix) stderr.write(`    fix: ${f.fix}
 `);
@@ -23666,10 +24059,15 @@ export {
   ReviewOutputError,
   TEXT_EXTENSIONS,
   TEXT_FILENAMES,
+  activeRulings,
   applicableChecks,
   appliesTo,
   autoMerge,
+  bindingKey,
+  caseKey,
   combine,
+  editorOn,
+  editorValidOn,
   evaluate,
   fingerprint,
   getValidator,
@@ -23678,10 +24076,12 @@ export {
   imageHeaderOk,
   imageReferences,
   inventories,
+  isContributionLevel,
   isText,
   listFiles,
   loadContent,
   loadContribution,
+  loadGovernance,
   loadStandard,
   main,
   manifest,
@@ -23692,6 +24092,7 @@ export {
   proseUnits,
   renderReport,
   resolveInside,
+  rulingName,
   runField,
   runValidation,
   scanFiles,
