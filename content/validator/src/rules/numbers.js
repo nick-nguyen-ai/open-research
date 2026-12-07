@@ -332,7 +332,7 @@ function checkContribution(c, standardPatterns, findings) {
     if (e !== null && typeof e === "object" && typeof e.id === "string" && !claims.has(e.id)) claims.set(e.id, e);
   }
   // The table cells a table claim's rule 7 examined, by table (N05).
-  const examined = [...claims.values()].some((claim) => claim.table) ? tableCellVerdicts(c) : new Map();
+  const examined = [...claims.values()].some((claim) => claim.table) ? tableCellVerdicts(c, [...p.columns]) : new Map();
 
   for (const unit of proseUnits(body)) {
     if (unit.section && p.sections.has(lower(unit.section))) continue;

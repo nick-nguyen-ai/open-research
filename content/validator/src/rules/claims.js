@@ -219,25 +219,36 @@ function sourceOf(env, label, file, run, withRun, noun) {
 // ---- tables (rule 7, N33) -----------------------------------------------------------------------------
 
 // Rule 7 for one table claim against the tables whose caption carries its marker (`units` from proseUnits,
-// `offset` turning a body line into a file line). Returns the problems C-S3 reports (with `line` when they
-// are in index.md), `verdicts` (for each table, by its first body line, "<row>:<column>" -> true where rule 7
-// accepts the cell, false where a problem covers it), and `byValue` when cells were matched by value only.
-function judgeTableClaim(env, claim, units, rounding, offset) {
+// `offset` turning a body line into a file line, `exempt` the lower-case column headers numbers.yaml
+// `exempt_columns` names). Returns the problems C-S3 reports (with `line` when they are in index.md),
+// `verdicts` (for each table, by its first body line, "<row>:<column>" -> true where rule 7 accepts the cell,
+// false where a problem covers it), and `byValue` when cells were matched by value only.
+function judgeTableClaim(env, claim, units, rounding, offset, exempt) {
   const t = claim.table;
   const label = `claim "${claim.id}": the table`;
+  const marker = `[claim:${claim.id}]`;
   const tables = units.filter((u) => u.kind === "table" && u.markers.includes(claim.id));
+  // A marker written inside a cell rather than in the caption: one finding, and the table's cells wait for it.
+  const misplaced = units.filter((u) => u.kind === "table" && !u.markers.includes(claim.id) && u.text.includes(marker));
   const problems = [];
-  const verdicts = new Map(tables.map((u) => [u.line, new Map()]));
+  const verdicts = new Map([...tables, ...misplaced].map((u) => [u.line, new Map()]));
   const inClaims = (message, fix) => problems.push({ message, fix });
   const inText = (line, message, fix) => problems.push({ line, message, fix });
   const set = (u, r, j, ok) => verdicts.get(u.line).set(`${r}:${j}`, ok);
+  const refuse = (u) => u.cells.forEach((row, r) => r > 0 && row.forEach((cell, j) => hasDigit(cell) && set(u, r, j, false)));
   // While the CSV cannot be compared, every cell with a digit in a table's rows waits for C-S3's finding.
   const refuseAll = () => {
-    for (const u of tables) u.cells.forEach((row, r) => r > 0 && row.forEach((cell, j) => hasDigit(cell) && set(u, r, j, false)));
+    for (const u of tables) refuse(u);
     return { problems, verdicts, byValue: false };
   };
+  for (const u of misplaced) {
+    refuse(u);
+    const line = u.line + offset;
+    inText(line, `claim "${claim.id}" is a table claim, but its marker ${marker} is inside the table on line ${line}, not in its caption`,
+      `move ${marker} out of the cell into the table's caption (the line directly above or below the table)`);
+  }
 
-  if (tables.length === 0) {
+  if (tables.length === 0 && misplaced.length === 0) {
     inClaims(`claim "${claim.id}" is a table claim, but no table carries [claim:${claim.id}] in its caption`,
       `put [claim:${claim.id}] in the caption of the table its CSV backs (the line directly above or below the table), or register the numbers as values`);
   }
@@ -271,15 +282,18 @@ function judgeTableClaim(env, claim, units, rounding, offset) {
   if (absent.length > 0) return refuseAll();
   if (tables.length === 0) return { problems, verdicts, byValue: false };
 
+  // Unkeyed: each numeric cell must be somewhere in the whole CSV (rule 7), whatever `columns` lists. A cell
+  // under a header numbers.yaml exempts (Year, Date) is not examined, as C-S4 does not read it either.
   if (key === null) {
-    const columns = (listed ?? header).map((name) => header.indexOf(name));
-    const pool = rows.flatMap((row) => columns.map((j) => csvNumber(row[j]))).filter((n) => n !== null).map((n) => roundTo(n, rounding));
+    const pool = rows.flat().map(csvNumber).filter((n) => n !== null).map((n) => roundTo(n, rounding));
     for (const u of tables) {
+      const head = u.cells[0] ?? [];
       u.cells.forEach((row, r) => {
         if (r === 0) return;
         const line = (u.rowLines[r] ?? u.line) + offset;
         const absentHere = [];
         row.forEach((cell, j) => {
+          if (exempt.has(nameIn(head[j] ?? "").toLowerCase())) return;
           const n = cellNumber(cell);
           if (n === null) return;
           const ok = pool.some((p) => sameNumber(p, n));
@@ -313,7 +327,8 @@ function judgeTableClaim(env, claim, units, rounding, offset) {
   for (const u of tables) {
     const head = u.cells[0] ?? [];
     const columns = new Map();
-    for (const name of listed) {
+    // The key column is the table's first column; listing it in `columns` too asks nothing more.
+    for (const name of listed.filter((n) => n !== key)) {
       const j = head.findIndex((h, i) => i > 0 && nameIn(h) === name);
       if (j < 0) {
         const line = (u.rowLines[0] ?? u.line) + offset;
@@ -378,7 +393,8 @@ function judgeTableClaim(env, claim, units, rounding, offset) {
 // For check C-S4 (N05): each table whose caption carries a table claim's marker, by its first body line, with
 // the cells rule 7 examined, "<row>:<column>" -> true where it accepts the cell and false where C-S3 reports
 // it. A cell no table claim examined is not in the map, and C-S4 reads it as it reads any table cell.
-export function tableCellVerdicts(c) {
+export function tableCellVerdicts(c, exemptColumns = []) {
+  const exempt = new Set(exemptColumns.map((h) => String(h).trim().toLowerCase()));
   const env = evidenceOf(c);
   const units = proseUnits(c.body ?? "");
   const out = new Map();
@@ -387,7 +403,7 @@ export function tableCellVerdicts(c) {
     if (!isObject(claim) || typeof claim.id !== "string" || seen.has(claim.id)) continue;
     seen.add(claim.id);
     if (claim.kind !== "result" || !isObject(claim.table)) continue;
-    for (const [line, cells] of judgeTableClaim(env, claim, units, roundingOf(claim), 0).verdicts) {
+    for (const [line, cells] of judgeTableClaim(env, claim, units, roundingOf(claim), 0, exempt).verdicts) {
       const merged = out.get(line) ?? new Map();
       for (const [cell, ok] of cells) merged.set(cell, merged.get(cell) === true || ok);
       out.set(line, merged);
@@ -417,6 +433,7 @@ function checkContribution(c, ctx, findings) {
   const units = proseUnits(c.body ?? "");
   const refKeys = new Set(evidence.references.filter(isObject).map((r) => r.key));
   const unitForms = ctx.standard?.numbers?.unit_forms ?? {};
+  const exemptColumns = new Set((ctx.standard?.numbers?.exempt_columns ?? []).map((h) => String(h).trim().toLowerCase()));
   const knownUnits = new Set([
     ...(ctx.standard?.numbers?.units ?? []),
     ...Object.keys(unitForms),
@@ -571,7 +588,7 @@ function checkContribution(c, ctx, findings) {
 
   // A table claim (rule 7): its problems, and the notice when its cells were matched by value only.
   const checkTable = (claim, rounding) => {
-    const { problems, byValue } = judgeTableClaim(env, claim, units, rounding, offset);
+    const { problems, byValue } = judgeTableClaim(env, claim, units, rounding, offset, exemptColumns);
     for (const p of problems) {
       if (p.line === undefined) addClaim(p.message, p.fix);
       else add(c.file, p.message, p.fix, p.line);

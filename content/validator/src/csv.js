@@ -13,7 +13,8 @@ export class CsvError extends Error {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-// Every record of `text` as an array of fields, with the line each record starts on.
+// Every record of `text` as an array of fields, with the line each record starts on and whether it is a blank
+// line (no field and no quotation marks).
 function records(text) {
   const out = [];
   let fields = [];
@@ -21,17 +22,21 @@ function records(text) {
   let line = 1;
   let start = 1;
   let i = 0;
+  let quoted = false;
   const endRecord = () => {
+    const blank = fields.length === 0 && field === "" && !quoted;
     fields.push(field);
-    out.push({ fields, line: start });
+    out.push({ fields, line: start, blank });
     fields = [];
     field = "";
+    quoted = false;
   };
   while (i < text.length) {
     const ch = text[i];
     if (ch === '"') {
       if (field !== "") throw new CsvError(`line ${line} has a quotation mark inside a field that does not start with one; put the whole field in quotation marks and double the quotation mark inside it`);
       const opened = line;
+      quoted = true;
       i++;
       for (;;) {
         if (i >= text.length) throw new CsvError(`the quoted field that starts on line ${opened} is never closed`);
@@ -60,9 +65,7 @@ function records(text) {
     i++;
   }
   // A last record with no line break after it.
-  if (field !== "" || fields.length > 0) endRecord();
-  // Blank lines at the end of the file are not records.
-  while (out.length > 0 && out.at(-1).fields.length === 1 && out.at(-1).fields[0] === "") out.pop();
+  if (field !== "" || fields.length > 0 || quoted) endRecord();
   return out;
 }
 
@@ -72,6 +75,9 @@ export function parseCsv(text) {
   const all = records(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
   if (all.length === 0) throw new CsvError("the file has no header row");
   const header = all[0].fields;
+  // Blank lines at the end of a file of two or more columns are not rows. In a one-column file a blank line is
+  // a row whose one field is empty, as RFC 4180 reads it, so no row is dropped there.
+  if (header.length > 1) while (all.length > 1 && all.at(-1).blank) all.pop();
   const seen = new Set();
   header.forEach((name, i) => {
     if (name.trim() === "") throw new CsvError(`column ${i + 1} of the header has no name`);

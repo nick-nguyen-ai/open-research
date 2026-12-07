@@ -623,11 +623,48 @@ test("an unkeyed table claim passes on values present anywhere, with a notice", 
     assert.equal(findings.length, 1);
     assert.match(findings[0].message, /0\.33 in the table row on line 9 is not in "results\/cost-01\/cost\.csv" at 2 decimal places/);
   });
-  // With columns but no key, a value is looked for in the listed columns only.
-  withDir({ body: costTable(HONEST), claims: [costClaim({ key: undefined, columns: ["cost_usd"] })], files: costFiles, runs: costRun }, (dir) => {
+  // With columns but no key, a value is still looked for in the whole CSV (rule 7): the honest table passes, and a
+  // cell from a column the claim does not list (latency_s) is found where the CSV holds it.
+  const listedOnly = costClaim({ key: undefined, columns: ["cost_usd"] });
+  withDir({ body: costTable(HONEST), claims: [listedOnly], files: costFiles, runs: costRun }, (dir) => {
+    assert.deepEqual(run(dir).findings, []);
+  });
+  withDir({ body: costTable([HONEST[0], ["treatment", "0.31", "1.77"]]), claims: [listedOnly], files: costFiles, runs: costRun }, (dir) => {
     const { findings } = run(dir);
-    assert.equal(findings.length, 2);
-    assert.match(findings[0].message, /1\.50 in the table row on line 8 is not in/);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /1\.77 in the table row on line 9 is not in/);
+  });
+});
+
+test("an unkeyed table skips a column numbers.yaml exempts (Year), and still checks the others", () => {
+  const claim = costClaim({ key: undefined, columns: undefined });
+  const withYear = (cell) => `| Config | Year | cost_usd |\n| --- | --- | --- |\n| baseline | 2025 | ${cell} |\n\nTable 1: Cost per document [claim:cost]`;
+  withDir({ body: withYear("0.42"), claims: [claim], files: costFiles, runs: costRun }, (dir) => {
+    assert.deepEqual(run(dir).findings, [], "2025 is not in the CSV, but Year is an exempt column");
+  });
+  withDir({ body: withYear("0.99"), claims: [claim], files: costFiles, runs: costRun }, (dir) => {
+    const { findings } = run(dir);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /0\.99 in the table row on line 8 is not in/);
+  });
+});
+
+test("a key also listed in columns is the first column, not a missing one", () => {
+  withDir({ body: costTable(HONEST), claims: [costClaim({ columns: ["config", "cost_usd", "latency_s"] })], files: costFiles, runs: costRun }, (dir) => {
+    assert.deepEqual(run(dir).findings, []);
+  });
+});
+
+test("through runValidation, a table claim's marker inside a cell gives one C-S3 finding and no C-S4 finding", () => {
+  const body = "| Config | cost_usd | latency_s |\n| --- | --- | --- |\n| baseline | 0.42 [claim:cost] | 1.50 |\n| treatment | 0.31 | 1.25 |";
+  withDir({ body, claims: [costClaim()], files: costFiles, runs: costRun }, (dir) => {
+    const findings = runValidation(undefined, { contributionDir: dir, standardDir: STANDARD_DIR });
+    const cs3 = findings.filter((f) => f.check === "C-S3");
+    assert.equal(cs3.length, 1, JSON.stringify(cs3));
+    assert.equal(cs3[0].line, 6);
+    assert.match(cs3[0].message, /claim "cost" is a table claim, but its marker \[claim:cost\] is inside the table on line 6, not in its caption/);
+    assert.match(cs3[0].fix, /move \[claim:cost\] out of the cell into the table's caption/);
+    assert.deepEqual(findings.filter((f) => f.check === "C-S4"), []);
   });
 });
 

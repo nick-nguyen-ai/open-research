@@ -20801,17 +20801,21 @@ function records(text) {
   let line = 1;
   let start = 1;
   let i = 0;
+  let quoted = false;
   const endRecord = () => {
+    const blank = fields.length === 0 && field === "" && !quoted;
     fields.push(field);
-    out.push({ fields, line: start });
+    out.push({ fields, line: start, blank });
     fields = [];
     field = "";
+    quoted = false;
   };
   while (i < text.length) {
     const ch = text[i];
     if (ch === '"') {
       if (field !== "") throw new CsvError(`line ${line} has a quotation mark inside a field that does not start with one; put the whole field in quotation marks and double the quotation mark inside it`);
       const opened = line;
+      quoted = true;
       i++;
       for (; ; ) {
         if (i >= text.length) throw new CsvError(`the quoted field that starts on line ${opened} is never closed`);
@@ -20848,8 +20852,7 @@ function records(text) {
     field += ch;
     i++;
   }
-  if (field !== "" || fields.length > 0) endRecord();
-  while (out.length > 0 && out.at(-1).fields.length === 1 && out.at(-1).fields[0] === "") out.pop();
+  if (field !== "" || fields.length > 0 || quoted) endRecord();
   return out;
 }
 function parseCsv(text) {
@@ -20857,6 +20860,7 @@ function parseCsv(text) {
   const all = records(raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw);
   if (all.length === 0) throw new CsvError("the file has no header row");
   const header = all[0].fields;
+  if (header.length > 1) while (all.length > 1 && all.at(-1).blank) all.pop();
   const seen = /* @__PURE__ */ new Set();
   header.forEach((name2, i) => {
     if (name2.trim() === "") throw new CsvError(`column ${i + 1} of the header has no name`);
@@ -21036,20 +21040,32 @@ function sourceOf(env, label3, file, run, withRun, noun) {
   }
   return { abs: resolved.abs };
 }
-function judgeTableClaim(env, claim, units, rounding, offset) {
+function judgeTableClaim(env, claim, units, rounding, offset, exempt) {
   const t = claim.table;
   const label3 = `claim "${claim.id}": the table`;
+  const marker = `[claim:${claim.id}]`;
   const tables = units.filter((u) => u.kind === "table" && u.markers.includes(claim.id));
+  const misplaced = units.filter((u) => u.kind === "table" && !u.markers.includes(claim.id) && u.text.includes(marker));
   const problems = [];
-  const verdicts = new Map(tables.map((u) => [u.line, /* @__PURE__ */ new Map()]));
+  const verdicts = new Map([...tables, ...misplaced].map((u) => [u.line, /* @__PURE__ */ new Map()]));
   const inClaims = (message, fix) => problems.push({ message, fix });
   const inText = (line, message, fix) => problems.push({ line, message, fix });
   const set = (u, r, j, ok) => verdicts.get(u.line).set(`${r}:${j}`, ok);
+  const refuse = (u) => u.cells.forEach((row, r) => r > 0 && row.forEach((cell, j) => hasDigit(cell) && set(u, r, j, false)));
   const refuseAll = () => {
-    for (const u of tables) u.cells.forEach((row, r) => r > 0 && row.forEach((cell, j) => hasDigit(cell) && set(u, r, j, false)));
+    for (const u of tables) refuse(u);
     return { problems, verdicts, byValue: false };
   };
-  if (tables.length === 0) {
+  for (const u of misplaced) {
+    refuse(u);
+    const line = u.line + offset;
+    inText(
+      line,
+      `claim "${claim.id}" is a table claim, but its marker ${marker} is inside the table on line ${line}, not in its caption`,
+      `move ${marker} out of the cell into the table's caption (the line directly above or below the table)`
+    );
+  }
+  if (tables.length === 0 && misplaced.length === 0) {
     inClaims(
       `claim "${claim.id}" is a table claim, but no table carries [claim:${claim.id}] in its caption`,
       `put [claim:${claim.id}] in the caption of the table its CSV backs (the line directly above or below the table), or register the numbers as values`
@@ -21089,14 +21105,15 @@ function judgeTableClaim(env, claim, units, rounding, offset) {
   if (absent.length > 0) return refuseAll();
   if (tables.length === 0) return { problems, verdicts, byValue: false };
   if (key === null) {
-    const columns = (listed ?? header).map((name2) => header.indexOf(name2));
-    const pool = rows.flatMap((row) => columns.map((j) => csvNumber(row[j]))).filter((n) => n !== null).map((n) => roundTo(n, rounding));
+    const pool = rows.flat().map(csvNumber).filter((n) => n !== null).map((n) => roundTo(n, rounding));
     for (const u of tables) {
+      const head = u.cells[0] ?? [];
       u.cells.forEach((row, r) => {
         if (r === 0) return;
         const line = (u.rowLines[r] ?? u.line) + offset;
         const absentHere = [];
         row.forEach((cell, j) => {
+          if (exempt.has(nameIn(head[j] ?? "").toLowerCase())) return;
           const n = cellNumber(cell);
           if (n === null) return;
           const ok = pool.some((p) => sameNumber(p, n));
@@ -21132,7 +21149,7 @@ function judgeTableClaim(env, claim, units, rounding, offset) {
   for (const u of tables) {
     const head = u.cells[0] ?? [];
     const columns = /* @__PURE__ */ new Map();
-    for (const name2 of listed) {
+    for (const name2 of listed.filter((n) => n !== key)) {
       const j = head.findIndex((h, i) => i > 0 && nameIn(h) === name2);
       if (j < 0) {
         const line = (u.rowLines[0] ?? u.line) + offset;
@@ -21200,7 +21217,8 @@ function judgeTableClaim(env, claim, units, rounding, offset) {
   }
   return { problems, verdicts, byValue: false };
 }
-function tableCellVerdicts(c) {
+function tableCellVerdicts(c, exemptColumns = []) {
+  const exempt = new Set(exemptColumns.map((h) => String(h).trim().toLowerCase()));
   const env = evidenceOf(c);
   const units = proseUnits(c.body ?? "");
   const out = /* @__PURE__ */ new Map();
@@ -21209,7 +21227,7 @@ function tableCellVerdicts(c) {
     if (!isObject2(claim) || typeof claim.id !== "string" || seen.has(claim.id)) continue;
     seen.add(claim.id);
     if (claim.kind !== "result" || !isObject2(claim.table)) continue;
-    for (const [line, cells] of judgeTableClaim(env, claim, units, roundingOf(claim), 0).verdicts) {
+    for (const [line, cells] of judgeTableClaim(env, claim, units, roundingOf(claim), 0, exempt).verdicts) {
       const merged = out.get(line) ?? /* @__PURE__ */ new Map();
       for (const [cell, ok] of cells) merged.set(cell, merged.get(cell) === true || ok);
       out.set(line, merged);
@@ -21236,6 +21254,7 @@ function checkContribution(c, ctx, findings) {
   const units = proseUnits(c.body ?? "");
   const refKeys = new Set(evidence.references.filter(isObject2).map((r) => r.key));
   const unitForms = ctx.standard?.numbers?.unit_forms ?? {};
+  const exemptColumns = new Set((ctx.standard?.numbers?.exempt_columns ?? []).map((h) => String(h).trim().toLowerCase()));
   const knownUnits = /* @__PURE__ */ new Set([
     ...ctx.standard?.numbers?.units ?? [],
     ...Object.keys(unitForms),
@@ -21397,7 +21416,7 @@ function checkContribution(c, ctx, findings) {
     }
   };
   const checkTable = (claim, rounding) => {
-    const { problems, byValue } = judgeTableClaim(env, claim, units, rounding, offset);
+    const { problems, byValue } = judgeTableClaim(env, claim, units, rounding, offset, exemptColumns);
     for (const p of problems) {
       if (p.line === void 0) addClaim(p.message, p.fix);
       else add(c.file, p.message, p.fix, p.line);
@@ -21765,7 +21784,7 @@ function checkContribution2(c, standardPatterns, findings) {
   for (const e of c.evidence?.claims ?? []) {
     if (e !== null && typeof e === "object" && typeof e.id === "string" && !claims.has(e.id)) claims.set(e.id, e);
   }
-  const examined = [...claims.values()].some((claim) => claim.table) ? tableCellVerdicts(c) : /* @__PURE__ */ new Map();
+  const examined = [...claims.values()].some((claim) => claim.table) ? tableCellVerdicts(c, [...p.columns]) : /* @__PURE__ */ new Map();
   for (const unit of proseUnits(body)) {
     if (unit.section && p.sections.has(lower(unit.section))) continue;
     const markers = unit.kind === "table" ? [.../* @__PURE__ */ new Set([...unit.markers, ...[...unit.text.matchAll(MARKER_RE2)].map((m) => m[1])])] : unit.markers;

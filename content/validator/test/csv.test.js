@@ -23,6 +23,14 @@ test("a byte-order mark, CRLF endings and no final line break are accepted", () 
   assert.deepEqual(parseCsv("a,b\n1,\n"), { header: ["a", "b"], rows: [["1", ""]] });
 });
 
+test("a one-column CSV keeps its trailing empty rows, quoted or not; only blank lines after a wider CSV are dropped", () => {
+  assert.deepEqual(parseCsv('x\n1\n""\n').rows, [["1"], [""]]);
+  assert.deepEqual(parseCsv('x\n1\n""').rows, [["1"], [""]], "a quoted empty field with no line break after it");
+  assert.deepEqual(parseCsv("x\n1\n\n").rows, [["1"], [""]], "in one column, an empty line is an empty field");
+  assert.deepEqual(parseCsv("x\n1\n\n2\n").rows, [["1"], [""], ["2"]]);
+  assert.deepEqual(parseCsv("a,b\n1,2\n\n\n").rows, [["1", "2"]]);
+});
+
 test("a CSV with two columns named x is rejected", () => {
   assert.throws(() => parseCsv("x,y,x\n1,2,3\n"), (err) => err instanceof CsvError && /column name "x" appears twice/.test(err.message));
 });
