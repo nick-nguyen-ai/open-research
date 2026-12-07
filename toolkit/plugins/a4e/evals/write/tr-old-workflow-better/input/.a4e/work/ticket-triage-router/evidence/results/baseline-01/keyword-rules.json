@@ -1,0 +1,17 @@
+{
+  "config": "configs/keyword-rules.yaml",
+  "tickets": 400,
+  "correct": 284,
+  "accuracy_percent": 71,
+  "median_latency_ms": 2,
+  "p95_latency_ms": 4,
+  "model_cost_usd_per_thousand_tickets": 0.0,
+  "fallbacks": 0,
+  "misrouted_examples": [
+    {"ticket": "T-0233", "subject": "Refund still not on my card after the return", "expected": "billing", "routed": "returns"},
+    {"ticket": "T-0519", "subject": "Two-step code never arrives", "expected": "account-access", "routed": "technical"},
+    {"ticket": "T-0874", "subject": "Where is my order?", "expected": "shipping", "routed": "technical"},
+    {"ticket": "T-1342", "subject": "Can I swap the blue one for a red one?", "expected": "returns", "routed": "technical"},
+    {"ticket": "T-2093", "subject": "App crashes when I open my invoice", "expected": "technical", "routed": "billing"}
+  ]
+}

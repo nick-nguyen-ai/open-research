@@ -928,7 +928,16 @@ const PATTERN_ARGS = {
   "write/missing-evidence/read-work-folder": "--numbered .a4e/work/summary-prompt-v2/evidence/runs/treatment-01.yaml",
   "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type paper",
   "write/tutorial-clean/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml",
-  "write/tutorial-no-clean-run/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml"
+  "write/tutorial-no-clean-run/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml",
+  "write/tr-no-baseline/read-work-folder": "--numbered .a4e/work/ticket-triage-router/evidence/runs/treatment-01.yaml",
+  "write/tr-wrong-variant/read-treatment-record": "--numbered .a4e/work/faq-rerank/evidence/runs/treatment-01.yaml",
+  "write/type-disagreement/read-work-folder": "--numbered .a4e/work/haiku-json-fence/evidence/runs/other-01.yaml",
+  "write/type-disagreement/no-other-type": "init . --id haiku-json-fence --type note",
+  "write/tr-upgrade-path/no-paper-init": "init . --id intent-rerank --type paper",
+  "write/tr-below-minimum/evaluated": "finish --session 0123abcd --output .a4e/write/vendor-column-mapping/round-1/evaluator.json --save .a4e/write/vendor-column-mapping/round-1/evaluation.json",
+  "write/tr-below-minimum/used-revision": "--work-dir .a4e/work/vendor-column-mapping --after .a4e/write/vendor-column-mapping/round-1/evaluation.json",
+  "write/evaluator-variance/three-finishes": "finish --session 0123abcd --output .a4e/write/ticket-triage-router/round-1/evaluator.json --save .a4e/write/ticket-triage-router/round-1/evaluation.json",
+  "write/evaluator-variance/revision-compared": "--work-dir .a4e/work/ticket-triage-router --before .a4e/write/ticket-triage-router/round-1/evaluation.json --snapshot .a4e/write/ticket-triage-router/round-1/snapshot --after .a4e/write/ticket-triage-router/round-2/evaluation.json"
 };
 
 // Every input_match of a tool_used grader, and of each side of a tool_order grader, as [name, pattern].

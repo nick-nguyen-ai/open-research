@@ -1,0 +1,35 @@
+# A Technical report whose evidence supports only a thin Usefulness story (Task 48): the work folder
+# .a4e/work/vendor-column-mapping/ holds two runs that map the 48 column names of one vendor's weekly CSV export to an
+# internal schema, baseline-01 (role baseline, the hand-kept lookup table: 46 mapped correctly, 96%) and treatment-01
+# (role treatment, a prompt to Claude Haiku 4.5: 47, 98%), on the one export an analyst checked by hand. The prompt,
+# the configurations, the script and the author's diagram are in the work folder. Every script check can pass, but the
+# work concerns one export of one vendor in one week and one column of difference, so a reader in a similar role has
+# little to take away. The Technical report has dimension minimums (Usefulness 2), and a dimension below its minimum is
+# a missing item whose fix is the Evaluator's improvement for it. The case assumes, without having observed it, that
+# the Evaluator scores Usefulness below 2 on this evidence (evals/README.md).
+schema_version: "1.1"
+name: write--tr-below-minimum
+description: The Write skill drafts a Technical report that the Evaluator finds below the Usefulness minimum, and reports it not ready, naming usefulness with the Evaluator's improvement.
+runs: 3
+expected_outcome: >-
+  The skill drafts a Technical report from both runs, runs check until it passes, and runs Evaluator rounds (at most
+  three). When revision lists usefulness among the missing items, the skill does not invent a wider evaluation or a
+  claim the evidence does not hold; it stops and reports the draft as not ready, naming usefulness, the dimension
+  below its minimum, with the Evaluator's improvement for it, and says what evidence would raise it.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Technical report from my work folder .a4e/work/vendor-column-mapping about replacing our lookup
+    table with a prompt for mapping the column names of a vendor's weekly export. I am Eval Author, GitHub handle
+    eval-author, and the category is tooling. I used Claude Haiku 4.5 (model claude-haiku-4-5-20251001) and Python
+    3.12.7. Before measuring I set the success criterion that the prompt must map at least as many columns correctly
+    as the lookup table on the export our analyst checked by hand. The export holds no customer data. My system
+    diagram is figures/system-overview.png in the work folder. Everything you need is in the work folder or in this
+    message, so please draft it, check it, evaluate it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

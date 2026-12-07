@@ -1,0 +1,12 @@
+{
+  "config": "configs/lookup.yaml",
+  "columns": 48,
+  "mapped_correctly": 46,
+  "accuracy_percent": 96,
+  "seconds_per_export": 0,
+  "model_cost_usd_per_export": 0.0,
+  "wrong": [
+    {"column": "Ship Dt", "expected": "ship_date", "mapped": null},
+    {"column": "Qty (units)", "expected": "quantity", "mapped": null}
+  ]
+}

@@ -1,0 +1,11 @@
+id: baseline-01
+recorded: after-the-fact
+role: baseline
+observed:
+  outputs:
+    - path: results/baseline-01/top3.json
+      sha256: 8b5aacd8eed4ee05cbdc2dca01b710095afba06473e9bf33a1084c9b9fee22da
+  recorded_at: 2026-12-07T01:05:38.724Z
+supplied:
+  command: python evaluate.py --config configs/top3.yaml --out results/top3.json
+  exit_code: 0

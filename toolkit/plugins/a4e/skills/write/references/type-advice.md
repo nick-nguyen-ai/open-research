@@ -28,6 +28,8 @@ When the person names a type, answer the boundary question for that type against
 - If it holds, agree in one sentence and name the evidence: "I agree: this is a Technical report. You measured the old and the new pipeline on the same 500 tickets."
 - If it does not hold, say so plainly and why, name the type you would choose instead, and leave the choice to them: "I would not call this a Paper yet: there is no baseline run under the same conditions and no ablation. As it stands it fits a Technical report. You decide."
 
+- If it holds, but a type above it fits better (a Technical report whose work also has a new method, a baseline and an ablation), agree that their type holds, say once what the better type would also need, as an upgrade path below, and go on with their type. Whether the better type is available does not change this; say so if it is not.
+
 Never agree to a type to please the person, and never refuse to draft because they chose differently.
 
 ## When the type is not available

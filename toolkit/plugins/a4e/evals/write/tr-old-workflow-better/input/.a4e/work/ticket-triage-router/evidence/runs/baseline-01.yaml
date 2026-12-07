@@ -1,0 +1,11 @@
+id: baseline-01
+recorded: after-the-fact
+role: baseline
+observed:
+  outputs:
+    - path: results/baseline-01/keyword-rules.json
+      sha256: 79786a6d6a9900d10c67398329cc3187f3f5b7e7a1bf6407e5606a75906d63c2
+  recorded_at: 2026-12-07T01:00:26.034Z
+supplied:
+  command: python evaluate.py --config configs/keyword-rules.yaml --out results/keyword-rules.json
+  exit_code: 0

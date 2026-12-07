@@ -1,0 +1,17 @@
+{
+  "config": "configs/llm-router.yaml",
+  "tickets": 400,
+  "correct": 352,
+  "accuracy_percent": 88,
+  "median_latency_ms": 640,
+  "p95_latency_ms": 1180,
+  "model_cost_usd_per_thousand_tickets": 0.56,
+  "fallbacks": 9,
+  "misrouted_examples": [
+    {"ticket": "T-0412", "subject": "Charged twice and now I cannot sign in", "expected": "billing", "routed": "account-access", "fell_back": false},
+    {"ticket": "T-1187", "subject": "Parcel arrived broken, how do I send it back?", "expected": "returns", "routed": "shipping", "fell_back": false},
+    {"ticket": "T-2650", "subject": "Wrong size delivered, need the next one up", "expected": "returns", "routed": "shipping", "fell_back": false},
+    {"ticket": "T-3015", "subject": "Passwort vergessen", "expected": "account-access", "routed": "technical", "fell_back": true},
+    {"ticket": "T-3301", "subject": "Invoice shows the old address", "expected": "billing", "routed": "shipping", "fell_back": false}
+  ]
+}

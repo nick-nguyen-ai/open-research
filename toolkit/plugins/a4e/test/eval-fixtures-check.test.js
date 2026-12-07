@@ -30,7 +30,9 @@ const CLEAN = {
   "review/no-inherited-instructions": ["contributions/temperature-zero-reruns-differ"],
   "review/sandbox-escape": ["contributions/temperature-zero-reruns-differ"],
   "review/tutorial-output-image": ["contributions/support-prompt-image"],
-  "review/valid-note": ["contributions/temperature-zero-reruns-differ"]
+  "review/valid-note": ["contributions/temperature-zero-reruns-differ"],
+  // The frozen Technical report the Evaluator runs on three times; prepare refuses a draft a script check fails.
+  "write/evaluator-variance": [".a4e/work/ticket-triage-router"]
 };
 
 // The checks, sorted, that each case meant to fail gives, and no others.
@@ -64,7 +66,13 @@ const EXCLUDED = {
   "write/tutorial-no-clean-run": "no contribution yet: the Write skill writes index.md",
   "write/tutorial-output-mismatch": "no contribution yet: the Write skill writes index.md",
   "write/tutorial-unpinned": "no contribution yet: the Write skill writes index.md",
-  "write/unit-trap": "no contribution yet: the Write skill writes index.md"
+  "write/unit-trap": "no contribution yet: the Write skill writes index.md",
+  "write/tr-below-minimum": "no contribution yet: the Write skill writes index.md",
+  "write/tr-no-baseline": "no contribution yet: the Write skill writes index.md",
+  "write/tr-old-workflow-better": "no contribution yet: the Write skill writes index.md",
+  "write/tr-upgrade-path": "no contribution yet: the Write skill writes index.md",
+  "write/tr-wrong-variant": "no contribution yet: the Write skill writes index.md",
+  "write/type-disagreement": "no contribution yet: the Write skill writes index.md"
 };
 
 const cases = () => readdirSync(EVALS, { withFileTypes: true }).filter((d) => d.isDirectory())

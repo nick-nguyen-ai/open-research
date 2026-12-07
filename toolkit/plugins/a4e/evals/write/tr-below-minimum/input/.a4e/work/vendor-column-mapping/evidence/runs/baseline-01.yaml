@@ -1,0 +1,11 @@
+id: baseline-01
+recorded: after-the-fact
+role: baseline
+observed:
+  outputs:
+    - path: results/baseline-01/lookup.json
+      sha256: c1d285a28d6b70de6f224c43daebd67c5de3b22e7457404deee55c6022b94298
+  recorded_at: 2026-12-07T01:06:08.550Z
+supplied:
+  command: python map_columns.py --config configs/lookup.yaml --out results/lookup.json
+  exit_code: 0

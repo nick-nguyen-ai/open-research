@@ -1,0 +1,8 @@
+pipeline: top3
+eval_data: data/heldout-questions.jsonl
+marks: data/heldout-marks.jsonl
+retrieval:
+  search: keyword
+  top_k: 3
+model: claude-haiku-4-5-20251001
+temperature: 1.0

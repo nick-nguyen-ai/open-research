@@ -1,0 +1,6 @@
+{
+  "config": "configs/top3.yaml",
+  "questions": 300,
+  "correct": 228,
+  "accuracy_percent": 76
+}

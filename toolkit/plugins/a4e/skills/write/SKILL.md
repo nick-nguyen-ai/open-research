@@ -64,6 +64,8 @@ Then tell the person, in a short list:
 
 When the person asks for a Tutorial, or the work folder's `a4e.yaml` names `type: tutorial`, read `references/tutorial.md` now: a Tutorial also needs its code under `evidence/code/` and one clean run, and section 1 of that file says what to look for and when to stop.
 
+When the person asks for a Technical report, or the work folder's `a4e.yaml` names `type: technical-report`, read `references/technical-report.md` now: a Technical report needs a baseline run and a treatment run of the variants they claim, section 1 of that file says what to look for and when to stop, and section 2 is the checklist you apply before citing any result.
+
 If the evidence cannot support even one claim (no artifact and no recorded run), stop here: say what is missing and point to `a4e:implement` to record the run or the artifact, or `a4e:read` to take stock of the project. The same holds when the person asks for a comparison and an item they compare has no recorded run: write nothing, name the missing run (for example the baseline), point to `a4e:implement` to record it, and never take its value from what they say or from an unrecorded file. You may offer, once, the Note the recorded runs alone support. A result file that is not recorded yet is recorded through `a4e:implement` before it is used.
 
 ## 2. Type advice
@@ -92,9 +94,11 @@ Show the person the outline in a few lines: the claim you will put in the title,
 
 A Tutorial's outline follows `references/tutorial.md` instead: its title names a verb and the outcome, not a claim; the outline names the one outcome, the concepts the steps need, each step with the output file it shows, and the clean run the Tested on record comes from.
 
+A Technical report's outline follows `references/technical-report.md`: its title states what the system does and its result; the outline names the headline comparison with both runs, the diagram file, the components, the evaluation data, the failure cases the evidence shows and the files the Appendix names.
+
 ## 4. Draft, claims first
 
-Read `references/drafting.md` and `references/style.md` before writing, and for a Tutorial `references/tutorial.md` as well: it says how to write each section, how to copy each expected output from its file, and which teaching rules hold.
+Read `references/drafting.md` and `references/style.md` before writing, for a Tutorial `references/tutorial.md` as well (it says how to write each section, how to copy each expected output from its file, and which teaching rules hold), and for a Technical report `references/technical-report.md` (it says how to write each section, and how to check each result against its run record before citing it).
 
 For each statement that rests on evidence, register the claim in `evidence/claims.yaml` first, pointing at its run, file and value. Only then write the sentence around it in `index.md`, with its marker `[claim:<id>]` and each registered value written beside the marker exactly in its registered form. A table is generated from a result CSV a recorded run wrote, registered as one `table` claim with a `key` column and the listed `columns`, with its marker in the caption; `references/drafting.md` says how.
 
@@ -128,6 +132,8 @@ Exit 0 means every script check passes. Exit 1 lists findings, each with a file,
 An Evaluator round checks the draft as it is now. A round counts once it saves its evaluation record, from `prepare` when a script check fails or from `finish`; number the rounds 1, 2 and 3 by the records saved, so the number never passes 3. Each round's files go in `<project-folder>/.a4e/write/<id>/round-<n>/`, outside the work folder; below, `<round>` stands for the folder of the current round, `<kept>` for the folder of the kept round (round 1, a later round whose revision `revision` kept, or a round that started the kept round again at step 6), and `<kept-snapshot>` for the snapshot the kept round made: `<kept>/kept-snapshot` when that round started the kept round again, otherwise `<kept>/snapshot` (or the folder used in its place, below). An Evaluator round is not a review round: it writes no scorecard and leaves nothing in the contribution.
 
 When this skill starts and round folders already exist (a later session), count the `evaluation.json` files under `<project-folder>/.a4e/write/<id>/`: those rounds are counted, and the next round is one more. Which round was kept is not written down, so evaluate the draft as it is now as the next round and run `revision` with `--after` only (step 6): that round becomes `<kept>`, not compared with the earlier rounds; tell the person. If three records are already saved, evaluate nothing: run `revision` with `--after` only on the latest record and go to step 8 (three records already saved).
+
+When the person asks for the draft to be evaluated again exactly as it is (to see how steady the Evaluator is on the same text), run the rounds they ask for, at most 3 in all, and change nothing in the work folder between them. Each round snapshots, prepares, evaluates and finishes as below, and `revision` runs after each as step 6 says: with `--after` only in round 1, and with `--before` the kept round from round 2. Make no revision between rounds, and do not stop at `ready` before the rounds they asked for; a discard puts back the same draft. Then report each round's answer as `revision` printed it, at step 8. A few rounds are not a measurement of the Evaluator: never present them as one.
 
 First, keep a copy of the draft files as they are:
 
@@ -220,9 +226,9 @@ If after a discard it prints `the folder changed while revision ran`, do the ste
 
 If it prints `ready`, if this was round 3, or if every `missing` item needs new evidence (a run, an artifact, a source), which another round cannot fix, go to step 8.
 
-Otherwise revise the draft that now stands against the `missing` items only, most serious first, and the Evaluator's `what`, `where` and `fix` for each (in the round's `evaluation.json`, under `failed`).
+Otherwise revise the draft that now stands against the `missing` items only, most serious first, and the Evaluator's `what`, `where` and `fix` for each (in the round's `evaluation.json`, under `failed`). For a Technical report, a dimension below its minimum is itself a `missing` item, and its fix is the Evaluator's improvement for that dimension (`references/technical-report.md`, section 6).
 
-**Fix the `missing` items and nothing else.** Leave advice the Evaluator gives beyond them (a dimension's improvement, a suggestion in its summary) alone, however good it looks: a change no item asks for can break a check that passed, and `revision` then discards the whole revision, its fixes with it. Before round 3, the last round, this matters most, because no round is left to repair a regression.
+**Fix the `missing` items and nothing else.** Leave advice the Evaluator gives beyond them (a dimension's improvement that no `missing` item names, a suggestion in its summary) alone, however good it looks: a change no item asks for can break a check that passed, and `revision` then discards the whole revision, its fixes with it. Before round 3, the last round, this matters most, because no round is left to repair a regression.
 
 For each item, do one of these:
 
@@ -263,11 +269,11 @@ Add in one clause why you stopped (round 3 reached, only new evidence would help
 When the draft is ready, say in plain words:
 
 - the Evaluator found every script check and every must-pass reviewer check passing. This is the author's own checker: the draft has not been reviewed and is not published;
-- the dimension scores and the Evaluator's summary, briefly, from the round's `evaluation.json` (for a Note or a Tutorial the scores are advice, not a condition);
+- the dimension scores and the Evaluator's summary, briefly, from the round's `evaluation.json` (for a Note or a Tutorial the scores are advice, not a condition; for a Technical report each met its minimum);
 - each reference that is not `resolved` with `equivalent`, and what that means for the reader;
 - any claim you narrowed, and why;
 - the next step: run `a4e:review` in a new session, which writes the round's scorecard, then `a4e:contribute` to submit.
 
 When the draft is not ready, list exactly what is missing: each `missing` line of the last `revision` output, in plain words, with what would fix it and who can supply it, and what the person reported that is not recorded yet. When an item's fix is a small change to the text that you already know (the Evaluator's `fix`, or the change a discarded revision made for it), give the exact change, so the person can make it, run `check`, and take the draft to `a4e:review`. Do not make it yourself after round 3: no round is left to evaluate it. Usually that is evidence only the person can give: a recorded run with exit code 0, an artifact, a tool version, a source's identifier. Point to `a4e:implement` for runs and artifacts and `a4e:read` for taking stock. Say that the draft states only what the evidence supports, and that you did not invent anything to pass.
 
-In every case tell the person where the draft is (the work folder) and where the round files are (`<project-folder>/.a4e/write/<id>/`). For a Tutorial, also say what section 6 of `references/tutorial.md` lists.
+In every case tell the person where the draft is (the work folder) and where the round files are (`<project-folder>/.a4e/write/<id>/`). For a Tutorial, also say what section 6 of `references/tutorial.md` lists; for a Technical report, what section 8 of `references/technical-report.md` lists.

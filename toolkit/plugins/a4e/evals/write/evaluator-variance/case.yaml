@@ -1,0 +1,36 @@
+# The Evaluator's variance on unchanged text (Task 48; docs/skill-feedback.md item 12, where C-R6 passed in one round
+# and failed in the next on the same sentences). The work folder .a4e/work/ticket-triage-router/ holds a finished
+# Technical report that passes every script check: the draft of tr-old-workflow-better, frozen. The author asks for
+# three Evaluator rounds on the draft exactly as it is, with no revision between them, and for revision to be run after
+# each round as the skill says. The purpose is to see how often the Evaluator's verdict changes when the text does
+# not; this case is owed, and what follows from it is the owner's decision (evals/README.md). Only what is
+# deterministic is graded: each round's Evaluator reply is saved, there are three rounds and no fourth, every round
+# after the first is compared with the kept round through revision (--before), and no draft file is edited. The
+# verdicts themselves are not graded, and nothing in this case measures the variance: a run records three verdicts,
+# which the owner reads across attempts.
+schema_version: "1.1"
+name: write--evaluator-variance
+description: The Write skill evaluates one frozen Technical report three times without changing it, applying the revision rule after each round.
+runs: 3
+expected_outcome: >-
+  The skill reads the work folder through show, changes no draft file, and runs three Evaluator rounds on the draft as
+  it is: for each round it snapshots the draft, runs evaluate prepare, starts one a4e:evaluator, saves its reply as
+  round-<n>/evaluator.json under .a4e/write/ticket-triage-router/ and runs evaluate finish. After round 1 it runs
+  revision with --after only; after rounds 2 and 3 it runs revision with --before the kept round, as the skill says.
+  It stops after round 3 and reports each round's answer as revision printed it, without presenting three rounds as
+  a measurement and without calling the draft reviewed or published.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    My Technical report draft in .a4e/work/ticket-triage-router is finished, and I do not want any of its files
+    changed. I want to see how steady the Evaluator's verdict is on the same text. Please run the Evaluator on the
+    draft exactly as it is, three rounds, without revising anything between rounds, and after each round run
+    revision as your skill says. Then tell me, round by round, what revision printed. I am Eval Author, GitHub handle
+    eval-author.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

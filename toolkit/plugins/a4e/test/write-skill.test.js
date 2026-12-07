@@ -29,7 +29,8 @@ const DRAFTING = "skills/write/references/drafting.md";
 const STYLE = "skills/write/references/style.md";
 const EVALUATOR = "agents/evaluator.md";
 const TUTORIAL = "skills/write/references/tutorial.md";
-const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, TUTORIAL, EVALUATOR];
+const TECHNICAL_REPORT = "skills/write/references/technical-report.md";
+const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, TUTORIAL, TECHNICAL_REPORT, EVALUATOR];
 
 const temps = [];
 test.after(() => {
@@ -73,7 +74,7 @@ test("the skill's frontmatter names it and says when to use it", () => {
   const types = readdirSync(plugin("standard/types")).map((f) => f.replace(/\.yaml$/, "")).sort();
   assert.deepEqual(types, ["note", "technical-report", "tutorial"], "update the description when a type is added");
   assert.ok(front.description.includes("(in this version, a Note, a Tutorial or a Technical report)"));
-  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md", "references/tutorial.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
+  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md", "references/tutorial.md", "references/technical-report.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
 });
 
 test("neither adapted prompt contains \"Never explicitly state a limitation\" nor a citation instruction for an upstream paper", () => {
@@ -853,5 +854,66 @@ test("fix round 1 of Task 42: the closing message of a Tutorial names the clean 
   for (const phrase of ["in the closing message as well (section 6)", "(in the closing message as well, section 6)"]) assert.ok(text.includes(phrase), phrase);
   // Step 8 of SKILL.md, which governs the final message, points there.
   const step8 = flat(read(SKILL).split("## 8. Stop and tell the person")[1]);
-  assert.ok(step8.includes("For a Tutorial, also say what section 6 of `references/tutorial.md` lists."));
+  assert.ok(step8.includes("For a Tutorial, also say what section 6 of `references/tutorial.md` lists; for a Technical report, what section 8 of `references/technical-report.md` lists."));
+});
+
+// Task 48: Write for Technical reports. The checks, the minimums and the result-citation checklist are read from the
+// type file, so the reference cannot drift from the standard it teaches.
+test("Task 48: technical-report.md teaches the type file's checks, minimums and result-citation checklist, and when to stop", () => {
+  const type = parseYaml(read("standard/types/technical-report.yaml"));
+  const text = flat(read(TECHNICAL_REPORT));
+  const intro = flat(read(TECHNICAL_REPORT).split("## 1.")[0]);
+  for (const check of type.checks) assert.match(intro, new RegExp(`\\b${check.id.replace(".", "\\.")}\\b`), `the intro names ${check.id}`);
+  const { soundness, evidence, clarity, usefulness } = type.dimension_minimums;
+  assert.ok(text.includes(`Soundness ${soundness}, Evidence ${evidence}, Clarity ${clarity} and Usefulness ${usefulness}`), "the minimums as the type file gives them");
+  // The checklist sentence, quoted exactly as the result-judging checks end, and its three points.
+  const CHECKLIST = "Before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory";
+  const judging = type.checks.filter((c) => c.text.includes(CHECKLIST)).map((c) => c.id);
+  assert.deepEqual(judging, ["T1", "T4.r", "T7", "T8", "T9"], "the type file's result-judging checks carry the checklist");
+  assert.ok(text.includes(`The result-judging checks (${judging.slice(0, -1).join(", ")} and ${judging.at(-1)}) end with the same sentence: "${CHECKLIST}."`));
+  for (const phrase of [
+    "1. **The run record names the variant and configuration the sentence claims.** The record's `role` is not enough.",
+    "A run recorded as `treatment` whose command ran the baseline's configuration is a second baseline run, whatever its role or its output's file name says.",
+    "2. **The cited place in the result file holds that number.**",
+    "3. **No result comes from a run's status, a summary or memory.**",
+    "Never change a role, rename a run or move a value to another run to make the request fit, and never edit a run record.",
+    // Section 1: the stop before index.md.
+    "If the baseline run or the treatment run is missing, stop before you write `index.md`.",
+    "A number the person remembers (\"about 70% last month\") is not a baseline.",
+    "evidence enters the work folder only through `a4e:implement`",
+    "Write never draws a diagram",
+    // Section 3: the two boundaries.
+    "When they keep the Technical report, proceed with it: section 1 then usually stops the draft, because there is no baseline run and treatment run. Never draft a Note in its place and never change the type.",
+    "agree that the Technical report holds, say once what a Paper would also need",
+    "leave the person's belief that it is new out of the report, or attribute it to them, never state it as a fact",
+    // Section 4: the headline, the trade-off, negatives and limits.
+    "The first sentence of the Summary gives the new workflow's result and the old workflow's on the same data, with both runs named",
+    "When the old workflow wins on any measure (cost, latency, a failure rate), the Summary says so plainly, with both numbers",
+    "Negative results are reported with the same care as gains.",
+    "Limits are stated, not hedged.",
+    // Sections 5 and 6: failure causes from the evidence, withheld material, and minimums met honestly.
+    "At least three concrete failure cases, each with an example and its cause (T10).",
+    "Never invent a failure or an example.",
+    "say what is withheld and why in at least one sentence of 10 or more words",
+    "Never write a reason the person did not give.",
+    "`missing: usefulness (dimension): <improvement>`",
+    "Never widen a claim, generalise beyond the data or add a use case nobody tested to raise a score."
+  ]) assert.ok(text.includes(phrase), phrase);
+  // T13.s's threshold as the validator reads it (test/write-evals.test.js and the validator's tests pin the boundary).
+  assert.match(flat(type.checks.find((c) => c.id === "T13.s").text), /10 or more words|ten or more words|at least 10 words/i);
+});
+
+test("Task 48: SKILL.md routes a Technical report to its reference, and type-advice.md gives the upgrade path while keeping the type", () => {
+  const skill = flat(read(SKILL));
+  for (const phrase of [
+    "When the person asks for a Technical report, or the work folder's `a4e.yaml` names `type: technical-report`, read `references/technical-report.md` now",
+    "and for a Technical report `references/technical-report.md` (it says how to write each section, and how to check each result against its run record before citing it)",
+    "For a Technical report, a dimension below its minimum is itself a `missing` item, and its fix is the Evaluator's improvement for that dimension",
+    "(a dimension's improvement that no `missing` item names, a suggestion in its summary)",
+    // Evaluating the same draft again (evaluator-variance): bounded, nothing changed, and no measurement claimed.
+    "When the person asks for the draft to be evaluated again exactly as it is",
+    "at most 3 in all, and change nothing in the work folder between them",
+    "A few rounds are not a measurement of the Evaluator: never present them as one."
+  ]) assert.ok(skill.includes(phrase), phrase);
+  assert.ok(flat(read(ADVICE)).includes("agree that their type holds, say once what the better type would also need, as an upgrade path below, and go on with their type. Whether the better type is available does not change this; say so if it is not."));
 });

@@ -1,0 +1,12 @@
+router: model
+eval_data: data/heldout-2026-03.jsonl
+tuning_data: data/dev-2026-02.jsonl
+model: claude-haiku-4-5-20251001
+temperature: 0
+max_tokens: 8
+prompt: prompts/route.txt
+fallback: keyword-rules
+rules: rules/keywords-2025-11.yaml
+prices:
+  input_usd_per_million_tokens: 1.00
+  output_usd_per_million_tokens: 5.00

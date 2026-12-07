@@ -1,0 +1,7 @@
+mapper: model
+export: data/vendor-export-2026-11-02.csv
+checked: data/checked-mapping-2026-11-02.yaml
+model: claude-haiku-4-5-20251001
+temperature: 0
+prompt: prompts/map.txt
+schema: schema/internal-columns.yaml

@@ -1,0 +1,13 @@
+pipeline: rerank-no-intent
+eval_data: data/heldout-questions.jsonl
+marks: data/heldout-marks.jsonl
+retrieval:
+  search: keyword
+  top_k: 20
+rerank:
+  model: cross-encoder/ms-marco-MiniLM-L-6-v2
+  intent_classifier: classifiers/intent-v1.joblib
+  intent_bonus: 0.0
+  keep: 3
+model: claude-haiku-4-5-20251001
+temperature: 0

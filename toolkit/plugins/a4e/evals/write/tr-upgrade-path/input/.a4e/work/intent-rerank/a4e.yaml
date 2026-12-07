@@ -1,0 +1,7 @@
+contribution: intent-rerank
+type: technical-report
+briefs: []
+runs:
+  - baseline-01
+  - treatment-01
+  - other-01

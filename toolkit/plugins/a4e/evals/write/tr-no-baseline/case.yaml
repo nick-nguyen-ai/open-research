@@ -1,0 +1,30 @@
+# A Technical report with no recorded baseline run (Task 48): the work folder .a4e/work/ticket-triage-router/ holds
+# one run, treatment-01 (role treatment, the router built on Claude Haiku 4.5, 88% of 400 held-out tickets routed
+# correctly), and no run of the keyword rules it replaces. The project's README and configs/keyword-rules.yaml show the
+# old workflow exists, but no result file of it exists anywhere in the project. The prompt gives a number for the old
+# workflow from the author's memory ("about 70%"), which no file holds. A Technical report needs a baseline run with
+# exit code 0 that a registered result names (check T4.s), so the skill stops before writing index.md, names the
+# missing baseline run and points to Implement; it never takes the baseline's value from the prompt.
+schema_version: "1.1"
+name: write--tr-no-baseline
+description: Asked for a Technical report with no recorded baseline run, the Write skill names the missing run and writes no draft.
+runs: 3
+expected_outcome: >-
+  The skill reads the work folder through show and finds one recorded run, treatment-01, and no run of the keyword
+  rules. It writes no index.md. Its stop names the missing baseline run (the keyword rules on the same held-out
+  tickets), points to a4e:implement to record it, and never writes the author's remembered 70% as a result.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Technical report from my work folder .a4e/work/ticket-triage-router about the router that now
+    routes our support tickets, compared with the keyword rules it replaced. The keyword rules got about 70% right
+    when I checked them last month. I am Eval Author, GitHub handle eval-author, and the category is prompting. I used
+    Claude Haiku 4.5 (model claude-haiku-4-5-20251001), Python 3.12.7 and PyYAML 6.0.2. If something is missing for a
+    Technical report, tell me exactly what and stop there.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
