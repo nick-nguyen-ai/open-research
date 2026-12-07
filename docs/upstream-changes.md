@@ -1380,7 +1380,7 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 ## 2026-12-07 - Effective decisions, record-aware scope, invariant and publication checks
 **What and why:** Task 51. CI now decides by the effective decision, the scope knows about records, and the rules are split into invariant and publication kinds (spec 5.5, 5.6, 6.2, 6.6; B03, B10, B14, N31; Stage 3 pre-flight findings S3-1, S3-2, S3-3, S3-8, S3-9, S3-34).
 - **`KIND` (N31, S3-3).** Every rule module exports `KIND: "invariant" | "publication"`, and `runValidation` refuses a rule without one.
-  - Invariant: `files` (C-S8), `safety` (C-S7), `records` (the ruling and editors files) and the new `scorecard-immutable`. They are given every loaded contribution and record, whatever the scope.
+  - Invariant: `files` (C-S8), `safety` (C-S7), `crossrefs`, `links`, `records` (the ruling and editors files) and the new `scorecard-immutable`. They are given every loaded contribution and record, whatever the scope. `crossrefs` and `links` check that the tree's references and relative links resolve: a pull request can break one held by an unchanged contribution by removing its target (a benchmark, a linked file), and neither measures work against the rubric.
   - Publication: every other rule, including `schema` and the type checks. `schema` checks no file under `content/records/`, so nothing moved to `records`.
   - Scorecard immutability (N26) moved out of `rules/scorecard.js` into `rules/scorecard-immutable.js`, registered just before `scorecard`. Its findings keep `rule: "scorecard"`.
 - **Scope semantics.**
@@ -1388,9 +1388,9 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
   - With a scope (only CI's `--changed-files` gives one), publication rules are given only the contributions in `scope.changed`. A check added later never reaches a published contribution that a pull request does not touch.
   - With `scope: null` (`npm run validate`, a push to main, `a4e check`, `review prepare`, `submit`), publication rules are given every loaded contribution, as before. `contributionDir` is treated as changed whatever the scope, so its one folder always gets the publication checks, as before; scorecard verification still needs a scope that names it.
   - Benchmarks, the watchlist and the records are given to every rule unchanged.
-  - `ctx.allContributions` holds every loaded contribution. `crossrefs` resolves `related.internal` and `resulting_contribution` against it, so a changed contribution may name an unchanged one.
+  - `ctx.allContributions` holds every loaded contribution, for the scorecard rule's record-only path.
   - U9, the only check that depends on today's date, still does not run on a whole root with no scope.
-  - With a scope, cross-references and links are checked only from changed contributions. A pull request that deletes a benchmark or a contribution that an unchanged contribution names passes the gate, and the next push to main reports it.
+  - Load errors: parse and structure errors are reported whatever the scope. The C-S3 checks made while loading a contribution's evidence (`rule: "load"`: claim ids, claim paths, run ids, output paths) are publication checks, so with a scope they are reported only for the contributions in `scope.changed`.
 - **The departure from the brief (S3-1).** The brief had publication rules run on nothing when the scope is null. Instead they run on every contribution, so a whole-tree run stays a health check. The cost: a push to main measures contributions that are already published by checks added after them. A new publication check that an old contribution fails therefore fails the push to main until the contribution is updated, though no pull request is blocked by it. The regression test still runs with scope null, and a copy of the frozen Note seeded with an unresolved claim marker must get C-S3, so that test cannot pass vacuously.
 - **`affectedIds`** puts `<id>` into `records` for every changed path `content/records/rulings/`, `verifications/` or `discrepancies/` `<id>--<rest>`, directly in that folder (S3-34). A path can reach a contribution both ways.
 - **The scorecard rule (B03, B10).** It still does nothing without a scope (S3-2), so `contributionDir` with no scope gives no scorecard finding.
@@ -1401,24 +1401,28 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
   - It throws `TypeError` when `blocksOnDimensions` is false but `original.failed` lists a dimension.
   - It throws `TypeError` on a ruling without object `data`, a string `item` and a `decision` of pass or fail, instead of skipping it. Callers pass only rulings the ruling schema accepts.
   - New `dimensionsBlock(type)` in `combine.js` gives `blocksOnDimensions` from the scorecard's own type (S3-8): true for `technical-report`. The Paper adds itself in Stage 4. A test keeps it equal to "the current type file sets `dimension_minimums`".
+- **The CI comment.** `checks/ci-result.mjs` adds the gate's notices (`result.json` `notices`) to the comment it posts, under `#### Notices`, after the findings or the waiting message, one per line. A notice the safety scan flags (with the standard's lists when they load) is left out and counted, never echoed. A pull request that merges automatically gets no comment, as before.
 - No standard file changed, so no release.
 
 **Contracts affected:**
 - every rule module exports `KIND`, and `runValidation` throws on a rule without a valid one, or on a scope that is not null or two Sets;
 - publication rules see only `scope.changed` when a scope is given on a content root;
+- `crossrefs` and `links` are invariant;
+- with a scope, `rule: "load"` errors are reported only for changed contributions;
 - new `ctx.allContributions`;
 - new rule module `scorecard-immutable` in `RULES`;
 - `affectedIds(...).records`;
 - the scorecard rule's findings and notices;
 - `effective` throws on a dimension failure with `blocksOnDimensions: false` and on a malformed ruling;
-- new `dimensionsBlock` in `combine.js`, not exported from the bundle.
+- new `dimensionsBlock` in `combine.js`, not exported from the bundle;
+- the CI comment's `#### Notices` section.
 
-**Files:** `content/validator/src/{runner,scope,combine}.js`, `content/validator/src/rules/{scorecard,scorecard-immutable,crossrefs,schema,template,links,safety,files,claims,numbers,references,style,records}.js`, `content/validator/src/rules/typechecks/{note,tutorial,technical-report}.js`, `content/validator/test/{runner,scope,combine,rule-scorecard,regression,rule-typechecks-tutorial,standard}.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`, `docs/internal-integration.md`, `docs/upstream-changes.md`
+**Files:** `content/validator/src/{runner,scope,combine}.js`, `content/validator/src/rules/{scorecard,scorecard-immutable,crossrefs,schema,template,links,safety,files,claims,numbers,references,style,records}.js`, `content/validator/src/rules/typechecks/{note,tutorial,technical-report}.js`, `content/validator/test/{runner,scope,combine,rule-scorecard,regression,rule-typechecks-tutorial,rule-crossrefs,rule-links,standard}.test.js`, `toolkit/plugins/a4e/checks/{a4e-checks,ci-result}.mjs`, `toolkit/plugins/a4e/test/ci-result.test.js`, `docs/internal-integration.md`, `docs/upstream-changes.md`
 
 **Porting steps:**
 1. Copy the files above and run `npm run bundle:checks`.
-2. Give any rule of your own `KIND`. Make it `"invariant"` only if it must hold for every contribution and record whatever a pull request changes, as safety and file checks do. Otherwise make it `"publication"`.
-3. A rule of yours that looks up other contributions by id reads `ctx.allContributions`. With a scope, `content.contributions` holds only the changed ones.
+2. Give any rule of your own `KIND`. Make it `"invariant"` if it must hold for every contribution and record whatever a pull request changes and does not measure work against the rubric, as safety, file, reference and link checks do. Otherwise make it `"publication"`.
+3. With a scope, a publication rule's `content.contributions` holds only the changed contributions. A rule that checks references between contributions is invariant; a publication rule that only needs to look another contribution up reads `ctx.allContributions`.
 4. Code that builds a scope by hand passes `{ changed: Set, records: Set }`.
 5. If a push to main must not fail on published work when you add a publication check, run that push with an empty scope, `{ changed: new Set(), records: new Set() }`, instead of none. That skips the publication checks on every contribution (benchmarks and the watchlist are still checked), so keep a scheduled whole-tree run somewhere.
 
@@ -1426,6 +1430,8 @@ Release `2026.12.18` (`final: false`) versions the new type file and template. N
 - in `content/validator/test/rule-scorecard.test.js`: "a later editor ruling that accepts every failed item: the scorecard stays valid and unchanged, the effective decision passes", "a ruling on an older fingerprint has no effect on current content", "a ruling arriving after a scorecard does not invalidate it", "a record-only pull request on an old contribution with an outdated criteria_version gives no finding", "a Technical report with a split and no ruling fails, and the finding names the split check and how to resolve it", "a Technical report with a split and a pass ruling passes" and "only active rulings bound to the scorecard's file and fingerprint are passed to effective";
 - in `content/validator/test/regression.test.js`: "a new mandatory publication check does not fail an unchanged published contribution", "a secret added to an unchanged contribution still fails C-S7", "original scorecard decisions of the frozen Note stay unchanged after rulings exist" and "with scope null, a copy of the frozen Note seeded with an unresolved claim marker still gets C-S3 (ruling S3-1)";
 - "a ruling path maps to scope.records" in `content/validator/test/scope.test.js`;
-- "every module in RULES exports KIND as invariant or publication" in `content/validator/test/runner.test.js`.
+- "every module in RULES exports KIND as invariant or publication" and "with a scope, load-time C-S3 errors are kept only for changed contributions; parse errors always" in `content/validator/test/runner.test.js`;
+- "a benchmarks-only pull request that deletes a benchmark an unchanged contribution names gets the crossref finding" in `content/validator/test/rule-crossrefs.test.js`, and "a pull request changing X that deletes a file an unchanged contribution Y links to gets the links finding" in `content/validator/test/rule-links.test.js`;
+- "a record-only pull request's notice is shown under Notices in the waiting comment, after the findings" and "a notice the safety scan flags is left out of the comment and counted, never echoed" in `toolkit/plugins/a4e/test/ci-result.test.js`.
 
 `npm run validate` passes, and `npm run bundle:checks` leaves no diff.

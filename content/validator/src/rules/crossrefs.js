@@ -1,11 +1,12 @@
 export const CHECKS = [];
-export const KIND = "publication";
+// An invariant check (spec 6.6, N31): it checks that the tree's references resolve, which a pull request can break
+// by removing a target that an unchanged contribution names (a benchmark, a contribution). It measures nothing
+// against the rubric, so it runs on every contribution whatever the scope.
+export const KIND = "invariant";
 
-// A reference is resolved against every loaded contribution (`ctx.allContributions`), so a changed contribution may
-// name one the pull request does not touch; only the contributions given are checked.
-export function check(content, ctx) {
+export function check(content) {
   const findings = [];
-  const contributionIds = new Set((ctx?.allContributions ?? content.contributions).map((c) => c.frontmatter.id).filter(Boolean));
+  const contributionIds = new Set(content.contributions.map((c) => c.frontmatter.id).filter(Boolean));
   const benchmarkIds = new Set(content.benchmarks.map((b) => b.data?.id).filter(Boolean));
 
   const flag = (file, message, fix) => findings.push({ file, rule: "crossref", message, fix });

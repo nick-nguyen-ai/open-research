@@ -545,6 +545,20 @@ test("the record-only path reads the scorecard as recorded, not the current cont
   const { findings, notices } = gate(root, records(ID));
   assert.deepEqual(ofRule(findings), []);
   assert.deepEqual(notices, [`${ID}: effective decision fail after rulings`]);
+
+  // A Technical report scorecard with a failed dimension, on a contribution whose frontmatter now says note. Read
+  // with the current type, the dimension would not block and effective would refuse the scorecard; read as recorded,
+  // the dimension blocks until an editor rules on it.
+  const tr = technicalReport();
+  const dimension = { id: "soundness", kind: "dimension", what: "soundness scored 2, below the minimum of 3", where: "the contribution as a whole (dimension soundness)", fix: "say why the method fits" };
+  write(tr, scorecard(tr, { second: [], edit: (c) => { c.failed = [dimension]; c.decision = "fail"; } }));
+  const trIndex = join(dirOf(tr), "index.md");
+  writeFileSync(trIndex, `${readFileSync(trIndex, "utf8").replace("type: technical-report", "type: note")}\nOne more sentence.\n`);
+  assert.deepEqual(gate(tr, records(ID)).notices, [`${ID}: effective decision fail after rulings`]);
+  ruling(tr, 1, { item: "soundness" });
+  const after = gate(tr, records(ID));
+  assert.deepEqual(after.findings, []);
+  assert.deepEqual(after.notices, [`${ID}: effective decision pass after rulings`]);
 });
 
 test("a historical round on an old legitimate version is preserved while the authoritative new round uses the current standard", () => {
@@ -619,11 +633,22 @@ test("only active rulings bound to the scorecard's file and fingerprint are pass
   const otherId = base();
   ruling(otherId, 1, { round: 2, item: "N2", contribution: "another-note" });
   assert.match(messages(run(otherId)), /effective decision fail/);
-  // Superseded by a later fail ruling on the same binding: only the active one counts.
+  // A fail ruling superseded by a later pass ruling on the same binding: only the active one counts. Were the
+  // superseded ruling passed too, effective would keep its fail.
   const superseded = base();
-  ruling(superseded, 1, { round: 2, item: "N2" });
-  ruling(superseded, 2, { round: 2, item: "N2", decision: "fail", supersedes: `${ID}--001` });
-  assert.match(messages(run(superseded)), /effective decision fail/);
+  ruling(superseded, 1, { round: 2, item: "N2", decision: "fail" });
+  assert.match(messages(run(superseded)), /effective decision fail/, "the fail ruling alone");
+  ruling(superseded, 2, { round: 2, item: "N2", supersedes: `${ID}--001` });
+  assert.deepEqual(run(superseded), []);
+  // The right file and fingerprint but another role or round: not bound, so not applied.
+  const otherRole = base();
+  ruling(otherRole, 1, { round: 2, item: "N2", role: "independent" });
+  assert.match(messages(run(otherRole)), /effective decision fail/);
+  const otherRound = base();
+  const roundFile = ruling(otherRound, 1, { round: 2, item: "N2" });
+  writeFileSync(roundFile, readFileSync(roundFile, "utf8").replace(/^round: 2$/m, "round: 1"));
+  assert.match(readFileSync(roundFile, "utf8"), /^scorecard: reviews\/round-02\.json$/m);
+  assert.match(messages(run(otherRound)), /effective decision fail/);
   // A ruling that fails the ruling schema is the records rule's finding; here it is left out, never a crash.
   const malformed = base();
   ruling(malformed, 1, { round: 2, item: "N2", decision: "maybe" });

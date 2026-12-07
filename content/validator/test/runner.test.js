@@ -9,6 +9,8 @@ import { runValidation, RULES } from "../src/runner.js";
 import { loadContent } from "../src/load.js";
 import * as filesRule from "../src/rules/files.js";
 import * as safetyRule from "../src/rules/safety.js";
+import * as crossrefRule from "../src/rules/crossrefs.js";
+import * as linksRule from "../src/rules/links.js";
 import * as recordsRule from "../src/rules/records.js";
 import * as schemaRule from "../src/rules/schema.js";
 import * as scorecardRule from "../src/rules/scorecard.js";
@@ -62,8 +64,8 @@ test("every module in RULES exports KIND as invariant or publication", () => {
   for (const rule of RULES) assert.ok(rule.KIND === "invariant" || rule.KIND === "publication", `${rule.check.name}: KIND ${rule.KIND}`);
 });
 
-test("files, safety, records and scorecard immutability are the invariant rules; everything else is a publication rule", () => {
-  const invariant = [filesRule, safetyRule, recordsRule, scorecardImmutableRule];
+test("files, safety, crossrefs, links, records and scorecard immutability are the invariant rules; everything else is a publication rule", () => {
+  const invariant = [filesRule, safetyRule, crossrefRule, linksRule, recordsRule, scorecardImmutableRule];
   for (const rule of invariant) assert.ok(RULES.includes(rule));
   assert.deepEqual(RULES.filter((r) => r.KIND === "invariant"), RULES.filter((r) => invariant.includes(r)));
   assert.equal(scorecardRule.KIND, "publication");
@@ -251,6 +253,27 @@ test("runValidation with contributionDir and no scope gives no scorecard finding
     assert.deepEqual(given, [["prompt-cache-evals"]]);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("with a scope, load-time C-S3 errors are kept only for changed contributions; parse errors always", () => {
+  const root = twoNotes();
+  try {
+    const claims = join(root, "contributions", "prompt-cache-evals", "evidence", "claims.yaml");
+    writeFileSync(claims, readFileSync(claims, "utf8") + readFileSync(claims, "utf8"));
+    const load = (findings) => findings.filter((f) => f.rule === "load").map((f) => f.message);
+    const run = (scope) => runValidation(root, { standardDir, scope });
+    const duplicate = ['duplicate claim id "nightly-log"'];
+    assert.deepEqual(load(run(null)), duplicate, "a whole-tree run reports it");
+    assert.deepEqual(load(run({ changed: new Set(["prompt-cache-evals"]), records: new Set() })), duplicate);
+    assert.deepEqual(load(run({ changed: new Set(["other-note"]), records: new Set() })), [], "not for an unchanged contribution");
+    // A file that cannot be read at all is reported whatever the scope.
+    writeFileSync(join(root, "contributions", "prompt-cache-evals", "evidence", "references.yaml"), "key: [unclosed\n");
+    const parse = run({ changed: new Set(["other-note"]), records: new Set() }).filter((f) => f.rule === "parse");
+    assert.equal(parse.length, 1);
+    assert.match(parse[0].file, /prompt-cache-evals[\\/]evidence[\\/]references\.yaml$/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

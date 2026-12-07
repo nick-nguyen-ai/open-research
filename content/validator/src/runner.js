@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { loadContent, loadContribution, loadGovernance } from "./load.js";
 import { ConfigError, loadStandard } from "./standard.js";
 import * as schemaRule from "./rules/schema.js";
@@ -32,8 +32,10 @@ const KINDS = ["invariant", "publication"];
 // appoint its own editor), else `<root>/governance`. A missing folder means no editors.
 //
 // Invariant and publication rules (spec 6.6, B14, N31). Every rule module exports `KIND`.
-// - An invariant rule (files, safety, records, scorecard immutability) is given every loaded contribution and
-//   record, whatever the scope.
+// - An invariant rule (files, safety, crossrefs, links, records, scorecard immutability) is given every loaded
+//   contribution and record, whatever the scope. These check what a pull request can break in work it does not
+//   touch (a secret, a file, a reference or link whose target was removed, a record, a scorecard on main), and
+//   none measures work against the rubric.
 // - A publication rule (everything else) is given every loaded contribution when `opts.scope` is null: a
 //   whole-tree check on a push to main or `npm run validate`. `contributionDir` is treated as changed whatever
 //   the scope, so its one folder is always given, as `a4e check`, `review prepare` and `submit` run it. With a
@@ -42,9 +44,12 @@ const KINDS = ["invariant", "publication"];
 //   request does not touch. Benchmarks, the watchlist and the records pass through unchanged. Scorecard
 //   verification follows `scope.changed` alone, so it needs an explicit scope that names the contribution.
 // `opts.scope` is null or `{ changed: Set, records: Set }` (`affectedIds`); anything else throws rather than
-// checking the wrong contributions. `ctx.allContributions` is every loaded contribution, for a publication rule
-// that resolves a reference to another contribution (crossrefs) or reaches one through a record (the scorecard
-// rule's record-only path); it never runs its own checks on them.
+// checking the wrong contributions. `ctx.allContributions` is every loaded contribution, for the scorecard rule's
+// record-only path, which reaches a contribution through a record; it never runs publication checks on them.
+// Loading reports errors too. Parse and structure errors are always reported: the file could not be read at all.
+// The checks made while loading a contribution's evidence (`rule: "load"`, C-S3: claim ids, claim paths, run ids and
+// output paths) are publication checks, so with a scope they are reported only for the contributions given to the
+// publication rules.
 export function runValidation(root, opts = {}) {
   const { contributionDir, standardDir, scope = null, today, baseRoot, governanceDir, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
@@ -73,7 +78,8 @@ export function runValidation(root, opts = {}) {
   };
   const changedOnly = scope === null || contributionDir ? content : { ...content, contributions: content.contributions.filter((c) => scope.changed.has(c.dirName)) };
 
-  const findings = [...content.errors];
+  const outOfScope = content.contributions.filter((c) => !changedOnly.contributions.includes(c)).map((c) => c.dir + sep);
+  const findings = content.errors.filter((e) => !(e.rule === "load" && outOfScope.some((dir) => String(e.file).startsWith(dir))));
   for (const rule of RULES) {
     findings.push(...rule.check(rule.KIND === "invariant" ? content : changedOnly, ctx));
   }
