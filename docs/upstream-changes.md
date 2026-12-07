@@ -1993,3 +1993,20 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 **Check:**
 - `npm test -w site` passes: `note-latex.test.js` (constructs, hostile payloads in every field, text identity against `index.md` and against the rendered page) and `build-pdf.test.js` (manifest, no TeX, `A4E_REQUIRE_PDF=1`; its compile test runs only where `lualatex` is on PATH and is skipped otherwise);
 - `npm run build -w site` passes with `lualatex` on PATH (`site/dist/pdf/` holds two PDFs per published Note) and without it (one warning, no `site/dist/pdf/`); `node site/scripts/check-links.mjs` passes after both.
+
+## 2026-12-08 - Notes typeset as PDF: fix round 1 (any number of footnotes, text as written, nested lists, a masthead that wraps cleanly)
+**What and why:** The review of the Note PDF found a Note with five or more worded links on one page got no PDF, and two places where the PDF's text differed from the page. The owner's pixel standard also asked for the masthead to lay out cleanly at every width.
+- **Footnotes:** each worded link prints its address in a footnote. The marks restart on each page and run † ‡ § ¶, then doubled, tripled and so on, with no last mark (the fixed table of four stopped the compile with "Counter too large"). A mark too wide for the footnote margin gets a box of its own width, so it never runs into the address.
+- **Text as written:** the title, author names and teams, claim text and locators, and reference text from `references.yaml` print exactly as the page shows them; straight quotes stay straight (the main font has TeX's ligatures off, so they print as straight glyphs). The PDF no longer rewrites them as typographic quotes.
+- **Nested lists:** every level of a numbered list is labelled 1., 2., as the page numbers it (it was (a), (b) inside a numbered list).
+- **Masthead (`site/src/components/Masthead.astro`):** the name and its expansion stay on one line; the links and the controls sit beside the name where they fit and take a row of their own where they do not; Contribute, search and the theme switch move as one group; below 360 px the four links sit in two rows of two. Nothing runs past the rule or the page's edge from 320 px to 1440 px.
+- **Claims list (`site/src/components/ClaimList.astro`):** a claim's text breaks a long path or commit hash, so it no longer widens the page at 320 px.
+
+**Contracts affected:** none. The PDF's text now matches the page in the fields above; the masthead gains a wrapper `div.act` around its three controls.
+
+**Files:** `site/latex/a4e-note-preamble.tex`, `site/scripts/note-latex.mjs`, `site/src/components/{Masthead,ClaimList}.astro`, `site/test/{note-latex,build-pdf,narrow-layout}.test.js`.
+
+**Porting steps:**
+1. Copy the files above. If you restyled the masthead, keep its three rules: `.mast` wraps, `.logo` does not, and the controls are one group.
+
+**Check:** `npm test -w site` passes, including `narrow-layout.test.js`; where `lualatex` is on PATH, `build-pdf.test.js` compiles a Note with ten links, a nested numbered list and quotes in its title, and reads its text back with `pdftotext`.

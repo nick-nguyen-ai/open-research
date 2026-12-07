@@ -59,26 +59,9 @@ export function escapeLatex(text) {
   return s.replace(/\s+/g, " ").replace(/[\\{}$&#^_%~]/g, (c) => SPECIAL[c]);
 }
 
-// A string that is not Markdown (the title, an author, a claim, a reference), escaped, with typographic quotes:
-// the body's text has SmartyPants' quotes from the site's own render, and in the serif face a straight " reads
-// as a closing quote. A quote opens at the start or after a space, a bracket, a dash or another opening quote.
-const OPENS_AFTER = /[\s([{\u2018\u201c\u2013\u2014-]/;
-export function smartQuotes(text) {
-  const s = String(text);
-  let out = "";
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c !== "\"" && c !== "'") {
-      out += c;
-      continue;
-    }
-    const opens = i === 0 || OPENS_AFTER.test(s[i - 1]);
-    if (c === "\"") out += opens ? "“" : "”";
-    else out += opens ? "‘" : "’";
-  }
-  return out;
-}
-const prose = (text) => words(smartQuotes(text));
+// A string that is not Markdown (the title, an author, a claim, a reference), escaped and printed as written,
+// as the web page shows it: a straight quote stays a straight quote (the main font has TeX's ligatures off).
+const prose = (text) => words(text);
 
 // Running text, escaped, with each identifier or path (a word holding _ or /, or a file name such as a.py) kept
 // from hyphenation and allowed to break after _ and / instead, as the approved design sets them.

@@ -80,17 +80,21 @@ test("the title block takes the title, each author with handle and team, the typ
   assert.match(body, /\\setplatform\{a4e \(ai for everyone\)\}/);
 });
 
-// The body's text has SmartyPants' quotes, as on the web page; the strings that are not Markdown (the title, an
-// author, a claim, a reference) get the same typographic quotes, since a straight " in the serif face reads as a
-// closing quote. The PDF's metadata keep the front matter's characters exactly.
-test("the title, authors and claims get typographic quotes in print; the PDF's metadata keep the title as written", async () => {
-  const frontmatter = { ...FM, title: "A prompt says \"Never state a limit.\" (it's 'odd')", authors: [{ name: "Ann O'Brien", handle: "ann" }] };
-  const claims = [{ id: "c", kind: "observation", text: "The file's header says \"Apache\".", files: [], refs: [], locator: null }];
-  const body = await bodyOf("## Summary\n\nA. [claim:c]\n", { frontmatter, claims });
-  assert.ok(body.includes("\\settitle{A prompt says “Never state a limit.” (it’s ‘odd’)}"), body);
-  assert.ok(body.includes("\\afeauthor{Ann O’Brien}{ann}{}"), body);
-  assert.ok(body.includes("{The file’s header says “Apache”.}"), body);
-  assert.ok(body.includes("pdftitle={A prompt says \"Never state a limit.\" (it's 'odd')}"), body);
+// The strings that are not Markdown (the title, an author, a claim, a reference) are shown on the web page as
+// written, so the PDF prints them as written too: a straight quote stays a straight quote. The main font has
+// TeX's ligatures off, so ' and " print as the straight glyphs (checked on a compiled PDF in Task 62a fix 1).
+test("the title, authors, claims and references print their quotes as written, as the web page does", async () => {
+  const frontmatter = { ...FM, title: "A prompt says \"Never state a limit.\" (it's 'odd') a=\"b\"", authors: [{ name: "Ann O'Brien", handle: "ann", team: "\"Q\" team" }] };
+  const claims = [{ id: "c", kind: "observation", text: "The file's header says \"Apache\".", files: [], refs: [], locator: "line \"3\"" }];
+  const references = [{ key: "r", authors: ["Ann's"], title: "\"Guide\"", year: 2026, url: null }];
+  const body = await bodyOf("## Summary\n\nA [@r]. [claim:c]\n", { frontmatter, claims, references });
+  assert.ok(body.includes("\\settitle{A prompt says \"Never state a limit.\" (it's 'odd') a=\"b\"}"), body);
+  assert.ok(body.includes("\\afeauthor{Ann O'Brien}{ann}{\"Q\" team}"), body);
+  assert.ok(body.includes("{The file's header says \"Apache\".}"), body);
+  assert.ok(body.includes("line \"3\""), body);
+  assert.ok(body.includes("Ann's, \"Guide\", 2026"), body);
+  assert.doesNotMatch(body, /[‘’“”]/, "no typographic quote is added");
+  assert.ok(body.includes("pdftitle={A prompt says \"Never state a limit.\" (it's 'odd') a=\"b\"}"), body);
 });
 
 test("the PDF's metadata take the title and authors from the front matter", async () => {
@@ -131,6 +135,17 @@ test("an https link keeps its words, links them and prints the address in a foot
     "{https:\\afeB{}/\\afeB{}/\\afeB{}example.\\afeb{}org/\\afeB{}a\\_\\afeb{}b?\\afeB{}x=\\afeB{}1\\&\\afeB{}y=\\afeB{}\\%20\\#\\afeB{}f\\textasciitilde{}g}"), main);
 });
 
+// Each worded link makes one footnote, so a page can hold any number of them: the preamble's footnote marks have
+// no upper bound (the compile is checked in build-pdf.test.js with a paragraph of ten links).
+test("ten worded links in one paragraph make ten footnotes, and the footnote marks have no upper bound", async () => {
+  const links = Array.from({ length: 10 }, (_, i) => `[source ${i + 1}](https://example.org/s${i + 1})`).join(", ");
+  const main = mainOf(await bodyOf(`## Context\n\nSee ${links}.\n`));
+  assert.equal((main.match(/\\afelink\{/g) ?? []).length, 10);
+  const preamble = readFileSync(join(REPO, "site", "latex", "a4e-note-preamble.tex"), "utf8");
+  assert.doesNotMatch(preamble, /\\DefineFNsymbols|\\setfnsymbol|\\fnsymbol\{footnote\}/, "a fixed table of marks stops at its last mark");
+  assert.match(preamble, /\\renewcommand\{\\thefootnote\}\{\\afefnsymbol\{\\value\{footnote\}\}\}/);
+});
+
 test("an address whose words are the address is linked without a footnote", async () => {
   const main = mainOf(await bodyOf("## Context\n\nSee https://example.org/x for more.\n"));
   assert.ok(main.includes("See \\href{https://example.org/x}{\\afeurl{https:\\afeB{}/\\afeB{}/\\afeB{}example.\\afeb{}org/\\afeB{}x}} for more."), main);
@@ -166,6 +181,18 @@ test("bulleted and numbered lists, nested, keep their items", async () => {
   const main = mainOf(await bodyOf("## Context\n\n- one\n- two\n  1. inner\n\n3. three\n4. four\n"));
   assert.match(main, /\\begin\{itemize\}\s*\\item\{\}one\s*\\item\{\}two\s*\\begin\{enumerate\}\[start=1\]\s*\\item\{\}inner\s*\\end\{enumerate\}\s*\\end\{itemize\}/);
   assert.match(main, /\\begin\{enumerate\}\[start=3\]\s*\\item\{\}three\s*\\item\{\}four\s*\\end\{enumerate\}/);
+});
+
+// The page numbers every level of a numbered list 1., 2. (global.css: .article-body ol, list-style decimal) and
+// marks every level of a bulleted list with a disc, so the PDF labels each level the same way, not (a), (i).
+test("a numbered list inside a numbered list keeps the page's labels 1., 2. at every level", async () => {
+  const main = mainOf(await bodyOf("## Context\n\n1. outer\n   1. inner one\n   2. inner two\n2. second\n"));
+  assert.match(main, /\\begin\{enumerate\}\[start=1\]\s*\\item\{\}outer\s*\\begin\{enumerate\}\[start=1\]\s*\\item\{\}inner one\s*\\item\{\}inner two\s*\\end\{enumerate\}\s*\\item\{\}second\s*\\end\{enumerate\}/);
+  const preamble = readFileSync(join(REPO, "site", "latex", "a4e-note-preamble.tex"), "utf8");
+  // enumitem applies a \setlist key with no level to every level.
+  assert.match(preamble, /\\setlist\[enumerate\]\{label=\\arabic\*\.,/);
+  assert.match(preamble, /\\setlist\[itemize\]\{label=\\textbullet,/);
+  assert.doesNotMatch(preamble, /\\setlist\[(?:enumerate|itemize),\s*\d/, "no level gets a label of its own");
 });
 
 test("a list item that starts with a bracket cannot be read as an item label", async () => {
@@ -511,6 +538,48 @@ test("every paragraph, list item and table cell of the web page reads the same i
   }
 });
 
+// The first argument of each use of a command in the body, as raw LaTeX: \settitle{...} gives the group's text.
+function argsOf(body, command) {
+  const out = [];
+  for (let at = body.indexOf(`\\${command}{`); at !== -1; at = body.indexOf(`\\${command}{`, at + 1)) {
+    let depth = 0;
+    for (let j = at + command.length + 1; j < body.length; j++) {
+      if (body[j] === "\\") { j++; continue; }
+      if (body[j] === "{") depth++;
+      if (body[j] === "}" && --depth === 0) { out.push(body.slice(at + command.length + 2, j)); break; }
+    }
+  }
+  return out;
+}
+
+// The strings that are not Markdown are shown on the page exactly as written ([slug].astro, ClaimList.astro,
+// ReferenceList.astro), so the PDF must show the same characters: no quote, dash or space is changed.
+test("the title, the authors, the claims list and the extra references read exactly as the web page shows them", async () => {
+  const collapse = (s) => String(s).replace(/\s+/g, " ").trim();
+  for (const c of NOTES) {
+    const inputs = await noteInputs(c);
+    const { body } = noteToLatex({ ...inputs, platform: PLATFORM });
+    const fm = inputs.frontmatter;
+    assert.deepEqual(argsOf(body, "settitle").map((a) => plainOfLatex(a).trim()), [collapse(fm.title)], c.dirName);
+    const names = argsOf(body, "afeauthor").map((a) => plainOfLatex(a).trim());
+    assert.deepEqual(names, (fm.authors ?? []).map((a) => collapse(a.name ?? "")), c.dirName);
+    const claimsText = plainOfLatex(body.slice(body.indexOf("\\begin{claims}")));
+    for (const claim of inputs.claims) {
+      if (!c.body.includes(`[claim:${claim.id}]`)) continue;
+      assert.ok(claimsText.includes(collapse(claim.text ?? claim.id)), `${c.dirName}: claim "${claim.text}" not in:\n${claimsText}`);
+      if (claim.locator) assert.ok(claimsText.includes(collapse(claim.locator)), `${c.dirName}: locator "${claim.locator}"`);
+    }
+    const shown = plainOfLatex(mainOf(body));
+    // A reference the author's References section lacks is listed from references.yaml, as the page lists it.
+    const authorEntries = c.body.split(/^## References[ \t]*$/m)[1] ?? "";
+    for (const r of inputs.references) {
+      if (authorEntries.includes(`[@${r.key}]`) || !body.includes(`}{${escapeLatex(r.key)}} `)) continue;
+      const text = [r.authors.join(", "), r.title, r.year].filter((v) => v !== null && v !== "").join(", ");
+      assert.ok(shown.includes(collapse(text)), `${c.dirName}: reference "${text}" not in:\n${shown}`);
+    }
+  }
+});
+
 async function convert(c) {
   const inputs = await noteInputs(c);
   const out = noteToLatex({ ...inputs, platform: PLATFORM });
@@ -525,7 +594,7 @@ test("the published Note converts with its claims, references and code block, nu
   assert.ok(main.includes("hold”~[\\afeciteref{1}{a4e-governance}]"), main.slice(0, 2000));
   assert.match(main, /\\afebibitem\{1\}\{a4e-governance\}[\s\S]*\\afebibitem\{2\}\{paperorchestra-prompt\}/);
   assert.equal((main.match(/\\afeclaimitem\{/g) ?? []).length, 10);
-  assert.match(main, /\\afeclaimitem\{1\}\{The paper-revision system prompt in the fetched file contains the sentence “Never explicitly state a limitation\.”\}/);
+  assert.match(main, /\\afeclaimitem\{1\}\{The paper-revision system prompt in the fetched file contains the sentence "Never explicitly state a limitation\."\}/);
   assert.equal(codeFiles.length, 1);
   assert.ok(codeFiles[0].text.startsWith("gh api -H \"Accept: application/vnd.github.raw\""));
   assert.ok(readFileSync(c.file, "utf8").includes(codeFiles[0].text.trimEnd()));

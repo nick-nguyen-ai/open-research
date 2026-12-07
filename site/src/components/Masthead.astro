@@ -16,28 +16,34 @@ const items = [
         <a href={i.href} aria-current={active === i.key ? "page" : undefined}>{i.label}</a>
       ))}
     </nav>
-    <a class="cta" href="/contribute" aria-current={active === "contribute" ? "page" : undefined}>Contribute</a>
-    <button class="kbd" type="button" data-search-open aria-label="Search">⌘K</button>
-    <button class="mode" type="button" data-theme-toggle aria-label="Toggle dark mode">◐</button>
+    <div class="act">
+      <a class="cta" href="/contribute" aria-current={active === "contribute" ? "page" : undefined}>Contribute</a>
+      <button class="kbd" type="button" data-search-open aria-label="Search">⌘K</button>
+      <button class="mode" type="button" data-theme-toggle aria-label="Toggle dark mode">◐</button>
+    </div>
   </div>
 </header>
 <style>
-  .mast { display: flex; justify-content: space-between; align-items: baseline; gap: 20px;
-          padding-bottom: 14px; position: relative; }
+  /* One row where the name and the links fit side by side; where they do not, the links and controls take a
+     row of their own under the name, so nothing runs past the rule or the page's edge at any width. */
+  .mast { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+          column-gap: 20px; row-gap: 10px; padding-bottom: 14px; position: relative; }
   /* signature moment 1: the masthead rule draws in on first load */
   .mast::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0;
                  border-bottom: 2px solid var(--ink); transform-origin: left;
                  animation: ruledraw .7s cubic-bezier(.2,.6,.2,1) both; }
   @keyframes ruledraw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   .logo { font-weight: 600; font-size: 26px; letter-spacing: -0.01em;
-          text-decoration: none; color: inherit; }
+          text-decoration: none; color: inherit; white-space: nowrap; }
   /* The homepage is the front page - the nameplate gets full masthead treatment. */
   .mast-home .logo { font-size: 37px; letter-spacing: -0.015em; }
   /* The name, then its expansion: quieter, italic, in oxblood. */
   .logo em { font-style: italic; font-weight: 500; color: var(--oxblood); font-size: .6em;
              letter-spacing: 0; white-space: nowrap; }
-  .right { display: flex; gap: 18px; align-items: baseline; }
-  nav { display: flex; gap: 22px; }
+  .right { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+  /* Contribute, search and the theme switch move as one: never a control alone on a row. */
+  .act { display: flex; flex-wrap: nowrap; gap: 18px; align-items: baseline; }
   nav a { text-decoration: none; font-family: system-ui, sans-serif; font-size: 12.5px;
           letter-spacing: .08em; text-transform: uppercase; color: var(--slate);
           border-bottom: 2px solid transparent; padding-bottom: 2px;
@@ -57,5 +63,10 @@ const items = [
     .mast { flex-direction: column; align-items: flex-start; gap: 10px; }
     .right { flex-wrap: wrap; align-items: center; gap: 8px 16px; }
     nav { gap: 6px 16px; flex-wrap: wrap; }
+    .act { align-items: center; gap: 16px; }
+  }
+  /* The four links do not fit on one row here: two rows of two, not a last link alone on its own line. */
+  @media (max-width: 359px) {
+    nav { display: grid; grid-template-columns: auto auto; justify-content: start; }
   }
 </style>

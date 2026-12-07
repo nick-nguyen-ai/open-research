@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildNotePdfs, findLualatex } from "../scripts/build-pdf.mjs";
 import { MANIFEST, pdfFiles, pdfLinks } from "../src/lib/note-pdf.mjs";
@@ -209,11 +209,16 @@ test("with lualatex: real PDFs, metadata from the front matter, hostile input in
       `## Summary\n\nParagraph ${hostile}.\n\n## Context ${payloads[2]}\n\n- item ${payloads[0]}\n\n` +
       `\`\`\`\n${payloads.join("\n")}\n\\end{Verbatim}\n\\end{minipage}\n\`\`\`\n\nInline \`${payloads[1]}\`.\n`, `Title ${hostile}`);
     writeContribution(root, "glyph-note", "note", "## Summary\n\nA character the fonts lack: 漢.\n");
+    // Ten worded links on one page (ten footnotes), a numbered list in a numbered list, and straight quotes in the
+    // title: each once broke the compile or changed the text (Task 62a fix round 1).
+    const links = Array.from({ length: 10 }, (_, i) => `[source ${i + 1}](https://example.org/s${i + 1})`).join(", ");
+    writeContribution(root, "busy-note", "note",
+      `## Summary\n\nSee ${links}.\n\n## Context\n\n1. outer\n   1. inner one\n   2. inner two\n2. second\n`, "A probe a=\"b\" title, it's \"odd\"");
     const data = fresh("data");
     const { lines, log } = capture();
     const { manifest, errors } = await buildNotePdfs({ contentRoot: root, dataDir: data, platform: PLATFORM, log });
 
-    assert.deepEqual(Object.keys(manifest.notes).sort(), ["hostile-pdf-note", "paper-orchestra-limitation-instruction", "prefix-cache-wait"]);
+    assert.deepEqual(Object.keys(manifest.notes).sort(), ["busy-note", "hostile-pdf-note", "paper-orchestra-limitation-instruction", "prefix-cache-wait"]);
     assert.deepEqual(readdirSync(join(data, "pdf")).sort(), Object.keys(manifest.notes).sort().flatMap((id) => [`${id}-a4.pdf`, `${id}-phone.pdf`]));
     for (const file of readdirSync(join(data, "pdf"))) {
       assert.equal(readFileSync(join(data, "pdf", file)).subarray(0, 5).toString("latin1"), "%PDF-", file);
@@ -228,4 +233,20 @@ test("with lualatex: real PDFs, metadata from the front matter, hostile input in
     // The glyph the fonts lack is named, and that Note gets no PDF.
     assert.deepEqual(errors.map((e) => [e.slug, e.code]), [["glyph-note", "missing-glyph"]]);
     assert.match(lines.error[0], /glyph-note: no PDF: missing-glyph: note-a4: the fonts have no 漢 \(U\+6F22\)/);
+
+    // The printed text of the busy Note, where the TeX distribution has pdftotext beside lualatex (MiKTeX and
+    // TeX Live both ship it): the quotes as written, every level of the list numbered 1., 2., every address
+    // in a footnote, and the fifth mark on the page a doubled dagger.
+    const pdftotext = join(dirname(LUALATEX), process.platform === "win32" ? "pdftotext.exe" : "pdftotext");
+    if (!existsSync(pdftotext)) return;
+    for (const format of ["a4", "phone"]) {
+      const run = spawnSync(pdftotext, ["-enc", "UTF-8", join(data, "pdf", `busy-note-${format}.pdf`), "-"], { encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      const text = run.stdout;
+      assert.ok(text.includes("A probe a=\"b\" title, it's \"odd\""), `${format}: ${text}`);
+      assert.match(text, /1\.\s+outer\s+1\.\s+inner one\s+2\.\s+inner two\s+2\.\s+second/, `${format}: ${text}`);
+      assert.doesNotMatch(text, /\(a\)\s+inner/, format);
+      for (let i = 1; i <= 10; i++) assert.ok(text.includes(`https://example.org/s${i}`), `${format}: footnote ${i}: ${text}`);
+      assert.ok(text.includes("††"), `${format}: no doubled mark: ${text}`);
+    }
   });

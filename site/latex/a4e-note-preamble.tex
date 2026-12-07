@@ -34,7 +34,7 @@
   ItalicFont=*-Italic,
   BoldFont=*-Semibold,
   BoldItalicFont=*-SemiboldItalic,
-  Ligatures=TeXOff]% ' " ` and -- print as the author wrote them; the generator sets typographic quotes itself
+  Ligatures=TeXOff]% ' " ` and -- print as the author wrote them, as the web page shows them
 \setmonofont{Inconsolatazi4}[
   Extension=.otf,
   UprightFont=*-Regular,
@@ -92,7 +92,9 @@
 \usepackage{enumitem}
 \setlist{itemsep=0.3ex plus 0.2ex, topsep=0.8ex plus 0.3ex, parsep=0pt}
 \setlist[itemize]{label=\textbullet, leftmargin=1.4em}
-\setlist[enumerate]{leftmargin=1.6em}
+% With no level given, enumitem applies a key to every level: each level is numbered 1., 2. and bulleted with a
+% disc, as the web page shows nested lists (global.css), never (a) or (i).
+\setlist[enumerate]{label=\arabic*., leftmargin=1.6em}
 
 % ---------------------------------------------------------------- headings
 \usepackage{titlesec}
@@ -218,10 +220,39 @@
 \makeatother
 
 % ---------------------------------------------------------------- notes
+% Each worded link prints its address in a footnote, so a page may hold any number of footnotes. The marks
+% restart on each page and run † ‡ § ¶, then doubled (†† ‡‡ §§ ¶¶), tripled and so on, with no last mark
+% (a fixed table of marks, as footmisc defines one, stops the compile at its end: "Counter too large").
 \usepackage[perpage,hang]{footmisc}
-\DefineFNsymbols{afesymbols}{\textdagger\textdaggerdbl\textsection\textparagraph}
-\setfnsymbol{afesymbols}
-\renewcommand{\thefootnote}{\fnsymbol{footnote}}
+\ExplSyntaxOn
+\cs_new:Npn \afe_fnsymbol:n #1
+  {
+    \int_compare:nNnF {#1} < { 1 }
+      {
+        \prg_replicate:nn { \int_div_truncate:nn { #1 - 1 } { 4 } + 1 }
+          {
+            \int_case:nn { \int_mod:nn { #1 - 1 } { 4 } }
+              { { 0 } { \textdagger } { 1 } { \textdaggerdbl } { 2 } { \textsection } { 3 } { \textparagraph } }
+          }
+      }
+  }
+\cs_new_eq:NN \afefnsymbol \afe_fnsymbol:n
+\ExplSyntaxOff
+\renewcommand{\thefootnote}{\afefnsymbol{\value{footnote}}}
+% The footnote's text hangs at \footnotemargin; a mark too wide for it (††† on) gets a box of its own width plus
+% a gap, so it never runs into the address. footmisc's hang layout is patched at its one mark box; if a footmisc
+% release changes that line, the compile stops here rather than printing marks over text.
+\makeatletter
+\newcommand{\afe@fnmarkbox}{%
+  \setbox\z@\hbox{\@makefnmark}%
+  \ifdim\dimexpr\wd\z@+0.3em\relax>\footnotemargin
+    \hb@xt@\dimexpr\wd\z@+0.3em\relax{\box\z@\hss}%
+  \else
+    \hb@xt@\footnotemargin{\box\z@\hss}%
+  \fi}
+\patchcmd{\@makefntext}{\hb@xt@\footnotemargin{\@makefnmark\hss}}{\afe@fnmarkbox}{}%
+  {\PackageError{a4e-note-preamble}{footmisc's footnote layout changed; the mark box patch did not apply}{}}
+\makeatother
 \setlength{\footnotemargin}{1em}
 \renewcommand{\footnotelayout}{\raggedright}
 
