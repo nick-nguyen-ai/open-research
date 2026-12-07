@@ -269,6 +269,22 @@ test("an untracked entry is a path and a sha256 only: same_as is gone (Task 61 f
   assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ path: "fresh/a.py", sha256: H, same_as: "code/a.py" }] } })), false);
 });
 
+test("untracked_elsewhere counts a clean run's untracked files outside its fresh folder: a non-negative integer, with dirty: true (Task 61 fix round 3)", () => {
+  const code = { repository: "r", commit: "c", dirty: true };
+  const untracked = [{ path: "a4e-clean-runs/w/other-01/tutorial.sh", sha256: H }];
+  assert.equal(runOk(liveWith({ code: { ...code, untracked, untracked_elsewhere: 2 } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked, untracked_elsewhere: 0 } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "the patch holds a secret", untracked_elsewhere: 1 } })), true, "a count, not a saved file");
+  // The files elsewhere alone make the tree dirty.
+  assert.equal(runOk(liveWith({ code: { ...code, untracked_elsewhere: 1 } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked_elsewhere: 0 } })), false, "a count of none is no reason to be dirty");
+  for (const bad of [-1, 1.5, "2", null]) {
+    assert.equal(runOk(liveWith({ code: { ...code, untracked, untracked_elsewhere: bad } })), false, String(bad));
+  }
+  assert.equal(runOk(liveWith({ code: { repository: "r", commit: "c", dirty: false, untracked_elsewhere: 1 } })), false, "files elsewhere make the tree dirty");
+  assert.equal(runOk(liveWith({ code: { repository: "r", commit: "c", dirty: false, untracked_elsewhere: 0 } })), true);
+});
+
 test("a live record may name its platform, an environment made without a lock file, and the tools the author gave (Task 60)", () => {
   assert.equal(runOk(liveWith({ platform: "Linux 6.8.0-49-generic" })), true);
   assert.equal(runOk(liveWith({ platform: "" })), false);

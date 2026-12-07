@@ -285,6 +285,10 @@
           },
           "minItems": 1
         },
+        "untracked_elsewhere": {
+          "type": "integer",
+          "minimum": 0
+        },
         "unrebuildable": {
           "$ref": "#/definitions/text"
         }
@@ -332,6 +336,17 @@
             "required": [
               "unrebuildable"
             ]
+          },
+          {
+            "properties": {
+              "untracked_elsewhere": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "untracked_elsewhere"
+            ]
           }
         ]
       },
@@ -368,7 +383,29 @@
             ]
           }
         ]
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "untracked_elsewhere": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "untracked_elsewhere"
+            ]
+          },
+          "then": {
+            "properties": {
+              "dirty": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
     },
     "environment": {
       "type": "object",

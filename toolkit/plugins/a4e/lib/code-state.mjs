@@ -19,6 +19,11 @@
 // the file at the same path in the work folder's evidence/code/ (Task 61 fix round 2): that file is already in the
 // contribution's evidence, under its checks, so its copy adds nothing unscanned. A binary file cannot be scanned for
 // a secret, which is why no other is saved.
+// A clean run (one whose working folder is inside a4e-clean-runs/<work id>/<run id>/) is built only from what was
+// copied into that fresh folder, so its untracked capture is the fresh folder alone (Task 61 fix round 3): an untracked
+// file elsewhere in the repository, a credential by name or a file that is not text included, is neither copied nor a
+// reason the code cannot be rebuilt. It still makes the tree dirty, and the record counts such files
+// (`untracked_elsewhere`), never naming them. The patch rules are the same for every run.
 // When the code cannot be rebuilt (`unrebuildable`, the reasons joined), nothing of the code is saved: no patch and
 // no untracked file, listed or copied (D2).
 import { createHash } from "node:crypto";
@@ -140,6 +145,14 @@ function ownCleanRun(cwdFromTop) {
   return at < 0 ? null : segments.slice(0, at + 3).join("/");
 }
 
+// The fresh folder of the clean run the command runs in ("/"-separated from the repository's top), or null when the
+// command is not a clean run: its working folder is not inside a4e-clean-runs/<work id>/<run id>/ (fix round 3).
+function freshFolderOf(ownRun) {
+  if (ownRun === null) return null;
+  const segments = ownRun.split("/");
+  return segments.length === segments.indexOf(CLEAN_RUNS) + 3 ? ownRun : null;
+}
+
 // True when `folders` (path segments) are a clean run's fresh folder's evidence/code/untracked (a4e-clean-runs/<work
 // id>/<run id>/evidence/code/untracked/...): copies of a work folder's untracked copies, made by an older clean-run
 // recipe (fix round 2). The work folder's own copies are skipped with the work folder. Anywhere else such a folder is
@@ -178,8 +191,10 @@ const neverInPatch = (path) => {
 
 // The untracked files of the capture (N54, bounded by ruling S3-14): `paths` (git's untracked, not ignored files,
 // "/"-separated from the top) less the paths `skipped` (the watch paths, the work folder, the environment) and what
-// notCode leaves out. Returns { copies: [{ path, text } or { path, twin, sha256 }], kept (how many files the capture covers), credentials (how many were left out by
-// name), reason (why none is saved) }. Each file to copy must be a regular file with a name every system can hold, of
+// notCode leaves out, and, for a clean run, what lies outside its fresh folder (counted in `elsewhere`, fix round 3).
+// Returns { copies: [{ path, text } or { path, twin, sha256 }], kept (how many files the capture covers), credentials
+// (how many were left out by name), elsewhere (how many a clean run left out as outside its fresh folder), reason (why
+// none is saved) }. Each file to copy must be a regular file with a name every system can hold, of
 // a type a contribution holds as text and UTF-8 (the files that are not are counted, never named, unless one is the
 // twin of a file of the work folder's evidence/code/, compared byte for byte, which is copied as it is), free of scan
 // findings and of the home folder's path, and all of them together at most 5 MB, else nothing untracked is saved
@@ -188,17 +203,24 @@ function untrackedOf(paths, realTop, skipped, plan, context) {
   const { checks, safety } = context;
   const cwdFromTop = inside(realTop, realOrSelf(plan.cwd));
   const ownRun = cwdFromTop === null ? null : ownCleanRun(cwdFromTop);
+  const fresh = freshFolderOf(ownRun);
   const kept = [];
   let credentials = 0;
+  let elsewhere = 0;
   for (const path of [...paths].sort()) {
     const abs = join(realTop, ...path.replace(/\/$/, "").split("/"));
     if (skipped.some((s) => abs === s || inside(s, abs) !== null)) continue;
     const why = notCode(path.replace(/\/$/, ""), ownRun);
+    // A clean run's code is its fresh folder: a file the capture would keep, or refuse by name, elsewhere is counted.
+    if (fresh !== null && (why === null || why === "credential") && !path.startsWith(`${fresh}/`)) {
+      elsewhere++;
+      continue;
+    }
     if (why === "credential") credentials++;
     if (why === null) kept.push({ path, abs });
   }
   const named = (path) => (scanValue(checks, safety, "", path).length ? "an untracked file whose name the safety scan flags" : `the untracked file ${path}`);
-  const failed = (reason) => ({ copies: [], kept: kept.length, credentials, reason: `${reason}, so no untracked file was saved` });
+  const failed = (reason) => ({ copies: [], kept: kept.length, credentials, elsewhere, reason: `${reason}, so no untracked file was saved` });
   const notText = (n) => failed(`${plural(n, "untracked file is", "untracked files are")} not text (a contribution holds Markdown, YAML, JSON, CSV, source code and the like as text)`);
   const copies = [];
   let total = 0;
@@ -243,7 +265,7 @@ function untrackedOf(paths, realTop, skipped, plan, context) {
   // pending run keeps as JSON) holds no binary bytes: the copy is made from the twin, checked against the hash.
   return {
     copies: copies.map(({ path, text, twin, sha256 }) => (text === undefined ? { path, twin, sha256 } : { path, text })),
-    kept: kept.length, credentials, reason: null
+    kept: kept.length, credentials, elsewhere, reason: null
   };
 }
 
@@ -311,7 +333,11 @@ export async function codeOf(plan, git, context) {
   }
   const untracked = untrackedOf(paths, realTop, skipped, plan, context);
   const changed = diff === null || diff.length > 0;
-  if (!changed && untracked.kept === 0 && untracked.credentials === 0) return { state: { repository, commit, dirty: false, copies: [] }, notes: [] };
+  if (!changed && untracked.kept === 0 && untracked.credentials === 0 && untracked.elsewhere === 0) {
+    return { state: { repository, commit, dirty: false, copies: [] }, notes: [] };
+  }
+  // A clean run's untracked files outside its fresh folder: counted, never named (fix round 3).
+  const elsewhere = untracked.elsewhere ? { untracked_elsewhere: untracked.elsewhere } : {};
 
   const reasons = [];
   const tracked = changedFiles.filter(neverInPatch).length;
@@ -332,10 +358,10 @@ export async function codeOf(plan, git, context) {
   if (untracked.reason) reasons.push(untracked.reason);
   if (reasons.length) {
     // Code that cannot be rebuilt keeps nothing saved of it (D2): neither the patch nor an untracked file.
-    const state = { repository, commit, dirty: true, unrebuildable: reasons.join("; "), copies: [] };
+    const state = { repository, commit, dirty: true, ...elsewhere, unrebuildable: reasons.join("; "), copies: [] };
     return { state, notes: [`the code will be recorded as not rebuildable, and none of it saved: ${state.unrebuildable}`] };
   }
-  return { state: { repository, commit, dirty: true, ...(patch === undefined ? {} : { patch }), copies: untracked.copies }, notes: [] };
+  return { state: { repository, commit, dirty: true, ...elsewhere, ...(patch === undefined ? {} : { patch }), copies: untracked.copies }, notes: [] };
 }
 
 // observed.code from the code state and what writeRun saved ({ patch: abs, untracked: [{ path, abs }] }).
@@ -345,6 +371,7 @@ export function codeRecord(state, runId, saved, checks) {
   const untracked = saved.untracked.map((u) => ({ path: u.path, sha256: checks.hashFile(u.abs) }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   if (untracked.length) code.untracked = untracked;
+  if (state.untracked_elsewhere !== undefined) code.untracked_elsewhere = state.untracked_elsewhere;
   if (state.unrebuildable !== undefined) code.unrebuildable = state.unrebuildable;
   return code;
 }

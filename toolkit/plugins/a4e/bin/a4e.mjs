@@ -114,36 +114,39 @@ usage:
                                   evidence/runs/<id>.yaml: the command, the code version (git
                                   origin, else the project folder's name, and HEAD) and the code
                                   state read before the run (a dirty tree's git diff HEAD saved as
-                                  evidence/runs/<id>.patch; each untracked file listed with its
-                                  hash and copied to evidence/code/untracked/<id>/, every one, even
-                                  one byte for byte the work folder's evidence/code/ copy; left
-                                  out: the watch paths, the environment, .a4e/, .claude/,
-                                  .harness/, other a4e-clean-runs/ folders, evidence/code/untracked/
-                                  folders, git-ignored files, .gitignore and .gitattributes; a
-                                  credential or settings file by name (.env*, *.pem, id_rsa and its
-                                  kin, credentials, settings.local.json), changed or untracked, a
-                                  patch or untracked file that fails the safety scan, a file that
-                                  is not text, or more than 5 MB makes the code unrebuildable: the
-                                  record says why, by count where it is a kind of file, and none of
-                                  the code is saved), the runtime, the platform (the OS and its
-                                  release), the environment (--setup and --env-path, with the
-                                  lock file --lock names, else the first in the folder:
-                                  package-lock.json, uv.lock, poetry.lock, requirements.txt, then
-                                  npm, pnpm, yarn, pylock and conda ones, else lockfile: none),
-                                  the start and end times, the exit code and the outputs: the
-                                  files under the --watch paths (inside the project, the folder
-                                  holding .a4e) that the command wrote, copied to
-                                  evidence/results/<id>/ under their path in the project; supplied
-                                  fields come from --input (default a4e-run.yaml, schema:
+                                  evidence/runs/<id>.patch; each untracked file listed with its hash
+                                  and copied to evidence/code/untracked/<id>/, every one, even one
+                                  byte for byte the work folder's evidence/code/ copy; left out: the
+                                  watch paths, the environment, .a4e/, .claude/, .harness/, other
+                                  a4e-clean-runs/ folders, evidence/code/untracked/ folders,
+                                  git-ignored files, .gitignore and .gitattributes, and, in a clean
+                                  run (one run in a4e-clean-runs/<work id>/<run id>/), every
+                                  untracked file outside that folder, counted as
+                                  untracked_elsewhere; a credential or settings file by name (.env*,
+                                  *.pem, id_rsa and its kin, credentials, settings.local.json),
+                                  changed or untracked, a patch or untracked file that fails the
+                                  safety scan, a file that is not text (unless byte for byte the
+                                  work folder's evidence/code/ file at its path), or more than 5 MB
+                                  makes the code unrebuildable: the record says why, by count where
+                                  it is a kind of file, and none of the code is saved), the runtime,
+                                  the platform (the OS and its release), the environment (--setup
+                                  and --env-path, with the lock file --lock names, else the first in
+                                  the folder: package-lock.json, uv.lock, poetry.lock,
+                                  requirements.txt, then npm, pnpm, yarn, pylock and conda ones,
+                                  else lockfile: none), the start and end times, the exit code and
+                                  the outputs: the files under the --watch paths (inside the
+                                  project, the folder holding .a4e) that the command wrote, copied
+                                  to evidence/results/<id>/ under their path in the project;
+                                  supplied fields come from --input (default a4e-run.yaml, schema:
                                   a4e/run-input@1) and each --tool, as given; the id defaults to
                                   <role>-<NN>; files changed outside the watch paths (not
-                                  git-ignored, not in the environment) are listed, never copied;
-                                  the paths it records are relative to the project (the patch and
-                                  untracked files to the repository's top); --work-dir is
-                                  required; the id, run input, tools, command and watch paths are
-                                  checked before the command runs (the path of your home folder in
-                                  the command, the setup command, a tool or a run input value
-                                  refuses the run, exit 1), and
+                                  git-ignored, not in the environment) are listed, never copied; the
+                                  paths it records are relative to the project (the patch and
+                                  untracked files to the repository's top); --work-dir is required;
+                                  the id, run input, tools, command and watch paths are checked
+                                  before the command runs (the path of your home folder in the
+                                  command, the setup command, a tool or a run input value refuses
+                                  the run, exit 1), and
                                   a note (no run input, no lock file, code that will not be
                                   rebuildable) is printed before it starts;
                                   exit 0 when the record is written, whatever the command's exit

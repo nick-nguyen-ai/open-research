@@ -19002,6 +19002,10 @@ var run_record_schema_default = {
           },
           minItems: 1
         },
+        untracked_elsewhere: {
+          type: "integer",
+          minimum: 0
+        },
         unrebuildable: {
           $ref: "#/definitions/text"
         }
@@ -19049,6 +19053,17 @@ var run_record_schema_default = {
             required: [
               "unrebuildable"
             ]
+          },
+          {
+            properties: {
+              untracked_elsewhere: {
+                type: "integer",
+                minimum: 1
+              }
+            },
+            required: [
+              "untracked_elsewhere"
+            ]
           }
         ]
       },
@@ -19085,7 +19100,29 @@ var run_record_schema_default = {
             ]
           }
         ]
-      }
+      },
+      allOf: [
+        {
+          if: {
+            properties: {
+              untracked_elsewhere: {
+                type: "integer",
+                minimum: 1
+              }
+            },
+            required: [
+              "untracked_elsewhere"
+            ]
+          },
+          then: {
+            properties: {
+              dirty: {
+                const: true
+              }
+            }
+          }
+        }
+      ]
     },
     environment: {
       type: "object",
@@ -20135,8 +20172,15 @@ function explain(e, place) {
   if (e.schemaPath.includes("/anyOf/")) return null;
   if (e.keyword === "anyOf" && e.schemaPath === "#/then/anyOf" && e.instancePath.endsWith("/code")) {
     return {
-      message: `${e.instancePath} has dirty: true, so it must have "patch" or "unrebuildable", or list the untracked files it saved under "untracked"`,
-      fix: 'add "patch" with its "patch_sha256" (the saved git diff), "untracked" (the untracked files saved), or "unrebuildable" with the reason the code could not be saved'
+      message: `${e.instancePath} has dirty: true, so it must have "patch" or "unrebuildable", list the untracked files it saved under "untracked", or count a clean run's untracked files outside its fresh folder under "untracked_elsewhere"`,
+      fix: 'add "patch" with its "patch_sha256" (the saved git diff), "untracked" (the untracked files saved), "untracked_elsewhere" (how many untracked files lay outside the fresh folder of a clean run), or "unrebuildable" with the reason the code could not be saved'
+    };
+  }
+  if (e.keyword === "const" && e.schemaPath === "#/allOf/0/then/properties/dirty/const" && e.instancePath.endsWith("/code/dirty")) {
+    const code = e.instancePath.slice(0, -"/dirty".length);
+    return {
+      message: `${code} counts untracked files outside a clean run's fresh folder under "untracked_elsewhere", so it must have dirty: true`,
+      fix: 'set dirty: true, since untracked files were in the repository when the run started, or drop "untracked_elsewhere" when there were none'
     };
   }
   if (e.keyword === "not" && e.schemaPath === "#/not" && e.instancePath.endsWith("/code")) {

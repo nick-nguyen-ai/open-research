@@ -1821,3 +1821,24 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 3. Copy the six `no-direct-run.md` graders, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
 
 **Check:** `npm test --workspaces` passes, including the link tests of `test/code-copy.test.js` and `test/run-state.test.js` (a junction everywhere; the file-link tests run where the system lets a file link be made, on Linux CI), the binary-twin tests of `test/run-state.test.js`, the clean-run dry run of `test/implement-skill.test.js` (Git Bash on Windows) and E2E 3b of `test/code-evidence-e2e.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.
+
+## 2026-12-08 - Implement: fix round 3 (a clean run's untracked capture is its fresh folder)
+**What and why:** Task 61 fix round 3, the controller's ruling on fix round 2's first concern. A Tutorial author's sample input, untracked in the project while the Tutorial is written, made every clean run's code not rebuildable: it is a binary file outside the fresh folder, so no twin. A clean run is built only from what was copied into its fresh folder, so that folder is its untracked code.
+- **The capture of a clean run:** for a run whose working folder is inside `a4e-clean-runs/<work id>/<run id>/`, only the untracked files of that fresh folder are captured (text, and binary twins as in fix round 2). An untracked file elsewhere in the repository, a file that is not text or a credential by name included, is neither copied nor a reason for `unrebuildable`.
+- **No false clean claim:** such files keep `dirty: true`, and the record counts them under the new optional `observed.code.untracked_elsewhere`, a non-negative integer. Names are never recorded. A count of 1 or more requires `dirty: true`, and is on its own a reason for a dirty tree.
+- **Unchanged:** the patch rules (size, scan, credential and tool-state names, `unrebuildable`) for every run, and the whole capture of a run that is not a clean run, one in a folder less deep than `<work id>/<run id>` included.
+- **A pending run** keeps the count; `run finish` refuses (exit 2) a pending file whose count is not a non-negative integer.
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/test/{record-schemas,load-evidence}.test.js`; `toolkit/plugins/a4e/lib/{code-state,run}.mjs`, `bin/a4e.mjs` (help), `checks/a4e-checks.mjs` (rebuilt), `skills/implement/references/clean-run.md`, `test/{run-state,implement-skill}.test.js`; `docs/governance.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the run record schema: `observed.code.untracked_elsewhere` (an integer, at least 0); 1 or more needs `dirty: true`, and satisfies a dirty tree's need for a patch, untracked files or `unrebuildable`;
+- the capture: a clean run's untracked files outside its fresh folder are counted, not copied, and no longer make its code not rebuildable;
+- the pending run file: the code state may carry `untracked_elsewhere`.
+
+**Porting steps:**
+1. Copy the schema and the validator rule, then rebuild the checks bundle with `npm run bundle:checks`.
+2. Copy `lib/code-state.mjs`, `lib/run.mjs` and the `run` help of `bin/a4e.mjs`.
+3. Copy the Implement skill's `references/clean-run.md`.
+
+**Check:** `npm test --workspaces` passes, including the fix round 3 tests of `test/run-state.test.js` (a clean run with an untracked binary sample and a note elsewhere is rebuildable and counts 2; the same project run outside a clean run is not rebuildable), the clean-run dry run of `test/implement-skill.test.js` (Git Bash on Windows; the sample left untracked), and the `untracked_elsewhere` tests of `content/validator/test/record-schemas.test.js` and `load-evidence.test.js`; `npm run bundle:checks` shows no diff once rebuilt.

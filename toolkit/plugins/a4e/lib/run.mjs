@@ -713,8 +713,9 @@ function readPending(workDir, id, cwd, context) {
   if (!outputs.every((o) => plain(o?.path) && HASH.test(o?.sha256))
     || !large.every((l) => plain(l?.path) && HASH.test(l?.sha256) && Number.isInteger(l?.size) && l.size >= 0)
     || !code.copies.every((c) => plain(c?.path) && (typeof c?.text === "string" || (plain(c?.twin) && HASH.test(c?.sha256))))
-    || (code.patch !== undefined && typeof code.patch !== "string")) {
-    throw malformed("a path in it is not a plain path inside the project, or a hash or size is not one");
+    || (code.patch !== undefined && typeof code.patch !== "string")
+    || (code.untracked_elsewhere !== undefined && !(Number.isInteger(code.untracked_elsewhere) && code.untracked_elsewhere >= 0))) {
+    throw malformed("a path in it is not a plain path inside the project, or a hash, size or count is not one");
   }
   const expected = realOrSelf(projectOf(workDir) ?? resolve(cwd));
   if (realOrSelf(resolve(workDir, root)) !== expected) {

@@ -617,6 +617,85 @@ test("a binary file of a fresh folder byte for byte one of the work folder's evi
   }
 });
 
+test("a clean run's untracked capture is its fresh folder: an untracked binary sample and notes elsewhere are counted, never named or copied, and the code stays rebuildable; a run that is not a clean run still gives unrebuildable (Task 61 fix round 3)", needsGit, async () => {
+  const p = repo();
+  try {
+    const fresh = "a4e-clean-runs/first-tutorial/other-01";
+    const sample = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+    const code = join(p.workDir, "evidence", "code");
+    mkdirSync(code, { recursive: true });
+    writeFileSync(join(code, "sample.bin"), sample);
+    writeFileSync(join(code, "count.py"), "print(1)\n");
+    // The author's project: the sample, untracked, and a note, outside the fresh folder.
+    p.file("tutorials/word-count/sample.bin", sample);
+    p.file("notes.txt", "to do\n");
+    p.file(`${fresh}/evidence/code/sample.bin`, sample);
+    p.file(`${fresh}/evidence/code/count.py`, "print(1)\n");
+    p.file(`${fresh}/tutorial.sh`, "mkdir -p out\n");
+    const { record } = await wrap(p, { id: "other-01", role: "other", cwd: join(p.root, ...fresh.split("/")), command: ["bash", "tutorial.sh"],
+      exec: fakeExec({ onRun: () => p.file(`${fresh}/out/step-1.txt`, "1\n") }) });
+    valid(record);
+    const observed = record.observed.code;
+    assert.equal(observed.unrebuildable, undefined, "the files elsewhere are no reason the code cannot be rebuilt");
+    assert.equal(observed.dirty, true);
+    assert.equal(observed.untracked_elsewhere, 2);
+    const rels = ["evidence/code/count.py", "evidence/code/sample.bin", "tutorial.sh"].map((rel) => `${fresh}/${rel}`);
+    assert.deepEqual(observed.untracked.map((u) => u.path), rels);
+    for (const path of rels) {
+      assert.ok(readFileSync(join(untrackedDir(p, "other-01"), ...path.split("/"))).equals(readFileSync(join(p.root, ...path.split("/")))), `${path} is copied`);
+    }
+    assert.deepEqual(listing(untrackedDir(p, "other-01")).filter((n) => !n.startsWith("a4e-clean-runs")), [], "nothing elsewhere is copied");
+    assert.ok(!JSON.stringify(record).includes("notes.txt") && !JSON.stringify(record).includes("tutorials/"), "a file elsewhere is never named");
+    // The same project, run from the project folder: not a clean run, so the capture is as before.
+    const plain = (await wrap(p, { id: "treat-01" })).record;
+    valid(plain);
+    assert.match(plain.observed.code.unrebuildable, /^1 untracked file is not text/);
+    assert.equal(plain.observed.code.untracked_elsewhere, undefined);
+    assert.equal(plain.observed.code.untracked, undefined);
+  } finally {
+    p.done();
+  }
+});
+
+test("a clean run with a credential file by name elsewhere in the repository counts it with the rest, and one in its fresh folder still makes the code not rebuildable (Task 61 fix round 3)", needsGit, async () => {
+  const p = repo();
+  try {
+    const fresh = "a4e-clean-runs/first-tutorial/other-01";
+    p.file(".env.local", "X=1\n");
+    p.file(`${fresh}/tutorial.sh`, "mkdir -p out\n");
+    const run = (id, dir) => wrap(p, { id, role: "other", cwd: join(p.root, ...dir.split("/")), command: ["bash", "tutorial.sh"],
+      exec: fakeExec({ onRun: () => p.file(`${dir}/out/step-1.txt`, "1\n") }) });
+    const first = (await run("other-01", fresh)).record;
+    valid(first);
+    assert.equal(first.observed.code.unrebuildable, undefined);
+    assert.equal(first.observed.code.untracked_elsewhere, 1);
+    const other = "a4e-clean-runs/first-tutorial/other-02";
+    p.file(`${other}/tutorial.sh`, "mkdir -p out\n");
+    p.file(`${other}/.env`, "X=1\n");
+    const second = (await run("other-02", other)).record;
+    valid(second);
+    assert.match(second.observed.code.unrebuildable, /^1 untracked file was left out because its name marks it as a credential or settings file/);
+    assert.equal(second.observed.code.untracked_elsewhere, 1);
+  } finally {
+    p.done();
+  }
+});
+
+test("a run in an a4e-clean-runs folder less deep than <work id>/<run id> is not a clean run: its capture is as before (Task 61 fix round 3)", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("notes.txt", "to do\n");
+    p.file("a4e-clean-runs/first-tutorial/tutorial.sh", "mkdir -p out\n");
+    const { record } = await wrap(p, { id: "other-01", role: "other", cwd: join(p.root, "a4e-clean-runs", "first-tutorial"), command: ["bash", "tutorial.sh"],
+      exec: fakeExec({ onRun: () => p.file("a4e-clean-runs/first-tutorial/out/step-1.txt", "1\n") }) });
+    valid(record);
+    assert.equal(record.observed.code.untracked_elsewhere, undefined);
+    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), ["a4e-clean-runs/first-tutorial/tutorial.sh", "notes.txt"]);
+  } finally {
+    p.done();
+  }
+});
+
 test("a pending run keeps a binary twin by its path and hash, and run finish copies it from evidence/code/; when that file changed meanwhile, finish refuses and keeps the pending run (Task 61 fix round 2)", needsGit, async () => {
   for (const changed of [false, true]) {
     const p = repo();
@@ -807,6 +886,36 @@ const summaryIn = (p) => {
   return summary;
 };
 const finishCli = (p, summary, id = "treat-01") => cli(["run", "finish", "--work-dir", p.workDir, id, "--summary", `${join(p.root, "out", "big.bin")}=${summary}`, "--method", "summarize"]);
+
+test("a pending clean run keeps its count of untracked files elsewhere, run finish refuses a count that is not one and records a true one (Task 61 fix round 3)", needsGit, async () => {
+  const p = repo();
+  try {
+    const fresh = "a4e-clean-runs/first-tutorial/other-01";
+    p.file("notes.txt", "to do\n");
+    p.file(`${fresh}/tutorial.sh`, "mkdir -p out\n");
+    await assert.rejects(wrap(p, { id: "other-01", role: "other", cwd: join(p.root, ...fresh.split("/")), command: ["bash", "tutorial.sh"],
+      exec: fakeExec({ onRun: () => p.file(`${fresh}/out/big.bin`, Buffer.alloc(6 * MB, 4)) }) }), TooLargeError);
+    const kept = readFileSync(pendingPath(p, "other-01"), "utf8");
+    assert.equal(JSON.parse(kept).code.untracked_elsewhere, 1);
+    const finish = () => cli(["run", "finish", "--work-dir", p.workDir, "other-01", "--summary", `${join(p.root, ...fresh.split("/"), "out", "big.bin")}=${summaryIn(p)}`, "--method", "summarize"]);
+    // A count that is not one is refused (exit 2), and the pending run stays.
+    const edited = JSON.parse(kept);
+    edited.code.untracked_elsewhere = -1;
+    writeFileSync(pendingPath(p, "other-01"), JSON.stringify(edited));
+    const refused = await finish();
+    assert.equal(refused.code, 2, refused.stderr);
+    assert.match(refused.stderr, /a hash, size or count is not one/);
+    writeFileSync(pendingPath(p, "other-01"), kept);
+    const done = await finish();
+    assert.equal(done.code, 0, done.stderr);
+    const record = checks.parseYaml(recordText(p, "other-01"));
+    valid(record);
+    assert.equal(record.observed.code.untracked_elsewhere, 1);
+    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${fresh}/tutorial.sh`]);
+  } finally {
+    p.done();
+  }
+});
 
 test("D2: code that cannot be rebuilt keeps no saved part, whichever part failed", needsGit, async () => {
   const p = repo();

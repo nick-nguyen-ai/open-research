@@ -604,12 +604,8 @@ test("clean-run: clean-run.md followed in the scaffold gives one clean record th
     assert.equal(a4e(["work", "init", ".", "--id", "word-count", "--type", "tutorial"], ws.work, env).status, 0);
     const project = join(ws.work, "tutorials", "word-count");
     writeFileSync(join(project, "sample.bin"), Buffer.from(Array.from({ length: 256 }, (_, i) => i)));
-    // Committed, as a tutorial's files are: an untracked binary file outside the fresh folder is no twin of
-    // evidence/code/ and would make the clean run's code not rebuildable (Task 61 fix round 2).
-    for (const args of [["add", "--", "tutorials/word-count/sample.bin"], ["commit", "-q", "--no-verify", "-m", "Add a binary sample"]]) {
-      const g = spawnSync("git", args, { cwd: ws.work, encoding: "utf8", env });
-      assert.equal(g.status, 0, g.stderr);
-    }
+    // Left untracked, as an author's sample often is while the Tutorial is written: a clean run's capture is its fresh
+    // folder alone, so this file only makes the tree dirty and is counted (Task 61 fix round 3).
     const workFolder = join(ws.work, ".a4e", "work", "word-count");
     const code = join(workFolder, "evidence", "code");
     const fresh = join(ws.work, ...CR_FRESH.split("/"));
@@ -651,9 +647,13 @@ test("clean-run: clean-run.md followed in the scaffold gives one clean record th
     assert.equal(record.observed.command, "bash tutorial.sh");
     assert.equal(record.observed.environment.lockfile.path, `${CR_FRESH}/package-lock.json`);
     assert.deepEqual(record.supplied, { environment_clean: true });
-    // Task 61 fix round 2: the binary sample is byte for byte the work folder's evidence/code/sample.bin, so it is
-    // copied like the text files and the code stays rebuildable.
+    // Task 61 fix round 2: the fresh folder's binary sample is byte for byte the work folder's evidence/code/sample.bin,
+    // so it is copied like the text files. Fix round 3: the untracked sample in the project, outside the fresh folder,
+    // is counted, never named, and the code stays rebuildable.
     assert.equal(record.observed.code.unrebuildable, undefined, "the clean run's code is rebuildable");
+    assert.equal(record.observed.code.dirty, true);
+    assert.equal(record.observed.code.untracked_elsewhere, 1, "the project's untracked sample.bin is counted");
+    assert.ok(!JSON.stringify(record.observed.code).includes("tutorials/word-count"), "a file elsewhere is never named");
     const untrackedPaths = record.observed.code.untracked.map((u) => u.path);
     for (const f of files) assert.ok(untrackedPaths.includes(`${CR_FRESH}/evidence/code/${f}`), `${f} is listed and copied`);
     assert.ok(readFileSync(join(workFolder, "evidence", "code", "untracked", "other-01", ...CR_FRESH.split("/"), "evidence", "code", "sample.bin")).equals(readFileSync(join(project, "sample.bin"))));

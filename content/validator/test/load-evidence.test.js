@@ -305,6 +305,24 @@ test("runValidation: unrebuildable code that still keeps a copied untracked file
   }
 });
 
+test("runValidation: a count of untracked files elsewhere with dirty: false is explained (Task 61 fix round 3)", () => {
+  const live = [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    "  code: { repository: r, commit: c, dirty: false, untracked_elsewhere: 2 }",
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const s = withRun(live);
+  try {
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "typechecks-note");
+    assert.equal(findings.length, 1, JSON.stringify(findings));
+    assert.match(findings[0].message, /counts untracked files outside a clean run's fresh folder under "untracked_elsewhere", so it must have dirty: true/);
+  } finally {
+    s.done();
+  }
+});
+
 test("runValidation: same_as is no longer a field of an untracked entry (Task 61 fix round 1: every run copies its own files)", () => {
   const live = [
     "id: eval-01", "recorded: live", "role: treatment", "observed:",
