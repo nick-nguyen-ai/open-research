@@ -1,0 +1,20 @@
+id: other-01
+recorded: live
+role: other
+observed:
+  command: bash tutorial.sh
+  code:
+    repository: yaml-duplicate-keys
+    commit: c43899fb40f57ec07dcbcb38296671e8ab249496
+    dirty: false
+  runtime: GNU bash, version 5.2.37(1)-release (x86_64-pc-msys)
+  started: 2026-12-07T05:48:18.698Z
+  ended: 2026-12-07T05:48:20.251Z
+  exit_code: 0
+  outputs:
+    - path: results/other-01/a4e-clean-runs/find-duplicate-prompt-keys/other-01/out/step-1.json
+      sha256: c3837335f3d126a4b978ade28f8716c5c90b72eba7cede8011df17e1bfa0f236
+    - path: results/other-01/a4e-clean-runs/find-duplicate-prompt-keys/other-01/out/verify.json
+      sha256: 13b207225d41c13aedc0bf08a8b96cdede68e3662aa4bc4a884ddbf9bff3afc7
+supplied:
+  environment_clean: true

@@ -1,0 +1,11 @@
+{
+  "file": "evidence/code/sample/prompts.yaml",
+  "top_level_keys": 13,
+  "duplicates": [
+    {
+      "key": "refund-reply",
+      "first_line": 6,
+      "line": 22
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+pair_id,question_a,question_b,label
+E01,How do I reset my password?,how do I reset my password,duplicate
+E02,Can I change my delivery address after ordering?,Can I change my delivery address after ordering ?,duplicate
+E03,Where is my invoice?,Where is my invoice??,duplicate
+E04,How do I cancel my subscription?,"How do I cancel my subscription, please?",duplicate
+E05,Do you ship to Canada?,Do you ship to canada?,duplicate
+E06,What payment methods do you accept?,What payment methods do you accept,duplicate
+E07,How do I delete my account?,How do I delete my  account?,duplicate
+E08,How can I reset the password for my account?,How do I reset my account password?,duplicate
+E09,How long does standard delivery take?,How long does delivery usually take?,duplicate
+E10,Can I return an item I bought on sale?,Can I return a sale item?,duplicate
+E11,How do I update the card on file?,How do I update my card details?,duplicate
+E12,Why was my payment declined?,Why did my payment get declined?,duplicate
+E13,How do I turn on two-step sign-in?,How do I enable two-step sign-in?,duplicate
+E14,Can I track my parcel?,How do I track my parcel?,duplicate
+E15,How do I download my invoice as a PDF?,Can I download a PDF of my invoice?,duplicate
+E16,How do I change the email on my account?,How do I change my account email?,duplicate
+E17,Can I order without creating an account?,Can I place an order without an account?,duplicate
+E18,How do I unsubscribe from marketing emails?,How do I stop marketing emails?,duplicate
+E19,Do you offer gift wrapping?,Can you gift wrap my order?,duplicate
+E20,My code never arrives when I sign in,I am not getting the sign-in code,duplicate
+E21,What happens if I miss the courier?,The courier came when I was out,duplicate
+E22,Is there a student discount?,Do students get money off?,duplicate
+E23,Can someone else collect my order?,Can a friend pick up the parcel for me?,duplicate
+E24,How do I get my money back?,How do refunds work?,duplicate
+E25,How do I swap an item for a different size?,Can I exchange for another size?,duplicate
+E26,How do I reset my password?,How do I reset my PIN?,distinct
+E27,How do I change my delivery address?,How do I change my billing address?,distinct
+E28,How do I cancel my order?,How do I cancel my subscription?,distinct
+E29,Where is my invoice?,Where is my refund?,distinct
+E30,How do I update my card details?,How do I update my contact details?,distinct
+E31,Can I return a sale item?,Can I return a gift?,distinct
+E32,How long does standard delivery take?,How long does express delivery take?,distinct
+E33,How do I track my parcel?,How do I track my return?,distinct
+E34,How do I delete my account?,How do I delete my saved card?,distinct
+E35,Do you ship to Canada?,Do you ship to Mexico?,distinct
+E36,Why was my payment declined?,Why was my payment taken twice?,distinct
+E37,How do I download my invoice?,How do I download the app?,distinct
+E38,How do I change my account email?,How do I change my account name?,distinct
+E39,Can I pay with PayPal?,Can I pay in instalments?,distinct
+E40,Do you offer gift wrapping?,Do you offer gift cards?,distinct
+E41,What payment methods do you accept?,What delivery methods do you offer?,distinct
+E42,How do I turn on two-step sign-in?,How do I turn off order notifications?,distinct
+E43,Is there a student discount?,Is there a loyalty programme?,distinct
+E44,How do I contact support?,What are your opening hours?,distinct
+E45,How do refunds work?,How do I write a review?,distinct
+E46,Can I order without an account?,Can I order by phone?,distinct
+E47,Where do you ship from?,What size should I choose?,distinct
+E48,How do I recycle the packaging?,Is the packaging plastic-free?,distinct
+E49,Can I change my order after paying?,Why is my order late?,distinct
+E50,Do you price match?,Do you have a shop in Leeds?,distinct
+E51,How do I redeem a voucher?,How do I report a damaged item?,distinct
+E52,Is my data shared with partners?,How do I log out on all devices?,distinct
+E53,What does the warranty cover?,How do I register a product?,distinct
+E54,Can I reserve an item?,How do I unsubscribe from texts?,distinct
+E55,Are prices shown with tax?,Do you sell refurbished items?,distinct
+E56,Can I add a note for the courier?,How do I find my order number?,distinct
+E57,How do I switch the site language?,Can I get a paper catalogue?,distinct
+E58,How do I join the trade scheme?,What is your returns window?,distinct
+E59,Can I split payment across two cards?,How do I check my gift card balance?,distinct
+E60,How do I book a repair?,Do you deliver on Sundays?,distinct

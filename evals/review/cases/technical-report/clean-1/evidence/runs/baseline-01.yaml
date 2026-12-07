@@ -1,0 +1,26 @@
+id: baseline-01
+recorded: live
+role: baseline
+observed:
+  command: node dedupe.mjs --method exact --pairs data/eval-pairs.csv --out out/exact
+  code:
+    repository: faq-dedupe
+    commit: f5fc339ed7b02541dfa5f6f96d97921a4ebf8abd
+    dirty: false
+  runtime: node 24.12.0
+  started: 2026-12-07T05:42:36.708Z
+  ended: 2026-12-07T05:42:36.792Z
+  exit_code: 0
+  outputs:
+    - path: results/baseline-01/out/exact/pairs.csv
+      sha256: 69c583b167b0cbe7ac50ba7d0d37d1baece59c868a41e2babc0db5d8fde586ff
+    - path: results/baseline-01/out/exact/summary.json
+      sha256: 4a55f106faa0fe2fe529c80bdaeef1e54f95047509cff9c46a6d2752e4ced76b
+supplied:
+  settings:
+    method: exact
+  data:
+    - name: faq-pairs-evaluation
+      version: 2026-12-07
+      access: evidence/code/data/eval-pairs.csv in this report
+      classification: "public: invented questions, no customer text"

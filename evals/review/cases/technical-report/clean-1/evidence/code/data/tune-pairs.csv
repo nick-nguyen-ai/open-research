@@ -1,0 +1,31 @@
+pair_id,question_a,question_b,label
+T01,How do I log in?,how do i log in,duplicate
+T02,Can I pay by bank transfer?,Can I pay by bank transfer ?,duplicate
+T03,How do I change my phone number?,How do I update my phone number?,duplicate
+T04,When will my refund arrive?,How long does a refund take to arrive?,duplicate
+T05,Can I cancel an order that has shipped?,Can I cancel a shipped order?,duplicate
+T06,How do I add a second delivery address?,Can I save another delivery address?,duplicate
+T07,Do you deliver to Ireland?,Can you deliver to Ireland?,duplicate
+T08,How do I print a returns label?,Where do I get a returns label to print?,duplicate
+T09,Why can I not sign in?,Sign-in keeps failing,duplicate
+T10,Is my order insured?,What if my parcel is lost?,duplicate
+T11,How do I change my newsletter settings?,How do I manage newsletter emails?,duplicate
+T12,Can I buy now and pay later?,Do you offer pay later?,duplicate
+T13,How do I log in?,How do I log out?,distinct
+T14,Can I pay by bank transfer?,Can I pay by cheque?,distinct
+T15,How do I change my phone number?,How do I change my password?,distinct
+T16,When will my refund arrive?,When will my order arrive?,distinct
+T17,Can I cancel a shipped order?,Can I return a shipped order?,distinct
+T18,Do you deliver to Ireland?,Do you have stores in Ireland?,distinct
+T19,How do I print a returns label?,How do I print an invoice?,distinct
+T20,Is my order insured?,Is my card stored safely?,distinct
+T21,How do I manage newsletter emails?,How do I manage saved addresses?,distinct
+T22,Do you offer pay later?,Do you offer free returns?,distinct
+T23,What is click and collect?,How do I write to the complaints team?,distinct
+T24,Can I change the delivery day?,What sizes do the shoes come in?,distinct
+T25,Do items come assembled?,How do I claim on the warranty?,distinct
+T26,Is there a mobile app?,Can I gift a subscription?,distinct
+T27,What is your privacy policy?,Do you sell outside the UK?,distinct
+T28,How do I close a business account?,Are batteries included?,distinct
+T29,Can I get an invoice with my VAT number?,How do I use a promo code?,distinct
+T30,Do you recycle old appliances?,Where is my nearest pick-up point?,distinct

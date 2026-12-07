@@ -1,0 +1,26 @@
+id: baseline-01
+recorded: live
+role: baseline
+observed:
+  command: node count-sentences.mjs --method split --replies data/replies.csv --out out/split
+  code:
+    repository: sentence-counts
+    commit: 3a6abf5712d8a257adb54cf0ea426642014e7335
+    dirty: false
+  runtime: node 24.12.0
+  started: 2026-12-07T05:46:17.138Z
+  ended: 2026-12-07T05:46:17.203Z
+  exit_code: 0
+  outputs:
+    - path: results/baseline-01/out/split/replies.csv
+      sha256: d4b9d48764f9c1b2012c27f7b9f26a9bd94f3525c0ca911c068a3dcacce9b442
+    - path: results/baseline-01/out/split/summary.json
+      sha256: fdb8b40fca62c2d17d311db74813d499741a5e4447d2fb25978906ffbcfc4f9b
+supplied:
+  settings:
+    method: split
+  data:
+    - name: support-replies-sentences
+      version: 2026-12-07
+      access: evidence/code/data/replies.csv in this Note
+      classification: "public: replies written for this Note, no customer text"

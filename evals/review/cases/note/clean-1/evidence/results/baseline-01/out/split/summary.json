@@ -1,0 +1,9 @@
+{
+  "method": "split",
+  "runtime": "node 24.12.0, ICU 77.1",
+  "replies": 40,
+  "matched": 30,
+  "matched_percent": 75,
+  "too_many": 10,
+  "too_few": 0
+}

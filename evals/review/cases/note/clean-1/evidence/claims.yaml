@@ -1,0 +1,42 @@
+- id: matched
+  kind: result
+  text: "On the same 40 replies, the regular expression counted the sentences as a person did in 30 replies, 75% (baseline-01), and Intl.Segmenter in 38, 95% (treatment-01)."
+  values:
+    - value: 40
+      run: baseline-01
+      file: results/baseline-01/out/split/summary.json
+      pointer: /replies
+    - value: 40
+      run: treatment-01
+      file: results/treatment-01/out/segmenter/summary.json
+      pointer: /replies
+    - value: 30
+      run: baseline-01
+      file: results/baseline-01/out/split/summary.json
+      pointer: /matched
+    - value: 38
+      run: treatment-01
+      file: results/treatment-01/out/segmenter/summary.json
+      pointer: /matched
+    - value: 75
+      unit: "%"
+      run: baseline-01
+      file: results/baseline-01/out/split/summary.json
+      pointer: /matched_percent
+    - value: 95
+      unit: "%"
+      run: treatment-01
+      file: results/treatment-01/out/segmenter/summary.json
+      pointer: /matched_percent
+- id: too-many
+  kind: result
+  text: "The regular expression counted too many sentences in 10 replies (baseline-01) and Intl.Segmenter in 2 (treatment-01)."
+  values:
+    - value: 10
+      run: baseline-01
+      file: results/baseline-01/out/split/summary.json
+      pointer: /too_many
+    - value: 2
+      run: treatment-01
+      file: results/treatment-01/out/segmenter/summary.json
+      pointer: /too_many
