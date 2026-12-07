@@ -11,7 +11,8 @@
     "site:dev": "npm run dev -w site",
     "site:build": "npm run build -w site",
     "bundle:checks": "node scripts/bundle-checks.mjs",
-    "eval": "node toolkit/plugins/a4e/evals/eval.mjs"
+    "eval": "node toolkit/plugins/a4e/evals/eval.mjs",
+    "calibrate": "node evals/review/calibrate.mjs"
   },
   "devDependencies": { "esbuild": "^0.27.7" }
 }

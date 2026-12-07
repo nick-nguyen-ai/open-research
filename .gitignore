@@ -12,6 +12,9 @@ site/src/data/
 # Built at build time by site/scripts/build-index.mjs
 site/public/qa-index.json
 
+# Calibration run folders (npm run calibrate): every run is kept here, and the reports go to evals/review/reports/.
+evals/review/runs/
+
 # a4e plugin local state
 toolkit/plugins/a4e/evals/results/
 .a4e/

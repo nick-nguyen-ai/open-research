@@ -1,0 +1,218 @@
+// Calibration scoring (Task 58). Every test scores hand-made cases, runs and validator results, so no case is
+// materialised, no model is called and nothing depends on the real date.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { score, renderReport } from "../score.mjs";
+
+const DIMS = ["soundness", "evidence", "clarity", "usefulness"];
+
+// A case as score reads it. `checks` is the list of checks the defect breaks (empty for a clean case).
+const kase = (id, { set = "development", kind = "reviewer", type = "note", defect = "overclaim", checks = ["C-R4"], gold = null } = {}) =>
+  ({ id, set, kind, type, defect, checks, base_contribution: `base-${set}`, gold });
+const clean = (id, opts = {}) => kase(id, { defect: null, checks: [], ...opts });
+
+// A scored run: each named check's combined result ("pass", "fail" or "split"); every other applicable check passes.
+const APPLICABLE = ["C-R4", "C-R5", "N5"];
+function scored(caseId, results = {}, { decision, dims = {}, minutes = [2], cost = 1 } = {}) {
+  const checks = APPLICABLE.map((id) => ({ id, must_pass: true, result: results[id] ?? "pass" }));
+  const values = Object.values(results);
+  const auto = values.includes("fail") ? "fail" : values.includes("split") ? "needs-editor" : "pass";
+  return {
+    case: caseId, status: "scored",
+    scorecard: { combined: { checks, dimensions: Object.fromEntries(DIMS.map((d) => [d, dims[d] ?? 3])) }, decision: decision ?? auto },
+    invocations: minutes.map((m) => ({ minutes: m, cost_usd: cost }))
+  };
+}
+const invalid = (caseId, { minutes = [1], cost = 0.5 } = {}) =>
+  ({ case: caseId, status: "invalid", reason: "reviewer output 1 is not valid JSON", invocations: minutes.map((m) => ({ minutes: m, cost_usd: cost })) });
+const stopped = (caseId) => ({ case: caseId, status: "stopped", reason: "the cost limit was reached", invocations: [] });
+
+// Validator results: nothing fails unless named.
+const passing = (cases) => Object.fromEntries(cases.map((c) => [c.id, { failed: [] }]));
+
+test("detection, false failures and agreement are computed with the right denominators", () => {
+  const cases = [kase("d1"), kase("d2"), clean("c1")];
+  const runs = [
+    scored("d1", { "C-R4": "fail" }), scored("d1", { "C-R4": "fail" }), scored("d1", {}),
+    scored("d2", {}), scored("d2", {}), scored("d2", { "C-R4": "fail" }),
+    scored("c1", { "C-R5": "fail" }), scored("c1", {}), scored("c1", {})
+  ];
+  const r = score({ cases, runs, scriptResults: passing(cases) });
+  const dev = r.sets.development;
+  // Runs: 3 of 6 defect runs caught; cases: d1 caught in 2 of 3 runs (caught), d2 in 1 of 3 (not).
+  assert.deepEqual(dev.detection.runs, { caught: 3, split: 0, missed: 3, of: 6 });
+  assert.deepEqual(dev.detection.cases, { caught: 1, of: 2 });
+  const cr4 = dev.defects.find((d) => d.label === "C-R4");
+  assert.deepEqual(cr4.runs, { caught: 3, split: 0, missed: 3, of: 6 });
+  assert.deepEqual(cr4.cases, { caught: 1, of: 2 });
+  // False failures come from the clean case only: C-R5 failed in 1 of its 3 runs; the defect runs do not count.
+  const cr5 = dev.false_failures.find((f) => f.check === "C-R5");
+  assert.deepEqual(cr5.runs, { count: 1, split: 0, of: 3 });
+  assert.deepEqual(cr5.cases, { count: 0, of: 1 });
+  assert.deepEqual(dev.false_failures.find((f) => f.check === "C-R4").runs, { count: 0, split: 0, of: 3 });
+  // Agreement: a case enters a check's denominator with at least 2 scored runs. C-R4 agrees on c1 only; C-R5 on d1, d2.
+  assert.deepEqual(dev.agreement.find((a) => a.check === "C-R4"), { check: "C-R4", count: 1, of: 3 });
+  assert.deepEqual(dev.agreement.find((a) => a.check === "C-R5"), { check: "C-R5", count: 2, of: 3 });
+  // False passes are defect runs whose decision is pass: d1 run 3 and d2 runs 1 and 2.
+  assert.deepEqual(dev.false_passes.runs, { count: 3, of: 6 });
+  assert.deepEqual(dev.false_passes.cases, { count: 1, of: 2 });
+});
+
+test("a case with two listed checks is caught under either, and never scored as a miss under the other", () => {
+  const cases = [kase("n1", { checks: ["N5", "C-R4"], defect: "baseline-different-data" })];
+  const runs = [scored("n1", { "C-R4": "fail" }), scored("n1", { N5: "fail" }), scored("n1", { N5: "fail", "C-R4": "fail" })];
+  const dev = score({ cases, runs, scriptResults: passing(cases) }).sets.development;
+  assert.deepEqual(dev.defects, [{ checks: ["N5", "C-R4"], label: "N5 or C-R4", runs: { caught: 3, split: 0, missed: 0, of: 3 }, cases: { caught: 1, of: 1 } }]);
+  assert.deepEqual(dev.misses, []);
+});
+
+test("a split check and a needs-editor decision are their own outcomes, never a catch or a pass", () => {
+  const cases = [kase("t1", { type: "technical-report" }), clean("t2", { type: "technical-report" })];
+  const runs = [scored("t1", { "C-R4": "split" }), scored("t1", { "C-R4": "fail" }), scored("t2", { "C-R5": "split" })];
+  const dev = score({ cases, runs, scriptResults: passing(cases) }).sets.development;
+  assert.deepEqual(dev.detection.runs, { caught: 1, split: 1, missed: 0, of: 2 });
+  assert.deepEqual(dev.false_failures.find((f) => f.check === "C-R5").runs, { count: 0, split: 1, of: 1 });
+  assert.deepEqual(dev.decisions.outcomes.defect, { pass: 0, fail: 1, "needs-editor": 1 });
+  assert.deepEqual(dev.decisions.outcomes.clean, { pass: 0, fail: 0, "needs-editor": 1 });
+  // Correct: a defect case's decision is fail, a clean case's is pass; needs-editor is neither.
+  assert.deepEqual(dev.decisions.runs, { correct: 1, of: 3 });
+});
+
+test("a script case never contributes to a reviewer rate, and a reviewer run of a script case is refused", () => {
+  const script = kase("s1", { kind: "script", defect: "secret", checks: ["C-S7"] });
+  const cases = [script, kase("d1"), clean("c1")];
+  const scriptResults = { ...passing(cases), s1: { failed: ["C-S7"] } };
+  const runs = [scored("d1", { "C-R4": "fail" }), scored("c1", {})];
+  const r = score({ cases, runs, scriptResults });
+  const dev = r.sets.development;
+  assert.equal(dev.detection.runs.of, 1, "only the reviewer defect case's run");
+  assert.equal(dev.decisions.runs.of, 2);
+  assert.equal(dev.invalid_output.of, 2);
+  assert.deepEqual(r.scripts.development.caught, { count: 1, of: 1 });
+  assert.deepEqual(r.scripts.development.cases, [{ id: "s1", expected: ["C-S7"], failed: ["C-S7"], caught: true, exact: true }]);
+  assert.throws(() => score({ cases, runs: [...runs, scored("s1", {})], scriptResults }), /s1 is a script case/);
+  assert.throws(() => score({ cases, runs: [scored("nope", {})], scriptResults }), /no case nope/);
+  assert.throws(() => score({ cases, runs, scriptResults: passing([kase("d1"), clean("c1")]) }), /no validator result for s1/);
+});
+
+test("a script case that fails another check too is caught but not exact", () => {
+  const script = kase("s1", { kind: "script", defect: "secret", checks: ["C-S7"] });
+  const r = score({ cases: [script], runs: [], scriptResults: { s1: { failed: ["C-S2", "C-S7"] } } });
+  assert.deepEqual(r.scripts.development.cases[0], { id: "s1", expected: ["C-S7"], failed: ["C-S2", "C-S7"], caught: true, exact: false });
+  assert.deepEqual(r.scripts.development.exact, { count: 0, of: 1 });
+});
+
+test("held-out and development cases are scored separately, and only development misses are reword candidates", () => {
+  const cases = [kase("dev1"), kase("ho1", { set: "held-out" }), clean("devc", {}), clean("hoc", { set: "held-out" })];
+  const runs = [
+    scored("dev1", {}), scored("dev1", {}), scored("dev1", { "C-R4": "fail" }),
+    scored("ho1", {}), scored("ho1", {}), scored("ho1", {}),
+    scored("devc", { "C-R5": "fail" }), scored("devc", { "C-R5": "fail" }), scored("devc", {}),
+    scored("hoc", {}), scored("hoc", {}), scored("hoc", {})
+  ];
+  const r = score({ cases, runs, scriptResults: passing(cases) });
+  assert.deepEqual(r.sets.development.detection.runs, { caught: 1, split: 0, missed: 2, of: 3 });
+  assert.deepEqual(r.sets["held-out"].detection.runs, { caught: 0, split: 0, missed: 3, of: 3 });
+  assert.deepEqual(r.sets.development.false_failures.find((f) => f.check === "C-R5").runs, { count: 2, split: 0, of: 3 });
+  assert.deepEqual(r.sets["held-out"].false_failures.find((f) => f.check === "C-R5").runs, { count: 0, split: 0, of: 3 });
+  assert.deepEqual(r.sets.development.misses.map((m) => [m.case, m.kind]).sort(), [["dev1", "missed-defect"], ["devc", "false-failure"]]);
+  assert.deepEqual(r.sets["held-out"].misses.map((m) => [m.case, m.kind]), [["ho1", "missed-defect"]]);
+  const text = renderReport(r, meta());
+  assert.match(text, /## Development set/);
+  assert.match(text, /## Held-out set/);
+  assert.match(text, /Reword candidates/);
+  assert.match(text, /never lead to a reword/);
+});
+
+test("an invalid-output run counts in the invalid-output rate and never as a pass", () => {
+  const cases = [kase("d1"), clean("c1")];
+  const runs = [scored("d1", {}), invalid("d1"), invalid("c1"), scored("c1", {}), stopped("c1")];
+  const dev = score({ cases, runs, scriptResults: passing(cases) }).sets.development;
+  assert.deepEqual(dev.runs, { scored: 2, invalid: 2, stopped: 1 });
+  assert.deepEqual(dev.invalid_output, { count: 2, of: 4 });
+  // The invalid runs are in no other denominator: one defect run, one clean run, two decisions.
+  assert.equal(dev.detection.runs.of, 1);
+  assert.equal(dev.false_passes.runs.of, 1);
+  assert.equal(dev.decisions.runs.of, 2);
+  assert.deepEqual(dev.decisions.outcomes.clean, { pass: 1, fail: 0, "needs-editor": 0 });
+  assert.equal(dev.false_failures.find((f) => f.check === "C-R4").runs.of, 1);
+});
+
+test("dimension ranges per case and the median reviewer minutes", () => {
+  const cases = [clean("c1"), clean("c2")];
+  const runs = [
+    scored("c1", {}, { dims: { soundness: 2 }, minutes: [4] }), scored("c1", {}, { dims: { soundness: 4, clarity: 1 }, minutes: [2] }),
+    scored("c2", {}, { minutes: [3, 9] }), invalid("c2", { minutes: [1] })
+  ];
+  const r = score({ cases, runs, scriptResults: passing(cases) });
+  assert.deepEqual(r.sets.development.dimension_ranges, [
+    { case: "c1", runs: 2, ranges: { soundness: 2, evidence: 0, clarity: 2, usefulness: 0 } }
+  ]);
+  // Every reviewer invocation that ran, the invalid run's included: 1, 2, 3, 4, 9.
+  assert.deepEqual(r.minutes, { median: 3, of: 5 });
+  assert.deepEqual(r.cost, { total_usd: 4.5, invocations: 5, unknown: 0 });
+});
+
+test("the scripts arm catches no reviewer defect and gives the same script-case results as the other arm", () => {
+  const script = kase("s1", { kind: "script", defect: "missing-section", checks: ["C-S2"] });
+  const cases = [script, kase("d1"), kase("d2", { set: "held-out" }), clean("c1")];
+  const scriptResults = { ...passing(cases), s1: { failed: ["C-S2"] } };
+  const runs = [scored("d1", { "C-R4": "fail" }), scored("d1", { "C-R4": "fail" }), scored("d2", { "C-R4": "fail" }), scored("c1", {})];
+  const both = score({ cases, runs, scriptResults });
+  const scripts = score({ cases, runs, scriptResults, arm: "scripts" });
+  assert.equal(scripts.arm, "scripts");
+  assert.deepEqual(scripts.scripts, both.scripts);
+  for (const set of ["development", "held-out"]) {
+    assert.equal(scripts.sets[set].detection.runs.caught, 0);
+    assert.equal(scripts.sets[set].detection.cases.caught, 0);
+  }
+  // One validator result per reviewer case, never the stored reviewer runs.
+  assert.deepEqual(scripts.sets.development.detection.runs, { caught: 0, split: 0, missed: 1, of: 1 });
+  assert.deepEqual(scripts.sets.development.decisions.outcomes.defect, { pass: 1, fail: 0, "needs-editor": 0 });
+  assert.match(renderReport(scripts, meta({ arm: "scripts" })), /never catches a reviewer defect, by construction/);
+  assert.throws(() => score({ cases, runs, scriptResults, arm: "reviewers" }), /arm must be scripts or scripts-and-reviewers/);
+});
+
+test("weak gold cases are reported apart from strong ones", () => {
+  const gold = (id, strength, correct, check = "C-R4") =>
+    kase(id, { set: "gold", defect: null, checks: [], gold: { check, correct, strength, label: strength === "strong" ? "objective-error" : "ambiguous-method" } });
+  const cases = [gold("g-strong", "strong", "fail"), gold("g-weak", "weak", "fail"), gold("g-weak-pass", "weak", "pass", "C-R5")];
+  const runs = [
+    scored("g-strong", { "C-R4": "fail" }), scored("g-strong", { "C-R4": "fail" }),
+    scored("g-weak", {}), scored("g-weak", { "C-R4": "split" }),
+    scored("g-weak-pass", { "C-R5": "fail" }), invalid("g-weak-pass")
+  ];
+  const r = score({ cases, runs, scriptResults: passing(cases) });
+  assert.deepEqual(r.gold.strong.checks, [{ check: "C-R4", correct: "fail", runs: { right: 2, split: 0, wrong: 0, of: 2 }, cases: { right: 1, of: 1 } }]);
+  assert.deepEqual(r.gold.weak.checks, [
+    { check: "C-R4", correct: "fail", runs: { right: 0, split: 1, wrong: 1, of: 2 }, cases: { right: 0, of: 1 } },
+    { check: "C-R5", correct: "pass", runs: { right: 0, split: 0, wrong: 1, of: 1 }, cases: { right: 0, of: 1 } }
+  ]);
+  assert.deepEqual(r.gold.weak.invalid_output, { count: 1, of: 4 });
+  assert.deepEqual(r.gold.strong.invalid_output, { count: 0, of: 2 });
+  // Gold cases are in neither the development nor the held-out figures.
+  assert.equal(r.sets.development.runs.scored, 0);
+  const text = renderReport(r, meta());
+  assert.match(text, /## Gold cases, strong/);
+  assert.match(text, /## Gold cases, weak/);
+});
+
+test("the report is labelled pilot, names the candidate's hash and criteria version, and shows every rate with its count", () => {
+  const cases = [kase("d1"), clean("c1")];
+  const r = score({ cases, runs: [scored("d1", { "C-R4": "fail" }), invalid("c1")], scriptResults: passing(cases) });
+  const text = renderReport(r, meta());
+  assert.match(text, /^# Calibration report \(pilot\)/);
+  assert.match(text, new RegExp(meta().standard_sha256));
+  assert.match(text, /2026\.12\.18/);
+  assert.match(text, /1 of 1 \(100%\)/);
+  assert.match(text, /invalid output: 1 of 2 \(50%\)/i);
+  assert.match(text, /Total reported cost: \$1\.50/);
+  assert.doesNotMatch(text, new RegExp(String.fromCharCode(0x2014)), "no em dash");
+});
+
+function meta(extra = {}) {
+  return {
+    label: "pilot", standard_sha256: "ab".repeat(32), criteria_version: "2026.12.18", model: "claude-opus-5-5",
+    claude_code_versions: ["2.1.331"], generated: "2026-12-07", arm: "scripts-and-reviewers", ...extra
+  };
+}

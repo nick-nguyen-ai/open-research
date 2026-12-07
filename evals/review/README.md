@@ -1,6 +1,6 @@
 # Review calibration cases
 
-This folder holds the cases that measure the Review skill's reviewers against the script checks, and the defect injection that makes them. Task 57 adds the calibration mode of `review prepare`, and Task 58 adds the scoring and the calibration procedure to this README. No model is called here: `npm test -w evals/review` runs the script checks on every case.
+This folder holds the cases that measure the Review skill's reviewers against the script checks, the defect injection that makes them, and the calibration that runs them: `score.mjs`, `gold.mjs` and `calibrate.mjs` (`npm run calibrate`). The calibration procedure is at the end of this README. The tests call no model: `npm test -w evals/review` runs the script checks on every case, and the calibration tests start a stub in place of `claude`. Only `npm run calibrate` without `--dry-run` calls a model, and it is never run by a test or by CI.
 
 ## The cases
 
@@ -105,3 +105,119 @@ Check U9 needs a Tutorial's Tested on date to be within six months of today, so 
 ## Line breaks
 
 A Windows checkout with `core.autocrlf` gives the case files CRLF line breaks. `inject` reads every file it edits with LF and writes LF back. The fingerprint and the script checks read both alike, and a test injects every defect into a CRLF copy of each base.
+
+## The calibration procedure
+
+Calibration measures a candidate standard: how often its reviewer checks, run by the reviewer agents, find each planted defect, and how often they fail a clean case. The steps below are the rules for every calibration. The procedure is adapted from chgagne/claude-skills-research `CALIBRATION.md` (MIT; `toolkit/plugins/a4e/THIRD_PARTY.md`), whose steps are rewritten here for this project's cases and reviewers.
+
+1. **Fix the labels before any run.** A case's label is what `cases.yaml` or its gold record says (see "How the labels were fixed" and "Gold cases" below). No label is changed after a run to fit its results. A wrong label is corrected in its own commit that says why, and earlier reports stay as they were.
+2. **Fix the candidate before any run.** A calibration measures one candidate standard, named by its hash (`standardHash`, every file but `releases.json`), and the report is bound to that hash. A change to any file of the standard makes a new candidate, with a new hash and a new report. A result never carries over to another hash.
+3. **Run every case 3 times, each run independent and uncached.** Calibration mode never uses the review cache (Task 57). Each run prepares its own session from the case, starts fresh reviewer agents that keep no session (`--no-session-persistence`), and never sees another run's output.
+4. **Report both directions of error.** For every check: the defects it caught over the defects planted, the clean cases it failed over the clean runs, and how often the runs of one case agree. Each rate is given with its count and denominator, once over runs and once over cases, so 3 runs of one case are never counted as 3 cases. Development and held-out cases, and strong and weak gold cases, are reported apart.
+5. **Keep every run.** A run whose reviewer failed or whose reply `finish` rejected stays in its run folder and in the report, counted in the invalid-output rate and never as a pass. A run stopped at the cost limit is listed too (N48).
+6. **Reword only from development misses.** A miss on a development case may lead to a check being reworded, as the next section says. A miss on a held-out case is reported apart and never leads to a reword, of that check or of any other, and no base contribution moves between sets (see "Only development misses lead to a reword"). Gold cases are reported apart as well; they too do not lead to a reword under this procedure.
+7. **Treat a small run as a smoke test.** Three runs on a handful of cases show that the run works, not how accurate the reviewers are. Every report is labelled pilot, and a report on a `--cases` subset is written under the run root, not into `reports/`.
+
+### Rewording a check
+
+A must-pass check is a reword candidate when, on a development case, it misses the case's defect in more than half of the case's scored runs (2 of 3), or fails a clean case in more than half of its scored runs. The report lists these under "Reword candidates". To reword:
+
+1. Copy `toolkit/plugins/a4e/standard/` to a candidate folder outside it, and change the check's text there.
+2. Run `npm run calibrate -- --standard-dir <candidate> --max-cost <usd>`. The candidate has a new hash, so it gets a new report, and the earlier report stays.
+3. Record in the commit what changed and why, naming both reports.
+
+### Releasing the calibrated candidate
+
+The release follows `docs/maintainer-checklist.md`, "Releasing a standard version":
+
+1. Calibrate the candidate: a copy of `standard/` whose `version.json` is already at the new version, run with `npm run calibrate -- --standard-dir <candidate>`.
+2. Commit the calibration report, `evals/review/reports/<hash prefix>.md`.
+3. Copy the calibrated candidate into the plugin unchanged, and set the plugin's version to match.
+4. Add the release entry to `releases.json`, with `final: false` and the report's path.
+5. Mark that entry `final: true` at the stage boundary, instead of adding another entry.
+6. Confirm that the report names that entry's own `standard_sha256`. If any file under `standard/` changed since calibration, calibrate again.
+
+### Running a calibration
+
+```bash
+npm run calibrate -- --standard-dir <dir> --max-cost <usd> [--runs 3] [--cases <id,...>] [--run-root evals/review/runs] [--arm scripts|scripts-and-reviewers]
+npm run calibrate -- --standard-dir <dir> --dry-run [--runs 3] [--cases <id,...>]
+```
+
+- `--standard-dir` is the candidate standard, required. It is copied into each run's own folder and only the copy is read (Task 57).
+- `--runs` is the number of runs per reviewer case, 3 by default. The runs are taken in turn over the cases: run 1 of every case, then run 2, then run 3.
+- `--cases` picks cases by id, from `cases.yaml` and from `gold/`. Without it, every case runs.
+- `--arm` (decision 23) is what the report scores. `scripts-and-reviewers`, the default, runs the reviewers. `scripts` scores every case from the validator alone and calls no model; in it a reviewer defect is never caught, by construction.
+- `--max-cost` is the limit in US dollars, required whenever a model is called. Before each reviewer starts, the running total of the costs the runs reported is compared with it, and once the total reaches it nothing more is started. Each invocation is also given only what is left (`--max-budget-usd`). A reply that reports no cost stops the calibration, since the limit cannot be kept without it.
+- `--dry-run` prints every planned invocation (reviewer cases x runs x reviewers per case) and calls and writes nothing. For every case at `--runs 3` it plans 144 invocations: 34 reviewer cases, of which 14 are Technical reports with 2 reviewers each, so 48 reviewers a run. The 25 script cases are checked by the validator only.
+- The exit code is 0 when every planned run was made, 1 when the cost limit or a missing cost stopped the calibration (the report is still written), and 2 for a usage error or a refusal, with nothing run.
+
+For each case, `calibrate`:
+
+1. builds the case through `inject` into a temp folder (clean cases and gold cases with defect null), so `SOURCE.md`, `targets.yaml` and `reviews/` never reach a reviewer;
+2. runs the script checks with the candidate standard and the case's `as_of` as today, and stores the result. A reviewer case that fails a script check is refused before anything runs;
+3. for a reviewer case, in each run: `review prepare` in calibration mode with `--today` set to the case's `as_of`, one `claude -p` per reviewer, then `review finish`. This is the Review skill's own path.
+
+The reviewers are started the way the Review skill starts them, as `a4e:reviewer` agents given the skill's three-line prompt, but each as the main agent of its own non-interactive session rather than as a subagent of a conversation:
+
+```bash
+claude -p --plugin-dir toolkit/plugins/a4e --agent a4e:reviewer --model claude-opus-5-5 --output-format json \
+  --no-session-persistence --permission-mode dontAsk --allowedTools Read,Glob,Grep --max-budget-usd <what is left>
+```
+
+The prompt goes on standard input, and the session's sandbox is the working folder, so the agent reads the sandbox and nothing of this repository. The agent's definition, `agents/reviewer.md`, sets its prompt, its read-only tools and its model. The model is also passed explicitly, and `calibrate` refuses a candidate whose `version.json` names another `model_id`. The reply's `result` text is saved unchanged as the reviewer's output file and given to `finish`, which decides whether it is usable. Its `total_cost_usd` and its time are recorded with the run.
+
+### What a calibration stores
+
+The run root, `evals/review/runs/` by default, is ignored by git. `calibrate` creates it.
+
+```text
+<run root>/<hash prefix 12>/
+  scripts/<case id>.json            the validator's result on the case, with the case's label and fingerprint
+  <session id>/standard/            the copy of the candidate the run read (Task 57)
+  <session id>/<case id>/run.json   the run's record: case, run number, status, reason, and each invocation's
+                                    exit code, cost, minutes and output file
+  <session id>/<case id>/reviewer-<n>.json   each reviewer's reply, unchanged
+  <session id>/<case id>/scorecard.json      written by finish, with "calibration": true; absent when the run failed
+  reports/<time>-<arm>.md           the report of a --cases subset
+```
+
+A run is scored when its folder holds `scorecard.json`. Otherwise it is invalid, or stopped when the cost limit stopped it. A folder whose record never finished counts as invalid. The report covers every run stored for the candidate, from every calibration of it, so no run is ever left out.
+
+The report of a whole calibration goes to `evals/review/reports/<hash prefix 12>.md`, or `<hash prefix 12>-scripts.md` for the scripts arm. It is labelled pilot, names the candidate's full hash and `criteria_version`, the model and the Claude Code version, and lists every run. An existing report is never overwritten: `calibrate` refuses before anything runs.
+
+To score the stored runs again in either arm, without a new run and without writing anything:
+
+```bash
+node evals/review/score.mjs --run-root evals/review/runs --standard-hash <hash or its first 12 characters> --arm scripts
+```
+
+### What the report counts
+
+- **Script checks.** For each script case, whether the validator failed the expected checks, and whether it failed exactly those. A script case never counts in a reviewer rate.
+- **Defects caught.** A defect run is caught when the reviewers fail at least one check the case lists, so a Note's `baseline-different-data` caught under C-R4 is not missed under N5. When the two reviewers of a Technical report disagree on such a check and neither fails it together, the run is counted as split, neither caught nor missed. A case is caught when more than half of its scored runs caught it.
+- **False failures.** A check failed on a clean case, counted per check over the clean runs that answered it, with splits apart. Failing an unlisted check on a defect case is not a false failure.
+- **False passes.** A defect run whose decision is pass.
+- **Whole decisions.** Pass is right for a clean case and fail for a defect case. `needs-editor` is reported as its own outcome and is never counted right.
+- **Agreement.** For each check, the cases whose scored runs all gave it the same result, over the cases with at least 2 scored runs.
+- **Dimension range.** For each case, each dimension's highest score less its lowest, over its scored runs.
+- **Invalid output.** Invalid runs over scored and invalid runs. Stopped runs are in no rate.
+- **Reviewer minutes and cost.** The median minutes of a reviewer invocation, and the total cost the invocations reported.
+
+### Gold cases
+
+A gold case is a published contribution at the commit a ruling or a discrepancy concerned, measured on the one reviewer check it ruled on (N63). Each is a file `gold/<id>.yaml`:
+
+| Field | What it holds |
+| --- | --- |
+| `contribution` | The contribution's id: its folder is `content/contributions/<id>/` at `commit`. |
+| `fingerprint` | Its fingerprint at that commit, without `reviews/`. |
+| `commit` | The full commit the ruling or discrepancy concerned. |
+| `check` | The reviewer check the case measures. |
+| `correct` | `pass` or `fail`: the answer the ruling gives. |
+| `source` | `ruling` or `discrepancy`. |
+| `source_file` | The ruling or discrepancy record. |
+| `label` | `objective-error` or `missing-artifact` (a strong case), or `ambiguous-method` or `editorial-exception` (a weak case). |
+| `label_note` | Why the label applies. |
+
+`loadGoldCases` rebuilds each case with `git archive` at its commit, never from the working tree, leaves out `reviews/`, and refuses a record whose fingerprint differs from the folder's. The case's `as_of` is the commit's date. The report gives each gold check's right answers over its runs, strong and weak cases apart. The folder starts empty: no ruling or discrepancy exists yet.
