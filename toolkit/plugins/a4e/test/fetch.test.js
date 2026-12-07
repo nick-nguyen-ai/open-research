@@ -434,3 +434,18 @@ test("a fetch stub that cannot be read, or holds a malformed entry, exits 2 with
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("an IP number in a short, octal, hex or whole-number spelling is refused at --host with exit 2, as the URL parser reads it (fix round 2)", async () => {
+  const { fetch, calls } = fakeFetch(() => ok("x", "text/plain"));
+  for (const host of ["127.1", "0x7f.0.0.1", "2130706433", "[::1]", "0177.0.0.1"]) {
+    const r = await fetchCmd([`https://${host}/x`, "--host", host], { fetch });
+    try {
+      assert.equal(r.code, 2, `${host}: ${r.err}`);
+      assert.match(r.err, /^a4e: --host takes one bare lower-case host name with a dot/, host);
+      assert.ok(!existsSync(join(r.work, ".a4e")), host);
+    } finally {
+      r.cleanup();
+    }
+  }
+  assert.equal(calls.length, 0, "no request is sent");
+});

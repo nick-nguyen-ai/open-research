@@ -58,7 +58,7 @@ When all you have is a title, or a paper "you may know", do not search for it an
 **The PDF rule.** `show` cannot print a PDF, so a PDF is the one file you read with the Read tool.
 
 - Read an arXiv PDF that `fetch` saved with the Read tool, without asking.
-- Before reading any other PDF, ask the person once to confirm that it is published, public material, and read no part of it with the Read tool until they answer. If they do not confirm, ask for the passage as a text file instead, and read that through `show`.
+- Before reading any other PDF, ask the person once to confirm that it is published, public material, and in the same message offer the alternative: they can give the passage that matters as a text file instead. Read no part of the PDF, with the Read tool or any other, until they answer. If they do not confirm, work from the text file they give, read through `show`.
 - Read a long PDF in parts with the Read tool's `pages` (at most 20 pages a call), and take each page locator from the page numbers it gives.
 
 For a PDF, the safety scan guarantee sits at the brief, not at the moment you read the file. The scan cannot read a PDF, so its text reaches you unscanned; that is why the brief is scanned before it is saved (step 6).

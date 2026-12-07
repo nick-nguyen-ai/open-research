@@ -17,6 +17,7 @@
 // - Nothing is created on disk unless the fetch and the scan succeed, so a refusal writes nothing.
 // No retry: a failed fetch is told to the author in one line, and the skill asks for a copy instead.
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MAX_REDIRECTS, REDIRECTS, TIMED_OUT, TIMEOUT_MS, TOO_LARGE, defaultSleep, getOnce, isHostName, isIpLiteral, refusal } from "./refs.mjs";
@@ -41,8 +42,20 @@ export function isTextContent(bytes) {
   }
 }
 
-// --host: one bare lower-case host name with at least one dot; never an IP number or a single-label name.
-export const isAllowedHostName = (host) => isHostName(host) && !isIpLiteral(host) && host.includes(".");
+// --host: one bare lower-case host name with at least one dot; never an IP number or a single-label name. Whether a
+// host is an IP number is decided as the URL parser sees it, so a short, octal, hex or whole-number spelling
+// (127.1, 0177.0.0.1, 0x7f.0.0.1, 2130706433) is refused here too: the parser turns each into an IP address, and a
+// host the parser changes in any way is refused.
+export function isAllowedHostName(host) {
+  if (!isHostName(host) || isIpLiteral(host) || !host.includes(".")) return false;
+  let parsed;
+  try {
+    parsed = new URL(`https://${host}/`).hostname;
+  } catch {
+    return false;
+  }
+  return isIP(parsed.replace(/^\[|\]$/g, "")) === 0 && parsed === host.toLowerCase();
+}
 
 const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
 // The Content-Type header as a plain type/subtype in lower case, or "unknown": nothing else from it is printed.

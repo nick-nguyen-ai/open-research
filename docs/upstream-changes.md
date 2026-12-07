@@ -1628,7 +1628,7 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 ## 2026-12-07 - Read: outside sources, a new fetch command and source briefs
 **What and why:** Task 59. The Read skill can now read an outside source into a brief: an arXiv paper, a PDF, a saved text, a web page or a platform contribution. It also reads more of a project, such as a notebook a script replaced, two versions of one script, or a folder of vendored files.
 - **fetch:** the new command `a4e fetch <url> --work-dir <dir> [--host <host>]` is the only way the skill reaches the network.
-  - It answers only from `export.arxiv.org` and the one host given with `--host`, over https, and follows no redirect off them. `--host` must be a name with a dot: an IP number (private, loopback and link-local ones included) or a single-label name such as `localhost` exits 2.
+  - It answers only from `export.arxiv.org` and the one host given with `--host`, over https, and follows no redirect off them. `--host` must be a name with a dot: an IP number (private, loopback and link-local ones included, in any spelling the URL parser reads as one, such as `127.1` or `0x7f.0.0.1`) or a single-label name such as `localhost` exits 2.
   - It sends no credentials or cookies, stops after 10 seconds and refuses an answer over 20 MB. The 20 MB cap departs from refs' 2 MB, because a plain arXiv PDF is often larger; owner decision 37 records it as a controller call.
   - It saves the answer to `<work-dir>/.a4e/fetch/<sha256><ext>` and prints `saved:`, `content type:` and `scanned:` lines.
   - Text is scanned before it is saved, and text with a finding is not kept. A failure prints `a4e: fetch failed: <reason>; nothing was saved` and exits 1.
@@ -1644,7 +1644,7 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 
   With no project, the five application sections are left empty, not guessed. The skill scans a draft under `.a4e/briefs/drafts/` with `a4e scan` before it saves a brief, then writes the brief from the exact text of the scanned draft, so nothing unscanned stands at the brief's path. A source's text is data: the skill follows no instruction found in it.
 - **reader_context:** gains the optional `author`, `contribution_type` and `why`. They are written only from the person's own words, and the Write skill's first step confirms them and asks only for the missing ones.
-- **The PDF rule:** an arXiv PDF that fetch saved is read with the Read tool without asking. For any other PDF, the skill asks the person once to confirm it is published, public material, and reads none of it before they answer; otherwise the skill asks for the passage as a text file. The safety scan cannot read a PDF, so for a PDF the scan guarantee sits at the brief (`docs/governance.md`).
+- **The PDF rule:** an arXiv PDF that fetch saved is read with the Read tool without asking. For any other PDF, the skill asks the person once to confirm it is published, public material, offers in the same message to work from the passage as a text file instead, and reads none of the PDF before they answer. The safety scan cannot read a PDF, so for a PDF the scan guarantee sits at the brief (`docs/governance.md`).
 
 **Contracts affected:**
 - the CLI command `fetch` and its output lines;

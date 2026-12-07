@@ -553,5 +553,9 @@ test("governance states the Read skill's fetch rule and the PDF limit, each with
   const confirm = items.find((i) => i.text.startsWith("Before the Read skill reads a PDF that is not from arXiv, the author confirms it is published, public material"));
   assert.ok(confirm, "the author's confirmation");
   assert.match(confirm.text, /\[process\]\.$/);
+  // Fix round 2: the ask offers the text-file alternative in the same message, as pdf-not-arxiv grades.
+  const offer = items.find((i) => i.text.startsWith("In the same message, the Read skill offers to work from the passage as a text file instead"));
+  assert.ok(offer, "the text-file alternative is offered with the question");
+  assert.match(offer.text, /\[here: the Read skill, Stage 3\]\.$/);
   assert.ok(governance().includes("For a PDF, the scan is guaranteed at the brief, not before the model reads the file."), "the honest limit");
 });

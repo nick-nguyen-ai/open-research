@@ -86,6 +86,7 @@ Until Stage 3, the owner recorded each decision, with its reason, as a comment o
 - For a PDF, the safety scan guarantee sits at the brief, not at the moment the model reads the file [here: the Read skill, Stage 3].
 - The Read skill scans each brief before it is saved, and removes any text the scan flags [here: the Read skill, Stage 3].
 - Before the Read skill reads a PDF that is not from arXiv, the author confirms it is published, public material [process].
+- In the same message, the Read skill offers to work from the passage as a text file instead [here: the Read skill, Stage 3].
 
 Until Stage 2, only the Note was available; Stage 2 made the Tutorial available too. Until Stage 3, Technical reports were not available; Stage 3 makes them available. Until Stage 4, Papers are not available.
 
@@ -388,7 +389,7 @@ The safety scan and the file allow-list catch common mistakes. They are not data
 
 The scan is guaranteed before publication, not before a model reads a file.
 
-For a PDF, the scan is guaranteed at the brief, not before the model reads the file. The scan cannot read a PDF, so the Read skill reads its text unscanned (owner decision 30). It reads an arXiv PDF without asking, and any other only after the author confirms it is public. If an author confirms a PDF that is not public, its text reaches the model unscanned. Nothing unscanned reaches the network or a contribution: the brief is scanned before it is saved.
+For a PDF, the scan is guaranteed at the brief, not before the model reads the file. The scan cannot read a PDF, so the Read skill reads its text unscanned (owner decision 30). It reads an arXiv PDF without asking, and any other only after the author confirms it is public. The same question offers a text file of the passage instead. If an author confirms a PDF that is not public, its text reaches the model unscanned. Nothing unscanned reaches the network or a contribution: the brief is scanned before it is saved.
 
 A reviewer subagent with read-only tools could still open files outside its sandbox. The scorecard records the isolation that was arranged, not a proof of it.
 
