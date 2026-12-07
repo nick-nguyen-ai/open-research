@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -314,7 +315,8 @@ test("runValidation: a same_as twin the contribution does not hold is flagged, a
   ].join("\n");
   const run = (sameAs, held) => {
     const s = scratch((evidence) => {
-      writeFileSync(join(evidence, "runs", "eval-01.yaml"), live(sameAs));
+      // The twin's hash is the record's (Task 61, ruling 1a: a same_as file must match its listed sha256).
+      writeFileSync(join(evidence, "runs", "eval-01.yaml"), live(sameAs).replace(HASH, sha256Of("print('hi')\n")));
       if (held) {
         mkdirSync(join(evidence, "code"), { recursive: true });
         writeFileSync(join(evidence, "code", "helper.py"), "print('hi')\n");
@@ -336,6 +338,125 @@ test("runValidation: a same_as twin the contribution does not hold is flagged, a
   const escaping = run('"../x"', true);
   assert.equal(escaping.length, 1);
   assert.match(escaping[0].message, /same_as is not a plain path under code\//);
+});
+
+// ---- Task 61, ruling 1a: the code evidence a run record names is really there, with the hashes it records.
+
+const sha256Of = (text) => createHash("sha256").update(text).digest("hex");
+const PATCH_TEXT = "diff --git a/eval.py b/eval.py\n--- a/eval.py\n+++ b/eval.py\n@@ -1 +1 @@\n-print(1)\n+print(2)\n";
+const UNTRACKED_TEXT = "print('helper')\n";
+const TWIN_TEXT = "print('twin')\n";
+
+// A live run eval-01 with the code given (YAML flow), and the evidence files `files` ({ path below evidence/: text }).
+// Returns the schema rule's findings, the ones these checks give.
+function codeEvidence(code, files) {
+  const live = [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    `  code: ${code}`,
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const s = scratch((evidence) => {
+    writeFileSync(join(evidence, "runs", "eval-01.yaml"), live);
+    for (const [path, text] of Object.entries(files)) {
+      const abs = join(evidence, ...path.split("/"));
+      mkdirSync(join(abs, ".."), { recursive: true });
+      writeFileSync(abs, text);
+    }
+  });
+  try {
+    return runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule === "schema");
+  } finally {
+    s.done();
+  }
+}
+
+const patchCode = `{ repository: r, commit: c, dirty: true, patch: runs/eval-01.patch, patch_sha256: "${sha256Of(PATCH_TEXT)}" }`;
+const untrackedCode = `{ repository: r, commit: c, dirty: true, untracked: [{ path: src/helper.py, sha256: "${sha256Of(UNTRACKED_TEXT)}" }] }`;
+const twinCode = `{ repository: r, commit: c, dirty: true, untracked: [{ path: fresh/twin.py, sha256: "${sha256Of(TWIN_TEXT)}", same_as: code/twin.py }] }`;
+
+// No finding may quote a file's content: only paths, the run and what to do.
+function assertNoContent(findings) {
+  for (const f of findings) {
+    for (const text of [PATCH_TEXT, UNTRACKED_TEXT, TWIN_TEXT, "print(2)", "print('helper')", "print('twin')", "print('changed')"]) {
+      assert.ok(!`${f.message} ${f.fix}`.includes(text), `${f.message} quotes ${text}`);
+    }
+  }
+}
+
+test("runValidation: the run patch the record names and its hash pass", () => {
+  assert.deepEqual(codeEvidence(patchCode, { "runs/eval-01.patch": PATCH_TEXT }), []);
+});
+
+test("runValidation: a run patch the contribution does not hold is flagged (C-S3)", () => {
+  const findings = codeEvidence(patchCode, {});
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /the patch evidence\/runs\/eval-01\.patch of run "eval-01" is not in the contribution/);
+  assert.ok(findings[0].fix.length > 0);
+  assertNoContent(findings);
+});
+
+test("runValidation: a run patch whose sha256 differs from patch_sha256 is flagged without its content (C-S3)", () => {
+  const findings = codeEvidence(patchCode, { "runs/eval-01.patch": `${PATCH_TEXT}changed\n` });
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /the patch evidence\/runs\/eval-01\.patch of run "eval-01" does not have the sha256 the record gives as patch_sha256/);
+  assertNoContent(findings);
+});
+
+test("runValidation: a copied untracked file the contribution does not hold is flagged (C-S3)", () => {
+  assert.deepEqual(codeEvidence(untrackedCode, { "code/untracked/eval-01/src/helper.py": UNTRACKED_TEXT }), []);
+  const findings = codeEvidence(untrackedCode, {});
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /untracked file "src\/helper\.py" of run "eval-01" was copied to evidence\/code\/untracked\/eval-01\/src\/helper\.py, which the contribution does not hold/);
+  assert.ok(findings[0].fix.length > 0);
+  assertNoContent(findings);
+});
+
+test("runValidation: a copied untracked file whose sha256 differs from the record's is flagged without its content (C-S3)", () => {
+  const findings = codeEvidence(untrackedCode, { "code/untracked/eval-01/src/helper.py": "print('changed')\n" });
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /untracked file "src\/helper\.py" of run "eval-01": its copy evidence\/code\/untracked\/eval-01\/src\/helper\.py does not have the sha256 the record gives/);
+  assertNoContent(findings);
+});
+
+test("runValidation: a same_as twin the contribution does not hold is flagged (C-S3)", () => {
+  assert.deepEqual(codeEvidence(twinCode, { "code/twin.py": TWIN_TEXT }), []);
+  const findings = codeEvidence(twinCode, {});
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /untracked file "fresh\/twin\.py" of run "eval-01" is listed as the same as evidence\/code\/twin\.py, which the contribution does not hold/);
+  assertNoContent(findings);
+});
+
+test("runValidation: a same_as twin whose sha256 differs from the record's is flagged without its content (C-S3)", () => {
+  const findings = codeEvidence(twinCode, { "code/twin.py": "print('changed')\n" });
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /untracked file "fresh\/twin\.py" of run "eval-01" is listed as the same as evidence\/code\/twin\.py, which does not have the sha256 the record gives/);
+  assert.ok(findings[0].fix.length > 0);
+  assertNoContent(findings);
+});
+
+test("runValidation: the code evidence of an after-the-fact record's supplied code is checked too", () => {
+  const record = [
+    "id: eval-01", "recorded: after-the-fact", "role: treatment",
+    "observed:", "  outputs: []", '  recorded_at: "2026-12-02T10:00:00Z"',
+    "supplied:", "  command: python eval.py", "  exit_code: 1",
+    `  code: ${patchCode}`, ""
+  ].join("\n");
+  const s = withRun(record);
+  try {
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule === "schema");
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /the patch evidence\/runs\/eval-01\.patch of run "eval-01" is not in the contribution/);
+  } finally {
+    s.done();
+  }
 });
 
 test("runValidation: an output path outside results/<run-id>/ gives a C-S3 finding (R13)", () => {

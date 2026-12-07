@@ -217,7 +217,7 @@ function checkEvidence(content, findings) {
         findings.push(findingFor(run.file, runRecord.errors, { check: "C-S3", place: PLACE_RUN }));
       } else {
         checkOutputPrefix(run, findings);
-        checkTwins(run, evidence, findings);
+        checkCodeEvidence(run, evidence, findings);
       }
     }
     const evidenceDir = join(c.dir, "evidence");
@@ -249,21 +249,52 @@ function checkOutputPrefix(run, findings) {
   }
 }
 
-// An untracked file listed by `same_as` was not copied, because it was byte for byte a file of the work folder's
-// evidence/code/ (Task 60). That file is then the only copy of the code, so it must be in the contribution. The
-// schema already holds same_as to a plain path under code/, so it is compared with the evidence files as it is.
-function checkTwins(run, evidence, findings) {
+// The code evidence a run record names is really there, with the hash the record gives (Task 60, and Task 61
+// ruling 1a): the saved patch (`patch`, below evidence/, with `patch_sha256`), each copied untracked file
+// (evidence/code/untracked/<run id>/<path>, with its sha256) and each untracked file listed by `same_as` (it was not
+// copied, because it was byte for byte a file of the work folder's evidence/code/; that file is then the only copy of
+// the code, so it must be in the contribution unchanged). Each is looked up among the evidence files the loader
+// hashed; no path taken from the record is opened, and no finding quotes a file's content. The schema already holds
+// same_as to a plain path under code/, so it is compared with the evidence files as it is.
+function checkCodeEvidence(run, evidence, findings) {
   const code = runField(run.data, "code");
-  if (!Array.isArray(code?.untracked)) return;
-  const held = new Set(evidence.files.map((f) => f.path));
+  if (code === null || typeof code !== "object") return;
+  const held = new Map(evidence.files.map((f) => [f.path, f.sha256]));
+  const id = run.data.id;
+  const flag = (message, fix) => findings.push({ file: run.file, rule: "schema", check: "C-S3", message, fix });
+  const rerun = "or run again so that the record names the code the contribution holds";
+  if (typeof code.patch === "string") {
+    const path = posix.normalize(code.patch);
+    const hash = held.get(path);
+    if (hash === undefined) {
+      flag(`the patch evidence/${code.patch} of run "${id}" is not in the contribution`,
+        `put the patch the run saved back at evidence/${code.patch}, ${rerun}`);
+    } else if (hash !== code.patch_sha256) {
+      flag(`the patch evidence/${code.patch} of run "${id}" does not have the sha256 the record gives as patch_sha256`,
+        `put back the patch the run saved, unchanged (a patch is never edited), ${rerun}`);
+    }
+  }
+  if (!Array.isArray(code.untracked)) return;
   for (const entry of code.untracked) {
-    if (typeof entry.same_as !== "string" || held.has(entry.same_as)) continue;
-    findings.push({
-      file: run.file,
-      rule: "schema",
-      check: "C-S3",
-      message: `untracked file "${entry.path}" of run "${run.data.id}" is listed as the same as evidence/${entry.same_as}, which the contribution does not hold`,
-      fix: `put the file back at evidence/${entry.same_as}, as it was when the run started, or rerun so the record matches the code the contribution holds`
-    });
+    if (typeof entry.same_as === "string") {
+      const hash = held.get(entry.same_as);
+      if (hash === undefined) {
+        flag(`untracked file "${entry.path}" of run "${id}" is listed as the same as evidence/${entry.same_as}, which the contribution does not hold`,
+          `put the file back at evidence/${entry.same_as}, as it was when the run started, ${rerun}`);
+      } else if (hash !== entry.sha256) {
+        flag(`untracked file "${entry.path}" of run "${id}" is listed as the same as evidence/${entry.same_as}, which does not have the sha256 the record gives`,
+          `put back evidence/${entry.same_as} as it was when the run started (a file a record names by same_as is never changed), ${rerun}`);
+      }
+      continue;
+    }
+    const copy = `code/untracked/${id}/${entry.path}`;
+    const hash = held.get(posix.normalize(copy));
+    if (hash === undefined) {
+      flag(`untracked file "${entry.path}" of run "${id}" was copied to evidence/${copy}, which the contribution does not hold`,
+        `put the copy the run saved back at evidence/${copy}, ${rerun}`);
+    } else if (hash !== entry.sha256) {
+      flag(`untracked file "${entry.path}" of run "${id}": its copy evidence/${copy} does not have the sha256 the record gives`,
+        `put back the copy the run saved, unchanged, ${rerun}`);
+    }
   }
 }
