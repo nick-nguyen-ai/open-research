@@ -93,6 +93,15 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
     - **Update** is exercised for real in Task 67 if a ruling or a fix is pushed to the contribution's branch. Otherwise it happens in Task 77, where the second editor's scorecard forces an update.
     - **Revise** is exercised by the refresh of the published Tutorial in Stage 4.
 
+34. **No reviewer or Evaluator takes the author's CLAUDE.md.** A controller call in Task 58's review, logged here at owner level. `agents/reviewer.md` and `agents/evaluator.md` set `omitClaudeMd: true`, a valid agent frontmatter field since Claude Code 2.1.271. This is a guardrail: an author's personal or project CLAUDE.md could tell a reviewer to pass everything, and the Evaluator answers every check the reviewers' way, so the same holds for it.
+    - Calibration matches it. Claude Code ignores `omitClaudeMd` under `--agent`, so `npm run calibrate` keeps CLAUDE.md out by other means: it loads no user settings (`--setting-sources project,local`), no MCP server and no auto memory, and excludes every CLAUDE.md and rules file in `--settings`.
+    - Cost if wrong: a reviewer misses project context an author meant it to have. The contribution itself must carry everything a reviewer needs, so none should be missing.
+
+35. **Gold cases: an optional `as_of`, and their misses lead to rewords.** A controller call in Task 58's review, logged here at owner level.
+    - A gold record may give an `as_of` date, which its script checks use as today. Without one, the date is the commit's own. A ruling's commit can come months after the contribution was tested, so a dated check such as U9 could otherwise fail a gold case that was sound when it was reviewed.
+    - A gold case answered wrong, or split, in more than half its scored runs is a reword candidate, as a development miss is. Gold cases are real contributions with an editor's ruling, the strongest evidence that a check is misread, and they are not held out. Held-out misses still never lead to a reword.
+    - A split counts toward a reword candidate everywhere: reviewers who disagree on a check are evidence that it is unclear. Detection still reports splits apart, never as caught or missed.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.

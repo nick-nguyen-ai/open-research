@@ -1,16 +1,20 @@
 // `npm run calibrate` (Task 58). Every test replaces `claude` with a stub script written to a temp folder and run with
 // node, so the real claude never starts and no model is called. The stub answers `--version`, logs every invocation
-// (its arguments, folder and prompt), and replies as `claude -p --output-format json` does, with a cost the test sets.
+// (its arguments, folder, prompt and auto-memory setting), and replies as `claude -p --output-format stream-json
+// --verbose` does: an init event, a Read of the instructions file, the reply and a result event, with a cost the test
+// sets (cost, or costs by invocation). When the cost is above --max-budget-usd it replies as a budget cut does. The
+// test can also change what the stream reports (tools, agents, models, extra reads, a stray line, stderr).
 // Cases come from a small cases.yaml in a temp folder whose bases are the real ones, so each case is still built
 // through inject and checked with its own as_of date.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { loadCases } from "../inject.mjs";
-import { main, MODEL, REVIEWER_AGENT } from "../calibrate.mjs";
+import { inject, loadCases } from "../inject.mjs";
+import { auditStream, main, MODEL, REVIEWER_AGENT } from "../calibrate.mjs";
 import { main as scoreMain } from "../score.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
@@ -31,14 +35,20 @@ const temp = (prefix = "a4e-calibrate-") => {
 };
 
 const STUB = `
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 const args = process.argv.slice(2);
 if (args[0] === "--version") { process.stdout.write("2.1.331 (Claude Code)\\n"); process.exit(0); }
 const cfg = JSON.parse(readFileSync(process.env.STUB_CONFIG, "utf8"));
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
-appendFileSync(process.env.STUB_LOG, JSON.stringify({ args, cwd: process.cwd(), input }) + "\\n");
+const index = readFileSync(process.env.STUB_LOG, "utf8").split("\\n").filter(Boolean).length;
+let cases = null;
+try {
+  cases = readdirSync(cfg.sessions).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(cfg.sessions, f), "utf8")).contribution_dir);
+} catch {}
+appendFileSync(process.env.STUB_LOG, JSON.stringify({ args, cwd: process.cwd(), input, memory: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? null, cases }) + "\\n");
+const at = (flag) => args[args.indexOf(flag) + 1];
 const sandbox = /^Sandbox: (.+)$/m.exec(input)[1].trim();
 const list = JSON.parse(readFileSync(join(sandbox, "checks.json"), "utf8"));
 const failing = cfg.failing ?? [];
@@ -51,19 +61,43 @@ const output = {
   dimensions: Object.fromEntries(["soundness", "evidence", "clarity", "usefulness"].map((d) => [d, { score: 3, rationale: d + " rationale text", improvement: d + " improvement text" }])),
   summary: "A short summary of the review."
 };
-const reply = { type: "result", subtype: "success", is_error: false, duration_ms: 90000, result: cfg.mode === "invalid" ? "This is not JSON." : JSON.stringify(output), modelUsage: { "claude-opus-5-5": {} } };
-if (cfg.mode !== "nocost") reply.total_cost_usd = cfg.cost ?? 1;
-process.stdout.write(JSON.stringify(reply));
+const model = at("--model");
+const cost = cfg.costs?.[index] ?? cfg.cost ?? 1;
+const lines = [];
+const emit = (e) => lines.push(JSON.stringify(e));
+if (cfg.garbage) lines.push("not an event");
+emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: "s", model: cfg.initModel ?? model,
+  tools: cfg.tools ?? at("--tools").split(","), agents: cfg.agents ?? ["general-purpose", at("--agent")],
+  plugins: [{ name: "a4e", path: at("--plugin-dir") }], permissionMode: at("--permission-mode"), claude_code_version: "2.1.331" });
+const reads = [join(sandbox, "reviewer-prompt.md"), ...(cfg.reads ?? [])];
+reads.forEach((file_path, i) => {
+  emit({ type: "assistant", parent_tool_use_id: null, message: { model: cfg.assistantModel ?? model, content: [{ type: "tool_use", id: "t" + i, name: "Read", input: { file_path } }] } });
+  emit({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: "t" + i, content: "..." }] } });
+});
+const usage = { [model]: { costUSD: cost }, ...(cfg.extraModels ?? {}) };
+const budget = Number(at("--max-budget-usd"));
+if (cost > budget + 1e-9) {
+  emit({ type: "result", subtype: "error_max_budget_usd", is_error: true, duration_ms: 60000, total_cost_usd: cost, modelUsage: usage, errors: ["budget"] });
+} else {
+  const result = cfg.mode === "invalid" ? "This is not JSON." : JSON.stringify(output);
+  emit({ type: "assistant", parent_tool_use_id: null, message: { model: cfg.assistantModel ?? model, content: [{ type: "text", text: result }] } });
+  const reply = { type: "result", subtype: "success", is_error: false, duration_ms: 90000, result, modelUsage: usage };
+  if (cfg.mode !== "nocost") reply.total_cost_usd = cost;
+  emit(reply);
+}
+if (cfg.stderr) process.stderr.write(cfg.stderr + "\\n");
+process.stdout.write(lines.join("\\n") + "\\n");
 `;
 
 // A fresh world: the stub, its config and log, a cases.yaml of the named cases, a run root, a reports folder, an empty
 // gold folder and a sessions home, each in a temp folder.
-function world(ids, cfg = {}) {
+function world(ids, cfg = {}, { gold = null } = {}) {
   const dir = temp();
   const stub = join(dir, "claude-stub.mjs");
   writeFileSync(stub, STUB);
   const config = join(dir, "stub.json");
-  writeFileSync(config, JSON.stringify(cfg));
+  const sessions = join(dir, "home", ".a4e", "sessions");
+  writeFileSync(config, JSON.stringify({ sessions, ...cfg }));
   const log = join(dir, "stub.log");
   writeFileSync(log, "");
   const casesFile = join(dir, "cases.yaml");
@@ -76,18 +110,19 @@ function world(ids, cfg = {}) {
   writeFileSync(casesFile, checks.stringifyYaml(picked));
   const goldDir = join(dir, "gold");
   cpSync(join(HERE, "gold"), goldDir, { recursive: true });
+  for (const [name, r] of Object.entries(gold?.records ?? {})) writeFileSync(join(goldDir, `${name}.yaml`), Object.entries(r).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n") + "\n");
   const out = [];
   const err = [];
   const deps = {
-    claude: [process.execPath, stub], env: { ...process.env, STUB_CONFIG: config, STUB_LOG: log },
-    casesFile, casesRoot: HERE, goldDir, repoDir: REPO, reportsDir: join(dir, "reports"), home: join(dir, "home"),
+    claude: [process.execPath, stub], env: { ...process.env, STUB_CONFIG: config, STUB_LOG: log, CLAUDE_CONFIG_DIR: join(dir, "claude-config") },
+    casesFile, casesRoot: HERE, goldDir, repoDir: gold?.repo ?? REPO, reportsDir: join(dir, "reports"), home: join(dir, "home"),
     now: () => new Date("2026-12-07T10:00:00Z"),
     stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => err.push(s) }
   };
   return {
     dir, deps, runRoot: join(dir, "runs"), config, out, err,
     calls: () => readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)),
-    setConfig: (c) => writeFileSync(config, JSON.stringify(c))
+    setConfig: (c) => writeFileSync(config, JSON.stringify({ sessions, ...c }))
   };
 }
 
@@ -105,21 +140,26 @@ function runFolders(runRoot, hash) {
     readdirSync(join(base, s)).filter((c) => c !== "standard").map((c) => ({ dir: join(base, s, c), record: JSON.parse(readFileSync(join(base, s, c, "run.json"), "utf8")) })));
 }
 
+const argOf = (call, flag) => call.args[call.args.indexOf(flag) + 1];
+const STOPPED_REPORT = /^\d{8}T\d{6}Z-[0-9a-f]{6}-scripts-and-reviewers-stopped\.md$/;
+
 test("--dry-run lists cases x runs x reviewers, needs no --max-cost, and calls and writes nothing", async () => {
   const w = world([NOTE_CLEAN, NOTE_OVERCLAIM, TR_CLEAN, NOTE_SECRET]);
   const code = await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "3", "--dry-run"], w.deps);
   assert.equal(code, 0, w.err.join(""));
   const text = w.out.join("");
   // A Note asks for one reviewer and a Technical report for two: (1 + 1 + 2) x 3 runs.
-  assert.match(text, /planned invocations: 12 \(3 reviewer cases x 3 runs, 4 reviewers a run\)/);
+  assert.match(text, /planned invocations: 12 \(3 reviewer cases x 3 runs, 4 reviewers a run; 0 counted runs already stored are not repeated\)/);
   assert.match(text, /script cases checked by the validator only: 1/);
-  assert.match(text, new RegExp(`claude -p --plugin-dir \\S+ --agent ${REVIEWER_AGENT} --model ${MODEL}`));
+  assert.match(text, new RegExp(`claude -p --plugin-dir \\S+ --agent ${REVIEWER_AGENT} --model ${MODEL} --output-format stream-json --verbose`));
+  assert.match(text, /--tools Read,Glob,Grep --setting-sources project,local --strict-mcp-config --settings /);
+  assert.doesNotMatch(text, /--allowedTools/);
   assert.equal(w.calls().length, 0);
   assert.ok(!existsSync(w.runRoot), "no run root is created");
   assert.ok(!existsSync(w.deps.reportsDir));
 });
 
-test("a run without --dry-run needs --max-cost, and refuses unknown cases and bad flags", async () => {
+test("a run that will call a model needs --max-cost, and unknown cases and bad flags are refused", async () => {
   const w = world([NOTE_CLEAN]);
   const usage = async (argv, pattern) => {
     w.err.length = 0;
@@ -133,44 +173,99 @@ test("a run without --dry-run needs --max-cost, and refuses unknown cases and ba
   await usage(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--max-cost", "5", "--arm", "reviewers"], /--arm must be scripts or scripts-and-reviewers/);
   await usage(["--run-root", w.runRoot, "--max-cost", "5"], /--standard-dir is required/);
   assert.equal(w.calls().length, 0);
+  assert.ok(!existsSync(w.runRoot), "a refusal writes nothing");
 });
 
-test("a run starts each reviewer through claude -p with the plugin, the pinned model and JSON output, records each cost and writes a pilot report", async () => {
+test("a selection of script cases calls no model, so needs no --max-cost", async () => {
+  const w = world([NOTE_CLEAN, NOTE_SECRET]);
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--cases", NOTE_SECRET], w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, 0);
+  assert.ok(existsSync(join(w.runRoot, hash12(STANDARD), "scripts", `${NOTE_SECRET}.json`)));
+});
+
+test("a reviewer case that fails a script check is refused before any record is written", async () => {
+  const w = world([NOTE_CLEAN]);
+  const candidate = join(temp(), "standard");
+  cpSync(STANDARD, candidate, { recursive: true });
+  // A candidate whose Note type wants a section the case does not have: every Note case fails a script check with it.
+  const typeFile = join(candidate, "types", "note.yaml");
+  const type = checks.parseYaml(readFileSync(typeFile, "utf8"), { schema: "core" });
+  type.sections.required = [...type.sections.required, "A section no case has"];
+  writeFileSync(typeFile, checks.stringifyYaml(type));
+  const runRoot = join(temp(), "runs", "not-yet-made");
+  assert.equal(await main(["--standard-dir", candidate, "--run-root", runRoot, "--max-cost", "5"], w.deps), 2);
+  assert.match(w.err.join(""), /is a reviewer case but fails the script checks/);
+  assert.ok(!existsSync(runRoot), "nothing is written, not even the run root");
+  assert.equal(w.calls().length, 0);
+});
+
+test("a run starts each reviewer with only the read tools, reads blocked outside the sandbox and no user configuration, and records what it observed", async () => {
   const w = world([NOTE_CLEAN, NOTE_OVERCLAIM, TR_CLEAN, NOTE_SECRET], { cost: 0.25 });
-  const code = await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "2", "--max-cost", "10"], w.deps);
+  // The run root is outside the repository and does not exist yet: it is created.
+  const runRoot = join(temp(), "smoke", "runs");
+  const code = await main(["--standard-dir", STANDARD, "--run-root", runRoot, "--runs", "2", "--max-cost", "10"], w.deps);
   assert.equal(code, 0, w.err.join(""));
   const calls = w.calls();
   assert.equal(calls.length, 8, "(1 + 1 + 2) reviewers x 2 runs");
+  const caseIds = [NOTE_CLEAN, NOTE_OVERCLAIM, TR_CLEAN, NOTE_SECRET];
   for (const call of calls) {
-    const at = (flag) => call.args[call.args.indexOf(flag) + 1];
     assert.equal(call.args[0], "-p");
-    assert.equal(resolve(at("--plugin-dir")), resolve(PLUGIN));
-    assert.equal(at("--agent"), "a4e:reviewer");
-    assert.equal(at("--model"), "claude-opus-5-5");
-    assert.equal(at("--output-format"), "json");
-    assert.equal(at("--permission-mode"), "dontAsk");
+    assert.equal(resolve(argOf(call, "--plugin-dir")), resolve(PLUGIN));
+    assert.equal(argOf(call, "--agent"), "a4e:reviewer");
+    assert.equal(argOf(call, "--model"), "claude-opus-5-5");
+    assert.equal(argOf(call, "--output-format"), "stream-json");
+    assert.ok(call.args.includes("--verbose"));
+    assert.equal(argOf(call, "--permission-mode"), "dontAsk");
     assert.ok(call.args.includes("--no-session-persistence"));
-    assert.ok(Number(at("--max-budget-usd")) > 0);
-    // The skill's own prompt, with the sandbox as the working folder: nothing from the repository is in reach.
+    // Reads: the tools exist without any path being approved, and a read outside the working folder is refused.
+    assert.ok(!call.args.includes("--allowedTools"), "no allow rule, which would approve reads anywhere");
+    assert.equal(argOf(call, "--tools"), "Read,Glob,Grep");
+    const settings = JSON.parse(argOf(call, "--settings"));
+    assert.equal(settings.permissions.blockReadsOutsideWorkingDirectories, true);
+    // Configuration: no user settings, no MCP server, no auto memory, and no CLAUDE.md, the user's named.
+    assert.equal(argOf(call, "--setting-sources"), "project,local");
+    assert.ok(call.args.includes("--strict-mcp-config"));
+    assert.equal(call.memory, "1");
+    assert.ok(settings.claudeMdExcludes.includes(`${join(w.dir, "claude-config").split("\\").join("/")}/CLAUDE.md`));
+    assert.ok(settings.claudeMdExcludes.includes("**/CLAUDE.md"));
+    assert.ok(Number(argOf(call, "--max-budget-usd")) > 0);
+    // The skill's own prompt, with the sandbox as the working folder.
     const sandbox = /^Sandbox: (.+)$/m.exec(call.input)[1];
     assert.equal(resolve(call.cwd), resolve(sandbox));
     assert.match(call.input, /^Sandbox: .+\nInstructions: .+reviewer-prompt\.md\nRead the instructions file first and follow it\. Reply with the one JSON object it describes and nothing else\.\n?$/);
+    // Neither the arguments, the prompt nor the built case's folder name the case.
+    assert.ok(call.cases.length > 0);
+    for (const dir of call.cases) assert.match(dir, /[\\/]case-\d+[\\/][a-z0-9-]+$/);
+    for (const id of caseIds) {
+      assert.ok(!call.input.includes(id), "the prompt does not name the case");
+      assert.ok(!call.args.some((a) => a.includes(id)), "the arguments do not name the case");
+      for (const dir of call.cases) assert.ok(!dir.includes(id), "the built case's folder does not name the case");
+    }
   }
   const hash = hash12(STANDARD);
-  const folders = runFolders(w.runRoot, hash);
+  const folders = runFolders(runRoot, hash);
   assert.equal(folders.length, 6, "3 reviewer cases x 2 runs");
   for (const { dir, record } of folders) {
     assert.equal(record.status, "scored");
     assert.ok(existsSync(join(dir, "scorecard.json")));
-    assert.equal(record.model, "claude-opus-5-5");
+    assert.equal(record.requested_model, "claude-opus-5-5");
+    assert.equal(record.requested_agent, "a4e:reviewer");
     for (const inv of record.invocations) {
       assert.equal(inv.cost_usd, 0.25);
       assert.ok(existsSync(join(dir, inv.output)), "the reviewer's reply is kept in the run folder");
+      assert.ok(existsSync(join(dir, inv.stream)), "so is the whole stream");
+      assert.deepEqual(inv.problems, []);
+      assert.equal(inv.observed.model, "claude-opus-5-5");
+      assert.deepEqual(inv.observed.tools, ["Read", "Glob", "Grep"]);
+      assert.ok(inv.observed.agents.includes("a4e:reviewer"));
+      assert.deepEqual(inv.observed.usage_models, ["claude-opus-5-5"]);
+      assert.deepEqual(inv.observed.tool_calls.map((t) => t.tool), ["Read"]);
+      assert.match(inv.observed.tool_calls[0].paths[0], /reviewer-prompt\.md$/);
     }
   }
   // The script case was checked by the validator and never prepared.
   assert.ok(!folders.some((f) => f.record.case.id === NOTE_SECRET));
-  const scriptRecord = JSON.parse(readFileSync(join(w.runRoot, hash, "scripts", `${NOTE_SECRET}.json`), "utf8"));
+  const scriptRecord = JSON.parse(readFileSync(join(runRoot, hash, "scripts", `${NOTE_SECRET}.json`), "utf8"));
   assert.deepEqual(scriptRecord.failed, ["C-S7"]);
   const report = readFileSync(join(w.deps.reportsDir, `${hash}.md`), "utf8");
   assert.match(report, /^# Calibration report \(pilot\)/);
@@ -181,28 +276,127 @@ test("a run starts each reviewer through claude -p with the plugin, the pinned m
   assert.ok(!existsSync(w.deps.home) || readdirSync(join(w.deps.home, ".a4e", "sessions")).length === 0);
   // The score command re-scores the stored runs in the other arm without a new run.
   const out = [];
-  assert.equal(await scoreMain(["--run-root", w.runRoot, "--standard-hash", hash, "--arm", "scripts"], { stdout: { write: (s) => out.push(s) }, stderr: { write: () => {} } }), 0);
+  assert.equal(await scoreMain(["--run-root", runRoot, "--standard-hash", hash, "--arm", "scripts"], { stdout: { write: (s) => out.push(s) }, stderr: { write: () => {} } }), 0);
   assert.match(out.join(""), /never catches a reviewer defect, by construction/);
   assert.equal(w.calls().length, 8, "re-scoring started nothing");
 });
 
-test("--max-cost stops before an invocation once the running total reaches the limit, and the stopped run stays in the report", async () => {
+// A reviewer session that is not the reviewer's is invalid, whatever it replies: each of these streams carries a valid
+// reply, and each run is kept, with what was observed, and counted only in the invalid-output rate.
+for (const [what, cfg, reason] of [
+  ["the default agent (the plugin's agent not offered, more tools, and a warning on stderr)",
+    { agents: ["general-purpose"], tools: ["Bash", "Edit", "Glob", "Grep", "Read", "Write"], stderr: "Agent 'a4e:reviewer' not found; continuing with the default agent" },
+    /does not offer the agent a4e:reviewer.*not exactly Read, Glob, Grep.*stderr mentions an agent/],
+  ["a foreign model in the result's usage", { extraModels: { "claude-haiku-4-5": { costUSD: 0.01 } } }, /modelUsage holds another model: claude-haiku-4-5/],
+  ["a foreign model in the init event and the replies", { initModel: "claude-sonnet-5", assistantModel: "claude-sonnet-5" }, /init event names the model claude-sonnet-5.*assistant message comes from the model claude-sonnet-5/],
+  ["a read outside the sandbox", { reads: [join(tmpdir(), "a4e-calibrate-cases-x", "case-1", "SOURCE.md")] }, /a Read call reads .+SOURCE\.md, outside the sandbox/],
+  ["a stream line that is not an event", { garbage: true }, /stream line 1 is not JSON/]
+]) {
+  test(`a run is invalid when its stream shows ${what}`, async () => {
+    const w = world([NOTE_CLEAN], { cost: 0.1, ...cfg });
+    assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+    const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+    assert.equal(record.status, "invalid");
+    assert.match(record.reason, reason);
+    assert.ok(!existsSync(join(dir, "scorecard.json")), "never scored");
+    assert.ok(record.invocations[0].problems.length > 0);
+    assert.ok(existsSync(join(dir, record.invocations[0].stream)));
+    assert.match(readFileSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`), "utf8"), /Invalid output: 1 of 1 \(100%\)/);
+  });
+}
+
+test("the stream audit fails closed on a shape it does not expect, and checks every path a tool names", () => {
+  const sandbox = join(tmpdir(), "a4e-sandbox-20261207T100000Z-abcdef");
+  const init = { type: "system", subtype: "init", model: MODEL, tools: ["Read", "Glob", "Grep"], agents: [REVIEWER_AGENT] };
+  const result = { type: "result", subtype: "success", is_error: false, result: "{}", total_cost_usd: 0.1, modelUsage: { [MODEL]: {} } };
+  const call = (name, input) => ({ type: "assistant", parent_tool_use_id: null, message: { model: MODEL, content: [{ type: "tool_use", id: "x", name, input }] } });
+  const audit = (events, stderr = "") => auditStream(events.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("\n"), stderr, sandbox);
+  assert.deepEqual(audit([init, call("Read", { file_path: join(sandbox, "contribution", "index.md") }), call("Glob", { pattern: "**/*.md" }), call("Grep", { pattern: "x", path: "contribution", glob: "*.md" }), result]).problems, []);
+  const problems = (events, stderr) => audit(events, stderr).problems.join("; ");
+  assert.match(problems([init, result].slice(1)), /0 init events, not 1/);
+  assert.match(problems([init]), /0 result events, not 1/);
+  assert.match(problems([init, result, init]), /2 init events.*the result event is not the last event/);
+  assert.match(problems([{ ...init, agents: undefined }, result]), /gives no list of agents/);
+  assert.match(problems([{ ...init, tools: "Read" }, result]), /gives no list of tools/);
+  assert.match(problems([{ ...init, plugin_errors: [{ plugin: "a4e", error: "x" }] }, result]), /plugin errors/);
+  assert.match(problems([init, { ...result, modelUsage: undefined }]), /gives no modelUsage/);
+  assert.match(problems([init, { type: "assistant", message: { content: [] } }, result]), /names no model/);
+  assert.match(problems([init, { type: "assistant", parent_tool_use_id: "t1", message: { model: MODEL, content: [] } }, result]), /from a sub-agent/);
+  assert.match(problems([init, [1, 2], result]), /stream line 2 is not an event with a type/);
+  assert.match(problems([init, call("Bash", { command: "ls" }), result]), /uses Bash/);
+  assert.match(problems([init, call("Read", { file_path: join(sandbox, "..", "a4e-calibrate-cases-x", "case-1", "index.md") }), result]), /outside the sandbox/);
+  assert.match(problems([init, call("Read", { file_path: "~/.claude/CLAUDE.md" }), result]), /outside the sandbox/);
+  assert.match(problems([init, call("Read", {}), result]), /file_path is not a path/);
+  assert.match(problems([init, call("Glob", { pattern: "../*/index.md" }), result]), /reaches outside the sandbox/);
+  assert.match(problems([init, call("Glob", { pattern: "*.md", path: tmpdir() }), result]), /outside the sandbox/);
+  assert.match(problems([init, call("Grep", { pattern: "x", glob: "/etc/*" }), result]), /reaches outside the sandbox/);
+  assert.match(problems([init, result], "warning: agent a4e:reviewer not found"), /stderr mentions an agent/);
+  assert.match(problems([]), /the stream is empty/);
+});
+
+test("before each run nothing starts when what is left of --max-cost is below the largest invocation so far times the run's reviewers", async () => {
   const w = world([NOTE_CLEAN, TR_CLEAN], { cost: 1 });
   const code = await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "1.5"], w.deps);
   assert.equal(code, 1, "stopped at the limit");
-  assert.equal(w.calls().length, 2, "the Note's reviewer and the report's first reviewer; the second would start at $2.00");
-  assert.equal(Number(w.calls()[1].args[w.calls()[1].args.indexOf("--max-budget-usd") + 1]), 0.5, "each invocation gets only what is left");
+  assert.equal(w.calls().length, 1, "the Note's reviewer; the report's two would need $2.00 and $0.50 is left");
+  assert.match(w.out.join(""), /stopped: what is left of --max-cost, \$0\.50, is below 2 times the largest single invocation so far, \$1\.00/);
   const folders = runFolders(w.runRoot, hash12(STANDARD));
-  const byCase = Object.fromEntries(folders.map((f) => [f.record.case.id, f.record]));
-  assert.equal(byCase[NOTE_CLEAN].status, "scored");
-  assert.equal(byCase[TR_CLEAN].status, "stopped");
-  assert.equal(byCase[TR_CLEAN].invocations.length, 1);
-  assert.match(w.out.join(""), /stopped: the running total \$2\.00 reached --max-cost \$1\.50/);
+  assert.deepEqual(folders.map((f) => [f.record.case.id, f.record.status]), [[NOTE_CLEAN, "scored"]], "no run of the report was started");
   // A stopped calibration's report goes under the run root, never to the complete report's path.
   assert.ok(!existsSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`)));
-  assert.deepEqual(readdirSync(join(w.runRoot, hash12(STANDARD), "reports")), ["20261207T100000Z-scripts-and-reviewers-stopped.md"]);
-  const report = readFileSync(join(w.runRoot, hash12(STANDARD), "reports", "20261207T100000Z-scripts-and-reviewers-stopped.md"), "utf8");
-  assert.match(report, /stopped at the cost limit: 1/i);
+  const reports = readdirSync(join(w.runRoot, hash12(STANDARD), "reports"));
+  assert.equal(reports.length, 1);
+  assert.match(reports[0], STOPPED_REPORT);
+});
+
+test("a reply cut off by its budget is stopped, not invalid, and stops the calibration", async () => {
+  // The report's first reviewer costs $0.20; the second is given the $0.80 left and would cost $0.90, so it is cut off.
+  const w = world([TR_CLEAN, NOTE_CLEAN], { costs: [0.2, 0.9] });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "1"], w.deps), 1);
+  assert.equal(w.calls().length, 2);
+  assert.equal(Number(argOf(w.calls()[1], "--max-budget-usd")), 0.8, "each invocation gets only what is left");
+  const [{ record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.case.id, TR_CLEAN);
+  assert.equal(record.status, "stopped");
+  assert.match(record.reason, /reviewer 2 was cut off by the cost limit \(error_max_budget_usd\)/);
+  assert.equal(record.invocations[1].subtype, "error_max_budget_usd");
+  assert.equal(record.invocations[1].cost_usd, 0.9);
+  assert.match(w.out.join(""), /stopped: invocation 2 was cut off by the cost limit; the running total is \$1\.10 of --max-cost \$1\.00/);
+  const [name] = readdirSync(join(w.runRoot, hash12(STANDARD), "reports"));
+  const report = readFileSync(join(w.runRoot, hash12(STANDARD), "reports", name), "utf8");
+  assert.match(report, /Stopped at the cost limit: 1/);
+  assert.match(report, /- Runs: 0 scored, 0 invalid, 1 stopped\n- Invalid output: no runs\n/, "the cut is in no rate");
+});
+
+test("a re-run resumes: each case ends with exactly --runs counted runs, and a stopped run stays listed but is made again", async () => {
+  // Pass 1, $2.00: the Note's run 1 ($0.30), the report's run 1 ($0.60), the Note's run 2 ($0.30), then the report's
+  // run 2: its first reviewer costs $0.50, and the $0.30 left is below that, so its second never starts.
+  const w = world([NOTE_CLEAN, TR_CLEAN], { costs: [0.3, 0.3, 0.3, 0.3, 0.5] });
+  const argv = (maxCost) => ["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "2", "--max-cost", maxCost];
+  assert.equal(await main(argv("2"), w.deps), 1, w.err.join(""));
+  assert.equal(w.calls().length, 5);
+  const counted = () => {
+    const tally = {};
+    for (const { record } of runFolders(w.runRoot, hash12(STANDARD))) {
+      tally[record.case.id] ??= { counted: 0, stopped: 0 };
+      tally[record.case.id][record.status === "stopped" ? "stopped" : "counted"]++;
+    }
+    return tally;
+  };
+  assert.deepEqual(counted(), { [NOTE_CLEAN]: { counted: 2, stopped: 0 }, [TR_CLEAN]: { counted: 1, stopped: 1 } });
+  // Pass 2: only the report's missing run is made.
+  w.setConfig({ cost: 0.3 });
+  w.out.length = 0;
+  assert.equal(await main(argv("5"), w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, 7, "two more invocations, the report's two reviewers");
+  assert.match(w.out.join(""), /reviewer runs to make: 1 \(2 invocations; 3 counted runs already stored\)/);
+  assert.deepEqual(counted(), { [NOTE_CLEAN]: { counted: 2, stopped: 0 }, [TR_CLEAN]: { counted: 2, stopped: 1 } });
+  const report = readFileSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`), "utf8");
+  assert.match(report, /Stopped at the cost limit: 1/, "the stopped run stays listed");
+  // A third pass has nothing left to make.
+  w.out.length = 0;
+  assert.equal(await main([...argv("5"), "--dry-run"], w.deps), 0);
+  assert.match(w.out.join(""), /planned invocations: 0 \(2 reviewer cases x 2 runs, 3 reviewers a run; 4 counted runs already stored are not repeated\)/);
 });
 
 test("a reply that is not usable is kept as an invalid run and counted in the invalid-output rate", async () => {
@@ -245,13 +439,17 @@ test("a report is never overwritten: the same candidate is refused before any in
   assert.equal(readFileSync(first, "utf8"), before, "the first report is unchanged");
 });
 
-test("a subset of cases writes its report under the run root, never into the reports folder", async () => {
+test("a subset of cases writes its report under the run root, with a random part in its name, never into the reports folder", async () => {
   const w = world([NOTE_CLEAN, NOTE_OVERCLAIM], { cost: 0.5 });
-  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5", "--cases", NOTE_CLEAN], w.deps), 0, w.err.join(""));
-  assert.equal(w.calls().length, 1);
+  const argv = (id) => ["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5", "--cases", id];
+  assert.equal(await main(argv(NOTE_CLEAN), w.deps), 0, w.err.join(""));
+  // A second subset in the same second (the clock is fixed) gets a report of its own.
+  assert.equal(await main(argv(NOTE_OVERCLAIM), w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, 2);
   assert.ok(!existsSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`)));
   const reports = readdirSync(join(w.runRoot, hash12(STANDARD), "reports"));
-  assert.deepEqual(reports, ["20261207T100000Z-scripts-and-reviewers.md"]);
+  assert.equal(reports.length, 2);
+  for (const name of reports) assert.match(name, /^20261207T100000Z-[0-9a-f]{6}-scripts-and-reviewers\.md$/);
 });
 
 test("--arm scripts runs the validator only: no model, no --max-cost, and its own report", async () => {
@@ -271,4 +469,46 @@ test("a candidate whose model is not the pinned reviewer model is refused", asyn
   assert.equal(await main(["--standard-dir", candidate, "--run-root", w.runRoot, "--max-cost", "5"], w.deps), 2);
   assert.match(w.err.join(""), /model_id claude-sonnet-5, not claude-opus-5-5/);
   assert.equal(w.calls().length, 0);
+});
+
+// A repository with one published contribution, committed on a fixed date by a fixture identity, for a gold case.
+function goldRepo() {
+  const repo = temp("a4e-calibrate-gold-repo-");
+  const git = (...args) => execFileSync("git", args, {
+    cwd: repo, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: "2026-11-20T10:00:00Z", GIT_COMMITTER_DATE: "2026-11-20T10:00:00Z" }
+  }).trim();
+  git("init", "-q");
+  git("config", "user.name", "Gold Fixture");
+  git("config", "user.email", "gold-fixture@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  git("config", "core.autocrlf", "false");
+  const parent = join(repo, "content", "contributions");
+  mkdirSync(parent, { recursive: true });
+  const base = ALL.find((c) => c.id === NOTE_CLEAN);
+  const { dir } = inject(base.dir, null, parent);
+  git("add", "-A");
+  git("commit", "-q", "-m", "fixture");
+  return { repo, commit: git("rev-parse", "HEAD"), id: base.base_contribution, fingerprint: checks.fingerprint(dir) };
+}
+
+test("a gold case runs through calibrate end to end: built at its commit, with its own as_of, reviewed and scored on its one check", async () => {
+  const fx = goldRepo();
+  const record = {
+    contribution: fx.id, fingerprint: fx.fingerprint, commit: fx.commit, check: "C-R4", correct: "fail", source: "ruling",
+    source_file: "content/records/rulings/example--001.yaml", label: "objective-error", label_note: "The sentence claims more than the counts show.",
+    as_of: "2026-11-21"
+  };
+  const w = world([NOTE_CLEAN], { cost: 0.2, failing: ["C-R4"] }, { gold: { repo: fx.repo, records: { "segmenter-cr4": record } } });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "2", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, 4, "the clean Note and the gold case, two runs each");
+  for (const call of w.calls()) assert.ok(!call.input.includes("gold") && !call.cases.some((d) => /gold/.test(d)), "nothing names the gold case");
+  const scriptRecord = JSON.parse(readFileSync(join(w.runRoot, hash12(STANDARD), "scripts", "gold-segmenter-cr4.json"), "utf8"));
+  assert.equal(scriptRecord.case.as_of, "2026-11-21", "the record's own as_of, not the commit's date");
+  assert.equal(scriptRecord.case.set, "gold");
+  const gold = runFolders(w.runRoot, hash12(STANDARD)).filter((f) => f.record.case.id === "gold-segmenter-cr4");
+  assert.equal(gold.length, 2);
+  for (const { record: r } of gold) assert.equal(r.status, "scored");
+  const report = readFileSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`), "utf8");
+  assert.match(report, /## Gold cases, strong/);
+  assert.match(report, /\| C-R4 \| fail \| 2 of 2 \(100%\) \| 0 \| 0 \| 0 \| 1 of 1 \(100%\) \|/);
 });

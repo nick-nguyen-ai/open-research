@@ -11,11 +11,13 @@
 //   source_file:  <path in the repository>  the ruling or discrepancy record
 //   label:        objective-error | missing-artifact | ambiguous-method | editorial-exception
 //   label_note:   <why the label applies>
+//   as_of:        YYYY-MM-DD                optional: the date the case's script checks use as today
 //
 // The first two labels are strong cases and the others weak ones; the report keeps them apart. `loadGoldCases`
 // rebuilds each case with `git archive` from the repository, never from the working tree, leaves out the
 // contribution's reviews/, and refuses a record whose fingerprint is not the folder's at that commit. The case's as_of,
-// the date its script checks use as today, is the commit's own date, so a case never depends on the clock.
+// the date its script checks use as today, is the record's as_of when it gives one (the date of the ruling, say, when
+// that matters to a dated check) and otherwise the commit's own date, so a case never depends on the clock.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,6 +33,12 @@ export const GOLD_LABELS = Object.freeze({
   "objective-error": "strong", "missing-artifact": "strong", "ambiguous-method": "weak", "editorial-exception": "weak"
 });
 const FIELDS = ["contribution", "fingerprint", "commit", "check", "correct", "source", "source_file", "label", "label_note"];
+const OPTIONAL = ["as_of"];
+const isDate = (v) => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 // The case id is gold-<file name>, and a case id is at most 80 characters (lib/session.mjs).
 const FILE_ID = /^[a-z0-9][a-z0-9-]{0,74}$/;
@@ -46,7 +54,7 @@ function readRecord(file, name) {
   if (r === null || typeof r !== "object" || Array.isArray(r)) throw new Error(`${at}: expected a mapping`);
   const problems = [];
   const missing = FIELDS.filter((k) => !Object.hasOwn(r, k));
-  const extra = Object.keys(r).filter((k) => !FIELDS.includes(k));
+  const extra = Object.keys(r).filter((k) => !FIELDS.includes(k) && !OPTIONAL.includes(k));
   if (missing.length) problems.push(`missing ${missing.join(", ")}`);
   if (extra.length) problems.push(`unknown field ${extra.join(", ")}`);
   const text = (k) => typeof r[k] === "string" && r[k].trim() !== "";
@@ -59,6 +67,7 @@ function readRecord(file, name) {
   if (Object.hasOwn(r, "source_file") && !text("source_file")) problems.push("source_file must name the record");
   if (Object.hasOwn(r, "label") && !Object.hasOwn(GOLD_LABELS, r.label)) problems.push(`label must be one of ${Object.keys(GOLD_LABELS).join(", ")}`);
   if (Object.hasOwn(r, "label_note") && !text("label_note")) problems.push("label_note must say why the label applies");
+  if (Object.hasOwn(r, "as_of") && !isDate(r.as_of)) problems.push("as_of must be a date (YYYY-MM-DD)");
   if (problems.length) throw new Error(`${at}: ${problems.join("; ")}`);
   return r;
 }
@@ -111,7 +120,7 @@ export function loadGoldCases(goldDir, repoDir, { outDir } = {}) {
       if (now !== r.fingerprint) throw new Error(`${at}: the fingerprint of ${r.contribution} at ${r.commit} is ${now}, not ${r.fingerprint}`);
       const fm = checks.loadContribution(dir).contributions[0]?.frontmatter ?? {};
       if (fm.id !== r.contribution) throw new Error(`${at}: the folder at ${r.commit} holds the contribution ${fm.id}, not ${r.contribution}`);
-      const asOf = git(resolve(repoDir), ["show", "-s", "--format=%cs", r.commit]);
+      const asOf = r.as_of ?? git(resolve(repoDir), ["show", "-s", "--format=%cs", r.commit]);
       return {
         id: `gold-${name}`, set: "gold", kind: "reviewer", type: fm.type, defect: null, checks: [], base_contribution: r.contribution,
         as_of: asOf, fingerprint: r.fingerprint, dir,

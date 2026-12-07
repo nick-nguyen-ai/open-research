@@ -92,6 +92,15 @@ test("loadGoldCases rebuilds a case at its commit, without reviews/, when the fi
   assert.equal(checks.fingerprint(c.dir), fx.fingerprint);
 });
 
+test("a gold record may give its own as_of, which the case then uses instead of the commit's date", () => {
+  const fx = fixtureRepo();
+  const [c] = loadGoldCases(goldDir({ dated: record(fx, { as_of: "2026-11-25" }) }), fx.repo, { outDir: temp() });
+  assert.equal(c.as_of, "2026-11-25");
+  for (const bad of ["2026-13-01", "2026-02-30", "25 November", ""]) {
+    assert.throws(() => loadGoldCases(goldDir({ g: record(fx, { as_of: bad }) }), fx.repo, { outDir: temp() }), /as_of must be a date \(YYYY-MM-DD\)/);
+  }
+});
+
 test("loadGoldCases refuses a record whose fingerprint does not match the folder at its commit", () => {
   const fx = fixtureRepo();
   const wrong = `v1:${"0".repeat(64)}`;

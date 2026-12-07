@@ -31,7 +31,7 @@ test("the plugin ships exactly the five skills, each with a name and description
 });
 
 for (const [file, name] of [["agents/reviewer.md", "reviewer"], ["agents/evaluator.md", "evaluator"]]) {
-  test(`${file} has name, description, model and read-only tools`, () => {
+  test(`${file} has name, description, model, read-only tools and no CLAUDE.md`, () => {
     const fm = frontmatter(read(file));
     assert.equal(fm.name, name);
     for (const key of ["name", "description", "model", "tools"]) {
@@ -41,6 +41,8 @@ for (const [file, name] of [["agents/reviewer.md", "reviewer"], ["agents/evaluat
     const tools = fm.tools.split(",").map((t) => t.trim());
     for (const banned of ["Bash", "Write", "Edit"]) assert.ok(!tools.includes(banned), `${file} must not grant ${banned}`);
     assert.deepEqual(tools, ["Read", "Glob", "Grep"]);
+    // Owner decision 34: no author's CLAUDE.md, personal or project, reaches a reviewer or the Evaluator.
+    assert.equal(fm.omitClaudeMd, "true");
   });
 }
 

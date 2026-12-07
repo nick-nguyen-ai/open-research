@@ -40,10 +40,10 @@ test("detection, false failures and agreement are computed with the right denomi
   const r = score({ cases, runs, scriptResults: passing(cases) });
   const dev = r.sets.development;
   // Runs: 3 of 6 defect runs caught; cases: d1 caught in 2 of 3 runs (caught), d2 in 1 of 3 (not).
-  assert.deepEqual(dev.detection.runs, { caught: 3, split: 0, missed: 3, of: 6 });
+  assert.deepEqual(dev.detection.runs, { caught: 3, split: 0, missed: 3, unanswered: 0, of: 6 });
   assert.deepEqual(dev.detection.cases, { caught: 1, of: 2 });
   const cr4 = dev.defects.find((d) => d.label === "C-R4");
-  assert.deepEqual(cr4.runs, { caught: 3, split: 0, missed: 3, of: 6 });
+  assert.deepEqual(cr4.runs, { caught: 3, split: 0, missed: 3, unanswered: 0, of: 6 });
   assert.deepEqual(cr4.cases, { caught: 1, of: 2 });
   // False failures come from the clean case only: C-R5 failed in 1 of its 3 runs; the defect runs do not count.
   const cr5 = dev.false_failures.find((f) => f.check === "C-R5");
@@ -62,7 +62,7 @@ test("a case with two listed checks is caught under either, and never scored as 
   const cases = [kase("n1", { checks: ["N5", "C-R4"], defect: "baseline-different-data" })];
   const runs = [scored("n1", { "C-R4": "fail" }), scored("n1", { N5: "fail" }), scored("n1", { N5: "fail", "C-R4": "fail" })];
   const dev = score({ cases, runs, scriptResults: passing(cases) }).sets.development;
-  assert.deepEqual(dev.defects, [{ checks: ["N5", "C-R4"], label: "N5 or C-R4", runs: { caught: 3, split: 0, missed: 0, of: 3 }, cases: { caught: 1, of: 1 } }]);
+  assert.deepEqual(dev.defects, [{ checks: ["N5", "C-R4"], label: "N5 or C-R4", runs: { caught: 3, split: 0, missed: 0, unanswered: 0, of: 3 }, cases: { caught: 1, of: 1 } }]);
   assert.deepEqual(dev.misses, []);
 });
 
@@ -70,7 +70,7 @@ test("a split check and a needs-editor decision are their own outcomes, never a 
   const cases = [kase("t1", { type: "technical-report" }), clean("t2", { type: "technical-report" })];
   const runs = [scored("t1", { "C-R4": "split" }), scored("t1", { "C-R4": "fail" }), scored("t2", { "C-R5": "split" })];
   const dev = score({ cases, runs, scriptResults: passing(cases) }).sets.development;
-  assert.deepEqual(dev.detection.runs, { caught: 1, split: 1, missed: 0, of: 2 });
+  assert.deepEqual(dev.detection.runs, { caught: 1, split: 1, missed: 0, unanswered: 0, of: 2 });
   assert.deepEqual(dev.false_failures.find((f) => f.check === "C-R5").runs, { count: 0, split: 1, of: 1 });
   assert.deepEqual(dev.decisions.outcomes.defect, { pass: 0, fail: 1, "needs-editor": 1 });
   assert.deepEqual(dev.decisions.outcomes.clean, { pass: 0, fail: 0, "needs-editor": 1 });
@@ -102,7 +102,7 @@ test("a script case that fails another check too is caught but not exact", () =>
   assert.deepEqual(r.scripts.development.exact, { count: 0, of: 1 });
 });
 
-test("held-out and development cases are scored separately, and only development misses are reword candidates", () => {
+test("held-out and development cases are scored separately, and held-out misses are never reword candidates", () => {
   const cases = [kase("dev1"), kase("ho1", { set: "held-out" }), clean("devc", {}), clean("hoc", { set: "held-out" })];
   const runs = [
     scored("dev1", {}), scored("dev1", {}), scored("dev1", { "C-R4": "fail" }),
@@ -111,8 +111,8 @@ test("held-out and development cases are scored separately, and only development
     scored("hoc", {}), scored("hoc", {}), scored("hoc", {})
   ];
   const r = score({ cases, runs, scriptResults: passing(cases) });
-  assert.deepEqual(r.sets.development.detection.runs, { caught: 1, split: 0, missed: 2, of: 3 });
-  assert.deepEqual(r.sets["held-out"].detection.runs, { caught: 0, split: 0, missed: 3, of: 3 });
+  assert.deepEqual(r.sets.development.detection.runs, { caught: 1, split: 0, missed: 2, unanswered: 0, of: 3 });
+  assert.deepEqual(r.sets["held-out"].detection.runs, { caught: 0, split: 0, missed: 3, unanswered: 0, of: 3 });
   assert.deepEqual(r.sets.development.false_failures.find((f) => f.check === "C-R5").runs, { count: 2, split: 0, of: 3 });
   assert.deepEqual(r.sets["held-out"].false_failures.find((f) => f.check === "C-R5").runs, { count: 0, split: 0, of: 3 });
   assert.deepEqual(r.sets.development.misses.map((m) => [m.case, m.kind]).sort(), [["dev1", "missed-defect"], ["devc", "false-failure"]]);
@@ -166,8 +166,9 @@ test("the scripts arm catches no reviewer defect and gives the same script-case 
     assert.equal(scripts.sets[set].detection.runs.caught, 0);
     assert.equal(scripts.sets[set].detection.cases.caught, 0);
   }
-  // One validator result per reviewer case, never the stored reviewer runs.
-  assert.deepEqual(scripts.sets.development.detection.runs, { caught: 0, split: 0, missed: 1, of: 1 });
+  // One validator result per reviewer case, never the stored reviewer runs. The validator answers no reviewer check,
+  // so the reviewer defect is unanswered, not missed.
+  assert.deepEqual(scripts.sets.development.detection.runs, { caught: 0, split: 0, missed: 0, unanswered: 1, of: 1 });
   assert.deepEqual(scripts.sets.development.decisions.outcomes.defect, { pass: 1, fail: 0, "needs-editor": 0 });
   assert.match(renderReport(scripts, meta({ arm: "scripts" })), /never catches a reviewer defect, by construction/);
   assert.throws(() => score({ cases, runs, scriptResults, arm: "reviewers" }), /arm must be scripts or scripts-and-reviewers/);
@@ -183,18 +184,55 @@ test("weak gold cases are reported apart from strong ones", () => {
     scored("g-weak-pass", { "C-R5": "fail" }), invalid("g-weak-pass")
   ];
   const r = score({ cases, runs, scriptResults: passing(cases) });
-  assert.deepEqual(r.gold.strong.checks, [{ check: "C-R4", correct: "fail", runs: { right: 2, split: 0, wrong: 0, of: 2 }, cases: { right: 1, of: 1 } }]);
+  assert.deepEqual(r.gold.strong.checks, [{ check: "C-R4", correct: "fail", runs: { right: 2, split: 0, wrong: 0, unanswered: 0, of: 2 }, cases: { right: 1, of: 1 } }]);
   assert.deepEqual(r.gold.weak.checks, [
-    { check: "C-R4", correct: "fail", runs: { right: 0, split: 1, wrong: 1, of: 2 }, cases: { right: 0, of: 1 } },
-    { check: "C-R5", correct: "pass", runs: { right: 0, split: 0, wrong: 1, of: 1 }, cases: { right: 0, of: 1 } }
+    { check: "C-R4", correct: "fail", runs: { right: 0, split: 1, wrong: 1, unanswered: 0, of: 2 }, cases: { right: 0, of: 1 } },
+    { check: "C-R5", correct: "pass", runs: { right: 0, split: 0, wrong: 1, unanswered: 0, of: 1 }, cases: { right: 0, of: 1 } }
   ]);
   assert.deepEqual(r.gold.weak.invalid_output, { count: 1, of: 4 });
+  // A gold case answered wrong or split in more than half its scored runs is a reword candidate, as a development miss is.
+  assert.deepEqual(r.gold.strong.misses, []);
+  assert.deepEqual(r.gold.weak.misses.map((m) => [m.case, m.check, m.runs]), [
+    ["g-weak", "C-R4", { count: 2, of: 2 }], ["g-weak-pass", "C-R5", { count: 1, of: 1 }]
+  ]);
   assert.deepEqual(r.gold.strong.invalid_output, { count: 0, of: 2 });
   // Gold cases are in neither the development nor the held-out figures.
   assert.equal(r.sets.development.runs.scored, 0);
   const text = renderReport(r, meta());
   assert.match(text, /## Gold cases, strong/);
   assert.match(text, /## Gold cases, weak/);
+  assert.match(text, /g-weak: the check C-R4, whose ruled answer is fail, was answered otherwise or split in 2 of 2 scored runs/);
+});
+
+test("a split counts toward a reword candidate, while detection still reports it apart", () => {
+  const cases = [kase("t1", { type: "technical-report" }), clean("t2", { type: "technical-report" })];
+  const runs = [
+    scored("t1", { "C-R4": "split" }), scored("t1", { "C-R4": "split" }), scored("t1", { "C-R4": "fail" }),
+    scored("t2", { "C-R5": "split" }), scored("t2", { "C-R5": "fail" }), scored("t2", {})
+  ];
+  const dev = score({ cases, runs, scriptResults: passing(cases) }).sets.development;
+  assert.deepEqual(dev.detection.runs, { caught: 1, split: 2, missed: 0, unanswered: 0, of: 3 });
+  assert.deepEqual(dev.false_failures.find((f) => f.check === "C-R5").runs, { count: 1, split: 1, of: 3 });
+  assert.deepEqual(dev.misses.map((m) => [m.case, m.kind, m.runs]), [
+    ["t1", "missed-defect", { count: 2, of: 3 }], ["t2", "false-failure", { count: 2, of: 3 }]
+  ]);
+  assert.match(renderReport(score({ cases, runs, scriptResults: passing(cases) }), meta()), /t1: the defect overclaim was missed or split under C-R4 in 2 of 3 scored runs/);
+});
+
+test("a check no run answered is unanswered, never right, wrong, caught or missed", () => {
+  const gold = kase("g1", { set: "gold", defect: null, checks: [], gold: { check: "T4.r", correct: "fail", strength: "strong", label: "objective-error" } });
+  const cases = [gold, kase("d1", { checks: ["T11"] })];
+  const runs = [scored("g1", {}), scored("g1", {}), scored("d1", {})];
+  const r = score({ cases, runs, scriptResults: passing(cases) });
+  // T4.r and T11 are not among the run's checks.
+  assert.deepEqual(r.gold.strong.checks[0].runs, { right: 0, split: 0, wrong: 0, unanswered: 2, of: 2 });
+  assert.deepEqual(r.gold.strong.misses, []);
+  assert.deepEqual(r.sets.development.detection.runs, { caught: 0, split: 0, missed: 0, unanswered: 1, of: 1 });
+  assert.deepEqual(r.sets.development.misses, []);
+  // The scripts arm answers no reviewer check, so every gold case is unanswered there.
+  const scripts = score({ cases, runs, scriptResults: passing(cases), arm: "scripts" });
+  assert.deepEqual(scripts.gold.strong.checks[0].runs, { right: 0, split: 0, wrong: 0, unanswered: 1, of: 1 });
+  assert.match(renderReport(scripts, meta({ arm: "scripts" })), /counted as unanswered, never as right or wrong/);
 });
 
 test("the report is labelled pilot, names the candidate's hash and criteria version, and shows every rate with its count", () => {

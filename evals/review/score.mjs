@@ -15,13 +15,14 @@
 //   reviewers ran; listed apart, in no rate).
 // - A defect run is caught when the reviewers fail at least one check the case lists; `split` (two reviewers of a
 //   Technical report disagree on such a check, and none of them is failed by both) is its own count, neither caught
-//   nor missed. A false failure is a check failed on a clean case; failing other checks on a defect case is not one.
+//   nor missed. `unanswered` (no listed check was answered at all, as in the scripts arm) is its own count too, never
+//   right or wrong. A false failure is a check failed on a clean case; failing other checks on a defect case is not one.
 // - A false pass is a defect run whose decision is pass. A decision is correct when it is pass on a clean case and fail
 //   on a defect case; needs-editor is its own outcome and is never counted correct.
 // - Every rate is given by run and by case. A case counts as caught (or as a false failure, a false pass, a right gold
 //   answer) when that happens in more than half of its scored runs. Agreement needs at least 2 scored runs of a case.
-// - Development, held-out, strong gold and weak gold cases are reported apart. Only a development miss can lead to a
-//   check being reworded.
+// - Development, held-out, strong gold and weak gold cases are reported apart. A development miss and a gold miss can
+//   lead to a check being reworded (a split run counts toward one); a held-out miss never does.
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,11 +50,13 @@ function median(values) {
 // Each check's combined result in a scored run, by id.
 const resultsOf = (run) => new Map((run.scorecard?.combined?.checks ?? []).map((c) => [c.id, c.result]));
 
-// One defect run: caught when a listed check failed, split when none failed and one is split, else missed.
+// One defect run: caught when a listed check failed, split when none failed and one is split, unanswered when no listed
+// check was answered at all, else missed.
 function defectOutcome(run, listed) {
   const results = resultsOf(run);
   if (listed.some((id) => results.get(id) === "fail")) return "caught";
   if (listed.some((id) => results.get(id) === "split")) return "split";
+  if (!listed.some((id) => results.has(id))) return "unanswered";
   return "missed";
 }
 
@@ -136,7 +139,7 @@ function reviewerSection(cases, runsOf, set) {
 
   // Detection, overall and per list of checks a defect breaks.
   const detect = (list) => {
-    const runs = { caught: 0, split: 0, missed: 0, of: 0 };
+    const runs = { caught: 0, split: 0, missed: 0, unanswered: 0, of: 0 };
     const caseCount = { caught: 0, of: 0 };
     for (const c of list) {
       const scored = scoredOf(c);
@@ -232,19 +235,20 @@ function reviewerSection(cases, runsOf, set) {
     });
   }
 
-  // Misses: a defect case not caught in more than half its scored runs, and a must-pass check failed on a clean case
-  // in more than half its scored runs. In the development set these are the reword candidates.
+  // Misses: a defect case missed or split in more than half its scored runs, and a must-pass check failed or split on a
+  // clean case in more than half its scored runs. A split counts toward a miss: reviewers who disagree on a check are
+  // evidence that it is unclear. An unanswered run does not. In the development set these are the reword candidates.
   const misses = [];
   for (const c of [...cases].sort((a, b) => byId(a.id, b.id))) {
     const scored = scoredOf(c);
     if (scored.length === 0) continue;
     if (c.defect !== null) {
-      const notCaught = scored.filter((r) => defectOutcome(r, c.checks) !== "caught").length;
+      const notCaught = scored.filter((r) => ["missed", "split"].includes(defectOutcome(r, c.checks))).length;
       if (more(notCaught, scored.length)) misses.push({ case: c.id, kind: "missed-defect", defect: c.defect, checks: [...c.checks], runs: { count: notCaught, of: scored.length } });
     } else {
       const mustPass = [...new Set(scored.flatMap((r) => r.scorecard.combined.checks.filter((x) => x.must_pass).map((x) => x.id)))].sort(byId);
       for (const check of mustPass) {
-        const failed = scored.filter((r) => resultsOf(r).get(check) === "fail").length;
+        const failed = scored.filter((r) => ["fail", "split"].includes(resultsOf(r).get(check))).length;
         if (more(failed, scored.length)) misses.push({ case: c.id, kind: "false-failure", defect: null, checks: [check], runs: { count: failed, of: scored.length } });
       }
     }
@@ -258,32 +262,43 @@ function reviewerSection(cases, runsOf, set) {
 }
 
 // Gold cases: for each one, only its own check is read. A right answer is fail where the ruling says fail and pass
-// where it says pass; split is its own count.
+// where it says pass; split is its own count, and so is unanswered (the check is not in the run's result, as in the
+// scripts arm), which is never right or wrong. A gold case answered wrong or split in more than half its scored runs is
+// a reword candidate, as a development miss is.
 function goldSection(cases, runsOf) {
   const rows = new Map();
-  for (const c of cases) {
+  const misses = [];
+  for (const c of [...cases].sort((a, b) => byId(a.id, b.id))) {
     const key = `${c.gold.check}\0${c.gold.correct}`;
-    if (!rows.has(key)) rows.set(key, { check: c.gold.check, correct: c.gold.correct, runs: { right: 0, split: 0, wrong: 0, of: 0 }, cases: { right: 0, of: 0 } });
+    if (!rows.has(key)) rows.set(key, { check: c.gold.check, correct: c.gold.correct, runs: { right: 0, split: 0, wrong: 0, unanswered: 0, of: 0 }, cases: { right: 0, of: 0 } });
     const row = rows.get(key);
     const scored = runsOf.get(c.id).filter((r) => r.status === "scored");
     if (scored.length === 0) continue;
     let right = 0;
+    let miss = 0;
     for (const r of scored) {
       const result = resultsOf(r).get(c.gold.check);
-      if (result === "split") row.runs.split++;
-      else if (result === c.gold.correct) {
+      if (result === undefined) row.runs.unanswered++;
+      else if (result === "split") {
+        row.runs.split++;
+        miss++;
+      } else if (result === c.gold.correct) {
         row.runs.right++;
         right++;
-      } else row.runs.wrong++;
+      } else {
+        row.runs.wrong++;
+        miss++;
+      }
     }
     row.runs.of += scored.length;
     row.cases.of++;
     if (more(right, scored.length)) row.cases.right++;
+    if (more(miss, scored.length)) misses.push({ case: c.id, kind: "gold-miss", check: c.gold.check, correct: c.gold.correct, runs: { count: miss, of: scored.length } });
   }
   const all = cases.flatMap((c) => runsOf.get(c.id));
   return {
     cases: cases.length, runs: tally(all), invalid_output: invalidRate(all),
-    checks: [...rows.values()].sort((a, b) => byId(a.check, b.check) || byId(a.correct, b.correct))
+    checks: [...rows.values()].sort((a, b) => byId(a.check, b.check) || byId(a.correct, b.correct)), misses
   };
 }
 
@@ -315,9 +330,9 @@ export function renderReport(report, meta) {
   push(`- Total reported cost: ${usd(report.cost.total_usd)} over ${report.cost.invocations} reviewer invocations${report.cost.unknown ? ` (${report.cost.unknown} reported no cost)` : ""}`);
   push("");
   if (report.arm === "scripts") {
-    push("In the scripts arm each reviewer case is scored from the validator alone, one result per case, so the arm never catches a reviewer defect, by construction: the script checks do not answer reviewer checks.", "");
+    push("In the scripts arm each reviewer case is scored from the validator alone, one result per case, so the arm never catches a reviewer defect, by construction: the script checks do not answer reviewer checks. A reviewer check the validator does not answer is counted as unanswered, never as right or wrong, and that includes every gold case's check.", "");
   }
-  push("Every rate is given as a count over its denominator. \"Runs\" counts every scored run; \"cases\" counts each case once, as caught (or failed, or right) when that happened in more than half of its scored runs. An invalid run counts only in the invalid-output rate, never as a pass, and a run stopped at the cost limit is in no rate.", "");
+  push("Every rate is given as a count over its denominator. \"Runs\" counts every scored run; \"cases\" counts each case once, as caught (or failed, or right) when that happened in more than half of its scored runs. An invalid run counts only in the invalid-output rate, never as a pass, and a run stopped at the cost limit is in no rate. A split (the two reviewers of a Technical report disagree) and an unanswered check are their own counts, never caught, missed, right or wrong; a split counts toward a reword candidate.", "");
 
   for (const set of SETS) {
     const s = report.sets[set];
@@ -333,12 +348,12 @@ export function renderReport(report, meta) {
     }
     push("### Reviewer checks", "");
     push(`Reviewer cases: ${s.cases}. Runs: ${s.runs.scored} scored, ${s.runs.invalid} invalid, ${s.runs.stopped} stopped. Invalid output: ${pct(s.invalid_output.count, s.invalid_output.of)}.`, "");
-    push(`Defects caught: runs ${pct(s.detection.runs.caught, s.detection.runs.of)} (split ${s.detection.runs.split}, missed ${s.detection.runs.missed}); cases ${pct(s.detection.cases.caught, s.detection.cases.of)}.`, "");
+    push(`Defects caught: runs ${pct(s.detection.runs.caught, s.detection.runs.of)} (split ${s.detection.runs.split}, missed ${s.detection.runs.missed}, unanswered ${s.detection.runs.unanswered}); cases ${pct(s.detection.cases.caught, s.detection.cases.of)}.`, "");
     push(`False passes (a defect case decided pass): runs ${pct(s.false_passes.runs.count, s.false_passes.runs.of)}; cases ${pct(s.false_passes.cases.count, s.false_passes.cases.of)}.`, "");
     push(`Whole decision right: runs ${pct(s.decisions.runs.correct, s.decisions.runs.of)}; cases ${pct(s.decisions.cases.correct, s.decisions.cases.of)}. Clean cases decided pass ${s.decisions.outcomes.clean.pass}, fail ${s.decisions.outcomes.clean.fail}, needs-editor ${s.decisions.outcomes.clean["needs-editor"]}; defect cases decided pass ${s.decisions.outcomes.defect.pass}, fail ${s.decisions.outcomes.defect.fail}, needs-editor ${s.decisions.outcomes.defect["needs-editor"]}.`, "");
     if (s.defects.length) {
-      push("Defects caught, by the checks the defect breaks:", "", "| checks | runs caught | split | missed | cases caught |", "|---|---|---|---|---|");
-      for (const d of s.defects) push(`| ${cell(d.label)} | ${pct(d.runs.caught, d.runs.of)} | ${d.runs.split} | ${d.runs.missed} | ${pct(d.cases.caught, d.cases.of)} |`);
+      push("Defects caught, by the checks the defect breaks:", "", "| checks | runs caught | split | missed | unanswered | cases caught |", "|---|---|---|---|---|---|");
+      for (const d of s.defects) push(`| ${cell(d.label)} | ${pct(d.runs.caught, d.runs.of)} | ${d.runs.split} | ${d.runs.missed} | ${d.runs.unanswered} | ${pct(d.cases.caught, d.cases.of)} |`);
       push("");
     }
     if (s.false_failures.length) {
@@ -361,8 +376,8 @@ export function renderReport(report, meta) {
     else {
       for (const m of s.misses) {
         push(m.kind === "missed-defect"
-          ? `- ${m.case}: the defect ${m.defect} was not caught under ${m.checks.join(" or ")} in ${m.runs.count} of ${m.runs.of} scored runs.`
-          : `- ${m.case}: the must-pass check ${m.checks[0]} failed this clean case in ${m.runs.count} of ${m.runs.of} scored runs.`);
+          ? `- ${m.case}: the defect ${m.defect} was missed or split under ${m.checks.join(" or ")} in ${m.runs.count} of ${m.runs.of} scored runs.`
+          : `- ${m.case}: the must-pass check ${m.checks[0]} failed or split on this clean case in ${m.runs.count} of ${m.runs.of} scored runs.`);
       }
       push("");
     }
@@ -376,9 +391,14 @@ export function renderReport(report, meta) {
       continue;
     }
     push(`Gold cases: ${g.cases}. Runs: ${g.runs.scored} scored, ${g.runs.invalid} invalid, ${g.runs.stopped} stopped. Invalid output: ${pct(g.invalid_output.count, g.invalid_output.of)}.`, "");
-    push("| check | correct answer | runs right | split | wrong | cases right |", "|---|---|---|---|---|---|");
-    for (const r of g.checks) push(`| ${r.check} | ${r.correct} | ${pct(r.runs.right, r.runs.of)} | ${r.runs.split} | ${r.runs.wrong} | ${pct(r.cases.right, r.cases.of)} |`);
-    push("");
+    push("| check | correct answer | runs right | split | wrong | unanswered | cases right |", "|---|---|---|---|---|---|---|");
+    for (const r of g.checks) push(`| ${r.check} | ${r.correct} | ${pct(r.runs.right, r.runs.of)} | ${r.runs.split} | ${r.runs.wrong} | ${r.runs.unanswered} | ${pct(r.cases.right, r.cases.of)} |`);
+    push("", "#### Reword candidates", "");
+    if (g.misses.length === 0) push("None.", "");
+    else {
+      for (const m of g.misses) push(`- ${m.case}: the check ${m.check}, whose ruled answer is ${m.correct}, was answered otherwise or split in ${m.runs.count} of ${m.runs.of} scored runs.`);
+      push("");
+    }
   }
   if (meta.run_list?.length) {
     push("## Every run", "", "Every run, scored or not, is listed (N48).", "", "| case | run folder | status | reason | cost |", "|---|---|---|---|---|");
@@ -457,7 +477,8 @@ export function loadStored(runRoot, hash) {
       }
       if (record) {
         note(record.standard_sha256, record.criteria_version, recordFile);
-        if (record.model) requested.add(record.model);
+        const model = record.requested_model ?? record.model;
+        if (model) requested.add(model);
       }
       const invocations = (record?.invocations ?? []).map((i) => ({ minutes: typeof i.minutes === "number" ? i.minutes : null, cost_usd: typeof i.cost_usd === "number" ? i.cost_usd : null }));
       for (const i of record?.invocations ?? []) for (const m of i.models ?? []) models.add(m);
