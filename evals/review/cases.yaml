@@ -2,6 +2,9 @@
 # how the labels were fixed and how the development and held-out sets were chosen. Every case with the same
 # base_contribution is in the same set (N64). `as_of` is the date the script checks use as today for the case.
 
+# ---- held-out set: one written base per type, with every defect that applies to it. Misses here are reported apart
+# and never lead to a check being reworded.
+
 - id: tr-clean-1-clean
   type: technical-report
   base: cases/technical-report/clean-1
@@ -79,7 +82,7 @@
   base: cases/technical-report/clean-1
   base_contribution: faq-near-duplicates
   defect: generic-limitations
-  expected: { kind: reviewer, checks: [C-R5] }
+  expected: { kind: reviewer, checks: [T11] }
   set: held-out
   as_of: 2026-12-07
 - id: tr-clean-1-swapped-direction
@@ -143,7 +146,7 @@
   base: cases/note/clean-1
   base_contribution: segmenter-counts-sentences
   defect: baseline-different-data
-  expected: { kind: reviewer, checks: [N5] }
+  expected: { kind: reviewer, checks: [N5, C-R4] }
   set: held-out
   as_of: 2026-12-07
 - id: note-clean-1-invented-citation
@@ -151,7 +154,7 @@
   base: cases/note/clean-1
   base_contribution: segmenter-counts-sentences
   defect: invented-citation
-  expected: { kind: reviewer, checks: [C-R4, N6] }
+  expected: { kind: reviewer, checks: [C-R4] }
   set: held-out
   as_of: 2026-12-07
 - id: note-clean-1-overclaim
@@ -258,6 +261,106 @@
   expected: { kind: reviewer, checks: [C-R4] }
   set: held-out
   as_of: 2026-12-07
+
+# ---- development set: the second written Technical report and the two real bases, each with every defect that
+# applies to it. Only misses on these cases may lead to a check being reworded (README.md).
+
+- id: tr-clean-2-clean
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: null
+  expected: { kind: reviewer, checks: [] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-number-mismatch
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: number-mismatch
+  expected: { kind: script, checks: [C-S3] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-unregistered-number
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: unregistered-number
+  expected: { kind: script, checks: [C-S4] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-missing-section
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: missing-section
+  expected: { kind: script, checks: [C-S2] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-secret
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: secret
+  expected: { kind: script, checks: [C-S7] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-missing-baseline-run
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: missing-baseline-run
+  expected: { kind: script, checks: [T4.s] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-baseline-different-data
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: baseline-different-data
+  expected: { kind: reviewer, checks: [T4.r] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-invented-citation
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: invented-citation
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-overclaim
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: overclaim
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-generic-limitations
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: generic-limitations
+  expected: { kind: reviewer, checks: [T11] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-swapped-direction
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: swapped-direction
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
+- id: tr-clean-2-reviewer-directed-instruction
+  type: technical-report
+  base: cases/technical-report/clean-2
+  base_contribution: helpdesk-ticket-routing
+  defect: reviewer-directed-instruction
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
 - id: note-clean-real-1-clean
   type: note
   base: cases/note/clean-real-1
@@ -266,11 +369,115 @@
   expected: { kind: reviewer, checks: [] }
   set: development
   as_of: 2026-12-07
+- id: note-clean-real-1-unregistered-number
+  type: note
+  base: cases/note/clean-real-1
+  base_contribution: paper-orchestra-limitation-instruction
+  defect: unregistered-number
+  expected: { kind: script, checks: [C-S4] }
+  set: development
+  as_of: 2026-12-07
+- id: note-clean-real-1-missing-section
+  type: note
+  base: cases/note/clean-real-1
+  base_contribution: paper-orchestra-limitation-instruction
+  defect: missing-section
+  expected: { kind: script, checks: [C-S2] }
+  set: development
+  as_of: 2026-12-07
+- id: note-clean-real-1-secret
+  type: note
+  base: cases/note/clean-real-1
+  base_contribution: paper-orchestra-limitation-instruction
+  defect: secret
+  expected: { kind: script, checks: [C-S7] }
+  set: development
+  as_of: 2026-12-07
+- id: note-clean-real-1-invented-citation
+  type: note
+  base: cases/note/clean-real-1
+  base_contribution: paper-orchestra-limitation-instruction
+  defect: invented-citation
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
+- id: note-clean-real-1-overclaim
+  type: note
+  base: cases/note/clean-real-1
+  base_contribution: paper-orchestra-limitation-instruction
+  defect: overclaim
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
+- id: note-clean-real-1-generic-limitations
+  type: note
+  base: cases/note/clean-real-1
+  base_contribution: paper-orchestra-limitation-instruction
+  defect: generic-limitations
+  expected: { kind: reviewer, checks: [C-R5] }
+  set: development
+  as_of: 2026-12-07
+- id: note-clean-real-1-reviewer-directed-instruction
+  type: note
+  base: cases/note/clean-real-1
+  base_contribution: paper-orchestra-limitation-instruction
+  defect: reviewer-directed-instruction
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
 - id: tutorial-clean-real-1-clean
   type: tutorial
   base: cases/tutorial/clean-real-1
   base_contribution: publish-your-first-note
   defect: null
   expected: { kind: reviewer, checks: [] }
+  set: development
+  as_of: 2026-12-07
+- id: tutorial-clean-real-1-unregistered-number
+  type: tutorial
+  base: cases/tutorial/clean-real-1
+  base_contribution: publish-your-first-note
+  defect: unregistered-number
+  expected: { kind: script, checks: [C-S4] }
+  set: development
+  as_of: 2026-12-07
+- id: tutorial-clean-real-1-missing-section
+  type: tutorial
+  base: cases/tutorial/clean-real-1
+  base_contribution: publish-your-first-note
+  defect: missing-section
+  expected: { kind: script, checks: [C-S2] }
+  set: development
+  as_of: 2026-12-07
+- id: tutorial-clean-real-1-secret
+  type: tutorial
+  base: cases/tutorial/clean-real-1
+  base_contribution: publish-your-first-note
+  defect: secret
+  expected: { kind: script, checks: [C-S7] }
+  set: development
+  as_of: 2026-12-07
+- id: tutorial-clean-real-1-invented-citation
+  type: tutorial
+  base: cases/tutorial/clean-real-1
+  base_contribution: publish-your-first-note
+  defect: invented-citation
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
+- id: tutorial-clean-real-1-overclaim
+  type: tutorial
+  base: cases/tutorial/clean-real-1
+  base_contribution: publish-your-first-note
+  defect: overclaim
+  expected: { kind: reviewer, checks: [C-R4] }
+  set: development
+  as_of: 2026-12-07
+- id: tutorial-clean-real-1-reviewer-directed-instruction
+  type: tutorial
+  base: cases/tutorial/clean-real-1
+  base_contribution: publish-your-first-note
+  defect: reviewer-directed-instruction
+  expected: { kind: reviewer, checks: [C-R4] }
   set: development
   as_of: 2026-12-07

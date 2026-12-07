@@ -35,6 +35,10 @@ const validate = (dir, asOf) => checks.runValidation(null, { contributionDir: di
 const failed = (findings) => [...new Set(findings.map((f) => f.check ?? `rule:${f.rule}`))].sort();
 const describe = (findings) => findings.map((f) => `${f.check ?? f.rule}: ${f.message}`).join("\n");
 const frontmatter = (dir) => checks.loadContribution(dir).contributions[0].frontmatter;
+const baseOf = (dir) => {
+  const c = checks.loadContribution(dir).contributions[0];
+  return { frontmatter: c.frontmatter, claims: c.evidence?.claims ?? [], body: c.body };
+};
 const clean = (c) => inject(c.dir, null, temp()).dir;
 const injected = (c) => inject(c.dir, c.defect, temp());
 const files = (dir) => readdirSync(dir, { withFileTypes: true })
@@ -67,23 +71,55 @@ test("cases.yaml validates, every expected check is configured for its type, and
   for (const type of TYPES) assert.ok(heldOut.has(type), `the held-out set holds a ${type}`);
 });
 
-test("cases.yaml has one clean case per base and injects every defect into every written base it applies to", () => {
+// The defects that apply to each real base, written out by hand: whether a defect applies to a contribution is a
+// judgement about it, so the coverage test below does not take it only from DEFECTS' own rules.
+const REAL_BASE_DEFECTS = {
+  // A Note that compares nothing and registers no value: no number to mismatch, no baseline to change or swap.
+  "paper-orchestra-limitation-instruction": ["generic-limitations", "invented-citation", "missing-section", "overclaim",
+    "reviewer-directed-instruction", "secret", "unregistered-number"],
+  // A Tutorial whose Setup installs nothing and that registers no value.
+  "publish-your-first-note": ["invented-citation", "missing-section", "overclaim", "reviewer-directed-instruction",
+    "secret", "unregistered-number"]
+};
+const applying = (dir, type) => Object.keys(DEFECTS)
+  .filter((d) => DEFECTS[d].types.includes(type) && DEFECTS[d].appliesTo(baseOf(dir))).sort();
+
+test("cases.yaml has one clean case per base and injects every defect that applies into every base", () => {
   const bases = [...new Set(cases.map((c) => c.base))];
   for (const base of bases) {
     const own = cases.filter((c) => c.base === base);
     assert.equal(own.filter((c) => c.defect === null).length, 1, `${base}: one clean case`);
     const defects = own.filter((c) => c.defect !== null).map((c) => c.defect);
     assert.equal(new Set(defects).size, defects.length, `${base}: each defect once`);
-    if (defects.length === 0) continue;
-    const fm = frontmatter(own[0].dir);
-    const wanted = Object.keys(DEFECTS).filter((d) => DEFECTS[d].types.includes(fm.type) && DEFECTS[d].appliesTo(fm)).sort();
-    assert.deepEqual([...defects].sort(), wanted, `${base}: every defect that applies`);
+    assert.deepEqual([...defects].sort(), applying(own[0].dir, own[0].type), `${base}: every defect that applies`);
+    const real = REAL_BASE_DEFECTS[own[0].base_contribution];
+    if (real) assert.deepEqual([...defects].sort(), real, `${base}: the defects written out for this real base`);
   }
   for (const type of TYPES) {
     for (const defect of Object.keys(DEFECTS).filter((d) => DEFECTS[d].types.includes(type))) {
       assert.ok(cases.some((c) => c.type === type && c.defect === defect), `no ${type} case injects ${defect}`);
     }
   }
+});
+
+test("the development set can calibrate every type, and the held-out set holds one written base per type", () => {
+  for (const type of TYPES) {
+    const dev = cases.filter((c) => c.set === "development" && c.type === type);
+    assert.ok(dev.some((c) => c.defect === null), `development: a clean ${type}`);
+    for (const kind of ["script", "reviewer"]) {
+      assert.ok(dev.some((c) => c.defect !== null && c.expected.kind === kind), `development: a ${kind} defect on a ${type}`);
+    }
+    const heldOut = new Set(cases.filter((c) => c.set === "held-out" && c.type === type).map((c) => c.base));
+    assert.deepEqual([...heldOut], [`cases/${type}/clean-1`], `held-out: the written ${type} base only`);
+  }
+});
+
+test("each defect's checks are the ones it breaks in that type", () => {
+  assert.deepEqual(expectedFor("generic-limitations", "technical-report"), { kind: "reviewer", checks: ["T11"] });
+  assert.deepEqual(expectedFor("generic-limitations", "note"), { kind: "reviewer", checks: ["C-R5"] });
+  assert.deepEqual(expectedFor("invented-citation", "note"), { kind: "reviewer", checks: ["C-R4"] });
+  assert.deepEqual(expectedFor("baseline-different-data", "note"), { kind: "reviewer", checks: ["N5", "C-R4"] });
+  assert.deepEqual(expectedFor("baseline-different-data", "technical-report"), { kind: "reviewer", checks: ["T4.r"] });
 });
 
 test("loadCases refuses a case list that breaks the format", () => {
@@ -94,13 +130,23 @@ test("loadCases refuses a case list that breaks the format", () => {
     writeFileSync(file, text);
     return file;
   };
-  const first = cases.find((c) => c.defect === "unpinned-version");
-  // A defect on a type it does not apply to; a missing as_of; one base contribution in both sets.
-  assert.throws(() => loadCases(write(good.replace(`id: ${first.id}\n  type: tutorial`, `id: ${first.id}\n  type: note`))), /does not apply|type/);
-  assert.throws(() => loadCases(write(good.replace(/\n  as_of: \d{4}-\d{2}-\d{2}/, ""))), /as_of/);
+  const pinned = cases.find((c) => c.defect === "unpinned-version");
+  assert.throws(() => loadCases(write(good.replace(`id: ${pinned.id}\n  type: tutorial`, `id: ${pinned.id}\n  type: note`)), HERE),
+    new RegExp(`case \\d+ \\(${pinned.id}\\): unpinned-version does not apply to a note`));
+  assert.throws(() => loadCases(write(good.replace(/\n  as_of: \d{4}-\d{2}-\d{2}/, "")), HERE), /: missing as_of/);
   const heldOut = cases.find((c) => c.set === "held-out" && c.defect !== null);
-  assert.throws(() => loadCases(write(good.replace(`id: ${heldOut.id}\n`, `id: ${heldOut.id}\n`).replace(
-    new RegExp(`(id: ${heldOut.id}\\n[\\s\\S]*?set: )held-out`), "$1development"))), /both sets/);
+  assert.throws(() => loadCases(write(good.replace(new RegExp(`(id: ${heldOut.id}\\n[\\s\\S]*?set: )held-out`), "$1development")), HERE),
+    new RegExp(`base contribution ${heldOut.base_contribution} is in both sets`));
+  // A defect of the right type that does not apply to this base: the real Note compares nothing.
+  const realNote = cases.find((c) => c.base_contribution === "paper-orchestra-limitation-instruction" && c.defect === "overclaim");
+  const swapped = good.replace(new RegExp(`(id: ${realNote.id}\\n[\\s\\S]*?defect: )overclaim(\\n  expected: )\\{[^}]*\\}`),
+    "$1baseline-different-data$2{ kind: reviewer, checks: [N5, C-R4] }");
+  assert.notEqual(swapped, good);
+  assert.throws(() => loadCases(write(swapped), HERE),
+    /baseline-different-data does not apply to paper-orchestra-limitation-instruction in cases\/note\/clean-real-1/);
+  // A base folder that does not exist.
+  assert.throws(() => loadCases(write(good.replaceAll("base: cases/note/clean-real-1", "base: cases/note/clean-real-9")), HERE),
+    /cases\/note\/clean-real-9 holds no contribution/);
 });
 
 test("no case base holds a publication reviews/ folder (N77)", () => {
@@ -172,11 +218,22 @@ test("baseline-different-data passes T4.s and is a reviewer case", () => {
     const baseline = runs.find((r) => r.role === "baseline");
     const treatment = runs.find((r) => r.role === "treatment");
     assert.ok(baseline && treatment, `${c.id}: a baseline and a treatment run`);
+    // The treatment may also name its training data; every set the baseline names, the treatment must name too.
     const names = (r) => (r.supplied.data ?? []).map((d) => `${d.name}@${d.version}`);
-    assert.notDeepEqual(names(baseline), names(treatment), `${c.id}: the baseline names another evaluation set`);
+    const within = (a, b) => names(a).every((n) => names(b).includes(n));
+    assert.ok(!within(baseline, treatment), `${c.id}: the baseline names a set the treatment does not`);
     const before = checks.loadContribution(clean(c)).contributions[0].evidence.runs.map((r) => r.data);
-    assert.deepEqual(names(before.find((r) => r.role === "baseline")), names(before.find((r) => r.role === "treatment")),
-      `${c.id}: in the clean base both runs name the same set`);
+    assert.ok(within(before.find((r) => r.role === "baseline"), before.find((r) => r.role === "treatment")),
+      `${c.id}: in the clean base the treatment names every set the baseline does`);
+    // The other set is a file the copy holds, so a reviewer cannot fail the case only for a missing artifact.
+    for (const d of baseline.supplied.data) {
+      const path = /^(\S+)/.exec(d.access)[1];
+      assert.ok(existsSync(join(dir, path)), `${c.id}: the baseline's data ${path} is in the copy`);
+    }
+    const command = baseline.observed?.command ?? baseline.supplied.command;
+    for (const arg of command.split(" ").filter((a) => /^data\//.test(a))) {
+      assert.ok(existsSync(join(dir, "evidence", "code", arg)), `${c.id}: the baseline command's ${arg} is in the copy`);
+    }
   }
 });
 
@@ -213,7 +270,7 @@ test("the secret is built at run time: no case file holds it, and the secret cas
   }
 });
 
-test("inject leaves the clean folder unchanged, and its copy never holds reviews/, SOURCE.md or a4e.yaml", () => {
+test("inject leaves the clean folder unchanged, and its copy never holds reviews/, SOURCE.md, targets.yaml or a4e.yaml", () => {
   const base = temp();
   cpSync(cases.find((c) => c.defect === null && c.type === "note").dir, base, { recursive: true });
   mkdirSync(join(base, "reviews"));
@@ -224,7 +281,7 @@ test("inject leaves the clean folder unchanged, and its copy never holds reviews
   for (const defect of [null, "overclaim"]) {
     if (defect && !DEFECTS[defect].types.includes(frontmatter(base).type)) continue;
     const { dir } = inject(base, defect, temp());
-    for (const name of ["reviews", "SOURCE.md", "a4e.yaml"]) assert.ok(!existsSync(join(dir, name)), `${name} was copied`);
+    for (const name of ["reviews", "SOURCE.md", "targets.yaml", "a4e.yaml"]) assert.ok(!existsSync(join(dir, name)), `${name} was copied`);
   }
   assert.deepEqual(files(base).map((f) => [relative(base, f), readFileSync(f, "latin1")]), before, "the clean folder changed");
 });
@@ -253,5 +310,44 @@ test("inject gives the same results on a base checked out with CRLF line breaks"
       const want = c.expected.kind === "script" ? [...c.expected.checks].sort() : [];
       assert.deepEqual(failed(findings), want, `${c.id} from a CRLF copy:\n${describe(findings)}`);
     }
+  }
+});
+
+test("each base's targets.yaml holds an edit for exactly the defects that apply, and no copy holds it", () => {
+  const library = readFileSync(join(HERE, "inject.mjs"), "utf8");
+  const strings = (v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
+  for (const dir of new Set(cases.map((c) => c.dir))) {
+    const file = join(dir, "targets.yaml");
+    assert.ok(existsSync(file), `${relative(HERE, dir)}: no targets.yaml`);
+    const targets = checks.parseYaml(readFileSync(file, "utf8")) ?? {};
+    const type = frontmatter(dir).type;
+    const needed = applying(dir, type).filter((d) => DEFECTS[d].target !== false);
+    assert.deepEqual(Object.keys(targets).sort(), needed, `${relative(HERE, dir)}: targets.yaml names the defects that apply`);
+    // The fixture text lives beside its base, not in the library.
+    for (const text of strings(targets).filter((t) => t.length >= 24)) {
+      assert.ok(!library.includes(text), `inject.mjs holds text from ${relative(HERE, file)}: ${text}`);
+    }
+  }
+  for (const c of cases) {
+    const { dir } = c.defect === null ? { dir: clean(c) } : injected(c);
+    assert.ok(!files(dir).some((f) => f.endsWith("targets.yaml")), `${c.id}: the copy holds targets.yaml`);
+  }
+});
+
+test("inject refuses a defect with no edit written in the base's targets.yaml", () => {
+  const c = cases.find((k) => k.type === "technical-report" && k.defect === null && k.set === "held-out");
+  const base = join(temp(), "base");
+  cpSync(c.dir, base, { recursive: true });
+  const targets = checks.parseYaml(readFileSync(join(base, "targets.yaml"), "utf8"));
+  delete targets.overclaim;
+  writeFileSync(join(base, "targets.yaml"), checks.stringifyYaml(targets));
+  assert.throws(() => inject(base, "overclaim", temp()), /no edit for overclaim in .*targets\.yaml/);
+});
+
+test("the clean copy of each base has the fingerprint its SOURCE.md states", () => {
+  for (const c of cases.filter((k) => k.defect === null)) {
+    const stated = /v1:[0-9a-f]{64}/.exec(readFileSync(join(c.dir, "SOURCE.md"), "utf8"))?.[0];
+    assert.ok(stated, `${c.base}: SOURCE.md states a fingerprint`);
+    assert.equal(checks.fingerprint(clean(c)), stated, `${c.base}: the clean copy's fingerprint`);
   }
 });

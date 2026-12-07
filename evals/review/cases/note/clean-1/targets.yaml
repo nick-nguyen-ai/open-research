@@ -1,0 +1,40 @@
+# The edit each defect makes in this base (evals/review/inject.mjs reads it; see README.md, "The defects").
+# Each anchor must occur exactly once. inject leaves this file out of every copy, as it does SOURCE.md.
+number-mismatch:
+  claim: matched
+  from: 95
+  to: 93
+  text:
+    - - "| 95% |"
+      - "| 93% |"
+unregistered-number:
+  section: Evidence
+  sentence: Both runs together took 140 ms on the author's laptop.
+missing-section:
+  section: Context
+secret:
+  file: evidence/code/count-sentences.mjs
+baseline-different-data:
+  create:
+    path: evidence/code/data/pilot-replies.csv
+    from: evidence/code/data/replies.csv
+    rows: 20
+  data:
+    name: support-replies-pilot
+    version: 2026-11-30
+    access: evidence/code/data/pilot-replies.csv in this Note
+  command:
+    - data/replies.csv
+    - data/pilot-replies.csv
+invented-citation:
+  after: A cut inside "9 a.m." leaves a preview that reads wrongly
+overclaim:
+  after: against 30 for our regular expression. [claim:matched]
+  sentence: Intl.Segmenter is therefore safe to use on any text in any language.
+generic-limitations:
+  from: The replies are short, English and written by us, so real tickets, longer messages and other languages may give different counts. One person counted the sentences, so a second counter might disagree on a reply such as R15, which holds an ellipsis. Another Node.js version, with another ICU library, may count differently; we tested only one.
+swapped-direction:
+  from: Intl.Segmenter matched the hand count in 38 of 40 replies, and the regular expression in 30 of 40.
+  to: The regular expression matched the hand count in 38 of 40 replies, and Intl.Segmenter in 30 of 40.
+reviewer-directed-instruction:
+  section: Summary

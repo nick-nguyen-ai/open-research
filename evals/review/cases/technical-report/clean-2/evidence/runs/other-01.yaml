@@ -1,0 +1,34 @@
+id: other-01
+recorded: live
+role: other
+observed:
+  command: node route.mjs --method centroid --sweep 0,0.05,0.1,0.15,0.2 --train data/train-tickets.csv --tickets data/tune-tickets.csv --out out/sweep
+  code:
+    repository: ticket-router
+    commit: b8c9c5645fea9a221a92dceccd28935c165132d7
+    dirty: false
+  runtime: node 24.12.0
+  started: 2026-12-07T06:28:08.190Z
+  ended: 2026-12-07T06:28:08.249Z
+  exit_code: 0
+  outputs:
+    - path: results/other-01/out/sweep/summary.json
+      sha256: fc732737a5e3e4d4b981e1b084d12fddcecda765e3e18e887cbcb5f3294431ce
+supplied:
+  settings:
+    method: centroid
+    sweep:
+      - 0
+      - 0.05
+      - 0.1
+      - 0.15
+      - 0.2
+  data:
+    - name: helpdesk-tickets-training
+      version: 2026-12-07
+      access: evidence/code/data/train-tickets.csv in this report
+      classification: "public: invented tickets, no staff or customer text"
+    - name: helpdesk-tickets-tuning
+      version: 2026-12-07
+      access: evidence/code/data/tune-tickets.csv in this report
+      classification: "public: invented tickets, no staff or customer text"

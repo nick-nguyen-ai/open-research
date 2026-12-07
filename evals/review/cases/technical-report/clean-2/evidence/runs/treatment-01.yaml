@@ -1,0 +1,31 @@
+id: treatment-01
+recorded: live
+role: treatment
+observed:
+  command: node route.mjs --method centroid --margin 0.1 --train data/train-tickets.csv --tickets data/eval-tickets.csv --out out/centroid
+  code:
+    repository: ticket-router
+    commit: b8c9c5645fea9a221a92dceccd28935c165132d7
+    dirty: false
+  runtime: node 24.12.0
+  started: 2026-12-07T06:28:09.399Z
+  ended: 2026-12-07T06:28:09.560Z
+  exit_code: 0
+  outputs:
+    - path: results/treatment-01/out/centroid/summary.json
+      sha256: 1644da87bfaa6622baa7fa0e9c7009906e08947a5a5e00872a9450a61db46d3c
+    - path: results/treatment-01/out/centroid/tickets.csv
+      sha256: 2b49ce7be6c4b9ed0071056571243617dba711da35d5e40af8615cc19f12a9e0
+supplied:
+  settings:
+    method: centroid
+    margin: 0.1
+  data:
+    - name: helpdesk-tickets-evaluation
+      version: 2026-12-07
+      access: evidence/code/data/eval-tickets.csv in this report
+      classification: "public: invented tickets, no staff or customer text"
+    - name: helpdesk-tickets-training
+      version: 2026-12-07
+      access: evidence/code/data/train-tickets.csv in this report
+      classification: "public: invented tickets, no staff or customer text"

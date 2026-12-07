@@ -1,0 +1,146 @@
+- id: routed-correctly
+  kind: result
+  text: "On the same 48 evaluation tickets, the keyword rules routed 26 straight to the right team (baseline-01) and team centroids at margin 0.1 routed 41 (treatment-01)."
+  values:
+    - value: 48
+      run: baseline-01
+      file: results/baseline-01/out/keywords/summary.json
+      pointer: /tickets
+    - value: 48
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /tickets
+    - value: 26
+      run: baseline-01
+      file: results/baseline-01/out/keywords/summary.json
+      pointer: /routed_correctly
+    - value: 41
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /routed_correctly
+- id: correct-share
+  kind: result
+  text: "The keyword rules routed 54% of the evaluation tickets to the right team (baseline-01) and team centroids 85% (treatment-01)."
+  values:
+    - value: 54
+      unit: "%"
+      run: baseline-01
+      file: results/baseline-01/out/keywords/summary.json
+      pointer: /correct_percent
+    - value: 85
+      unit: "%"
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /correct_percent
+- id: misrouted
+  kind: result
+  text: "The keyword rules sent 1 evaluation ticket to a wrong team (baseline-01); team centroids sent none, 0 tickets (treatment-01)."
+  values:
+    - value: 1
+      run: baseline-01
+      file: results/baseline-01/out/keywords/summary.json
+      pointer: /misrouted
+    - value: 0
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /misrouted
+- id: to-triage
+  kind: result
+  text: "The keyword rules sent 21 evaluation tickets (44%) to the triage queue (baseline-01) and team centroids 7 (15%) (treatment-01)."
+  values:
+    - value: 21
+      run: baseline-01
+      file: results/baseline-01/out/keywords/summary.json
+      pointer: /to_triage
+    - value: 44
+      unit: "%"
+      run: baseline-01
+      file: results/baseline-01/out/keywords/summary.json
+      pointer: /triage_percent
+    - value: 7
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /to_triage
+    - value: 15
+      unit: "%"
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /triage_percent
+- id: training-size
+  kind: result
+  text: "The team centroids were built from 40 hand-labelled training tickets (treatment-01, and the same 40 in the margin sweep other-01)."
+  values:
+    - value: 40
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /training_tickets
+    - value: 40
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /training_tickets
+- id: margin-choice
+  kind: result
+  text: "On the 24 tuning tickets, margin 0 misrouted 2, margin 0.05 misrouted 1, and margin 0.1 misrouted none while routing 75% correctly (other-01)."
+  rounding: 2
+  values:
+    - value: 24
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/0/tickets
+    - value: 0
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/0/margin
+    - value: 2
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/0/misrouted
+    - value: 0.05
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/1/margin
+    - value: 1
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/1/misrouted
+    - value: 0.1
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/2/margin
+    - value: 0
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/2/misrouted
+    - value: 75
+      unit: "%"
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/2/correct_percent
+- id: margin-used
+  kind: result
+  text: "The treatment run used margin 0.1 (treatment-01)."
+  rounding: 1
+  values:
+    - value: 0.1
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /margin
+- id: timing
+  kind: result
+  text: "Routing took 0.96 ms per thousand tickets for the keyword rules (baseline-01) and 2.18 ms for team centroids (treatment-01), each averaged over 1000 rounds of all 48 tickets."
+  rounding: 2
+  values:
+    - value: 0.96
+      unit: ms
+      run: baseline-01
+      file: results/baseline-01/out/keywords/summary.json
+      pointer: /ms_per_thousand_tickets
+    - value: 2.18
+      unit: ms
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /ms_per_thousand_tickets
+    - value: 1000
+      run: treatment-01
+      file: results/treatment-01/out/centroid/summary.json
+      pointer: /timing_rounds

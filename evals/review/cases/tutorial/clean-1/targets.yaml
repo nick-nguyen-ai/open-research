@@ -1,0 +1,30 @@
+# The edit each defect makes in this base (evals/review/inject.mjs reads it; see README.md, "The defects").
+# Each anchor must occur exactly once. inject leaves this file out of every copy, as it does SOURCE.md.
+number-mismatch:
+  claim: sample-keys
+  from: 13
+  to: 14
+  text:
+    - - The report counts 13 top-level keys
+      - The report counts 14 top-level keys
+unregistered-number:
+  section: Steps
+  sentence: On the author's laptop, the finder took 85 ms on the sample library.
+missing-section:
+  section: Troubleshooting
+unpinned-version:
+  section: Setup
+  text:
+    - - npm install yaml@2.9.1
+      - npm install yaml
+    - - installs yaml 2.9.1, pinned, into
+      - installs yaml into
+secret:
+  file: evidence/code/find-duplicate-keys.mjs
+invented-citation:
+  after: so the library no longer says which prompt that name means
+overclaim:
+  after: You have the outcome when `duplicates` is an empty list.
+  sentence: Once the report is empty, every prompt in the library is correct and safe to ship.
+reviewer-directed-instruction:
+  section: Outcome

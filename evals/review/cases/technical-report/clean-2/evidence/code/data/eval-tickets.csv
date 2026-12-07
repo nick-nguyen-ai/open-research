@@ -1,0 +1,49 @@
+id,team,text
+E01,access,I forgot my password again
+E02,access,Account locked after the weekend
+E03,access,I cannot sign in to the claims system since this morning
+E04,access,The authenticator codes are rejected
+E05,access,Please give me access to the compliance shared folder
+E06,access,New joiner on Monday needs a user account
+E07,access,Sign in page keeps sending me back to the start
+E08,access,My security code arrives after it has expired
+E09,access,Outlook keeps asking for my password
+E10,access,Remove the leaver's access to the client database
+E11,access,I need the admin role on the reporting tool
+E12,access,My email account was disabled by mistake
+E13,network,VPN drops every ten minutes
+E14,network,Wifi is down in meeting room 5
+E15,network,The intranet will not load from the branch
+E16,network,Downloads are very slow on the office connection
+E17,network,Cannot connect to the file server from home
+E18,network,Network port at desk 12A is not working
+E19,network,Calls break up on the office wifi
+E20,network,The remote desktop session freezes over the VPN
+E21,network,Guest internet for a visiting auditor
+E22,network,My laptop cannot see any wifi networks
+E23,network,Web pages time out after lunch
+E24,network,The dock has no wired connection
+E25,hardware,Laptop screen is cracked
+E26,hardware,The printer is out of toner and shows an error
+E27,hardware,Second monitor is upside down after docking
+E28,hardware,Keyboard is missing the letter E key
+E29,hardware,Battery swells and the case lifts
+E30,hardware,Webcam is not detected in calls
+E31,hardware,My headset does not charge
+E32,hardware,Mouse scroll wheel stopped working
+E33,hardware,Fan noise is loud and the laptop shuts down
+E34,hardware,Docking station does not charge anymore
+E35,hardware,The display flickers on battery
+E36,hardware,Need a laptop for a new starter
+E37,software,Please install R and RStudio
+E38,software,Excel freezes when filtering a large sheet
+E39,software,Outlook calendar does not sync
+E40,software,I need a licence for the survey tool
+E41,software,Teams crashes when I share my screen
+E42,software,The PDF reader will not open attachments
+E43,software,Update failed with an error code
+E44,software,Macros are disabled in my spreadsheet
+E45,software,The expense app shows a blank page
+E46,software,Request installation of a statistics package
+E47,software,Word keeps closing when I save
+E48,software,My browser add-in is missing after the update
