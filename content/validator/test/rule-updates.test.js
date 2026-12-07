@@ -290,6 +290,15 @@ test("a new contribution (absent from base) is not an update", () => {
   assert.deepEqual(gate(pr, base), []);
 });
 
+test("a new contribution marked superseded with superseded_by naming a missing id fails", () => {
+  const { base, pr } = baseAndPr((b) => rmSync(dirOf(b), { recursive: true }));
+  edit(pr, "lifecycle: published", "lifecycle: superseded\nsuperseded_by: missing-note");
+  const findings = rule(pr, base);
+  assertShape(findings);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /superseded_by.*missing-note.*no contribution/);
+});
+
 test("with scope null, with --contribution, or without a base, the rule reports nothing", () => {
   const { base, pr } = baseAndPr((b) => {
     edit(b, "type: note", "type: tutorial");
