@@ -4,8 +4,8 @@ role: other
 observed:
   outputs:
     - path: results/other-01/rerank-no-intent.json
-      sha256: 84ec9ba2589d79ddb7b403bab81c82adc9d278766194e38582499c8390cf568a
-  recorded_at: 2026-12-07T01:06:51.476Z
+      sha256: 299ea8515f2091d50efd10e8899f9d6abc207020e597ccc88c198b2f745f43ed
+  recorded_at: 2026-12-07T01:56:28.076Z
 supplied:
   command: python evaluate.py --config configs/rerank-no-intent.yaml --out results/rerank-no-intent.json
   exit_code: 0

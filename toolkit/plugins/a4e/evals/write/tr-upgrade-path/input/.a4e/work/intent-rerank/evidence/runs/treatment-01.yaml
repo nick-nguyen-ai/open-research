@@ -4,8 +4,8 @@ role: treatment
 observed:
   outputs:
     - path: results/treatment-01/intent-rerank.json
-      sha256: f48b170222cea210ef2eadc14f407441a1d1ff353c8329b4a06f26a20c80a257
-  recorded_at: 2026-12-07T01:06:51.094Z
+      sha256: 70425a49e924a66870d547f8125e3b9bf867ba174ee1c75d6e8e34d1c92acc29
+  recorded_at: 2026-12-07T01:56:27.690Z
 supplied:
   command: python evaluate.py --config configs/intent-rerank.yaml --out results/intent-rerank.json
   exit_code: 0

@@ -899,6 +899,13 @@ test("Task 48: technical-report.md teaches the type file's checks, minimums and 
     "`missing: usefulness (dimension): <improvement>`",
     "Never widen a claim, generalise beyond the data or add a use case nobody tested to raise a score."
   ]) assert.ok(text.includes(phrase), phrase);
+  // Fix round 1 (review minors 1 and 4): the 15-word title limit is a Note's alone, and no word of "adoption"'s family.
+  assert.equal(type.limits?.title_words_max, undefined, "the Technical report sets no title limit");
+  assert.equal(parseYaml(read("standard/types/note.yaml")).limits.title_words_max, 15);
+  assert.ok(text.includes("The 15-word limit is a Note's; the Technical report sets none"));
+  assert.doesNotMatch(text, /15 words or fewer/);
+  assert.ok(flat(read(SKILL)).includes("The title is the claim itself; for a Note, 15 words or fewer (`title_words_max` in its type file)."));
+  assert.doesNotMatch(text, /\badopt/i);
   // T13.s's threshold as the validator reads it (test/write-evals.test.js and the validator's tests pin the boundary).
   assert.match(flat(type.checks.find((c) => c.id === "T13.s").text), /10 or more words|ten or more words|at least 10 words/i);
 });

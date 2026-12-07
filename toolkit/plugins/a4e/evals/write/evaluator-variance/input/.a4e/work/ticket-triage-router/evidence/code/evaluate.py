@@ -23,17 +23,21 @@ def main():
     latencies, misrouted, cost, fallbacks = [], [], 0.0, 0
     for ticket in tickets:
         start = time.perf_counter()
-        if config["router"] == "keyword-rules":
-            queue, usage = keyword_route(ticket, config["rules"]), None
-        else:
+        model = config["router"] != "keyword-rules"
+        if model:
             queue, usage, fell_back = model_route(ticket, config)
             fallbacks += fell_back
+        else:
+            queue, usage = keyword_route(ticket, config["rules"]), None
         latencies.append(1000 * (time.perf_counter() - start))
         if usage:
             cost += usage.input_tokens * config["prices"]["input_usd_per_million_tokens"] / 1e6
             cost += usage.output_tokens * config["prices"]["output_usd_per_million_tokens"] / 1e6
         if queue != ticket.queue:
-            misrouted.append({"ticket": ticket.id, "subject": ticket.subject, "expected": ticket.queue, "routed": queue})
+            entry = {"ticket": ticket.id, "subject": ticket.subject, "expected": ticket.queue, "routed": queue}
+            if model:
+                entry["fell_back"] = fell_back
+            misrouted.append(entry)
     correct = len(tickets) - len(misrouted)
     result = {
         "config": args.config,

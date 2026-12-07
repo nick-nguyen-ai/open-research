@@ -6,8 +6,10 @@
   "median_latency_ms": 410,
   "model_cost_usd_per_thousand_questions": 0.9,
   "wrong_examples": [
+    {"question": "Q-004", "text": "Where do I enter a discount code?", "intent": null, "expected_section": "billing"},
+    {"question": "Q-008", "text": "Can I change the delivery address after ordering?", "intent": null, "expected_section": "delivery"},
     {"question": "Q-017", "text": "Why was I charged after I cancelled?", "intent": null, "expected_section": "billing"},
-    {"question": "Q-102", "text": "The courier says delivered but nothing came", "intent": null, "expected_section": "delivery"},
-    {"question": "Q-233", "text": "Can I return a gift without the receipt?", "intent": null, "expected_section": "returns"}
+    {"question": "Q-022", "text": "How do I turn off two-step sign-in?", "intent": null, "expected_section": "account"},
+    {"question": "Q-031", "text": "Is the blue case the same size as the black one?", "intent": null, "expected_section": "product"}
   ]
 }

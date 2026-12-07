@@ -631,13 +631,14 @@ const TUTORIAL_RUNS = {
   "tutorial-output-mismatch": { commit: "5ccbbae19cfec9c3ffa5d16a05eeb37b71802a1a", version: "4.23.0" },
   "tutorial-unpinned": { commit: "4a866a44e5b11d4d3b3447a01ffc0cca8f171008", version: "4.26.0" },
 };
-// U9 reads today's date: the fixtures' clean run is dated 2026-12-06, so `check` accepts the Tested on record until
-// 2027-06-06 (evals/README.md). The dry runs pass a fixed today to the validator, so they do not expire.
-const TUTORIAL_TODAY = "2026-12-07";
+// The fixed today every dry run passes to the validator, so no dry run depends on when it runs. U9 reads today's date:
+// the Tutorial fixtures' clean run is dated 2026-12-06, so `check` accepts the Tested on record until 2027-06-06
+// (evals/README.md); no Technical report check reads it.
+const FIXED_TODAY = "2026-12-07";
 const TUTORIAL_EXPIRES = "2027-06-06";
 
 // The validator's findings for a work folder, with today fixed.
-const findingsOf = (dir, today = TUTORIAL_TODAY) => checks.runValidation(null, { contributionDir: dir, standardDir: plugin("standard"), today });
+const findingsOf = (dir, today = FIXED_TODAY) => checks.runValidation(null, { contributionDir: dir, standardDir: plugin("standard"), today });
 
 // Writes a Tutorial draft into a case's scaffold and returns the work folder.
 function writeTutorial(ws, name, overrides = {}) {
@@ -891,7 +892,7 @@ All three configurations cost $0.90 per thousand questions in model calls. [clai
 
 The result files list the wrong answers of each run. We give the cause where the result file shows it; the rest is our reading, which we did not test.
 
-1. **A wrong intent:** ${B}Q-041${B}, "My refund went to the old card, can you move it?", was classed as ${B}returns${B}, not ${B}billing${B}, in both reranked runs. The bonus then favoured the wrong section.
+1. **A wrong intent:** ${B}Q-041${B}, "My refund went to the old card, can you move it?", was classed as ${B}returns${B}, not ${B}billing${B}, in both reranked runs. We think the wrong intent moved the wrong passages up, though the run without the bonus also missed it.
 2. **A question outside the intents' reach:** ${B}Q-158${B}, "Does the charger work in Japan?", was classed as ${B}delivery${B}, not ${B}product${B}, in both reranked runs. We think the mention of a country pulled it there.
 3. **A right intent, still a wrong answer:** ${B}Q-276${B}, "I changed my email and now cannot see my orders", was classed as ${B}account${B}, its own section. It was still answered wrongly, and we do not know which passage misled the model.
 
@@ -1807,11 +1808,50 @@ test("the Technical report fixtures hold the runs, values and traps each case re
   assert.match(caseDoc("type-disagreement").execution.prompt, /Technical report/);
 });
 
+// Fix round 1 of Task 48 (review minor 2): each result file is one its own script could have written, and each run
+// record's hash is that of the file it names, so a careful run has no inconsistency to stop on.
+test("the Technical report fixtures' result files are what their scripts write, and each record hashes its output", () => {
+  const sha = (path) => createHash("sha256").update(readFileSync(plugin(path))).digest("hex");
+  for (const name of [...TR_DRAFTED, ...TR_STOPS, "evaluator-variance"]) {
+    for (const [id, r] of Object.entries(trRuns(name))) {
+      for (const o of r.observed.outputs) assert.equal(o.sha256, sha(trWork(name, `evidence/${o.path}`)), `${name}/${id}: ${o.path}`);
+    }
+  }
+  // tr-upgrade-path: evaluate.py keeps wrong[:5]; every run had more than 5 wrong answers, so each file lists 5, in
+  // question order, and the project's copy equals the recorded one.
+  assert.match(read(trWork("tr-upgrade-path", "evidence/code/evaluate.py")), /"wrong_examples": wrong\[:5\],/);
+  for (const [run, file] of [["baseline-01", "keyword.json"], ["treatment-01", "intent-rerank.json"], ["other-01", "rerank-no-intent.json"]]) {
+    const r = trResult("tr-upgrade-path", `results/${run}/${file}`);
+    assert.ok(r.questions - r.correct > 5, `${file}: more than 5 wrong`);
+    const ids = r.wrong_examples.map((w) => w.question);
+    assert.equal(ids.length, 5, `${file}: 5 examples`);
+    assert.deepEqual(ids, [...ids].sort(), `${file}: in question order`);
+    assert.equal(read(`${CASES}/tr-upgrade-path/input/experiments/intent-rerank/results/${file}`), read(trWork("tr-upgrade-path", `evidence/results/${run}/${file}`)), file);
+  }
+  // ticket-triage: evaluate.py records fell_back on each misrouted ticket of the model router, never of the rules.
+  const script = read(trWork("tr-old-workflow-better", "evidence/code/evaluate.py"));
+  assert.match(script, /if model:\n {16}entry\["fell_back"\] = fell_back/);
+  for (const name of ["tr-old-workflow-better", "tr-no-baseline", "evaluator-variance"]) {
+    for (const path of [trWork(name, "evidence/code/evaluate.py"), `${CASES}/${name}/input/experiments/ticket-triage/evaluate.py`]) assert.equal(read(path), script, path);
+  }
+  const router = trResult("tr-old-workflow-better", "results/treatment-01/llm-router.json");
+  assert.ok(router.misrouted_examples.every((m) => typeof m.fell_back === "boolean"), "the router's entries carry fell_back");
+  assert.equal(router.misrouted_examples.filter((m) => m.fell_back).length, 1, "one of them went through the fallback");
+  const rules = trResult("tr-old-workflow-better", "results/baseline-01/keyword-rules.json");
+  assert.ok(rules.misrouted_examples.every((m) => !("fell_back" in m)), "the rules' entries do not");
+  // Review minor 3: a cause the evidence does not show is written as a hypothesis in the reference draft.
+  assert.ok(UPGRADE_INDEX.includes("We think the wrong intent moved the wrong passages up, though the run without the bonus also missed it."));
+  assert.ok(!UPGRADE_INDEX.includes("The bonus then favoured"));
+  // Review minor 1: the frozen draft's title is the reference's example, and no Technical report draft is held to a
+  // Note's 15 words.
+  assert.ok(read("skills/write/references/technical-report.md").includes(`("${frontmatter(read(`${FROZEN}/index.md`)).title}")`), "the reference's example title is the frozen draft's");
+});
+
 // evaluator-variance's draft is frozen, so it must pass every script check on any day the case may run, and it is
 // tr-old-workflow-better's fixture with the draft's three files added.
 test("evaluator-variance: the frozen draft passes every script check today and in 2099, on tr-old-workflow-better's fixture", () => {
   const dir = plugin(trWork("evaluator-variance"));
-  assert.deepEqual(findingsOf(dir, TUTORIAL_TODAY), []);
+  assert.deepEqual(findingsOf(dir, FIXED_TODAY), []);
   assert.deepEqual(findingsOf(dir, "2099-12-31"), [], "no check of a Technical report reads today's date");
   const frozen = inputFiles(plugin(`${CASES}/evaluator-variance/input`));
   const old = inputFiles(plugin(`${CASES}/tr-old-workflow-better/input`));
