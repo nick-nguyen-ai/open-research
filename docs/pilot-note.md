@@ -4,12 +4,12 @@ A4E is in its pilot. The rules are complete, but some machinery that enforces th
 
 ## What you can publish
 
-Only Notes and Tutorials are available. A Note makes one claim from your own experience; a Tutorial teaches an existing tool. Each holds its evidence in its folder. The skills refuse every other type.
+Notes, Tutorials and Technical reports are available. A Note makes one claim from your own experience; a Tutorial teaches an existing tool; a Technical report measures a workflow built from existing tools. Each holds its evidence in its folder. The skills refuse Papers.
 
 ## When a check fails
 
 1. Read the comment CI posts on your pull request. It lists each failed check, with what is wrong, where, and how to fix it.
-2. Fix your contribution; the Write skill can help. Then run the Review skill again, because the latest round must be on the current content.
+2. Fix your contribution; the Write skill can help. Run the Review skill again: the latest round must be on the current content.
 3. Push the fix. CI runs again and replaces its comment.
 
 When every check passes, CI merges the pull request, or says it waits for an editor or the owner.
@@ -18,23 +18,20 @@ Every review round, passed or failed, stays in your contribution's record. Never
 
 ## When you think a check is wrong
 
-The formal appeal process is not built yet. Until it is:
-
-1. Comment on your pull request. Name the failed check and say why you believe it is wrong.
-2. Tag the owner, @nick-nguyen-ai, in that comment.
-3. The owner decides and records the decision, with its reason, in the pull request.
+1. Fill in the appeal template, `docs/PULL_REQUEST_TEMPLATE/appeal.md`, and post it as a comment on your pull request.
+2. An editor who is not an author answers with a public ruling.
 
 A ruling is due within 5 working days. If it is overdue, the case goes to the owner, and it never passes by default.
 
-The Review skill suggests an appeal after five failed rounds. You may appeal sooner.
+A split between a Technical report's two reviewers needs an editor's ruling.
 
-A safety scan finding cannot be appealed. Remove what it found instead.
+The Review skill suggests an appeal after five failed rounds. You may appeal sooner. A safety scan finding cannot be appealed; remove what it found.
 
 ## Who the editors are
 
-The pilot has one founding editor: the repository owner, nick-nguyen-ai. The second founding editor is not yet appointed, and will be before the first Paper is submitted.
+The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch.
 
-Until a second editor joins, tag the owner for every question.
+For any other question, tag the owner, @nick-nguyen-ai.
 
 ## What the pilot does not do yet
 
@@ -43,4 +40,4 @@ Until a second editor joins, tag the owner for every question.
 
 ## Where the full rules are
 
-The full rules are in `docs/governance.md` in the platform repository. Each rule there says whether a check, a person or the deployment enforces it.
+The full rules are in `docs/governance.md`. Each rule there says whether a check, a person or the deployment enforces it.

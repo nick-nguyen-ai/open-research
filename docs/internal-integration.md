@@ -116,7 +116,7 @@ When `platform_repo` in the plugin's `deployment.json` is `null`, `a4e submit` r
 
 ## 6. Governance operations
 
-**What this repository provides.** `docs/governance.md` (the full framework with enforcement labels), `docs/pilot-note.md` (what an author meets in the pilot), `docs/maintainer-checklist.md` (releasing a standard version, handling appeals, splits, discrepancies and update approvals, appointing and removing editors, sanctions, escalation), and pull request templates under `.github/PULL_REQUEST_TEMPLATE/` for appeals, rulings, verifications and discrepancies.
+**What this repository provides.** `docs/governance.md` (the full framework with enforcement labels), `docs/pilot-note.md` (what an author meets in the pilot), `docs/maintainer-checklist.md` (releasing a standard version, handling appeals, splits and update approvals, appointing and removing editors, sanctions, escalation, merging by hand), and pull request templates under `docs/PULL_REQUEST_TEMPLATE/` for appeals and rulings. Verification and discrepancy templates, and their handling, arrive in Stage 5 (owner decision 25). GitHub offers the templates only once they are on the default branch, and only through the `template` query parameter of the compare URL.
 
 **Left simple on purpose.** Deadlines (rulings in 5 working days) are tracked by people. Escalation to the owner is a comment on the pull request.
 

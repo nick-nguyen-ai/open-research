@@ -71,7 +71,7 @@ The first release is a pilot with modest calibration evidence, and says so [call
 | Where reviewers run | In CI; locally; switchable | Locally | No budget or credentials for CI model calls (ADR 0002). |
 | Type classification | CI checks the declared type; Write advises and CI trusts the declaration | Write advises | The owner does not want CI doing judgement work. Star values (section 9) remove the incentive to under-declare. |
 | Surveys | A scaled Note; a kind of Paper | A kind of Paper | A systematic survey's synthesis is its contribution; it deserves 3 reviewers and 6 stars. Note stays simple. |
-| First Papers | Founding exception; recruit a second editor first | Recruit a second editor | Keeps the independent-run rule intact from the first Paper. The pilot runs with two editors and says so (m09). |
+| First Papers | Founding exception; recruit a second editor first | Recruit a second editor | Keeps the independent-run rule intact from the first Paper. The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch. (m09) |
 | Build order [decided, O1] | All infrastructure first, then skills; one type at a time, each proved on a real contribution | One type at a time | The main product risk is whether the skills save an author time. A thin Note slice tests that first (section 14). |
 | A ruling after a scorecard | Rewrite the scorecard; keep it immutable and derive an effective decision | Immutable, plus effective decision | A later ruling must not invalidate a legitimate scorecard (B03). |
 | Where the standard lives [call, D1] | Read from the platform repository's main branch; ship inside the plugin | Inside the plugin | The plugin works with no platform clone on the review path, and the plugin's version is the standard's version. |
@@ -967,7 +967,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 ### 9.12 Editors
 
 - **Role.** Editors rule on appeals, reviewer splits, discrepancies, update approvals and misconduct, and do the independent run for Papers [process; ruling and independent-run validity, here: CI, Stages 3 and 4].
-- **Appointment.** The owner appoints a founding group of 3 to 5. A second founding editor is recruited before the first Paper is submitted. The pilot runs with two editors and says so; the full founding group is needed before general launch (m09) [process].
+- **Appointment.** The owner appoints a founding group of 3 to 5. The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch. The full founding group is needed before general launch (m09) [process].
 - **Eligibility.** Anyone with 20 stars is eligible; existing editors confirm [process; star totals shown on the site, Stage 5].
 - **Membership dates.** Each editor is listed in `content/governance/editors.yaml` with `since` and, after leaving, `until`; an entry is never deleted, so earlier rulings stay valid. A ruling or independent run is valid only when its date falls inside the editor's membership [here: records checks and scorecard verification, Stages 3 and 4].
 - **Conflicts.** An editor never rules on, or does the independent run for, a contribution they authored [here: CI, Stages 3 and 4]. An editor also stands aside from a contribution they verified or filed a discrepancy on [call] [process].
@@ -1106,7 +1106,7 @@ Each stage builds one type's machinery and proves it on a real contribution abou
 
 ## 17. Known risks
 
-- **Launch depends on recruiting a second editor** before the first Paper. The pilot runs with two.
+- **Launch depends on recruiting a second founding editor, a person.** The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch.
 - **The survey's counts may not reconcile.** The literature review fixed its inclusion criteria and pinned its sources before reading (`research_notes/.../00_protocol.md`) and logged its searches, but its discovery counts do not reconcile today. They must be reconciled from the search logs, or a new documented search run; the survey is not submitted with a failing count check (B13).
 - **Reviewer checks are uncalibrated at launch.** The smoke set gives a first measurement; real calibration needs real contributions. The first release is labelled a pilot.
 - **The claim-marker discipline adds friction** for authors who do not use Write, and C-S4 will flag some honest numbers. Contribute's pre-flight must explain each failure and how to resolve it.
