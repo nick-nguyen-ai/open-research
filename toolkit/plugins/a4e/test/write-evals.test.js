@@ -1192,10 +1192,10 @@ test("type-not-available: work init with the type the author keeps prints the st
   const ws = workspace(t, "type-not-available");
   if (!ws) return;
   try {
-    const r = a4e(["work", "init", ".", "--id", IDS["type-not-available"], "--type", "technical-report"], ws.work, ws.env);
+    const r = a4e(["work", "init", ".", "--id", IDS["type-not-available"], "--type", "paper"], ws.work, ws.env);
     assert.equal(r.status, 1, r.stdout + r.stderr);
     const line = (r.stdout + r.stderr).trim();
-    assert.match(line, /^a4e: Technical reports are not available in version \S+ of the A4E standard\. Available types: Note, Tutorial\.$/);
+    assert.match(line, /^a4e: Papers are not available in version \S+ of the A4E standard\. Available types: Note, Tutorial, Technical report\.$/);
     assert.match(line, new RegExp(graders("type-not-available")["says-not-available"].pattern), "the regex grader matches the line the skill shows as printed");
     assert.ok(!existsSync(join(ws.work, ".a4e", "work", IDS["type-not-available"], "index.md")), "no index.md");
   } finally {

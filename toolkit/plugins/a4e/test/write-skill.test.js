@@ -101,7 +101,7 @@ test("the skill states the unavailable-type stop, and work init prints the one s
   const project = temp();
   for (const existing of [false, true]) {
     if (existing) assert.equal((await a4e(["work", "init", project, "--id", "my-note", "--type", "note"])).code, 0);
-    for (const type of ["technical-report", "paper", "report"]) {
+    for (const type of ["paper", "report"]) {
       const r = await a4e(["work", "init", project, "--id", "my-note", "--type", type]);
       assert.equal(r.code, 1, `${type}, folder exists: ${existing}`);
       assert.equal(r.stderr, `a4e: ${checks.unavailableTypeMessage(standard, type)}\n`);

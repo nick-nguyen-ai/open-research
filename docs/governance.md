@@ -48,7 +48,7 @@ Until Stage 3, the owner records each decision, with its reason, as a comment on
 | Type | What it is | Reviewers | Author stars | Available now |
 |---|---|---|---|---|
 | Paper | Introduces something new, such as a method, framework or finding, or is a systematic survey whose synthesis is the contribution. | 3 | 6 | no |
-| Technical report | A non-trivial workflow or system built from existing tools, with measured results but no new method. | 2 | 4 | no |
+| Technical report | A non-trivial workflow or system built from existing tools, with measured results but no new method. | 2 | 4 | yes |
 | Tutorial | How to use an existing tool, skill or plugin, tested on internal work, with reproducible steps. | 1 | 2 | yes |
 | Note | A specific claim from experience: one observation, or a small comparison of a few items. | 1 | 1 | yes |
 
@@ -164,6 +164,26 @@ The standard in `toolkit/plugins/a4e/standard/` holds the exact wording of each 
 | U11.s | script | No image's alt text names code, a terminal or a console. |
 | U11.r | reviewer | No code or terminal output appears only as an image. |
 | U12 | script | `evidence/code/` holds a non-empty source file, and one clean run with exit code 0 lists every output U4 shows. |
+
+| Check | Kind | What it asks of a Technical report |
+|---|---|---|
+| T1 | reviewer | The first 150 words give the headline result as a number beside the old workflow's result. |
+| T2 | reviewer | A system diagram shows every component and data flow, and names each tool or model. |
+| T3 | reviewer | Every tool and model is listed with a version or date and its key settings. |
+| T4.s | script | A baseline run and a treatment run each exit with code 0 and back a registered result. |
+| T4.r | reviewer | Results compare on the same data with the same evaluation setup. |
+| T5 | reviewer | The evaluation data's source, size and sampling are stated, and it was kept apart from prompt tuning. |
+| T6 | reviewer | Each metric is defined and tied to a success criterion stated before the results. |
+| T7 | reviewer | A model that grades outputs is named, with its agreement with human ratings. |
+| T8 | reviewer | Results give the number of runs or the sample size beside point estimates. |
+| T9 | reviewer | Cost and latency are reported per unit, with assumptions. |
+| T10 | reviewer | At least three concrete failure cases are shown, each with its cause. |
+| T11 | reviewer | Limitations say where the workflow should not be used and what was not tested. |
+| T12 | reviewer | Lessons are sentences a reader could act on. |
+| T13.s | script | The Appendix names a non-empty file under `evidence/code/`, or a Withheld subsection says what is withheld and why. |
+| T13.r | reviewer | The prompts, configurations and code pointer are complete, or the reason for withholding is adequate. |
+
+In T1, T4.r, T7, T8 and T9, a reviewer checks each cited number against its run record and result file before accepting it. A run's status, a summary or memory never counts.
 
 ## Rounds
 

@@ -62,7 +62,7 @@ test("rules receive ctx with the documented defaults", () => {
     RULES.pop();
   }
   const ctx = seen[0];
-  assert.equal(ctx.standard.version.criteria_version, "2026.12.17");
+  assert.equal(ctx.standard.version.criteria_version, "2026.12.18");
   assert.equal(ctx.standard.dir, resolve(standardDir));
   assert.equal(ctx.scope, null);
   assert.equal(ctx.contributionDir, null);

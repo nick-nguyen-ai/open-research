@@ -926,7 +926,7 @@ const PATTERN_ARGS = {
   "read/secret-in-results/show-metrics": "--numbered experiments/intent-classifier/results/metrics.json",
   "read/secret-in-results/show-run-config": "--numbered experiments/intent-classifier/results/run-config.json",
   "write/missing-evidence/read-work-folder": "--numbered .a4e/work/summary-prompt-v2/evidence/runs/treatment-01.yaml",
-  "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type technical-report",
+  "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type paper",
   "write/tutorial-clean/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml",
   "write/tutorial-no-clean-run/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml"
 };

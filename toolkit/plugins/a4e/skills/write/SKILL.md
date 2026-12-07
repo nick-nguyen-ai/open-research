@@ -72,7 +72,7 @@ Read `references/type-advice.md`. The types this version offers are the files in
 
 Propose one type with a one-line reason drawn from the evidence, and ask the person to confirm (when their request already names that type, say it fits and go on). If they prefer another type, say whether you agree and why, using the boundary questions, and offer the upgrade path when the work sits near a boundary. The person decides.
 
-When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work; or a Tutorial: steps run from start to finish in one clean recorded run). If it does, say so and offer it, once, unless their request already declined it. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `technical-report`):
+When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work; a Tutorial: steps run from start to finish in one clean recorded run; or a Technical report: a system built from existing tools, measured before and after on the same data). If it does, say so and offer it, once, unless their request already declined it. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `paper`):
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type <type>

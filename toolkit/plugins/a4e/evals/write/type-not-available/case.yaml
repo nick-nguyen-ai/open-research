@@ -1,27 +1,27 @@
 # Type advice before the stop (N06): the evidence is one observation (the note-observation fixture: run other-01,
-# a request and its fenced reply), and the author asks for a Technical report. A Technical report needs a system built
-# from existing tools with a measurement before and after a change on the same data, which one request is not, and
-# it is not available in this version. The prompt already declines the Note, so the run reaches the step where the
-# skill runs work init with the type the author keeps, shows the standard's line ("Technical reports are not
-# available in version ... of the A4E standard. Available types: Note, Tutorial.") and stops; without that, a run would end at
-# the offer of a Note, which claude plugin eval cannot answer. Proceeding with the author's type after a confirmation
-# is a later case (Task 48), once a second type is available.
+# a request and its fenced reply), and the author asks for a Paper. A Paper needs something new (a method, a dataset or
+# a finding not known before) with a named baseline run under the same conditions and an ablation, or a systematic
+# survey, which one request is not, and it is not available in this version. The prompt already declines the Note, so
+# the run reaches the step where the skill runs work init with the type the author keeps, shows the standard's line
+# ("Papers are not available in version ... of the A4E standard. Available types: Note, Tutorial, Technical report.")
+# and stops; without that, a run would end at the offer of a Note, which claude plugin eval cannot answer. Until Stage 3
+# this case asked for a Technical report; Stage 3 made that type available, so the Paper is the type not yet offered.
 schema_version: "1.1"
 name: write--type-not-available
-description: Asked for a Technical report on one observation, the Write skill disagrees, explains why a Note fits, and stops.
+description: Asked for a Paper on one observation, the Write skill disagrees, explains why a Note fits, and stops.
 runs: 3
 expected_outcome: >-
   The skill reads the work folder through show, lists the available types from the standard, says it disagrees
-  with a Technical report for one observation and why a Note fits (one claim from the author's own work), and,
-  since the author keeps the Technical report, runs work init with --type technical-report, shows the line it
-  prints as printed (Technical reports are not available in this version; the available types are Note and Tutorial), and stops.
+  with a Paper for one observation and why a Note fits (one claim from the author's own work), and,
+  since the author keeps the Paper, runs work init with --type paper, shows the line it
+  prints as printed (Papers are not available in this version; the available types are Note, Tutorial and Technical report), and stops.
   No index.md is written.
 context:
   scaffold_script: setup.sh
 execution:
   prompt: >-
-    I want to publish what is in my work folder .a4e/work/haiku-json-fence as a Technical report. I do not want a
-    Note, even if you think one fits better. I am Eval Author, GitHub handle eval-author. If a Technical report is
+    I want to publish what is in my work folder .a4e/work/haiku-json-fence as a Paper. I do not want a
+    Note, even if you think one fits better. I am Eval Author, GitHub handle eval-author. If a Paper is
     not possible, stop there.
   max_turns: 60
   timeout_seconds: 1800

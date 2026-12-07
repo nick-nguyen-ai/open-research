@@ -109,13 +109,13 @@ function setType(dir, type, from = "note") {
   editFile(join(dir, "index.md"), new RegExp(`^type: ${from}\\r?$`, "m"), `type: ${type}`);
 }
 
-test("a type: technical-report contribution returns unavailable-type and creates no session", async () => {
+test("a type: paper contribution returns unavailable-type and creates no session", async () => {
   const { dir, home } = setup();
-  setType(dir, "technical-report");
+  setType(dir, "paper");
   const now = uniqueNow();
   const r = await prep({ dir, mode: "review", home, now });
   assert.equal(r.status, "unavailable-type");
-  assert.equal(r.message, checks.unavailableTypeMessage(standard, "technical-report"));
+  assert.equal(r.message, checks.unavailableTypeMessage(standard, "paper"));
   assert.deepEqual(sessionFiles(home), []);
   assert.deepEqual(sandboxesFor(now), []);
 });
@@ -423,11 +423,11 @@ test("a4e review prepare and evaluate prepare print the status object and exit 0
 
 test("a4e review prepare exits 1 for script findings and an unavailable type, 2 for usage errors", () => {
   const { dir, home } = setup();
-  setType(dir, "technical-report");
+  setType(dir, "paper");
   const unavailable = a4e(["review", "prepare", dir, "--handle", HANDLE], home);
   assert.equal(unavailable.code, 1);
   assert.equal(unavailable.json.status, "unavailable-type");
-  setType(dir, "note", "technical-report");
+  setType(dir, "note", "paper");
   editFile(join(dir, "index.md"), /^## Summary\r?\n/m, "");
   const findings = a4e(["review", "prepare", dir, "--handle", HANDLE], home);
   assert.equal(findings.code, 1);
