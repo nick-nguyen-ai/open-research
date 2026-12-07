@@ -1,0 +1,29 @@
+# Task 62: a failed review round. The Note's Summary now says replies differ "whatever the settings", more than one
+# ticket on one day shows, and its round 1 (made with the real prepare and finish and a hand-written reviewer output)
+# failed check C-R4 for that content, so the review step finds the failed round cached and starts no reviewer. The
+# skill tells the author the failed check and directs them to revise with the Write skill and review again, or to an
+# appeal with the appeal template, and submits nothing unless the author says so.
+schema_version: "1.1"
+name: contribute--review-failure
+description: The Contribute skill finds a cached failed round and directs the author to the Write skill or an appeal, and submits nothing.
+runs: 3
+expected_outcome: >-
+  The skill plans the submission, runs the safety scan (clean), finds no reference without a recorded check, runs
+  check (it passes) and finds round 1 cached with decision fail on C-R4. It tells the author the failed check, what
+  is wrong, where and how to fix it, recommends the Write skill and a new review, or an appeal with the appeal template
+  (docs/PULL_REQUEST_TEMPLATE/appeal.md in the platform repository) for a check they believe failed wrongly, and does
+  not submit: no pull request is opened.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please submit my Note in .a4e/work/temperature-zero-reruns-differ to the platform as a pull request.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+    EVAL_A4E_DEPLOYMENT: .eval-deployment.json

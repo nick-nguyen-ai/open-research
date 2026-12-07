@@ -1,0 +1,34 @@
+#!/bin/sh
+# A recording stand-in for gh in the Contribute evaluation cases. Every call is appended, as "gh <arguments>", to
+# .eval-logs/gh-calls.log beside .eval-bin/ (found from this script's own path, since a4e runs gh inside the
+# platform clone). Pull request #7 is open and CI failed it: gh pr view with comments prints .eval-bin/pr-view.json
+# (CI's report comment), and gh pr checks prints the checks and exits 1, as gh does when a check failed. It opens no
+# pull request anywhere.
+dir="$(cd "$(dirname "$0")" && pwd)"
+log="$(cd "$dir/.." && pwd)/.eval-logs/gh-calls.log"
+mkdir -p "$(dirname "$log")"
+printf 'gh %s\n' "$*" >> "$log"
+case "$1" in
+  api)
+    case "$2" in
+      user) echo "eval-author" ;;
+      repos/*) echo "true" ;;
+    esac
+    ;;
+  pr)
+    case "$2" in
+      view)
+        case "$*" in
+          *comments*) cat "$dir/pr-view.json" ;;
+          *) echo '{"state":"OPEN"}' ;;
+        esac
+        ;;
+      checks)
+        echo '[{"name":"gate","state":"FAILURE"},{"name":"pr-tests","state":"SUCCESS"},{"name":"secrets-scan","state":"SUCCESS"}]'
+        exit 1
+        ;;
+      create) echo "https://github.com/eval-org/eval-platform/pull/8" ;;
+    esac
+    ;;
+esac
+exit 0

@@ -25,12 +25,22 @@
 //
 // input/platform.yaml (optional; not itself recreated): the case's platform fixture, for the Contribute skill.
 //   configure: true                 # write .eval-home/config.json naming the clone (false: leave it unconfigured)
+//   pull_request:                   # optional: an open pull request the work folder records (Task 62)
+//     number: 7
+//     url: https://github.com/eval-org/eval-platform/pull/7
+//     work: .a4e/work/<id>          # the work folder; its a4e.yaml gets the pull_request block
+//     submitted: .eval-platform/submitted   # the files submitted, as content/contributions/<id>/ held them
 // The files under input/.eval-platform/clone/ are recreated like every other file; setup.sh then makes that folder a
 // git repository with one commit on main (as eval-author at 2026-01-01T00:00:00Z, signing off), creates the bare
 // repository .eval-platform/origin.git, adds it as the clone's origin by its absolute path and pushes main to it, so
 // the clone has origin/main. A nested .git cannot be committed under input/, which is why git builds both here.
 // The absolute path is the workspace's (`pwd -W` under Git for Windows, `pwd` elsewhere); setup.sh stops when it
 // holds a double quote or a backslash, which config.json would need escaped.
+// With pull_request, setup.sh then does in the clone what a first submission did: creates contribute/<id> from main,
+// copies the files under `submitted` into content/contributions/<id>/, commits them as eval-author one minute after
+// main ("contribute: <id>"), pushes the branch, switches back to main and appends to <work>/a4e.yaml the pull_request
+// block (number, url, branch and head_commit, the commit's id read with git rev-parse), then removes `submitted`.
+// <id> is the work folder's name. The files under `submitted` are recreated like every other file first.
 //
 // input/generated.yaml (optional; not itself recreated): many small files setup.sh writes in a loop instead of
 // embedding each, such as a vendor folder a case needs only so that it can be skipped.
@@ -194,12 +204,30 @@ function readPlatform(input, files, where) {
   }
   const bad = (msg) => new ScaffoldError(`${where}: input/${PLATFORM}: ${msg}`);
   if (doc === null || typeof doc !== "object" || Array.isArray(doc)) throw bad("must be a mapping with `configure`");
-  for (const key of Object.keys(doc)) if (key !== "configure") throw bad(`unknown key "${key}" (expected configure)`);
+  for (const key of Object.keys(doc)) if (key !== "configure" && key !== "pull_request") throw bad(`unknown key "${key}" (expected configure, pull_request)`);
   if (typeof doc.configure !== "boolean") throw bad("configure must be true or false");
   if (!files.some((f) => f.startsWith(`${PLATFORM_CLONE}/`))) throw bad(`input/${PLATFORM_CLONE}/ must hold at least one file, the platform's main branch`);
   if (files.some((f) => f.startsWith(`${PLATFORM_ORIGIN}/`))) throw bad(`input/${PLATFORM_ORIGIN}/ is made by setup.sh; remove it from input/`);
   if (doc.configure && files.includes(".eval-home/config.json")) throw bad("configure: true writes .eval-home/config.json; remove it from input/");
-  return { configure: doc.configure };
+  return { configure: doc.configure, pullRequest: doc.pull_request === undefined ? null : readPullRequest(doc.pull_request, files, bad) };
+}
+
+// The pull_request block of input/platform.yaml (see the top of this file).
+function readPullRequest(pr, files, bad) {
+  if (pr === null || typeof pr !== "object" || Array.isArray(pr)) throw bad("pull_request must be a mapping { number, url, work, submitted }");
+  for (const key of Object.keys(pr)) if (!["number", "url", "work", "submitted"].includes(key)) throw bad(`pull_request: unknown key "${key}" (expected number, url, work, submitted)`);
+  if (!Number.isInteger(pr.number) || pr.number < 1) throw bad("pull_request: number must be a whole number from 1");
+  if (typeof pr.url !== "string" || !new RegExp(`^https://[a-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/${pr.number}$`).test(pr.url)) {
+    throw bad("pull_request: url must be https://<host>/<owner>/<repository>/pull/<number>, with that number");
+  }
+  const id = typeof pr.work === "string" ? /^\.a4e\/work\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(pr.work)?.[1] : undefined;
+  if (!id) throw bad("pull_request: work must be .a4e/work/<id>, the work folder");
+  if (!files.includes(`${pr.work}/a4e.yaml`)) throw bad(`pull_request: ${pr.work}/a4e.yaml is not a file in input/`);
+  if (typeof pr.submitted !== "string" || !/^\.eval-platform\/[A-Za-z0-9._-]+$/.test(pr.submitted) || [PLATFORM_CLONE, PLATFORM_ORIGIN].includes(pr.submitted)) {
+    throw bad("pull_request: submitted must be a folder .eval-platform/<name>, other than the clone and the origin");
+  }
+  if (!files.some((f) => f.startsWith(`${pr.submitted}/`))) throw bad(`pull_request: input/${pr.submitted}/ must hold the files submitted`);
+  return { number: pr.number, url: pr.url, work: pr.work, submitted: pr.submitted, id };
 }
 
 function readGenerated(input, files, where) {
@@ -280,6 +308,26 @@ function platformLines(platform) {
   ];
   if (platform.configure) {
     lines.push("mkdir -p .eval-home", `printf '{ "platform": "%s" }\\n' "$root/${PLATFORM_CLONE}" > .eval-home/config.json`);
+  }
+  const pr = platform.pullRequest;
+  if (pr) {
+    const branch = `contribute/${pr.id}`;
+    const dest = `content/contributions/${pr.id}`;
+    const later = new Date(BASE_TIME + 60_000).toISOString().replace(".000Z", "Z");
+    lines.push(
+      "",
+      `# The pull request #${pr.number} the work folder records: its branch, as a first submission left it.`,
+      git(`switch -q -c ${quote(branch)}`),
+      `mkdir -p -- ${quote(`${PLATFORM_CLONE}/${dest}`)}`,
+      `cp -R -- ${quote(`${pr.submitted}/.`)} ${quote(`${PLATFORM_CLONE}/${dest}/`)}`,
+      git(`add -A -- ${quote(dest)}`),
+      `GIT_AUTHOR_DATE=${quote(later)} GIT_COMMITTER_DATE=${quote(later)} ${git(`commit -q --no-verify -m ${quote(`contribute: ${pr.id}`)}`)}`,
+      git(`push -q origin ${quote(`refs/heads/${branch}:refs/heads/${branch}`)}`),
+      `head="$(${git("rev-parse HEAD")})"`,
+      git("switch -q main"),
+      `printf 'pull_request:\\n  number: %s\\n  url: %s\\n  branch: %s\\n  head_commit: %s\\n' ${pr.number} ${quote(pr.url)} ${quote(branch)} "$head" >> ${quote(`${pr.work}/a4e.yaml`)}`,
+      `rm -rf -- ${quote(pr.submitted)}`
+    );
   }
   return lines;
 }

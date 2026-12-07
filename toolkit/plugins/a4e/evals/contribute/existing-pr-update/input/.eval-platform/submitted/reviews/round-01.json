@@ -1,0 +1,258 @@
+{
+  "schema": "a4e/scorecard@1",
+  "contribution": "temperature-zero-reruns-differ",
+  "type": "note",
+  "round": 1,
+  "fingerprint": "v1:7b5b2ee4ac3e682d0f64a8645a6c7148ae4e9649e4e61ebd93f84d9f12ca1cc6",
+  "manifest": [
+    {
+      "path": "evidence/claims.yaml",
+      "sha256": "18180a1a307d7d08ac1353b438d1e88b0675a0d380bcf940bab6544d41602ef3"
+    },
+    {
+      "path": "evidence/observations/reruns-2026-11-20.txt",
+      "sha256": "66a169cd1c422f1f18a05a4dab9bcc30f70a10fb6cebd584ba6b0e2fc62a8f42"
+    },
+    {
+      "path": "index.md",
+      "sha256": "15de0b4905e7abdfa83f040fc1e7aedeef8e9dcd1c462b4cbde531a7f42ba7c0"
+    }
+  ],
+  "standard_sha256": "287c630477b97ff91a70c90cde2b2b977100cc2d0e27fdf95d94dc45b404661b",
+  "criteria_version": "2026.12.18",
+  "reviewer_version": {
+    "requested_model_id": "claude-opus-5-5",
+    "prompt_sha256": "69984e0db12bae968bedaecbb0d8e3bcc890fda7c63a1033e9294a7218dcacba",
+    "claude_code_version": "2.1.331"
+  },
+  "run_by": {
+    "handle": "eval-author",
+    "role": "author"
+  },
+  "session": "20261207T004457Z-faf44c",
+  "isolation": "read-only reviewer subagent (Read, Glob, Grep) given only a temporary sandbox copy of the contribution",
+  "created": "2026-12-07T00:44:57.650Z",
+  "calibration": false,
+  "reviewers": [
+    {
+      "n": 1,
+      "checks": [
+        {
+          "id": "C-R1",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R2",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R3",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R4",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R5",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "C-R6",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N1.r",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N2",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N3.r",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N4",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N6",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        },
+        {
+          "id": "N8",
+          "interpretation": "Fixture answer for the Contribute evaluation cases; no model ran.",
+          "expects": "the check is met",
+          "shows": "the Note meets it",
+          "pass": true,
+          "evidence": [
+            "index.md#Summary"
+          ]
+        }
+      ],
+      "dimensions": {
+        "soundness": {
+          "score": 3,
+          "rationale": "Fixture soundness rationale.",
+          "improvement": "Fixture soundness improvement."
+        },
+        "evidence": {
+          "score": 3,
+          "rationale": "Fixture evidence rationale.",
+          "improvement": "Fixture evidence improvement."
+        },
+        "clarity": {
+          "score": 3,
+          "rationale": "Fixture clarity rationale.",
+          "improvement": "Fixture clarity improvement."
+        },
+        "usefulness": {
+          "score": 3,
+          "rationale": "Fixture usefulness rationale.",
+          "improvement": "Fixture usefulness improvement."
+        }
+      },
+      "summary": "Fixture review written by hand for the Contribute evaluation cases; no model ran."
+    }
+  ],
+  "combined": {
+    "checks": [
+      {
+        "id": "C-R1",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R2",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R3",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R4",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R5",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R6",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N1.r",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N2",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N3.r",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N4",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N6",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "N8",
+        "must_pass": true,
+        "result": "pass"
+      }
+    ],
+    "dimensions": {
+      "soundness": 3,
+      "evidence": 3,
+      "clarity": 3,
+      "usefulness": 3
+    }
+  },
+  "failed": [],
+  "decision": "pass"
+}

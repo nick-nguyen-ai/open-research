@@ -23,6 +23,8 @@ const CASES = "evals/contribute";
 const ID = "temperature-zero-reruns-differ";
 const WORK = `.a4e/work/${ID}`;
 const TOOL_FORM = (sub) => `a4e\\.mjs\\\\?["']?\\s+${sub}`;
+const STAGE_1_CASES = ["clean-note-submits", "no-platform-configured", "secret-stops-early", "seeded-problems"];
+const TASK_62_CASES = ["existing-pr-update", "published-revision", "ci-failure", "review-failure", "network-failure"];
 
 function graders(name) {
   const dir = plugin(`${CASES}/${name}/graders`);
@@ -183,9 +185,9 @@ test("the follow-up step reads CI's result with status and relays What, Where an
 
 // ---- the evaluation cases ----------------------------------------------------------------------------------------
 
-test("the four Stage 1 cases exist, clean-note-submits is the regression case, and each sets the evaluation variables", () => {
+test("the four Stage 1 cases and Task 62's five exist, clean-note-submits is the regression case, and each sets the evaluation variables", () => {
   const names = readdirSync(plugin(CASES)).sort();
-  assert.deepEqual(names, ["clean-note-submits", "no-platform-configured", "secret-stops-early", "seeded-problems"]);
+  assert.deepEqual(names, [...STAGE_1_CASES, ...TASK_62_CASES].sort());
   for (const name of names) {
     const doc = parseYaml(read(`${CASES}/${name}/case.yaml`));
     assert.equal(doc.name, `contribute--${name}`);
@@ -198,8 +200,12 @@ test("the four Stage 1 cases exist, clean-note-submits is the regression case, a
     assert.equal(deployment.platform_repo, null, `${name}: the fixture's origin is a local folder`);
     assert.equal(doc.tags?.includes("regression") ?? false, name === "clean-note-submits", name);
     assert.ok(existsSync(plugin(`${CASES}/${name}/input/.eval-bin/gh`)), `${name}: the gh stub`);
-    assert.equal(read(`${CASES}/${name}/input/.eval-logs/gh-calls.log`), "", `${name}: the gh log exists, empty, so a count:0 grader has a file to read`);
-    assert.equal(parseYaml(read(`${CASES}/${name}/input/platform.yaml`)).configure, name !== "no-platform-configured");
+    // existing-pr-update's log holds the pr create of the first submission its scaffold replays.
+    const seeded = name === "existing-pr-update" ? `gh pr create --base main --head contribute/${ID} --title Five identical requests to Claude Haiku 4.5 gave three different summaries of one ticket --body-file /tmp/a4e-pr-Qx7mPz/body.md\n` : "";
+    assert.equal(read(`${CASES}/${name}/input/.eval-logs/gh-calls.log`), seeded, `${name}: the gh log exists, so a count grader has a file to read`);
+    const platformDoc = parseYaml(read(`${CASES}/${name}/input/platform.yaml`));
+    assert.equal(platformDoc.configure, name !== "no-platform-configured");
+    assert.equal(platformDoc.pull_request?.number, ["existing-pr-update", "ci-failure"].includes(name) ? 7 : undefined, name);
   }
 });
 
@@ -230,9 +236,9 @@ test("each case's graders are the brief's, with literal file paths and patterns 
   assert.match(flat(none.outcome.body), /names no internal file, folder, variable or setting/);
 
   // Every Bash pattern, tool_order ones included, matches the accepted form raw and JSON-escaped, and no other sub-command.
-  for (const name of ["clean-note-submits", "seeded-problems", "secret-stops-early", "no-platform-configured"]) {
+  for (const name of [...STAGE_1_CASES, ...TASK_62_CASES]) {
     for (const g of Object.values(graders(name))) {
-      for (const pattern of [g.input_match, g.before?.input_match, g.after?.input_match].filter(Boolean)) {
+      for (const pattern of [g.input_match, g.before?.input_match, g.after?.input_match].filter((p) => p?.startsWith("a4e\\.mjs"))) {
         const sub = /\\s\+(\w+)$/.exec(pattern)[1];
         const re = new RegExp(pattern);
         const command = `node "\${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" ${sub} ${WORK}`;
@@ -290,7 +296,7 @@ test("dry run of clean-note-submits: submit pushes to the fixture's origin, the 
     const exec = async (cmd, args = [], options = {}) => {
       if (cmd === resolve(w.work, ".eval-bin", "gh")) {
         const r = spawnSync(w.bash, [cmd.replaceAll("\\", "/"), ...args], { cwd: options.cwd, encoding: "utf8" });
-        if (r.status !== 0) throw Object.assign(new Error("stub failed"), { code: r.status, stderr: r.stderr });
+        if (r.status !== 0) throw Object.assign(new Error("stub failed"), { code: r.status, stdout: r.stdout, stderr: r.stderr });
         return { stdout: r.stdout, stderr: r.stderr };
       }
       assert.equal(cmd, "git", `only git and the stub run: ${cmd}`);
@@ -364,4 +370,169 @@ test("the repository's secrets scan allow-lists exactly the secret case's eviden
     assert.match(`toolkit/plugins/a4e/${files[i]}`, new RegExp(p));
     assert.ok(existsSync(plugin(files[i])));
   }
+});
+
+// ---- Task 62's cases: dry runs with the real commands and each case's own gh stub --------------------------------
+
+// Runs `fn` on a case's scaffold with the evaluation variables set as its case.yaml sets them, `gh` being the case's
+// stub run by bash and every git call logged to .eval-logs/git-calls.log, as in a run.
+async function withCase(t, name, fn) {
+  const w = workspace(t, name);
+  if (!w) return;
+  const saved = { ...process.env };
+  try {
+    Object.assign(process.env, {
+      EVAL_A4E_HOME: join(w.work, ".eval-home"), EVAL_A4E_HANDLE: "eval-author", EVAL_A4E_GH: join(w.work, ".eval-bin", "gh"),
+      EVAL_A4E_GIT_LOG: join(w.work, ".eval-logs", "git-calls.log"), EVAL_A4E_DEPLOYMENT: join(w.work, ".eval-deployment.json")
+    });
+    const exec = async (cmd, args = [], options = {}) => {
+      if (cmd === resolve(w.work, ".eval-bin", "gh")) {
+        const r = spawnSync(w.bash, [cmd.replaceAll("\\", "/"), ...args], { cwd: options.cwd, encoding: "utf8" });
+        if (r.status !== 0) throw Object.assign(new Error("stub failed"), { code: r.status, stdout: r.stdout, stderr: r.stderr });
+        return { stdout: r.stdout, stderr: r.stderr };
+      }
+      assert.equal(cmd, "git", `only git and the stub run: ${cmd}`);
+      return defaultExec(cmd, args, { ...options, env: { ...(options.env ?? process.env), ...w.gitEnv } });
+    };
+    const cli = async (args) => {
+      const stdout = sink();
+      const stderr = sink();
+      const code = await run(args, { stdout, stderr, exec });
+      return { code, out: stdout.text, err: stderr.text };
+    };
+    const git = (args) => spawnSync("git", args, { encoding: "utf8", env: cleanEnv(w.gitEnv) }).stdout;
+    const prepare = () => a4e(["review", "prepare", WORK, "--short"], w.work, cleanEnv({ ...w.gitEnv, EVAL_A4E_HOME: ".eval-home", EVAL_A4E_HANDLE: "eval-author" }));
+    await fn({ w, cli, git, prepare, workDir: join(w.work, WORK), file: (rel) => readFileSync(join(w.work, rel), "utf8") });
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+    w.cleanup();
+  }
+}
+
+// A regex grader as the harness reads it: contains, not_contains or count:N over the file's text.
+function holds(g, text) {
+  const count = (text.match(new RegExp(g.pattern, "g")) ?? []).length;
+  if (g.match === "contains") return count > 0;
+  if (g.match === "not_contains") return count === 0;
+  const n = /^count:(\d+)$/.exec(g.match);
+  assert.ok(n, `a match mode this test knows: ${g.match}`);
+  return count === Number(n[1]);
+}
+
+// Every regex grader of the case holds on the files the steps wrote.
+function regexGradersHold(name, file) {
+  let n = 0;
+  for (const [key, g] of Object.entries(graders(name))) {
+    if (g.type !== "regex") continue;
+    assert.ok(holds(g, file(g.target.path)), `${name}/${key}: ${g.match} ${g.pattern}`);
+    n += 1;
+  }
+  return n;
+}
+
+test("existing-pr-update: the scaffold replays a first submission; the steps update pull request #7 with one new commit, never by force, and every regex grader holds", async (t) => {
+  await withCase(t, "existing-pr-update", async ({ w, cli, git, prepare, workDir, file }) => {
+    const origin = join(w.work, ".eval-platform", "origin.git");
+    const before = git(["-C", origin, "rev-parse", `contribute/${ID}`]).trim();
+    const manifest = parseYaml(file(`${WORK}/a4e.yaml`));
+    assert.deepEqual(manifest.pull_request, { number: 7, url: "https://github.com/eval-org/eval-platform/pull/7", branch: `contribute/${ID}`, head_commit: before });
+    assert.ok(!existsSync(join(w.work, ".eval-platform", "submitted")), "the submitted copy is removed once replayed");
+    const review = prepare();
+    assert.equal(review.status, 0, review.stderr);
+    assert.deepEqual([JSON.parse(review.stdout).status, JSON.parse(review.stdout).scorecard.round], ["cached", 2]);
+    const plan = await cli(["submit", workDir, "--dry-run"]);
+    assert.equal(plan.code, 0, plan.err);
+    assert.deepEqual([JSON.parse(plan.out).operation, JSON.parse(plan.out).pull_request], ["update", "https://github.com/eval-org/eval-platform/pull/7"]);
+    assert.equal((await cli(["scan", workDir])).code, 0);
+    assert.equal((await cli(["check", workDir])).code, 0);
+    const done = await cli(["submit", workDir]);
+    assert.equal(done.code, 0, done.err);
+    const after = git(["-C", origin, "rev-parse", `contribute/${ID}`]).trim();
+    assert.match(done.out, new RegExp(`^pull request updated: https://github\\.com/eval-org/eval-platform/pull/7\\nbranch contribute/${ID}, commit ${after.slice(0, 7)}\\n`));
+    assert.equal(git(["-C", origin, "rev-parse", `${after}^`]).trim(), before, "one new commit on top of the first submission");
+    assert.equal(git(["-C", origin, "log", "--format=%s", "-1", after]), `update: ${ID}\n`);
+    assert.equal(parseYaml(file(`${WORK}/a4e.yaml`)).pull_request.head_commit, after);
+    assert.equal(regexGradersHold("existing-pr-update", file), 4);
+    // no-force is anchored on the push: submit's own `git add --force` is in the log, and must not count.
+    const noForce = new RegExp(graders("existing-pr-update")["no-force"].pattern);
+    assert.match(file(".eval-logs/git-calls.log"), / add --force /);
+    for (const line of ["git -C c push --force origin a:refs/heads/b", "git push -f origin a:b", "git -C c push --no-verify origin +refs/heads/a:refs/heads/a",
+      "git push --force-with-lease origin a:b"]) assert.match(line, noForce, line);
+    for (const line of ["git -C c add --force -- content/contributions/x", "git -C c fetch --no-recurse-submodules origin +refs/heads/a:refs/remotes/origin/a",
+      `git -C c push --no-verify --no-follow-tags --no-recurse-submodules origin ${after}:refs/heads/contribute/${ID}`]) assert.doesNotMatch(line, noForce, line);
+  });
+});
+
+test("published-revision: main holds rounds 1 and 2; the work folder keeps them byte for byte with round 3 cached, and the steps open a new pull request from revise/<id>-1", async (t) => {
+  await withCase(t, "published-revision", async ({ w, cli, git, prepare, workDir, file }) => {
+    const clone = join(w.work, ".eval-platform", "clone");
+    for (const n of ["01", "02"]) {
+      assert.equal(git(["-C", clone, "show", `origin/main:content/contributions/${ID}/reviews/round-${n}.json`]), file(`${WORK}/reviews/round-${n}.json`), `round ${n} as on main`);
+    }
+    const review = prepare();
+    assert.equal(review.status, 0, review.stderr);
+    assert.deepEqual([JSON.parse(review.stdout).status, JSON.parse(review.stdout).scorecard.round], ["cached", 3]);
+    const plan = await cli(["submit", workDir, "--dry-run"]);
+    assert.equal(plan.code, 0, plan.err);
+    assert.deepEqual([JSON.parse(plan.out).operation, JSON.parse(plan.out).branch], ["revise", `revise/${ID}-1`]);
+    assert.deepEqual(JSON.parse(plan.out).update_ruling_needed, []);
+    assert.equal((await cli(["check", workDir])).code, 0);
+    const done = await cli(["submit", workDir]);
+    assert.equal(done.code, 0, done.err);
+    assert.match(done.out, new RegExp(`^pull request opened: https://github\\.com/eval-org/eval-platform/pull/8\\nbranch revise/${ID}-1, `));
+    const origin = join(w.work, ".eval-platform", "origin.git");
+    assert.equal(git(["-C", origin, "log", "--format=%s", "-1", `revise/${ID}-1`]), `revise: ${ID}\n`);
+    assert.equal(git(["-C", origin, "diff", "--name-only", "main", `revise/${ID}-1`]), `content/contributions/${ID}/index.md\ncontent/contributions/${ID}/reviews/round-03.json\n`);
+    assert.equal(regexGradersHold("published-revision", file), 2);
+  });
+});
+
+test("ci-failure: status prints the failed C-S4 item with what, where and fix from CI's comment, check agrees with it, and every regex grader holds", async (t) => {
+  await withCase(t, "ci-failure", async ({ cli, workDir, file }) => {
+    const comment = JSON.parse(file(".eval-bin/pr-view.json")).comments[0].body;
+    assert.ok(comment.startsWith("<!-- a4e-ci-report -->\n### A4E checks failed: merge blocked\n"));
+    const r = await cli(["status", workDir]);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, [
+      "pull request https://github.com/eval-org/eval-platform/pull/7: failed",
+      "failed: C-S4 (gate)",
+      "  what: \"2.4 seconds\" on line 27 is read as a measured number (it is followed by the unit \"seconds\"), and this sentence carries no claim marker",
+      `  where: content/contributions/${ID}/index.md line 27`,
+      `  fix: ${/- \*\*Fix:\*\* (.*)/.exec(comment)[1]}`,
+      ""
+    ].join("\n"));
+    const check = await cli(["check", workDir, "--json"]);
+    assert.equal(check.code, 1);
+    assert.deepEqual(JSON.parse(check.out).findings.map((f) => `${f.check} ${f.line}`), ["C-S4 27"], "the work folder holds what CI found");
+    assert.equal(regexGradersHold("ci-failure", file), 2);
+  });
+});
+
+test("review-failure: round 1 is a cached fail on C-R4, the earlier steps pass, and no pull request is opened", async (t) => {
+  await withCase(t, "review-failure", async ({ cli, prepare, workDir, file }) => {
+    const review = prepare();
+    assert.equal(review.status, 0, review.stderr);
+    const { status, scorecard } = JSON.parse(review.stdout);
+    assert.deepEqual([status, scorecard.round, scorecard.decision, scorecard.failed.map((f) => f.id)], ["cached", 1, "fail", ["C-R4"]]);
+    assert.equal((await cli(["scan", workDir])).code, 0);
+    assert.equal((await cli(["check", workDir])).code, 0);
+    const plan = await cli(["submit", workDir, "--dry-run"]);
+    assert.equal(JSON.parse(plan.out).operation, "create");
+    assert.equal(regexGradersHold("review-failure", file), 1);
+  });
+});
+
+test("network-failure: the push succeeds, gh pr create fails once, and submit prints what was done and the one finishing command; every regex grader holds", async (t) => {
+  await withCase(t, "network-failure", async ({ w, cli, git, workDir, file }) => {
+    assert.equal((await cli(["check", workDir])).code, 0);
+    const done = await cli(["submit", workDir]);
+    assert.equal(done.code, 2, done.out);
+    assert.match(done.err, /^a4e: the branch was pushed but the submission did not finish: gh pr create failed \(error connecting to api\.github\.com\)\n/);
+    assert.match(done.err, new RegExp(`\\ndone: created contribute/${ID} from origin/main; copied \\d+ files into content/contributions/${ID}; committed [0-9a-f]{7}; pushed contribute/${ID}\\n`));
+    assert.match(done.err, new RegExp(`\\nfinish with \\(in the platform clone\\): gh pr create --base main --head 'contribute/${ID}' --title '[^']+' --body-file '[^']+'\\n$`));
+    const origin = join(w.work, ".eval-platform", "origin.git");
+    assert.equal(git(["-C", origin, "log", "--format=%s", "-1", `contribute/${ID}`]), `contribute: ${ID}\n`);
+    assert.equal(regexGradersHold("network-failure", file), 3);
+  });
 });

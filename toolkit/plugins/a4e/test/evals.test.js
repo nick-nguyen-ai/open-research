@@ -518,6 +518,78 @@ test("build-scaffold refuses a platform.yaml with an unknown key, no clone files
   }
 });
 
+// A fixture suite with a platform clone, a work folder and the files a first submission sent.
+function pullRequestSuite(pullRequest) {
+  const suite = fixtureSuite({ history: false });
+  writeFile(join(suite.input, ".eval-platform", "clone", "README.md"), "# Platform\n");
+  writeFile(join(suite.input, ".a4e", "work", "my-note", "a4e.yaml"), "id: my-note\n");
+  writeFile(join(suite.input, ".eval-platform", "submitted", "index.md"), "# My note\n");
+  writeFile(join(suite.input, "platform.yaml"), `configure: false\npull_request:\n${pullRequest}`);
+  return suite;
+}
+
+const PULL_REQUEST_OK = [
+  "  number: 7",
+  "  url: https://github.com/eval-org/eval-platform/pull/7",
+  "  work: .a4e/work/my-note",
+  "  submitted: .eval-platform/submitted",
+  ""
+].join("\n");
+
+test("platform.yaml pull_request replays a first submission in setup.sh: the branch pushed, the work folder's a4e.yaml told, the submitted folder removed", () => {
+  const { evals, dir } = pullRequestSuite(PULL_REQUEST_OK);
+  try {
+    const script = buildSetup(dir);
+    const order = [
+      "git -C '.eval-platform/clone' push -q -u origin main",
+      "git -C '.eval-platform/clone' switch -q -c 'contribute/my-note'",
+      "cp -R -- '.eval-platform/submitted/.' '.eval-platform/clone/content/contributions/my-note/'",
+      "git -C '.eval-platform/clone' add -A -- 'content/contributions/my-note'",
+      "GIT_AUTHOR_DATE='2026-01-01T00:01:00Z' GIT_COMMITTER_DATE='2026-01-01T00:01:00Z' git -C '.eval-platform/clone' commit -q --no-verify -m 'contribute: my-note'",
+      "git -C '.eval-platform/clone' push -q origin 'refs/heads/contribute/my-note:refs/heads/contribute/my-note'",
+      "head=\"$(git -C '.eval-platform/clone' rev-parse HEAD)\"",
+      "git -C '.eval-platform/clone' switch -q main",
+      "printf 'pull_request:\\n  number: %s\\n  url: %s\\n  branch: %s\\n  head_commit: %s\\n' 7 'https://github.com/eval-org/eval-platform/pull/7' 'contribute/my-note' \"$head\" >> '.a4e/work/my-note/a4e.yaml'",
+      "rm -rf -- '.eval-platform/submitted'"
+    ];
+    let at = -1;
+    for (const line of order) {
+      const next = script.indexOf(line, at + 1);
+      assert.ok(next > at, `in order: ${line}`);
+      at = next;
+    }
+    assert.ok(script.indexOf("'.eval-platform/submitted/index.md'") < script.indexOf("switch -q -c"), "the submitted files are recreated before the replay");
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("build-scaffold refuses a pull_request with an unknown key, a bad number or url, a work folder without a4e.yaml, or a submitted folder that is the clone, the origin or empty", () => {
+  const swap = (from, to) => PULL_REQUEST_OK.replace(from, () => to);
+  const cases = [
+    ["not a mapping", "  - 7\n"],
+    ["an unknown key", `${PULL_REQUEST_OK}  branch: contribute/my-note\n`],
+    ["a number of 0", swap("number: 7", "number: 0")],
+    ["a number that is text", swap("number: 7", "number: seven")],
+    ["a url that is not a pull request", swap("/pull/7", "/issues/7")],
+    ["a url with another number", swap("/pull/7", "/pull/8")],
+    ["a work folder outside .a4e/work", swap("work: .a4e/work/my-note", "work: notes/my-note")],
+    ["a work folder without a4e.yaml", swap("work: .a4e/work/my-note", "work: .a4e/work/other-note")],
+    ["submitted the clone", swap("submitted: .eval-platform/submitted", "submitted: .eval-platform/clone")],
+    ["submitted the origin", swap("submitted: .eval-platform/submitted", "submitted: .eval-platform/origin.git")],
+    ["submitted outside .eval-platform", swap("submitted: .eval-platform/submitted", "submitted: submitted")],
+    ["submitted empty", swap("submitted: .eval-platform/submitted", "submitted: .eval-platform/nothing")]
+  ];
+  for (const [name, pullRequest] of cases) {
+    const { evals, dir } = pullRequestSuite(pullRequest);
+    try {
+      assert.throws(() => buildSetup(dir), (e) => e instanceof ScaffoldError && /pull_request/.test(e.message), name);
+    } finally {
+      rmSync(evals, { recursive: true, force: true });
+    }
+  }
+});
+
 test("build-scaffold never runs a fixture file: a planted script stays inert", () => {
   const { evals, dir, input } = fixtureSuite({ history: false });
   try {
@@ -926,7 +998,7 @@ test("every file build-scaffold embeds from a case's input/ folder is tracked by
 // A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
 // quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
-const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit", "run", "fetch"];
+const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit", "status", "run", "fetch"];
 
 // The arguments after the sub-command for a pattern that names a path or a flag, by `<skill>/<case>/<grader>` (and
 // `:before` or `:after` for a tool_order side); any other pattern is tried with `some/file`.

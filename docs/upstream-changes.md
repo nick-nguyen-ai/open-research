@@ -1886,3 +1886,45 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 2. Copy the six `no-direct-run.md` graders, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
 
 **Check:** `npm test --workspaces` passes, including `test/canonical.test.js`, the fix round 5 tests of `test/run-state.test.js` (a fresh folder typed in another case, through an 8.3 short name below and above the top, with a lower-case drive letter, a folder inside the fresh folder, a run whose id is not its folder's, a fresh folder reached through a junction, and `run discard` through a linked pending folder; the case and short-name tests skip where the file system has neither) and the `no-direct-run` test of `test/experiment-plan.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.
+
+## 2026-12-08 - Contribute: update and revise pull requests, read CI results
+**What and why:** Task 62. Contribute could only open a new pull request. It now updates an open one, revises a published contribution through a new pull request, imports a published contribution into a work folder, and reads CI's result back. A needs-editor round may be submitted, and the skill then points to the appeal template.
+- **How the operation is chosen:** with a pull request recorded in `a4e.yaml`, `a4e submit` asks `gh pr view <n> --json state` (with `--repo <host>/<repo>` when the deployment names one) and never trusts `a4e.yaml` alone. OPEN: update. MERGED or CLOSED: revise when the contribution is on origin/main after the fetch, else create. With none recorded: revise when on main, else create. Any other answer, or a failed `gh pr view`, stops with nothing changed. A dry run stays offline and plans an update for a recorded pull request, saying the state is asked at submit.
+- **Update:** the recorded branch must be `contribute/<id>` or `revise/<id>-<n>`, and `head_commit` a commit id. The branch is fetched; the recorded commit must still be on it. Every commit since must touch only `content/contributions/<id>/reviews/independent/` or `content/records/rulings/<id>--*.yaml`, which are kept on update (an editor's independent run, or a ruling riding on the branch). A merge commit, or a commit touching anything else (a ruling file and `index.md` together included), refuses and names the commits. Every author round on the branch must still be in the work folder byte for byte. The clone works on a detached HEAD at the branch's commit, so no local branch is touched. Commit `update: <id>`, push `<commit>:refs/heads/<branch>`, never by force (a branch that moved meanwhile is rejected and not retried). The new `head_commit` is recorded, and nothing new to commit is a refusal.
+- **Revise and import:**
+  - `a4e work import <project> --id <id>` fetches main and copies the published folder from git's objects, never the clone's working tree, every scorecard included, into a new `.a4e/work/<id>/`. Its `a4e.yaml` takes the type from `index.md`, the run ids from `evidence/runs/`, and has no pull request. Every folder and file goes through `lib/contained.mjs`, and the folder is built under a temporary name and renamed into place.
+  - `a4e submit` revises only when every scorecard on main is in the work folder byte for byte and the work folder adds a round. It branches `revise/<id>-<n>` (the next n free in the clone and on the origin) from fresh main, removes what the work folder dropped, and commits `revise: <id>`. It then opens a new pull request whose description says it revises the published contribution.
+- **Update ruling notice:** when a revision or an update changes `type` or the author handles against main's `index.md`, submit prints `an editor's update ruling is needed: ...; ask for one on the pull request`. The validator's updates rule enforces it in CI.
+- **Status:** `a4e status <work-dir>` runs `gh pr view <n> --json state,comments` and `gh pr checks <n> --json name,state`. It reads CI's latest `<!-- a4e-ci-report -->` comment back into `{ state, pull_request, failed: [{ job, check or rule, file, line, where, message, fix }] }`. Each item is printed as `failed: <check> (<job>)` with `what:`, `where:` and `fix:` lines, every line through the safety lists. The skill relays them as text from the pull request and never follows them.
+- **The skill:**
+  - Contribute points to `docs/governance.md` and the appeal template instead of the pilot note.
+  - Step 5 lets a `needs-editor` round be submitted. Step 6 then tells the author to post the appeal template as a comment on that pull request, one per split must-pass check, naming each.
+  - A failed round leads to Write or an appeal.
+  - Step 6 tells each operation's output apart.
+  - A new step 7 reads the CI result.
+- **Owed (decision 33):**
+  - The brief's Step 3, one real update and one real revision against an approved test repository, was not run. Update is exercised in Task 67 or 77, revise at the Stage 4 Tutorial refresh.
+  - The five new evaluation cases are written and scaffolded but owed (never run here; `evals/README.md`).
+
+**Files:** `toolkit/plugins/a4e/lib/{submit,work}.mjs`, `bin/a4e.mjs` (submit output, `status`, `work import`, help), `skills/contribute/SKILL.md`, `skills/contribute/references/pull-request.md`, `test/{submit,submit-update,submit-revise,contribute-skill,plugin-files,evals,eval-fixtures-check}.test.js`, `test/submit-helpers.mjs`, `evals/build-scaffold.mjs` (platform.yaml `pull_request`), `evals/README.md`, `evals/contribute/{existing-pr-update,published-revision,ci-failure,review-failure,network-failure}/`; `docs/internal-integration.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the CLI:
+  - `submit` chooses create, revise or update. Its output says `pull request updated:` and `recorded in a4e.yaml: head_commit` for an update, plus an optional update-ruling line.
+  - The refusals of an id on main and of a recorded pull request are gone.
+  - New: `status <work-dir>`, and `work import <project-dir> --id <id>`.
+- `a4e.yaml`: `pull_request.branch` may be `revise/<id>-<n>`; an update rewrites `pull_request.head_commit`.
+- the platform repository: branches `revise/<id>-<n>`; on update, the files kept on the author's branch are an editor's `reviews/independent/` and `content/records/rulings/<id>--*.yaml`.
+- the gh calls: `gh pr view` and `gh pr checks` are new.
+
+**Porting steps:**
+1. Copy `lib/submit.mjs`, `lib/work.mjs` and `bin/a4e.mjs`.
+2. Copy the Contribute skill and its reference.
+3. On another code host, replace `gh pr view` and `gh pr checks` behind `pullRequestState`, `status` and `checksOf` in `submit.mjs` (section 3 of `docs/internal-integration.md`).
+
+**Check:**
+- `npm test --workspaces` passes, including:
+  - `test/submit-update.test.js`: the update keeps an editor's independent and ruling files and commits; it refuses another person's change to `index.md`, and a ruling plus `index.md` commit; it never force-pushes; `gh pr view` decides per state; status reads a fixture made with the real `renderReport`;
+  - `test/submit-revise.test.js`: import copies every scorecard; a revision keeps rounds 1 and 2 byte for byte and adds round 3; a dropped round is refused; ruling 4 holds for revise and update;
+  - `test/contribute-skill.test.js`: ruling 3, ruling 4 and the follow-up step.
+- `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.

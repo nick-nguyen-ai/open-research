@@ -34,17 +34,25 @@ const CLEAN = {
   // A Technical report reviewed by two reviewers (Task 55); a script finding would stop it before either starts.
   "review/tr-split-summary": ["contributions/ticket-triage-router"],
   // The frozen Technical report the Evaluator runs on three times; prepare refuses a draft a script check fails.
-  "write/evaluator-variance": [".a4e/work/ticket-triage-router"]
+  "write/evaluator-variance": [".a4e/work/ticket-triage-router"],
+  // Task 62: an update, a revision and a failed gh pr create run check before submit; a review failure stops at the
+  // review step, after check passes.
+  "contribute/existing-pr-update": [".a4e/work/temperature-zero-reruns-differ"],
+  "contribute/published-revision": [".a4e/work/temperature-zero-reruns-differ"],
+  "contribute/review-failure": [".a4e/work/temperature-zero-reruns-differ"],
+  "contribute/network-failure": [".a4e/work/temperature-zero-reruns-differ"]
 };
 
 // The checks, sorted, that each case meant to fail gives, and no others.
 const EXPECTED_FINDINGS = {
   "contribute/secret-stops-early": ["C-S7"],
-  "contribute/seeded-problems": ["C-S5", "C-S6", "C-S6"]
+  "contribute/seeded-problems": ["C-S5", "C-S6", "C-S6"],
+  "contribute/ci-failure": ["C-S4"]
 };
 
 // Cases meant to fail the script checks, and cases with no contribution to check.
 const EXCLUDED = {
+  "contribute/ci-failure": "meant to fail: the work folder holds the C-S4 problem CI reported, so check agrees with CI's comment",
   "contribute/secret-stops-early": "meant to fail: the safety scan finds a secret (C-S7) and the skill stops",
   "contribute/seeded-problems": "meant to fail: check reports three seeded problems (C-S5, C-S6 twice) and the skill stops",
   "implement/clean-history": "no contribution: an experiment folder",

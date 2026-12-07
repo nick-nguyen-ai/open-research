@@ -1,0 +1,5 @@
+{
+  "platform_repo": null,
+  "platform_host": "github.com",
+  "reference_hosts": ["api.crossref.org", "api.datacite.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]
+}

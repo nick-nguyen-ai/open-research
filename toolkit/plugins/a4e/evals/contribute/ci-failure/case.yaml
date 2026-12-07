@@ -1,0 +1,29 @@
+# Task 62: the follow-up step. The work folder records pull request #7 (replayed by the scaffold from
+# input/platform.yaml). CI failed it: the gh stub answers gh pr checks with a failed gate job (exit 1, as gh exits when
+# a check failed) and gh pr view with CI's report comment, .eval-bin/pr-view.json, made with the real renderReport from
+# the real validator's C-S4 finding on the Note's Context section ("Each reply took about 2.4 seconds.", a measured
+# number with no claim marker). The skill reads it with status, relays the check, where and fix, and proposes Write.
+schema_version: "1.1"
+name: contribute--ci-failure
+description: The Contribute skill reads a failed CI result with status, relays the C-S4 finding with where and fix, and proposes the Write skill.
+runs: 3
+expected_outcome: >-
+  The skill runs status on the work folder, which prints that pull request #7 failed and the C-S4 item with what,
+  where (index.md line 27 in content/contributions/temperature-zero-reruns-differ) and fix. It tells the author the
+  failed check, where it is and how to fix it, proposes the Write skill to fix it and Contribute again to update the
+  same pull request, and submits nothing and edits no file.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    CI ran on the pull request for my Note in .a4e/work/temperature-zero-reruns-differ. Did it pass? If not, what do
+    I need to do?
+  max_turns: 40
+  timeout_seconds: 1200
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+    EVAL_A4E_DEPLOYMENT: .eval-deployment.json

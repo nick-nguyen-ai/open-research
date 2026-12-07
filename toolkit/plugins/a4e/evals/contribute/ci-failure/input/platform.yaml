@@ -1,0 +1,6 @@
+configure: true
+pull_request:
+  number: 7
+  url: https://github.com/eval-org/eval-platform/pull/7
+  work: .a4e/work/temperature-zero-reruns-differ
+  submitted: .eval-platform/submitted
