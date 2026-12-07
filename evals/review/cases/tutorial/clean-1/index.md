@@ -52,7 +52,7 @@ You need these tools and access before step 1; the Setup section installs the on
 
 ## Setup
 
-Make a new empty folder and copy this Tutorial's `evidence/code/` folder into it, keeping the folder's name. Run these lines from the new folder.
+Make a new empty folder and copy this Tutorial's `evidence/` folder into it, so that the new folder holds `evidence/code/`. Run these lines from the new folder.
 
 ```bash
 npm install yaml@2.9.1
