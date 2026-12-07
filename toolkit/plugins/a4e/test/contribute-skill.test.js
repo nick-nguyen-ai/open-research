@@ -209,7 +209,9 @@ test("the four Stage 1 cases and Task 62's five exist, clean-note-submits is the
   }
 });
 
-test("each case's graders are the brief's, with literal file paths and patterns in the accepted command form", () => {
+// Task 62's graders are pinned by its dry-run tests below; two differ from the brief on purpose (evals/README.md,
+// "What the contribute cases assume"): network-failure fails at gh pr create, and no-force is anchored on push.
+test("the Stage 1 cases' graders are the brief's, with literal file paths, and every case's command patterns are in the accepted form", () => {
   const clean = graders("clean-note-submits");
   assert.deepEqual(clean["pr-recorded"].target, { source: "file", path: `${WORK}/a4e.yaml` });
   assert.equal(clean["pr-recorded"].pattern, "pull_request:");

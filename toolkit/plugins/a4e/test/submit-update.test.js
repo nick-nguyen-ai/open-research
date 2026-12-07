@@ -118,10 +118,11 @@ test("an update never force-pushes", { skip }, async () => {
     assert.equal(more.length, 0, "one push");
     assert.doesNotMatch(push, FORCE, push);
     assert.equal(push, `push --no-verify --no-follow-tags --no-recurse-submodules origin ${result.commit}:refs/heads/${BRANCH}`);
-    // A push the origin refuses as not a fast-forward is a plain failure, never retried with force.
+    // A push the origin refuses as not a fast-forward is a plain failure, never retried with force: nothing is
+    // recorded and gh is asked nothing more than the pull request's state (the brief's network-failure scenario).
     const q = platform();
     try {
-      await opened(q);
+      const recorded = await opened(q);
       editWork(q);
       const t = stubExec(q, {
         failGit: (args) => (args[0] === "push" ? Object.assign(new Error("rejected"), { code: 1, stderr: " ! [rejected] (non-fast-forward)\n" }) : null)
@@ -133,6 +134,8 @@ test("an update never force-pushes", { skip }, async () => {
         return true;
       });
       assert.equal(pushes(t).length, 1, "no second push");
+      assert.deepEqual(readWork(q.workDir).pull_request, recorded, "a4e.yaml still records the last submission");
+      assert.deepEqual(t.ghCalls().map((c) => c.args.join(" ")), [`pr view ${recorded.number} --json state`]);
       assert.equal(q.git(["symbolic-ref", "--short", "HEAD"]).trim(), "main");
       assert.equal(q.git(["status", "--porcelain", "--untracked-files=all"]), "");
     } finally {
