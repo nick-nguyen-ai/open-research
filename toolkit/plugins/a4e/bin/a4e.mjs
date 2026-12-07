@@ -3,8 +3,9 @@
 // establishes about a result's code version, create, snapshot and restore work folders, run and record a command
 // (run), record past runs, check a
 // draft's references, prepare and finish reviews, and decide whether a Write revision is kept, using only what ships
-// in the plugin, open a pull request for a work folder (submit), and fetch one outside source for the Read skill
-// (fetch). Only refs, submit and fetch use the network.
+// in the plugin, open or update a pull request for a work folder (submit), read its CI result (status), import a
+// published contribution into a work folder (work import), and fetch one outside source for the Read skill (fetch).
+// Only refs, submit, status, work import and fetch use the network.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is an exception:
 // it exits 0 whatever statuses it records, and 1 only for a safety scan hit. run is another: it exits 0 when the
 // record is written, whatever the command's exit code (the record holds it).
@@ -23,8 +24,8 @@ import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from
 import { MAX_REDIRECTS, REFERENCES, RefsError, TIMEOUT_MS, resolveReferences } from "../lib/refs.mjs";
 import { ROLES, discardRun, finishRun, runAndRecord, runExec } from "../lib/run.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
-import { SubmitError, planCreate, scanSubmission, submit as submitWork } from "../lib/submit.mjs";
-import { WorkError, initWork, readWork, shown } from "../lib/work.mjs";
+import { SubmitError, planSubmit, scanSubmission, status as prStatus, submit as submitWork } from "../lib/submit.mjs";
+import { WorkError, importPublished, initWork, readWork, shown } from "../lib/work.mjs";
 import {
   WriteError, WriteRefusal, bindRecord, checkSavePath, evaluationFromEvaluator, evaluationFromFindings, keepRevision, mustPassIds, readEvaluation,
   readSnapshot, ready, restoreWork, saveEvaluation, snapshotWork, contentOf, sameDraft, unreadable, HELD_OPEN
@@ -33,8 +34,8 @@ import {
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, run and record runs, check references,
-prepare and finish reviews, submit a work folder as a pull request, and fetch an outside source (no network needed,
-except refs, submit and fetch)
+prepare and finish reviews, submit a work folder as a pull request and read its CI result, and fetch an outside source
+(no network needed, except refs, submit, status, work import and fetch)
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
@@ -79,6 +80,16 @@ usage:
                                   "a4e: note:" line saying whether it added .a4e/ to .gitignore,
                                   found it there or found no repository; an id whose folder
                                   exists, or a type the standard does not have, exits 1
+  a4e work import <project-dir> --id <id>
+                                  create the work folder <project-dir>/.a4e/work/<id>/ from the
+                                  contribution published on main, to revise it: fetches main in the
+                                  configured platform clone (origin checked as submit does) and
+                                  copies the published folder from git's objects, every scorecard
+                                  included, with a new a4e.yaml (the type from index.md, the run ids
+                                  of evidence/runs/, no pull request); the clone's working tree is
+                                  not touched; prints the folder, then on stderr how many files came
+                                  from which main commit and the .gitignore note; an id not on main,
+                                  a folder that exists or a link on the way exits 1
   a4e work snapshot <work-dir> --to <folder>
                                   copy the draft files (index.md, evidence/claims.yaml,
                                   evidence/references.yaml), byte for byte, to a new folder
@@ -205,29 +216,49 @@ usage:
                                   it), 1 only for a safety scan hit in the file (nothing is
                                   sent), 2 for a usage or configuration error
   a4e submit <work-dir> [--dry-run] [--handle <login>]
-                                  open a pull request for a work folder from the configured platform
-                                  clone: safety scan of every submitted file (scorecards included),
-                                  push access, clean clone, fetch main, branch contribute/<id> from
-                                  origin/main, copy the files (never a4e.yaml) into
-                                  content/contributions/<id>/, checks and fingerprint on the copy,
-                                  commit, push, gh pr create, the pull request recorded in a4e.yaml,
-                                  the clone switched back; runs no git hook; pushes only
-                                  refs/heads/contribute/<id>, no tag, and only to an origin that
-                                  names platform_repo on platform_host; --dry-run prints the plan as JSON, changes
-                                  nothing and makes no network call: it reads the clone locally
-                                  (git rev-parse, remote get-url and ls-tree of origin/main as last
-                                  fetched) and git config a4e.handle, never the signed-in gh user
-                                  (handle null: found when submitting; handle_from says where the
-                                  handle came from); exit 0 opened (it prints the pull request's
-                                  address, the branch and commit, the number recorded in a4e.yaml
-                                  and the branch the clone is back on), 1 refused (a
-                                  scan hit, a symbolic link, a run a4e run left pending, a4e.yaml
-                                  and index.md ids that differ,
-                                  a dirty clone, an origin that goes elsewhere, an id already on
-                                  main, a pull request already recorded, no push access), 2 a
+                                  submit a work folder from the configured platform clone, by one of
+                                  three operations: with a pull request recorded in a4e.yaml, gh pr
+                                  view asks its state: open updates it, merged or closed revises the
+                                  contribution when it is on main and creates it otherwise; with none,
+                                  an id on main is revised and any other created. create: branch
+                                  contribute/<id> from fresh main, gh pr create. revise: branch
+                                  revise/<id>-<n> (the next n free) from fresh main, only when every
+                                  scorecard on main is in the work folder byte for byte and the folder
+                                  adds a round; a new pull request. update: a new commit on the
+                                  recorded branch, only when every commit pushed since the last
+                                  submission touches nothing but the contribution's
+                                  reviews/independent/ or its rulings under content/records/rulings/
+                                  (kept), pushed without force; head_commit recorded. Every operation:
+                                  safety scan of every submitted file (scorecards included), push
+                                  access, clean clone, fetch main, copy the files (never a4e.yaml)
+                                  into content/contributions/<id>/, checks and fingerprint on the
+                                  copy, commit, push, the clone switched back; runs no git hook;
+                                  pushes only the one branch, no tag, and only to an origin that
+                                  names platform_repo on platform_host; --dry-run prints the plan as
+                                  JSON, changes nothing and makes no network call: it reads the clone
+                                  locally (git rev-parse, remote get-url and ls-tree of origin/main
+                                  as last fetched) and git config a4e.handle, never the signed-in gh
+                                  user (handle null: found when submitting; handle_from says where
+                                  the handle came from); exit 0 done (it prints the pull request's
+                                  address, the branch and commit, what a4e.yaml records and the
+                                  branch the clone is back on, then whether an editor's update
+                                  ruling is needed because the type or the authors changed), 1
+                                  refused (a scan hit, a symbolic link, a run a4e run left pending,
+                                  a4e.yaml and index.md ids that differ, a dirty clone, an origin
+                                  that goes elsewhere, a branch left by an earlier pull request, a
+                                  revision that drops a scorecard or adds no round, an update over
+                                  another person's commit, nothing new, no push access), 2 a
                                   configuration problem or a failed step (before the push the clone
                                   is put back; after it, the line names the one command, for a POSIX
                                   shell, that finishes the job)
+  a4e status <work-dir>           the CI result of the pull request a4e.yaml records, read with gh pr
+                                  view and gh pr checks from the configured platform clone: prints
+                                  "pull request <url>: <state>" (pending, failed, waiting for an
+                                  editor or the owner, passed, merged or closed), then for a failed
+                                  pull request each item of CI's latest report: "failed: <check>
+                                  (<job>)" with what, where and fix lines (the report is text on the
+                                  pull request: every line passes the safety lists); changes
+                                  nothing; exit 0, 1 when a4e.yaml records no pull request
   a4e fetch <url> --work-dir <dir> [--host <host>]
                                   fetch one outside source for the Read skill and save its bytes as
                                   <dir>/${FETCH_DIR}/<sha256>.<ext>; only https, on the default port, to
@@ -697,11 +728,12 @@ export const GITIGNORE_NOTES = {
   "no-repository": "the project is not in a git repository, so no .gitignore entry was needed"
 };
 
-async function work(args, { stdout, stderr }) {
-  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder> | a4e work copy-code <work-dir> <file>...";
+async function work(args, { stdout, stderr }, context) {
+  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work import <project-dir> --id <id> | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder> | a4e work copy-code <work-dir> <file>...";
   const [verb, ...rest] = args;
   if (verb === "snapshot" || verb === "restore") return workCopy(verb, rest, { stdout, stderr }, usage);
   if (verb === "copy-code") return workCopyCode(rest, { stdout, stderr }, usage);
+  if (verb === "import") return workImport(rest, { stdout, stderr }, usage, context);
   if (verb !== "init") throw new UsageError(usage);
   const { positionals, values } = parseArgs(rest, [], ["--id", "--type", "--paper-kind"]);
   if (positionals.length !== 1 || !values["--id"] || !values["--type"]) throw new UsageError(usage);
@@ -713,6 +745,33 @@ async function work(args, { stdout, stderr }) {
     // The project folder is the person's own: a path the scan flags is still used, and printed withheld. Stdout stays
     // the one line callers read as the folder's path; what happened to the .gitignore entry is a note on stderr.
     stdout.write(`${withheldLines(dir, checks, standard.safety)}\n`);
+    stderr.write(`a4e: note: ${GITIGNORE_NOTES[gitignore]}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
+    return 1;
+  }
+}
+
+// work import <project-dir> --id <id>: the published folder of <id> on main, every scorecard included, as a new work
+// folder (importPublished in lib/work.mjs), read from the configured platform clone after a fetch. Stdout is the
+// folder's path, as work init's; stderr says what was read and what happened to the .gitignore entry.
+async function workImport(rest, { stdout, stderr }, usage, { home, exec, deployment }) {
+  const { positionals, values } = parseArgs(rest, [], ["--id"]);
+  if (positionals.length !== 1 || !values["--id"]) throw new UsageError(usage);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
+  try {
+    const platform = await platformDir({ home, exec });
+    let gitignore = null;
+    let read = null;
+    const dir = await importPublished({
+      projectDir: positionals[0], platformDir: platform, id: values["--id"], exec, deployment, safety: standard.safety,
+      onRead: (info) => { read = info; }, onGitignore: (state) => { gitignore = state; }
+    });
+    stdout.write(`${withheldLines(dir, checks, standard.safety)}\n`);
+    stderr.write(`a4e: imported ${read.files} files from main (commit ${read.commit.slice(0, 7)}), every scorecard included\n`);
     stderr.write(`a4e: note: ${GITIGNORE_NOTES[gitignore]}\n`);
     return 0;
   } catch (err) {
@@ -1454,7 +1513,8 @@ export function withheldLines(message, checks, safety) {
 // What a dry run's handle_from says when no handle is found without the network.
 export const NO_HANDLE_OFFLINE = "not found without the network: neither --handle nor git config a4e.handle is set, so submit asks the signed-in gh user";
 
-// submit <work-dir> [--dry-run] [--handle <login>]: the create operation of lib/submit.mjs. The platform clone is the
+// submit <work-dir> [--dry-run] [--handle <login>]: lib/submit.mjs's submit, which creates, revises or updates (it
+// chooses; the dry run plans the same choice offline). The platform clone is the
 // configured one (config set platform); without it, exit 2 naming that command. Every printed line passes the safety
 // lists. A refusal exits 1; a failed step or a configuration problem exits 2 (thrown to run's handler).
 async function submitCommand(args, { stdout, stderr }, { home, exec, deployment }) {
@@ -1473,7 +1533,7 @@ async function submitCommand(args, { stdout, stderr }, { home, exec, deployment 
     // A dry run asks no one over the network: the handle comes from --handle or git config, else submit finds it.
     const { handle, from } = await findHandle({ flag: values["--handle"], exec, network: !flags.has("--dry-run") });
     if (flags.has("--dry-run")) {
-      const plan = await planCreate({ workDir, platformDir: platform, handle, exec, deployment });
+      const plan = await planSubmit({ workDir, platformDir: platform, handle, exec, deployment });
       // handle_from follows handle, so a null handle is explained where it is read.
       const shownPlan = Object.fromEntries(Object.entries(plan).flatMap(([key, value]) => (key === "handle"
         ? [[key, value], ["handle_from", from ?? NO_HANDLE_OFFLINE]]
@@ -1482,12 +1542,56 @@ async function submitCommand(args, { stdout, stderr }, { home, exec, deployment 
       return 0;
     }
     const result = await submitWork({ workDir, platformDir: platform, handle, exec, deployment });
+    const commit = result.commit.slice(0, 7);
     stdout.write(`${withheldLines([
-      `pull request opened: ${result.prUrl}`,
-      `branch ${result.branch}, commit ${result.commit.slice(0, 7)}`,
-      `recorded in a4e.yaml: pull_request number ${result.number}`,
-      `the platform clone is back on ${result.restored}`
+      ...(result.operation === "update"
+        ? [`pull request updated: ${result.prUrl}`, `branch ${result.branch}, commit ${commit}`, `recorded in a4e.yaml: head_commit ${commit}`]
+        : [`pull request opened: ${result.prUrl}`, `branch ${result.branch}, commit ${commit}`, `recorded in a4e.yaml: pull_request number ${result.number}`]),
+      `the platform clone is back on ${result.restored}`,
+      // Ruling 4 (Task 62): a type or author change needs an editor's update ruling before the pull request can merge.
+      ...(result.update_changes?.length ? [`an editor's update ruling is needed: ${result.update_changes.join("; ")}; ask for one on the pull request`] : [])
     ].join("\n"), checks, standard.safety)}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
+    return 1;
+  }
+}
+
+// What a4e status prints for each state of lib/submit.mjs's status.
+const STATUS_WORDS = {
+  pending: "pending: a check still runs, or none has reported yet",
+  failed: "failed",
+  waiting: "every check passed: waiting for an editor or the owner",
+  passed: "every check passed",
+  merged: "merged",
+  closed: "closed without merging"
+};
+
+// status <work-dir>: the CI result of the recorded pull request, read through gh from the configured platform clone.
+// The report comes from the pull request, which anyone can write to: every line passes the safety lists and is data.
+async function statusCommand(args, { stdout, stderr }, { home, exec, deployment }) {
+  const usage = "usage: a4e status <work-dir>";
+  const { positionals } = parseArgs(args, [], []);
+  if (positionals.length !== 1) throw new UsageError(usage);
+  const workDir = resolve(positionals[0]);
+  if (!stat(workDir)?.isDirectory()) throw new UsageError(`${positionals[0]}: ${workDir} is not a folder`);
+  const checks = await loadChecks(PLUGIN_DIR);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  try {
+    readWork(workDir);
+    const platform = await platformDir({ home, exec });
+    const result = await prStatus({ workDir, platformDir: platform, exec, deployment });
+    const lines = [`pull request ${result.pull_request}: ${STATUS_WORDS[result.state]}`];
+    for (const item of result.failed) {
+      const name = item.check ?? item.rule;
+      lines.push(name ? `failed: ${name} (${item.job})` : `failed: ${item.job}`);
+      lines.push(`  what: ${item.message}`);
+      if (item.where) lines.push(`  where: ${item.where.replaceAll("`", "")}`);
+      if (item.fix) lines.push(`  fix: ${item.fix}`);
+    }
+    stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;
@@ -1528,12 +1632,13 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (command === "config") return await config(args, io, { home, exec });
     // These write into a contribution or a session; exit 1 means findings or refusals, so a failure that is not the
     // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
-    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "run" || command === "refs" || command === "revision" || command === "submit" || command === "fetch") {
+    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "run" || command === "refs" || command === "revision" || command === "submit" || command === "status" || command === "fetch") {
       try {
         if (command === "fetch") return await fetchCommand(args, io, { fetch, sleep });
         if (command === "submit") return await submitCommand(args, io, { home, exec, deployment });
+        if (command === "status") return await statusCommand(args, io, { home, exec, deployment });
         if (command === "run") return await runCommand(args, io, await loadChecks(PLUGIN_DIR), exec, lock);
-        if (command === "work") return await work(args, io);
+        if (command === "work") return await work(args, io, { home, exec, deployment });
         if (command === "revision") return await revision(args, io);
         if (command === "refs") return await refs(args, io, { fetch, sleep, now, deployment });
         if (command === "record") return await record(args, io, await loadChecks(PLUGIN_DIR));
