@@ -15,10 +15,14 @@
 // .gitignore and .gitattributes, and ignored files.
 // A credential or settings file by name (CREDENTIAL_NAMES), untracked or changed in the diff, and a changed file in
 // one of those folders, is never saved: the tree is dirty and the code cannot be rebuilt, and the reason gives how
-// many, never which. So does an untracked file that is not text (counted, never named).
+// many, never which. So does an untracked file that is not text (counted, never named), unless it is byte for byte
+// the file at the same path in the work folder's evidence/code/ (Task 61 fix round 2): that file is already in the
+// contribution's evidence, under its checks, so its copy adds nothing unscanned. A binary file cannot be scanned for
+// a secret, which is why no other is saved.
 // When the code cannot be rebuilt (`unrebuildable`, the reasons joined), nothing of the code is saved: no patch and
 // no untracked file, listed or copied (D2).
-import { lstatSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isTextContent } from "./bytes.mjs";
 import { isOwnershipRefusal } from "./git.mjs";
@@ -53,6 +57,25 @@ function inside(base, path) {
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// The sha256 of bytes as they are (a binary copy is compared byte for byte, never with line endings normalised).
+export const bytesHash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+// The path below the work folder's evidence/code/ that holds `bytes` (the untracked file `abs`) byte for byte, or
+// null. Tried at the file's path from the folder the command runs in and, for a clean run's fresh folder, at that
+// path less its leading evidence/code/ (where the fresh folder keeps its copy of the work folder's code).
+function twinOf(abs, bytes, plan) {
+  const rel = inside(realOrSelf(plan.cwd), abs);
+  if (rel === null || rel === "") return null;
+  const below = "evidence/code/";
+  for (const candidate of rel.startsWith(below) ? [rel, rel.slice(below.length)] : [rel]) {
+    const twin = join(plan.workDir, "evidence", "code", ...candidate.split("/"));
+    const info = lstatSync(twin, { throwIfNoEntry: false });
+    if (!info?.isFile() || info.size !== bytes.length) continue;
+    if (readFileSync(twin).equals(bytes)) return candidate;
+  }
+  return null;
+}
 
 // The two paths that differ only in case (and would be one file on Windows and macOS), or null.
 export function caseCollision(paths) {
@@ -155,9 +178,10 @@ const neverInPatch = (path) => {
 
 // The untracked files of the capture (N54, bounded by ruling S3-14): `paths` (git's untracked, not ignored files,
 // "/"-separated from the top) less the paths `skipped` (the watch paths, the work folder, the environment) and what
-// notCode leaves out. Returns { copies: [{ path, text }], kept (how many files the capture covers), credentials (how many were left out by
+// notCode leaves out. Returns { copies: [{ path, text } or { path, twin, sha256 }], kept (how many files the capture covers), credentials (how many were left out by
 // name), reason (why none is saved) }. Each file to copy must be a regular file with a name every system can hold, of
-// a type a contribution holds as text and UTF-8 (the files that are not are counted, never named), free of scan
+// a type a contribution holds as text and UTF-8 (the files that are not are counted, never named, unless one is the
+// twin of a file of the work folder's evidence/code/, compared byte for byte, which is copied as it is), free of scan
 // findings and of the home folder's path, and all of them together at most 5 MB, else nothing untracked is saved
 // and `reason` says why.
 function untrackedOf(paths, realTop, skipped, plan, context) {
@@ -191,28 +215,36 @@ function untrackedOf(paths, realTop, skipped, plan, context) {
     } catch {
       return failed(`${named(path)} has a name Windows cannot hold`);
     }
-    if (!checks.isText(path)) {
-      nonText++;
-      continue;
-    }
+    // Every copy counts toward the 5 MB, a binary one included.
     total += info.size;
     if (total > checks.MAX_FILE_BYTES) return failed("the untracked files come to more than 5 MB, the limit for the capture");
     copies.push({ path, abs });
   }
-  if (nonText) return notText(nonText);
   const clash = caseCollision(copies.map((c) => c.path));
   if (clash) return failed(`${named(clash[0])} and ${named(clash[1])} differ only in case`);
   for (const c of copies) {
     const bytes = readCapped(c.abs, checks.MAX_FILE_BYTES);
-    if (!isTextContent(bytes)) nonText++;
-    else c.text = bytes.toString("utf8");
+    if (checks.isText(c.path) && isTextContent(bytes)) {
+      c.text = bytes.toString("utf8");
+      continue;
+    }
+    // Not text: saved only as the twin of a file the work folder's evidence/code/ already holds.
+    const twin = twinOf(c.abs, bytes, plan);
+    if (twin === null) nonText++;
+    else Object.assign(c, { twin, sha256: bytesHash(bytes) });
   }
   if (nonText) return notText(nonText);
   for (const c of copies) {
+    if (c.text === undefined) continue;
     const problem = textProblem(c.text, context);
     if (problem) return failed(`${named(c.path)} was not saved: ${problem}`);
   }
-  return { copies: copies.map(({ path, text }) => ({ path, text })), kept: kept.length, credentials, reason: null };
+  // A text copy carries its text; a binary one names its twin below evidence/code/ and its hash, so the state (which a
+  // pending run keeps as JSON) holds no binary bytes: the copy is made from the twin, checked against the hash.
+  return {
+    copies: copies.map(({ path, text, twin, sha256 }) => (text === undefined ? { path, twin, sha256 } : { path, text })),
+    kept: kept.length, credentials, reason: null
+  };
 }
 
 // codeOf(plan, git, context) -> { state, notes }. `plan` gives root, cwd, workDir, watched ([{ rel }]) and environment

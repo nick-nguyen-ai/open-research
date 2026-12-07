@@ -1799,3 +1799,25 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 4. Copy the six planned-run case folders with `git add -f` for their `input/.a4e/` files, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
 
 **Check:** `npm test --workspaces` passes, including `test/code-evidence-e2e.test.js` (three sequences of failed or crashed runs, repairs, copies and reruns, each ending in `a4e check` with no C-S3 finding), `test/experiment-plan.test.js` (the dry runs need Git Bash on Windows) and the tracked-fixture test of `test/evals.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff, and so does `build-scaffold.mjs --check` in a fresh clone.
+
+## 2026-12-08 - Implement: fix round 2 (no write through a link, binary twins, quoted paths)
+**What and why:** Task 61 fix round 2. The re-review found that `work copy-code` and the run's writes followed a link or junction already in the work folder, so a file outside it could be overwritten. It also asked for a ruling on a Tutorial's binary sample files, which made every clean run's code not rebuildable, and found two gaps in the tests.
+- **No write through a link:** `lib/contained.mjs` checks, before each write, that the folder's real path is inside the intended root, that no part on the way and no existing destination is a link (or a junction), and it makes missing folders one part at a time, checking each. The roots are `evidence/code/` for `work copy-code`, and `evidence/results/<id>/`, `evidence/runs/` and `evidence/code/untracked/<id>/` for `run` and `run finish`. A refusal exits 1 and names the path from the work folder, never where the link points. `work copy-code` undoes what it wrote; a run writes nothing and `run finish` keeps the pending run.
+- **Binary twins:** an untracked file that is not text is copied like a text file when it is byte for byte the file of the work folder's `evidence/code/` at the same path (for a clean run, the path inside the fresh folder). It counts toward the 5 MB total. Any other file that is not text still makes the code not rebuildable, counted and never named. A pending run keeps such a copy as `{ path, twin, sha256 }`, without its bytes; `run finish` reads the twin again and refuses (exit 1, the pending run kept) when its bytes changed meanwhile.
+- **`no-direct-run` with spaces:** the grader's pattern matches a quoted path holding spaces (`node "D:/My Project/experiments/..."`, `cd "D:/My Project/experiments/ticket-router" && node route.mjs`), and still leaves `a4e.mjs run -- node experiments/...` alone when the plugin's quoted path holds spaces.
+- **E2E 3b:** a sequence where the code is copied before run A, so the file A captures is in `evidence/code/` when A runs; the repair replaces it there, and A's record still checks.
+
+**Files:** `toolkit/plugins/a4e/lib/{contained,code-copy,code-state,record,run}.mjs`, `skills/implement/references/clean-run.md`, `evals/README.md`, `evals/implement/{frozen-plan,negative-result,crash-repair,three-failures-stop,missing-input-stop,dirty-worktree}/graders/no-direct-run.md`, `test/{code-copy,run-state,implement-skill,experiment-plan,code-evidence-e2e}.test.js`; `docs/governance.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the CLI: `work copy-code`, `run` and `run finish` exit 1 when a link or junction is on the way to, or at, a file they would write;
+- the run record: `observed.code.untracked` may list a file that is not text, when it equals the file of `evidence/code/` at the same path; the schema and the checks are unchanged;
+- the pending run file: an untracked copy is `{ path, text }` or `{ path, twin, sha256 }`;
+- the evaluation cases: the `no-direct-run` graders.
+
+**Porting steps:**
+1. Copy `lib/contained.mjs`, then `lib/code-copy.mjs`, `lib/code-state.mjs`, `lib/record.mjs` and `lib/run.mjs`.
+2. Copy the Implement skill's `references/clean-run.md`.
+3. Copy the six `no-direct-run.md` graders, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
+
+**Check:** `npm test --workspaces` passes, including the link tests of `test/code-copy.test.js` and `test/run-state.test.js` (a junction everywhere; the file-link tests run where the system lets a file link be made, on Linux CI), the binary-twin tests of `test/run-state.test.js`, the clean-run dry run of `test/implement-skill.test.js` (Git Bash on Windows) and E2E 3b of `test/code-evidence-e2e.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.

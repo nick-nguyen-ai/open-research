@@ -5,7 +5,8 @@ import { FAKE_KEY, FAKE_KEY_ID } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { release, tmpdir, type } from "node:os";
 import { basename, join, parse, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -582,7 +583,7 @@ test("every untracked file of a clean run's fresh folder is copied under the run
   }
 });
 
-test("a binary file in a fresh folder's evidence/code is not text, so the run's code is recorded as not rebuildable, with nothing saved (Task 61 fix round 1)", needsGit, async () => {
+test("a binary file of a fresh folder byte for byte one of the work folder's evidence/code is copied like a text file; another binary file still makes the code not rebuildable, counted, never named (Task 61 fix round 2)", needsGit, async () => {
   const p = repo();
   try {
     const fresh = "a4e-clean-runs/first-tutorial/other-01";
@@ -591,14 +592,55 @@ test("a binary file in a fresh folder's evidence/code is not text, so the run's 
     writeFileSync(join(p.workDir, "evidence", "code", "figure.png"), png);
     p.file(`${fresh}/evidence/code/figure.png`, png);
     p.file(`${fresh}/tutorial.sh`, "mkdir -p out\n");
-    const { record } = await wrap(p, { id: "other-01", role: "other", cwd: join(p.root, ...fresh.split("/")), command: ["bash", "tutorial.sh"],
-      exec: fakeExec({ onRun: () => p.file(`${fresh}/out/step-1.txt`, "1\n") }) });
+    const run = (id, dir) => wrap(p, { id, role: "other", cwd: join(p.root, ...dir.split("/")), command: ["bash", "tutorial.sh"],
+      exec: fakeExec({ onRun: () => p.file(`${dir}/out/step-1.txt`, "1\n") }) });
+    const { record } = await run("other-01", fresh);
     valid(record);
-    assert.match(record.observed.code.unrebuildable, /^1 untracked file is not text/);
-    assert.equal(record.observed.code.untracked, undefined, "unrebuildable code keeps no untracked entry");
-    assert.deepEqual(listing(untrackedDir(p, "other-01")), []);
+    assert.equal(record.observed.code.unrebuildable, undefined, "the twin keeps the code rebuildable");
+    const copy = join(untrackedDir(p, "other-01"), ...fresh.split("/"), "evidence", "code", "figure.png");
+    assert.ok(readFileSync(copy).equals(png), "the binary file is copied byte for byte");
+    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${fresh}/evidence/code/figure.png`, `${fresh}/tutorial.sh`]);
+    assert.equal(record.observed.code.untracked[0].sha256, checks.hashFile(copy));
+    // A binary file that is not the twin of one in evidence/code/ (other bytes) is not saved, and makes the code not
+    // rebuildable, as before.
+    const other = "a4e-clean-runs/first-tutorial/other-02";
+    p.file(`${other}/evidence/code/figure.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 1, 1, 1]));
+    p.file(`${other}/tutorial.sh`, "mkdir -p out\n");
+    const second = (await run("other-02", other)).record;
+    valid(second);
+    assert.match(second.observed.code.unrebuildable, /^1 untracked file is not text/);
+    assert.ok(!second.observed.code.unrebuildable.includes("figure"), "counted, never named");
+    assert.equal(second.observed.code.untracked, undefined, "unrebuildable code keeps no untracked entry");
+    assert.deepEqual(listing(untrackedDir(p, "other-02")), []);
   } finally {
     p.done();
+  }
+});
+
+test("a pending run keeps a binary twin by its path and hash, and run finish copies it from evidence/code/; when that file changed meanwhile, finish refuses and keeps the pending run (Task 61 fix round 2)", needsGit, async () => {
+  for (const changed of [false, true]) {
+    const p = repo();
+    try {
+      const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9]);
+      mkdirSync(join(p.workDir, "evidence", "code"), { recursive: true });
+      writeFileSync(join(p.workDir, "evidence", "code", "logo.png"), png);
+      p.file("logo.png", png);
+      await bigRun(p);
+      const pending = JSON.parse(readFileSync(pendingPath(p), "utf8"));
+      assert.deepEqual(pending.code.copies.find((c) => c.path === "logo.png"), { path: "logo.png", twin: "logo.png", sha256: createHash("sha256").update(png).digest("hex") });
+      if (changed) writeFileSync(join(p.workDir, "evidence", "code", "logo.png"), Buffer.from([1, 2, 3]));
+      const done = await finishCli(p, summaryIn(p));
+      if (changed) {
+        assert.equal(done.code, 1, done.stderr);
+        assert.match(done.stderr, /evidence\/code\/logo\.png, which the untracked logo\.png matched byte for byte, changed after the run's code was read/);
+        assert.ok(existsSync(pendingPath(p)), "the pending run stays");
+      } else {
+        assert.equal(done.code, 0, done.stderr);
+        assert.ok(readFileSync(join(untrackedDir(p, "treat-01"), "logo.png")).equals(png));
+      }
+    } finally {
+      p.done();
+    }
   }
 });
 
@@ -1043,6 +1085,86 @@ test("Minor 2: an environment path that is on another drive than the project is 
       (err) => err instanceof RecordError && /another drive/.test(err.message));
     assert.deepEqual(readWork(p.workDir).runs, []);
   } finally {
+    p.done();
+  }
+});
+
+// ---------------------------------------------------------------- Task 61 fix round 2: nothing is written through a link
+
+// Makes `rel` (under the work folder) a junction to a new folder outside the project, holding `keep.txt`. Junctions
+// need no privilege on Windows; elsewhere the type is ignored and a folder link is made.
+function linkOut(p, rel) {
+  const away = realpathSync(mkdtempSync(join(tmpdir(), "a4e-outside-")));
+  writeFileSync(join(away, "keep.txt"), "outside\n");
+  const link = join(p.workDir, ...rel.split("/"));
+  rmSync(link, { recursive: true, force: true });
+  mkdirSync(join(link, ".."), { recursive: true });
+  symlinkSync(away, link, "junction");
+  return { away, done: () => rmSync(away, { recursive: true, force: true }) };
+}
+
+test("a run whose results, runs, untracked-copies or pending folder is a link writes nothing through it: exit 1, the path named from the work folder, the outside folder unchanged", needsGit, async () => {
+  for (const [rel, big] of [["evidence/results", false], ["evidence/runs", false], ["evidence/code/untracked", false], ["evidence/code", false], [PENDING_DIR, true]]) {
+    const p = repo();
+    const out = linkOut(p, rel);
+    try {
+      p.file("helper.py", "def f():\n    return 1\n");
+      const exec = fakeExec({ onRun: () => p.file(big ? "out/big.bin" : "out/scores.json", big ? Buffer.alloc(6 * MB, 4) : '{"f1": 0.72}\n') });
+      const cwd = process.cwd();
+      process.chdir(p.root);
+      let r;
+      try {
+        r = await cli(["run", "--work-dir", p.workDir, "--role", "treatment", "--id", "treat-01", "--watch", "out", "--", "python", "eval.py"], exec);
+      } finally {
+        process.chdir(cwd);
+      }
+      assert.equal(r.code, 1, `${rel}: ${r.stderr}`);
+      assert.ok(r.stderr.includes(`a4e: ${rel} is a link (or a junction), so nothing is written through it`), `${rel}: ${r.stderr}`);
+      assert.ok(!r.stderr.includes(out.away) && !r.stderr.includes(basename(out.away)), `${rel}: the link's target is never named`);
+      assert.deepEqual(readdirSync(out.away), ["keep.txt"], `${rel}: nothing was written outside`);
+      assert.ok(!existsSync(join(p.workDir, "evidence", "runs", "treat-01.yaml")) || rel === "evidence/runs", `${rel}: no record`);
+    } finally {
+      out.done();
+      p.done();
+    }
+  }
+});
+
+test("run finish writes nothing through a linked results folder: exit 1, and the pending run stays", needsGit, async () => {
+  const p = repo();
+  try {
+    await bigRun(p);
+    const out = linkOut(p, "evidence/results");
+    try {
+      const r = await finishCli(p, summaryIn(p));
+      assert.equal(r.code, 1, r.stderr);
+      assert.ok(r.stderr.includes("a4e: evidence/results is a link (or a junction), so nothing is written through it"), r.stderr);
+      assert.deepEqual(readdirSync(out.away), ["keep.txt"]);
+      assert.ok(existsSync(pendingPath(p)), "the pending run stays");
+    } finally {
+      out.done();
+    }
+  } finally {
+    p.done();
+  }
+});
+
+test("a link where a run file goes is refused, and the file it points to is unchanged", needsGit, async (t) => {
+  const p = repo();
+  const away = realpathSync(mkdtempSync(join(tmpdir(), "a4e-outside-")));
+  try {
+    writeFileSync(join(away, "a4e.json"), "outside\n");
+    mkdirSync(join(p.workDir, PENDING_DIR), { recursive: true });
+    try {
+      symlinkSync(join(away, "a4e.json"), pendingPath(p), "file");
+    } catch (err) {
+      if (err.code === "EPERM") return t.skip("creating a file symbolic link needs extra rights on this machine (EPERM); CI on Linux runs this test");
+      throw err;
+    }
+    await assert.rejects(bigRun(p));
+    assert.equal(readFileSync(join(away, "a4e.json"), "utf8"), "outside\n");
+  } finally {
+    rmSync(away, { recursive: true, force: true });
     p.done();
   }
 });

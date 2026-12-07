@@ -6,9 +6,9 @@
 import { FAKE_KEY } from "./fake-secrets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as checks from "../checks/a4e-checks.mjs";
 import { loadPluginStandard } from "../lib/config.mjs";
@@ -210,4 +210,49 @@ test("a folder, a missing file, a file outside the project and a folder that is 
   const bare = await cli(["work", "copy-code", p.workDir]);
   assert.equal(bare.code, 2);
   assert.match(bare.err, /a4e work copy-code <work-dir> <file>\.\.\./);
+});
+
+// ---------------------------------------------------------------- fix round 2: nothing is written through a link
+
+// A folder outside the project, holding `file` with `text`, removed after the test.
+function outside(t, file, text) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "a4e-outside-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, ...file.split("/").slice(0, -1)), { recursive: true });
+  writeFileSync(join(dir, ...file.split("/")), text);
+  return dir;
+}
+
+test("a linked folder on the way into evidence/code/ is refused with exit 1, naming the path from the work folder; the outside file is unchanged (fix round 2)", async (t) => {
+  for (const linked of ["evidence/code/experiments", "evidence/code"]) {
+    const p = project(t);
+    const below = linked === "evidence/code" ? "experiments/router/config.yaml" : "router/config.yaml";
+    const away = outside(t, below, "split: data/dev.csv\n");
+    const link = join(p.workDir, ...linked.split("/"));
+    rmSync(link, { recursive: true, force: true });
+    mkdirSync(join(link, ".."), { recursive: true });
+    symlinkSync(away, link, "junction");
+    const r = await cli(["work", "copy-code", p.workDir, p.abs("experiments/router/evaluate.py"), p.abs("experiments/router/config.yaml")]);
+    assert.equal(r.code, 1, `${linked}: ${r.err}`);
+    assert.ok(r.err.startsWith(`a4e: ${linked} is a link (or a junction), so nothing is written through it`), `${linked}: ${r.err}`);
+    assert.ok(!r.err.includes(away) && !r.err.includes(basename(away)), "the link's target is never named");
+    assert.equal(readFileSync(join(away, ...below.split("/")), "utf8"), "split: data/dev.csv\n", `${linked}: the outside file is unchanged`);
+    assert.deepEqual(listing(away), listing(away).filter((n) => below.startsWith(n)), `${linked}: nothing new outside`);
+  }
+});
+
+test("a link where the copy goes is refused with exit 1, and the file it points to is unchanged (fix round 2)", async (t) => {
+  const p = project(t);
+  const away = outside(t, "config.yaml", "split: data/dev.csv\n");
+  mkdirSync(p.code("experiments/router"), { recursive: true });
+  try {
+    symlinkSync(join(away, "config.yaml"), p.code("experiments/router/config.yaml"), "file");
+  } catch (err) {
+    if (err.code === "EPERM") return t.skip("creating a file symbolic link needs extra rights on this machine (EPERM); CI on Linux runs this test");
+    throw err;
+  }
+  const r = await cli(["work", "copy-code", p.workDir, p.abs("experiments/router/config.yaml")]);
+  assert.equal(r.code, 1, r.err);
+  assert.match(r.err, /^a4e: evidence\/code\/experiments\/router\/config\.yaml is a link \(or a junction\), so nothing is written through it/);
+  assert.equal(readFileSync(join(away, "config.yaml"), "utf8"), "split: data/dev.csv\n");
 });

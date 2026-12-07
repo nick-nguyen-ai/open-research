@@ -159,3 +159,33 @@ test("E2E 3: run A succeeds and its code is copied, then a later repair edits a 
     p.cleanup();
   }
 });
+
+test("E2E 3b: the code is copied first, so the file run A captures is also in evidence/code/ when A runs; a later repair replaces it there, and A's record still checks (Task 61 fix round 2)", needsGit, (t) => {
+  const main = 'import { mkdirSync, writeFileSync } from "node:fs";\nimport { score } from "./rules.mjs";\nconst role = process.argv[2];\nmkdirSync("experiments/route/results", { recursive: true });\nwriteFileSync(`experiments/route/results/${role}.json`, JSON.stringify({ f1: score(role) }) + "\\n");\n';
+  const before = 'export function score(role) {\n  if (role === "treatment") return undefinedRules.length;\n  return 0.7;\n}\n';
+  const after = before.replace("undefinedRules.length", "0.8");
+  const p = project({ "experiments/route/main.mjs": main });
+  try {
+    assert.equal(a4e(["work", "init", ".", "--id", "route", "--type", "technical-report"], p.work, p.env).status, 0);
+    write(p.work, "experiments/route/rules.mjs", before);
+    const run = (role, runId) => a4e(["run", "--work-dir", ".a4e/work/route", "--role", role, "--id", runId, "--watch", "experiments/route/results", "--", "node", "experiments/route/main.mjs", role], p.work, p.env);
+    const copy = () => a4e(["work", "copy-code", ".a4e/work/route", "experiments/route/main.mjs", "experiments/route/rules.mjs"], p.work, p.env);
+    const held = join(p.work, ".a4e/work/route/evidence/code/experiments/route/rules.mjs");
+    assert.equal(copy().status, 0, "the code is copied before any run");
+    assert.equal(readFileSync(held, "utf8"), before, "evidence/code/ holds the rules A is about to run");
+    exitedWith(run("baseline", "baseline-01"), 0);
+    exitedWith(run("treatment", "treatment-01"), 1);
+    write(p.work, "experiments/route/rules.mjs", after);
+    assert.match(copy().stdout, /copied experiments\/route\/rules\.mjs to evidence\/code\/experiments\/route\/rules\.mjs, replacing the other bytes it held/);
+    assert.equal(readFileSync(held, "utf8"), after, "the repair replaced the file A captured in evidence/code/");
+    exitedWith(run("treatment", "treatment-02"), 0);
+    exitedWith(run("baseline", "baseline-02"), 0);
+    const a = recordOf(p, "route", "baseline-01").observed.code;
+    assert.deepEqual(a.untracked.map((u) => u.path), ["experiments/route/rules.mjs"]);
+    assert.equal(readFileSync(untrackedCopy(p, "route", "baseline-01", "experiments/route/rules.mjs"), "utf8"), before, "A keeps its own copy of the rules it ran, not a pointer into evidence/code/");
+    assert.deepEqual(codeFindings(p, "route"), [], "no C-S3 finding: A's record still checks after the repair replaced the file in evidence/code/");
+    breakingIsSeen(p, "route", untrackedCopy(p, "route", "baseline-01", "experiments/route/rules.mjs"), "baseline-01");
+  } finally {
+    p.cleanup();
+  }
+});

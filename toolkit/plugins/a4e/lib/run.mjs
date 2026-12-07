@@ -43,7 +43,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node
 import { homedir, constants as osConstants, release as osRelease, type as osType } from "node:os";
 import { basename, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { defaultExec, loadChecks, loadPluginStandard } from "./config.mjs";
-import { caseCollision, codeOf, codeRecord, repositoryName } from "./code-state.mjs";
+import { bytesHash, caseCollision, codeOf, codeRecord, repositoryName } from "./code-state.mjs";
 import { guardedGit } from "./git.mjs";
 import { HOME_KIND, holdsHome, homeLines, realOrSelf, valueHoldsHome, withoutHome } from "./home.mjs";
 import {
@@ -58,6 +58,21 @@ export const RUN_INPUT_SCHEMA = "a4e/run-input@1";
 export const RUN_INPUT_MAX_BYTES = 1024 * 1024;
 export { PENDING_DIR };
 export const PENDING_SCHEMA = "a4e/pending-run@1";
+
+// The untracked copies a run saves, as bytes: a text copy's text, or (Task 61 fix round 2) a binary copy's twin, the
+// file below the work folder's evidence/code/ it matched byte for byte, which must still hold the bytes the run saw.
+function untrackedBytes(workDir, copies, safety) {
+  return copies.map((c) => {
+    if (typeof c.text === "string") return { path: c.path, text: c.text };
+    const twin = join(workDir, "evidence", "code", ...c.twin.split("/"));
+    const bytes = lstatSync(twin, { throwIfNoEntry: false })?.isFile() ? readFileSync(twin) : null;
+    if (bytes === null || bytesHash(bytes) !== c.sha256) {
+      throw Object.assign(new RecordError(`evidence/code/${shown(c.twin, safety)}, which the untracked ${shown(c.path, safety)} matched byte for byte, `
+        + "changed after the run's code was read, so its copy cannot be saved; run the command again"), { refusal: true });
+    }
+    return { path: c.path, bytes };
+  });
+}
 // The lock files a live run records, the first found in the folder the command runs in (N55): the spec's four, then
 // the other lock files U3 accepts (npm, pnpm and yarn's own; a PEP 751 pylock; a conda environment or lock file).
 // "pylock.<name>.toml" stands for any such file, the first by name. --lock names one instead (Stage 2 review T9).
@@ -654,7 +669,7 @@ export async function runAndRecord({
   const record = writeRun({
     workDir: plan.workDir, id: plan.runId, checks, safety, lock, nextId, whenTaken,
     files: outputs.map((o) => ({ path: o.rel, bytes: o.bytes })),
-    code: { patch: before.code.patch, untracked: before.code.copies },
+    code: { patch: before.code.patch, untracked: untrackedBytes(plan.workDir, before.code.copies, safety) },
     makeRecord: (copies, runId, saved) => liveRecord(base(runId), codeRecord(before.code, runId, saved, checks),
       copies.map((c) => ({ path: `results/${runId}/${c.path}`, sha256: checks.hashFile(c.abs) })))
   });
@@ -697,7 +712,7 @@ function readPending(workDir, id, cwd, context) {
   const plain = (path) => isPlainRelPath(path, safety);
   if (!outputs.every((o) => plain(o?.path) && HASH.test(o?.sha256))
     || !large.every((l) => plain(l?.path) && HASH.test(l?.sha256) && Number.isInteger(l?.size) && l.size >= 0)
-    || !code.copies.every((c) => plain(c?.path) && typeof c?.text === "string")
+    || !code.copies.every((c) => plain(c?.path) && (typeof c?.text === "string" || (plain(c?.twin) && HASH.test(c?.sha256))))
     || (code.patch !== undefined && typeof code.patch !== "string")) {
     throw malformed("a path in it is not a plain path inside the project, or a hash or size is not one");
   }
@@ -708,7 +723,7 @@ function readPending(workDir, id, cwd, context) {
   }
   const codeTexts = [
     ...(code.patch === undefined ? [] : [{ label: `the patch in ${label}`, text: code.patch }]),
-    ...code.copies.map((c) => ({ label: `the untracked ${shown(c.path, safety)} in ${label}`, text: c.text }))
+    ...code.copies.filter((c) => typeof c.text === "string").map((c) => ({ label: `the untracked ${shown(c.path, safety)} in ${label}`, text: c.text }))
   ];
   const codeHits = codeTexts.flatMap((t) => [
     ...checks.scanText(t.text, safety).map((h) => ({ path: t.label, kind: h.kind, line: h.line })),
@@ -814,7 +829,7 @@ export async function finishRun({
   return writeRun({
     workDir, id, own: id, checks, safety, lock,
     files: [...outputs.map((o) => ({ path: o.rel, bytes: o.bytes })), ...planned.map((p) => ({ path: p.rel, bytes: p.bytes }))],
-    code: { patch: code.patch, untracked: code.copies },
+    code: { patch: code.patch, untracked: untrackedBytes(workDir, code.copies, safety) },
     makeRecord: (copies, runId, saved) => {
       const derived = new Map(planned.map((p) => [p.rel, { path: p.large.path, sha256: p.large.sha256, size: p.large.size, method }]));
       const recorded = copies.map((c) => ({

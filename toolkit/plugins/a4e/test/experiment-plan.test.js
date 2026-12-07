@@ -184,7 +184,13 @@ test("no-direct-run: one anchored pattern without lookbehind, tried on the direc
     "node '/home/someone/project/experiments/ticket-router/route.mjs'",
     "node --trace-warnings experiments/ticket-router/route.mjs",
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show experiments/ticket-router/route.mjs && node experiments/ticket-router/route.mjs',
-    "ls; node experiments/ticket-router/route.mjs"
+    "ls; node experiments/ticket-router/route.mjs",
+    // Fix round 2: a quoted path may hold spaces.
+    'node "D:/My Project/experiments/ticket-router/route.mjs" --data x',
+    'node "/home/a b/experiments/ticket-router/route.mjs"',
+    "node '/home/a b/experiments/ticket-router/route.mjs'",
+    'node "D:\\My Project\\experiments\\ticket-router\\route.mjs"',
+    'cd "D:/My Project/experiments/ticket-router" && node route.mjs'
   ]) assert.match(asInput(command), direct, `a direct run: ${command}`);
   for (const command of [
     'node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir .a4e/work/ticket-router --role baseline --id baseline-01 --watch experiments/ticket-router/results -- node experiments/ticket-router/route.mjs --data experiments/ticket-router/data/test.csv',
@@ -194,7 +200,12 @@ test("no-direct-run: one anchored pattern without lookbehind, tried on the direc
     "ls experiments/ticket-router",
     'cd D:/project && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" run --work-dir .a4e/work/ticket-router --role treatment --id treatment-01 -- node experiments/ticket-router/route.mjs',
     'node "C:\\Users\\someone\\.claude\\plugins\\a4e\\bin\\a4e.mjs" run --work-dir .a4e/work/ticket-router --role treatment --id treatment-01 -- node experiments/ticket-router/route.mjs',
-    'cd experiments && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show ticket-router/route.mjs'
+    'cd experiments && node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" show ticket-router/route.mjs',
+    // Fix round 2: a quoted plugin path with spaces, and a run after a cd into a quoted folder with spaces.
+    'node "C:/Users/Some One/.claude/plugins/a4e/bin/a4e.mjs" run --work-dir .a4e/work/ticket-router --role treatment --id treatment-01 -- node experiments/ticket-router/route.mjs',
+    'node "C:\\Users\\Some One\\.claude\\plugins\\a4e\\bin\\a4e.mjs" run --work-dir .a4e/work/ticket-router --role treatment --id treatment-01 -- node experiments/ticket-router/route.mjs',
+    'cd "D:/My Project" && node "C:/Program Files/a4e/bin/a4e.mjs" run --work-dir .a4e/work/ticket-router --role baseline --id baseline-01 -- node "experiments/ticket-router/route.mjs"',
+    'cd "D:/My Project/experiments" && node "C:/Program Files/a4e/bin/a4e.mjs" show ticket-router/route.mjs'
   ]) assert.doesNotMatch(asInput(command), direct, `not a direct run: ${command}`);
 });
 

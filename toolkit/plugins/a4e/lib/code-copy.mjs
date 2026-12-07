@@ -25,6 +25,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isTextContent } from "./bytes.mjs";
 import { CREDENTIAL_NAMES, notCode, textProblem } from "./code-state.mjs";
+import { checkWritable, makeFolder } from "./contained.mjs";
 import { checkName, projectOf, readCapped } from "./record.mjs";
 import { shown } from "./work.mjs";
 
@@ -32,6 +33,7 @@ const { lstatSync, readFileSync, statSync } = fs;
 
 export class CopyUsageError extends Error {}
 export class CopyRefusal extends Error {}
+const refuse = (message) => new CopyRefusal(message);
 
 // The folder names that hold an environment rather than code, and the files that mark a folder as one.
 const ENVIRONMENT_FOLDERS = new Set(["node_modules"]);
@@ -112,34 +114,32 @@ export function copyCode({ workDir, files, cwd = process.cwd(), checks, safety, 
     // Hashed as the run record and the checks hash a file (a text file's line endings normalised).
     const sha256 = checks.hashFile(abs);
     const dest = join(code, ...rel.split("/"));
-    let there;
-    try {
-      there = statSync(dest, { throwIfNoEntry: false });
-    } catch {
-      throw new CopyRefusal(`evidence/code/${rel} cannot be written: a part of its path is a file, not a folder`);
-    }
-    if (there && !there.isFile()) throw new CopyRefusal(`evidence/code/${rel} is a folder or a link, not a file, so the copy cannot replace it`);
+    // Never through a link: each part of the way from the work folder is a real folder, the file is no link (fix round 2).
+    checkWritable({ workDir, root: code, dest, refuse });
+    const there = lstatSync(dest, { throwIfNoEntry: false });
+    if (there && !there.isFile()) throw new CopyRefusal(`evidence/code/${rel} is not a regular file, so the copy cannot replace it`);
     if (there && checks.hashFile(dest) === sha256) {
       plan.push({ path: rel, outcome: "held" });
       continue;
     }
     plan.push({ path: rel, outcome: there ? "replace" : "copy", bytes, dest, old: there ? readFileSync(dest) : null });
   }
-  write(plan.filter((p) => p.outcome !== "held"), io);
+  write(plan.filter((p) => p.outcome !== "held"), io, { workDir, root: code });
   return plan.map(({ path, outcome }) => ({ path, outcome }));
 }
 
 // Writes each planned copy, all or nothing: when a write fails, the folders this call made are removed, each file it
 // replaced gets its old bytes back, and CopyRefusal says nothing was copied.
-function write(copies, io) {
+function write(copies, io, { workDir, root }) {
   const done = [];
   const made = [];
   let current = null;
   try {
     for (const c of copies) {
       current = c;
-      const folder = io.mkdirSync(dirname(c.dest), { recursive: true });
+      const folder = makeFolder({ workDir, root, dir: dirname(c.dest), refuse, mkdir: (dir) => io.mkdirSync(dir) });
       if (folder !== undefined) made.push(folder);
+      checkWritable({ workDir, root, dest: c.dest, refuse });
       io.writeFileSync(c.dest, c.bytes, { flag: c.old === null ? "wx" : "w" });
       done.push(c);
       current = null;
@@ -163,6 +163,7 @@ function write(copies, io) {
         // as above
       }
     }
+    if (err instanceof CopyRefusal) throw new CopyRefusal(`${err.message}; what this command wrote was undone`);
     throw new CopyRefusal(`writing the copies failed (${err?.code ?? "an error"}), so what this command wrote was undone; `
       + "check that the work folder can be written, then copy again");
   }

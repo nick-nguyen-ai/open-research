@@ -20,7 +20,8 @@
 //
 // No message quotes anything the person gave (an id, a key, a name, a path) before the scan has passed it (shown).
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { checkFolderWay, checkWritable, makeFolder } from "./contained.mjs";
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { HOME_KIND, valueHoldsHome } from "./home.mjs";
@@ -417,11 +418,18 @@ function freeId(workDir, id, { nextId, whenTaken, own }) {
   return next;
 }
 
-// Writes `text` to `file` through a renamed temporary file, refusing (whenTaken) if `file` exists by then.
-function placeFile(file, text, taken) {
-  mkdirSync(dirname(file), { recursive: true });
+// A write into the work folder that would go through a link (lib/contained.mjs) is refused, exit 1.
+const linkRefusal = (message) => Object.assign(new RecordError(message), { refusal: true });
+
+// Writes `text` to `file` through a renamed temporary file, refusing (whenTaken) if `file` exists by then. Nothing is
+// written through a link: the folder is made and checked inside the work folder first.
+function placeFile(workDir, file, text, taken) {
+  const root = dirname(file);
+  makeFolder({ workDir, root, dir: root, refuse: linkRefusal });
   const partial = `${file}.${randomBytes(6).toString("hex")}.partial`;
-  writeFileSync(partial, text);
+  checkWritable({ workDir, root, dest: partial, refuse: linkRefusal });
+  checkWritable({ workDir, root, dest: file, refuse: linkRefusal });
+  writeFileSync(partial, text, { flag: "wx" });
   try {
     if (existsSync(file)) throw taken();
     renameSync(partial, file);
@@ -454,7 +462,7 @@ export function writePending({ workDir, id, makePending, checks, nextId, whenTak
     const text = `${JSON.stringify(makePending(runId), null, 2)}\n`;
     const hits = scanValue(checks, safety, "the pending run", text);
     if (hits.length) throw new SafetyError(hits);
-    placeFile(pendingFile(workDir, runId), text, () => takenError(runId, safety));
+    placeFile(workDir, pendingFile(workDir, runId), text, () => takenError(runId, safety));
     return runId;
   }, lock);
 }
@@ -464,7 +472,7 @@ export function writePending({ workDir, id, makePending, checks, nextId, whenTak
 // given) picks another, else `whenTaken(id)` is thrown (a RunExistsError by default); `own` names the pending run
 // this write finishes, whose pending record does not count as taking the id and is removed once the run is written.
 // Then `files` ([{ path, bytes }], `path` relative and "/"-separated) go into a staging folder in
-// evidence/results/, and `code.untracked` ([{ path, text }]) into one in evidence/code/untracked/; `code.patch`
+// evidence/results/, and `code.untracked` ([{ path, text } or { path, bytes }]) into one in evidence/code/untracked/; `code.patch`
 // (text) is written beside the record as evidence/runs/<id>.patch. The record `makeRecord(copies, id, saved)`
 // builds from the copies ([{ path, abs }]) and what was saved ({ patch: abs or undefined, untracked: [{ path, abs }] })
 // is validated and scanned as written; then the staging folders are renamed to evidence/results/<id>/ and
@@ -483,15 +491,22 @@ export function writeRun({
     const patchFile = join(evidence, "runs", `${runId}.patch`);
     const untracked = code.untracked ?? [];
     removeLeftovers(evidence, runId, Date.now());
-    mkdirSync(join(evidence, "results"), { recursive: true });
+    // Nothing is written through a link (lib/contained.mjs): every folder is made, and every file written, only after
+    // the way to it from the work folder is checked; a link on the way is refused with exit 1.
+    const resultsRoot = join(evidence, "results");
+    const untrackedRoot = join(evidence, "code", "untracked");
+    const runsRoot = join(evidence, "runs");
+    // Each folder the run writes into is checked first, so a link found late leaves nothing half written.
+    for (const root of [resultsRoot, untrackedRoot, runsRoot]) checkFolderWay({ workDir, root, dir: root, refuse: linkRefusal });
+    makeFolder({ workDir, root: resultsRoot, dir: resultsRoot, refuse: linkRefusal });
     const hex = () => randomBytes(6).toString("hex");
     const stage = join(evidence, "results", `.${runId}.partial-${hex()}`);
     const untrackedStage = join(evidence, "code", "untracked", `.${runId}.partial-${hex()}`);
     const patchStage = `${patchFile}.${hex()}.partial`;
     const created = [];
     try {
-      const stageFiles = (dir, list) => {
-        mkdirSync(dir, { recursive: true });
+      const stageFiles = (root, dir, list) => {
+        makeFolder({ workDir, root, dir, refuse: linkRefusal });
         return list.map((f) => {
           const abs = join(dir, ...f.path.split("/"));
           // A last guard: nothing is ever written outside the staging folder, whatever a path says.
@@ -499,16 +514,18 @@ export function writeRun({
           if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
             throw new RecordError(`the path ${shown(f.path, safety)} would leave the folder it is saved in; nothing was written`);
           }
-          mkdirSync(dirname(abs), { recursive: true });
+          makeFolder({ workDir, root: dir, dir: dirname(abs), refuse: linkRefusal });
+          checkWritable({ workDir, root: dir, dest: abs, refuse: linkRefusal });
           writeFileSync(abs, f.bytes, { flag: "wx" });
           return { path: f.path, abs };
         });
       };
-      const copies = stageFiles(stage, files);
+      const copies = stageFiles(resultsRoot, stage, files);
       const saved = { patch: undefined, untracked: [] };
-      if (untracked.length) saved.untracked = stageFiles(untrackedStage, untracked.map((u) => ({ path: u.path, bytes: Buffer.from(u.text, "utf8") })));
+      if (untracked.length) saved.untracked = stageFiles(untrackedRoot, untrackedStage, untracked.map((u) => ({ path: u.path, bytes: u.bytes ?? Buffer.from(u.text, "utf8") })));
       if (code.patch !== undefined) {
-        mkdirSync(dirname(patchStage), { recursive: true });
+        makeFolder({ workDir, root: runsRoot, dir: runsRoot, refuse: linkRefusal });
+        checkWritable({ workDir, root: runsRoot, dest: patchStage, refuse: linkRefusal });
         writeFileSync(patchStage, Buffer.from(code.patch, "utf8"), { flag: "wx" });
         saved.patch = patchStage;
       }
@@ -523,6 +540,9 @@ export function writeRun({
       if (recordHits.length) throw new SafetyError(recordHits);
 
       const taken = () => whenTaken(runId);
+      checkWritable({ workDir, root: resultsRoot, dest: resultsDir, refuse: linkRefusal });
+      if (untracked.length) checkWritable({ workDir, root: untrackedRoot, dest: untrackedDir, refuse: linkRefusal });
+      if (saved.patch !== undefined) checkWritable({ workDir, root: runsRoot, dest: patchFile, refuse: linkRefusal });
       renameSync(stage, resultsDir);
       created.push(resultsDir);
       if (untracked.length) {
@@ -534,7 +554,7 @@ export function writeRun({
         renameSync(patchStage, patchFile);
         created.push(patchFile);
       }
-      placeFile(recordFile, text, taken);
+      placeFile(workDir, recordFile, text, taken);
       try {
         updateWork(workDir, { runs: [...readWork(workDir).runs, runId] });
       } catch (err) {
