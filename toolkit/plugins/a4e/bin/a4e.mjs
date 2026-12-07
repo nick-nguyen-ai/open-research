@@ -179,6 +179,17 @@ usage:
                                   reviewer's answer), combined.dimensions, reviewer_version
                                   .claude_code_version, fingerprint and each reviewer's n,
                                   summary and dimensions
+  a4e review prepare <dir> --calibration --standard-dir <dir> --case-id <id> --run-root <dir> --today <YYYY-MM-DD>
+                                  a calibration run of a materialised calibration case (evals/review/):
+                                  copies the standard folder into <run-root>/<standard hash prefix
+                                  12>/<session id>/standard/ and reviews the case against that copy
+                                  only, run by the handle calibration, never from the cache; --today
+                                  is the case's as_of date, which the script checks use as today;
+                                  the run root must exist outside the case, the standard folder and
+                                  any content/ tree. review finish then writes scorecard.json, with
+                                  "calibration": true, in <run-root>/<hash prefix>/<session id>/<case
+                                  id>/ and nothing in the case; such a scorecard fails the scorecard
+                                  schema, so it can never be published
   a4e evaluate prepare <dir> [--handle <login>] [--save <file>]
                                   the same for the Write skill's Evaluator (no round, no cache);
                                   --save writes the round's evaluation record to a new file
@@ -193,7 +204,9 @@ usage:
                                   check the reviewers' outputs (one --output file per reviewer,
                                   in reviewer order) and write reviews/round-NN.json; prints one
                                   JSON object { mode, scorecard, file }; --short prints the
-                                  scorecard cut as for prepare (the round file stays whole)
+                                  scorecard cut as for prepare (the round file stays whole); a
+                                  calibration session gives mode calibration and writes only its
+                                  run folder's scorecard.json
   a4e evaluate finish --session <id> --output <file> [--save <file>]
                                   the same for the Evaluator: prints { mode, findings } with
                                   findings.ready; writes nothing in the contribution; --save
@@ -1093,7 +1106,7 @@ async function finishSession(command, args, { stdout }, { home, exec }) {
   const result = await finish({ sessionId: values["--session"], outputs, mode, home, exec, pluginDir: PLUGIN_DIR, ...hooks });
   if (saveFile && result.mode === "evaluator") result.saved = saveFile;
   stdout.write(`${JSON.stringify(flags.has("--short") ? { ...result, scorecard: shortScorecard(result.scorecard) } : result, null, 2)}\n`);
-  if (result.mode === "review") return result.scorecard.decision === "pass" ? 0 : 1;
+  if (result.mode === "review" || result.mode === "calibration") return result.scorecard.decision === "pass" ? 0 : 1;
   return result.findings.ready ? 0 : 1;
 }
 
@@ -1112,7 +1125,12 @@ async function session(command, args, { stdout }, { home, exec }) {
       ? "usage: a4e review prepare <dir> [--handle <login>] [--short] | a4e review finish --session <id> --output <file> [--output <file>...] [--short] | a4e review sessions --clean"
       : "usage: a4e evaluate prepare <dir> [--handle <login>] [--save <file>] | a4e evaluate finish --session <id> --output <file> [--save <file>]");
   }
-  const { positionals, values, flags } = parseArgs(rest, command === "review" ? ["--short"] : [], command === "review" ? ["--handle"] : ["--handle", "--save"]);
+  const { positionals, values, flags } = parseArgs(rest, command === "review" ? ["--short", "--calibration"] : [],
+    command === "review" ? ["--handle", ...CALIBRATION_OPTIONS] : ["--handle", "--save"]);
+  if (flags.has("--calibration")) return calibrationPrepare(positionals, values, { stdout }, { home });
+  for (const option of CALIBRATION_OPTIONS) {
+    if (values[option] !== undefined) throw new UsageError(`${option} is only for --calibration: ${CALIBRATION_USAGE}`);
+  }
   let saveFile = null;
   let saveRecord = null;
   if (values["--save"] !== undefined) {
@@ -1148,6 +1166,26 @@ async function session(command, args, { stdout }, { home, exec }) {
   const printed = flags.has("--short") && result.scorecard ? { ...result, scorecard: shortScorecard(result.scorecard) } : result;
   stdout.write(`${JSON.stringify({ ...printed, handle, handle_from: from }, null, 2)}\n`);
   return result.status === "ready" || result.status === "cached" ? 0 : 1;
+}
+
+// The values a calibration run takes, each required and given as a flag (N17): nothing comes from the current folder.
+const CALIBRATION_OPTIONS = ["--standard-dir", "--case-id", "--run-root", "--today"];
+const CALIBRATION_USAGE = "a4e review prepare <dir> --calibration --standard-dir <dir> --case-id <id> --run-root <dir> --today <YYYY-MM-DD>";
+
+// review prepare --calibration: the library call with every value from its flag. Prints the status object as JSON.
+async function calibrationPrepare(positionals, values, { stdout }, { home }) {
+  if (values["--handle"] !== undefined) throw new UsageError(`--handle is not used with --calibration: a calibration run is run by the handle calibration; ${CALIBRATION_USAGE}`);
+  for (const option of CALIBRATION_OPTIONS) {
+    if (values[option] === undefined) throw new UsageError(`${option} is required with --calibration: ${CALIBRATION_USAGE}`);
+  }
+  const dir = folderArg("review prepare", positionals);
+  const result = await prepare({
+    mode: "calibration", dir, standardDir: values["--standard-dir"], caseId: values["--case-id"], runRoot: values["--run-root"],
+    today: values["--today"], home, pluginDir: PLUGIN_DIR
+  });
+  stdout.write(`${JSON.stringify(result, null, 2)}
+`);
+  return result.status === "ready" ? 0 : 1;
 }
 
 // review prepare --short (cached) and review finish --short: the scorecard cut to the fields the Review and Contribute

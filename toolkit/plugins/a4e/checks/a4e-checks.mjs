@@ -19671,6 +19671,9 @@ var session_schema_default = {
   },
   if: { properties: { round: { type: "integer", minimum: 2 } }, required: ["round"] },
   then: { properties: { previous: { type: "object" } } },
+  allOf: [
+    { if: { properties: { mode: { const: "calibration" } }, required: ["mode"] }, then: { properties: { run_dir: { $ref: "#/definitions/text" } }, required: ["run_dir"] } }
+  ],
   definitions: {
     text: { type: "string", minLength: 1 },
     hash: { type: "string", pattern: "^[0-9a-f]{64}$" },

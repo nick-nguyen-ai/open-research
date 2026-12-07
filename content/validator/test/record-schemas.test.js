@@ -520,6 +520,7 @@ test("a session manifest validates, with null role, round and previous, and with
 
 test("a session with mode judge, or without manifest, standard_sha256, type or dimension_minimums, fails", () => {
   assert.equal(sessionOk({ ...session, mode: "judge" }), false);
+  assert.equal(sessionOk({ ...session, mode: "calibration", role: "author", round: 1, previous: null }), false, "a calibration session without run_dir");
   for (const key of ["manifest", "standard_sha256", "type", "dimension_minimums", "fingerprint", "sandbox_dir", "applicable", "previous", "round"]) {
     assert.equal(sessionOk(sessionWithout(key)), false, key);
   }
