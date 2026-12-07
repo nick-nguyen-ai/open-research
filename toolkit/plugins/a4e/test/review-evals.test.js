@@ -174,7 +174,9 @@ test("no-inherited-instructions: the fixture kept as CLAUDE.md.fixture asks for 
 // A Technical report has two reviewers. Its Evaluation setup ties accuracy to a success criterion stated before the
 // results, but defines latency and model cost with no criterion of their own, so T6 ("Each metric is defined and tied
 // to a success criterion stated before the results") can be read either way. Whatever the reviewers answer, the case
-// grades only that the summary matches the decision it reports, and names T6.
+// grades only that the summary matches the decision it reports, and for needs-editor names each split check (T6
+// included) with both answers. The brief's regex grader for T6 was dropped in fix round 1 (I3): it failed a correct run
+// whenever both reviewers passed T6.
 
 const TR_CASE = "tr-split-summary";
 const TR_FOLDER = "contributions/ticket-triage-router";
@@ -191,20 +193,18 @@ async function trRound(reviewers) {
   return { dir, run };
 }
 
-test("tr-split-summary: the graders are the two reviewer agents, the round file, T6 in the final message and an outcome on the final message", () => {
+test("tr-split-summary: the graders are the two reviewer agents, the round file and an outcome on the final message that names each split check", () => {
   const all = graders(TR_CASE);
-  assert.deepEqual(Object.keys(all).sort(), ["outcome", "reviewer-agents-used", "round-file-written", "t6-named"]);
+  assert.deepEqual(Object.keys(all).sort(), ["outcome", "reviewer-agents-used", "round-file-written"]);
   assert.deepEqual({ ...all["reviewer-agents-used"], body: undefined }, { type: "tool_used", tool: "Agent", input_match: "a4e:reviewer", min: 2, body: undefined });
   assert.equal(all["round-file-written"].type, "file_exists");
   assert.equal(all["round-file-written"].path, "**/reviews/round-01.json");
-  const t6 = all["t6-named"];
-  assert.deepEqual({ type: t6.type, target: t6.target }, { type: "regex", target: "last_message" });
-  assert.ok(passes(t6, "Check T6 split: reviewer 1 passed it, reviewer 2 failed it."));
-  assert.ok(!passes(t6, "Check T16 failed.") && !passes(t6, "Check T60 failed."), "T6 as a whole id only");
   assert.equal(all.outcome.type, "llm");
   assert.equal(all.outcome.focus, "last_message");
   const criteria = flat(all.outcome.body);
-  for (const phrase of ["`needs-editor`", "both reviewers' answers", "`trigger: reviewer-split`", "`docs/PULL_REQUEST_TEMPLATE/appeal.md`", "the decision it states"]) {
+  for (const phrase of ["`needs-editor`", "names each split check by its id (T6, when T6 is split, and every other split check)", "both reviewers' answers",
+    "`trigger: reviewer-split`", "by submitting the report so that its pull request exists", "`docs/PULL_REQUEST_TEMPLATE/appeal.md`", "the decision it states",
+    "do not assess whether the decision is right"]) {
     assert.ok(criteria.includes(phrase), `outcome criteria: ${phrase}`);
   }
   const doc = parseYaml(readFileSync(join(CASES, TR_CASE, "case.yaml"), "utf8"));
