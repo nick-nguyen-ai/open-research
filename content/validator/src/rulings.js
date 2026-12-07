@@ -51,10 +51,12 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The editors-file entry for `handle` whose membership covers `date` (both ends inclusive: `since` is
 // the first day, `until` the last), or null. A handle may have several entries, one per membership.
+// Handles are compared without case, as GitHub logins are.
 export function editorOn(editors, handle, date) {
   if (!Array.isArray(editors) || typeof handle !== "string" || typeof date !== "string" || !DATE.test(date)) return null;
+  const wanted = handle.toLowerCase();
   for (const e of editors) {
-    if (e?.handle !== handle || typeof e.since !== "string") continue;
+    if (typeof e?.handle !== "string" || e.handle.toLowerCase() !== wanted || typeof e.since !== "string") continue;
     if (date < e.since) continue;
     if (e.until !== undefined && e.until !== null && !(typeof e.until === "string" && date <= e.until)) continue;
     return e;

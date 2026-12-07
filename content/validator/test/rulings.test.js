@@ -70,6 +70,11 @@ test("editorValidOn: a handle may have several memberships; an open one has no e
   assert.equal(editorValidOn(editors, "a4e--ai-editor", "2026-12-05"), true);
 });
 
+test("editorValidOn compares handles without case, as GitHub logins are", () => {
+  assert.equal(editorValidOn(editors, "Ed-One", "2026-12-10"), true);
+  assert.equal(editorValidOn(editors, "A4E--AI-EDITOR", "2026-12-10"), true);
+});
+
 test("editorValidOn: an unknown handle, a missing date or no editors is never valid", () => {
   assert.equal(editorValidOn(editors, "someone", "2026-12-10"), false);
   assert.equal(editorValidOn(editors, "ed-one", undefined), false);

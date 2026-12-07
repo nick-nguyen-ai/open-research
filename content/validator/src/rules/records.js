@@ -1,6 +1,6 @@
-import { existsSync, lstatSync, statSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
-import { listFiles } from "../files.js";
+import { isPlainDir, isPlainFile, listFiles } from "../files.js";
 import { formatErrors, getValidator } from "../schemas.js";
 import { activeRulings, bindingKey, editorOn, rulingName } from "../rulings.js";
 
@@ -25,7 +25,16 @@ const STAGE_5 = "verifications and discrepancies are not available until Stage 5
 const FIX_REWRITE = "a ruling is written from the ruling template; correct the field the message names";
 const FIX_EDITOR = "a ruling is made by an editor listed in content/governance/editors.yaml on main whose membership covers the ruling's date; a pull request cannot appoint its own editor, because the editors file changes only through its own pull request, merged by an editor or the owner";
 
+const FIX_LINK = "replace the link with the files themselves, or remove it; content/records/ and everything in it must be real folders and files in the repository";
+
 const finding = (file, message, fix) => ({ file, rule: RULE, message, fix });
+function lstatOrNull(path) {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+}
 
 // ---- the editors files ----------------------------------------------------------------------------
 
@@ -65,13 +74,19 @@ function editors(content, ctx, findings) {
 
 function strayFiles(content, findings) {
   const dir = join(content.root, "records");
-  if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return;
+  if (!lstatOrNull(dir)) return;
+  if (!isPlainDir(dir)) {
+    findings.push(finding(dir, "content/records is a symbolic link or not a folder; records are read only from a real folder, and nothing under it was read", FIX_LINK));
+    return;
+  }
   for (const f of listFiles(dir)) {
     const parts = f.path.split("/");
-    if (parts[0] !== "rulings") {
+    if (f.symlink) {
+      findings.push(finding(f.abs, `records/${f.path} is a symbolic link; links under content/records/ are not followed, so nothing behind it was read`, FIX_LINK));
+    } else if (parts[0] !== "rulings") {
       findings.push(finding(f.abs, STAGE_5, "remove this file; verification and discrepancy records are accepted from Stage 5"));
-    } else if (f.symlink || parts.length !== 2 || !parts[1].endsWith(".yaml")) {
-      findings.push(finding(f.abs, `records/${f.path} is not a ruling file: a ruling is a file content/records/rulings/<contribution>--<seq>.yaml, not a link and not in a subfolder`, "move the ruling to content/records/rulings/<contribution>--<seq>.yaml, or remove the file"));
+    } else if (parts.length !== 2 || !parts[1].endsWith(".yaml")) {
+      findings.push(finding(f.abs, `records/${f.path} is not a ruling file: a ruling is a file content/records/rulings/<contribution>--<seq>.yaml, not in a subfolder`, "move the ruling to content/records/rulings/<contribution>--<seq>.yaml, or remove the file"));
     }
   }
 }
@@ -120,16 +135,20 @@ function checkDiscrepancy(r, content, findings) {
     findings.push(finding(r.file, `a discrepancy ruling needs reported_by, discrepancy and confirms_discrepancy; it has no ${missing.join(", ")}`, "add who filed the discrepancy, the path of its record and whether the editor confirms it"));
   }
   if (typeof d.discrepancy === "string") {
-    // The schema allows only content/records/discrepancies/<one file name>.yaml.
-    const file = join(content.root, "records", "discrepancies", basename(d.discrepancy));
-    if (!existsSync(file) || !statSync(file).isFile()) {
+    // The schema allows only content/records/discrepancies/<one file name>.yaml. No link on the way is followed.
+    const records = join(content.root, "records");
+    const file = join(records, "discrepancies", basename(d.discrepancy));
+    if (!isPlainDir(records) || !isPlainDir(join(records, "discrepancies")) || !isPlainFile(file)) {
       findings.push(finding(r.file, `the ruling names the discrepancy ${d.discrepancy}, which does not exist; ${STAGE_5}`, "rule on a discrepancy only once its record is in content/records/discrepancies/; until Stage 5, remove this ruling"));
     }
   }
 }
 
-function checkEditor(r, c, trusted, findings) {
+function checkEditor(r, c, trusted, ctx, findings) {
   const d = r.data;
+  if (typeof ctx.today === "string" && d.date > ctx.today) {
+    findings.push(finding(r.file, `the ruling is dated ${d.date}, after today (${ctx.today})`, "date the ruling on the day the editor makes it"));
+  }
   const entry = editorOn(trusted, d.editor.handle, d.date);
   if (!entry) {
     findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is not an editor on ${d.date}: no entry in the editors file the checks read covers that date`, FIX_EDITOR));
@@ -264,7 +283,7 @@ export function check(content, ctx) {
       checkBound(r, c, findings);
     }
     if (d.trigger === "discrepancy") checkDiscrepancy(r, content, findings);
-    checkEditor(r, c, trusted, findings);
+    checkEditor(r, c, trusted, ctx ?? {}, findings);
   }
   checkSupersession(valid, findings);
   return findings;

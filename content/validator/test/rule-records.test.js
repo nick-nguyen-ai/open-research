@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -444,6 +444,88 @@ test("an invalid editors file the checks read gives a finding and no editor", ()
   assert.match(text, /"ed-person" is not an editor on 2026-12-10/);
 });
 
+// A folder link: a junction on Windows (no privilege needed), a symbolic link elsewhere. Skipped with
+// the reason where the system refuses, as the other link tests do.
+function linkFolder(t, target, path) {
+  try {
+    symlinkSync(target, path, "junction");
+    return true;
+  } catch (err) {
+    if (err.code !== "EPERM" && err.code !== "EACCES") throw err;
+    t.skip(`cannot create a folder link here (${err.code})`);
+    return false;
+  }
+}
+
+test("a linked content/records folder is reported and not followed", (t) => {
+  const root = setup();
+  const outside = scratch();
+  writeRuling(outside, `${ID}--001`, bound(root, { editor: { handle: "stranger", name: "S", kind: "person" } }));
+  if (!linkFolder(t, join(outside, "records"), join(root, "records"))) return;
+  assert.deepEqual(loadContent(root).rulings, []);
+  const f = records(root);
+  assert.equal(f.length, 1, messages(f));
+  assert.match(f[0].message, /content\/records is a symbolic link or not a folder/);
+  assertShape(f);
+});
+
+test("a linked records/rulings folder is reported and not followed", (t) => {
+  const root = setup();
+  const outside = scratch();
+  writeRuling(outside, `${ID}--001`, bound(root, { editor: { handle: "stranger", name: "S", kind: "person" } }));
+  mkdirSync(join(root, "records"));
+  if (!linkFolder(t, join(outside, "records", "rulings"), join(root, "records", "rulings"))) return;
+  assert.deepEqual(loadContent(root).rulings, []);
+  const f = records(root);
+  assert.equal(f.length, 1, messages(f));
+  assert.match(f[0].message, /records\/rulings is a symbolic link/);
+  assertShape(f);
+});
+
+test("a linked records/discrepancies folder is reported, and a discrepancy behind it does not count", (t) => {
+  const root = setup();
+  const outside = scratch();
+  writeYaml(join(outside, `${ID}--rae-k--1.yaml`), { contribution: ID });
+  writeRuling(root, `${ID}--001`, bound(root, {
+    trigger: "discrepancy", reported_by: "rae-k", discrepancy: `content/records/discrepancies/${ID}--rae-k--1.yaml`, confirms_discrepancy: true
+  }));
+  if (!linkFolder(t, outside, join(root, "records", "discrepancies"))) return;
+  const f = records(root);
+  assert.equal(f.length, 2, messages(f));
+  assert.match(messages(f), /records\/discrepancies is a symbolic link/);
+  assert.match(messages(f), /names the discrepancy .*, which does not exist/);
+  assertShape(f);
+});
+
+test("a ruling dated after today is rejected", () => {
+  const root = setup();
+  writeRuling(root, `${ID}--001`, bound(root, { date: "2026-12-10" }));
+  const governance = loadGovernance(join(root, "governance"));
+  const f = check(loadContent(root), { governance, today: "2026-12-09" });
+  assert.equal(f.length, 1, messages(f));
+  assert.match(f[0].message, /the ruling is dated 2026-12-10, after today \(2026-12-09\)/);
+  assertShape(f);
+  assert.deepEqual(check(loadContent(root), { governance, today: "2026-12-10" }), []);
+});
+
+test("an editor's handle is matched without case", () => {
+  const root = setup();
+  writeRuling(root, `${ID}--001`, bound(root, { editor: { ...PERSON, handle: "Ed-Person" } }));
+  assert.deepEqual(records(root), []);
+});
+
+test("a duplicate seq is rejected when the names are canonical but one names another contribution", () => {
+  const root = setup();
+  writeRuling(root, `${ID}--001`, bound(root));
+  writeRuling(root, "other-note--001", bound(root, { item: "clarity" }));
+  const f = records(root);
+  assert.match(messages(f), /the file name other-note--001\.yaml is not <contribution>--<seq>\.yaml for the contribution "scorecard-note" it names/);
+  const dup = f.filter((x) => /seq 1 is used by more than one ruling on "scorecard-note"/.test(x.message));
+  assert.equal(dup.length, 1, messages(f));
+  assert.match(dup[0].message, /other-note--001\.yaml, scorecard-note--001\.yaml/);
+  assertShape(f);
+});
+
 // ---- through the runner and the command line ----------------------------------------------------
 
 async function cli(argv) {
@@ -515,4 +597,39 @@ test("a ruling committed with the contribution and the scorecard it binds, in on
   const r = await cli(["--root", pr, "--base-root", base, "--changed-files", changed, "--json"]);
   assert.deepEqual(JSON.parse(r.out).findings, []);
   assert.equal(r.code, 0);
+});
+
+// Scoped as CI runs it (--changed-files), a records finding still fails the gate, so such a pull request
+// cannot reach automatic merge.
+function scopedPair() {
+  const pr = setup();
+  const base = scratch();
+  cpSync(pr, base, { recursive: true });
+  return { pr, base };
+}
+async function scoped(pr, base, paths) {
+  const changed = join(scratch(), "changed.txt");
+  writeFileSync(changed, paths.join("\n"));
+  return cli(["--root", pr, "--base-root", base, "--changed-files", changed, "--json"]);
+}
+
+test("scoped as in CI, a ruling by a non-editor fails the gate", async () => {
+  const { pr, base } = scopedPair();
+  writeRuling(pr, `${ID}--001`, bound(pr, { editor: { handle: "stranger", name: "S", kind: "person" } }));
+  const r = await scoped(pr, base, [`content/records/rulings/${ID}--001.yaml`]);
+  assert.equal(r.code, 1);
+  const { findings } = JSON.parse(r.out);
+  assert.equal(findings.length, 1, JSON.stringify(findings));
+  assert.equal(findings[0].rule, "records");
+  assert.match(findings[0].message, /"stranger" is not an editor/);
+});
+
+test("scoped as in CI, a verification file fails the gate until Stage 5", async () => {
+  const { pr, base } = scopedPair();
+  writeYaml(join(pr, "records", "verifications", `${ID}--rae-k--1.yaml`), { contribution: ID });
+  const r = await scoped(pr, base, [`content/records/verifications/${ID}--rae-k--1.yaml`]);
+  assert.equal(r.code, 1);
+  const { findings } = JSON.parse(r.out);
+  assert.equal(findings.length, 1, JSON.stringify(findings));
+  assert.equal(findings[0].message, STAGE_5);
 });

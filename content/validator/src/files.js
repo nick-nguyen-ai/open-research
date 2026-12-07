@@ -117,6 +117,17 @@ export function listFiles(contributionDir, { exclude = [] } = {}) {
   return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
 }
 
+// A folder or file that is itself, not a symbolic link to one (lstat, so a link is never followed).
+function lstatOrNull(path) {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+}
+export const isPlainDir = (path) => lstatOrNull(path)?.isDirectory() === true;
+export const isPlainFile = (path) => lstatOrNull(path)?.isFile() === true;
+
 // The three inventories of N43. The work manifest a4e.yaml is in none of them.
 export function inventories(contributionDir) {
   return {

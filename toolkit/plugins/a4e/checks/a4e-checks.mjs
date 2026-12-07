@@ -17725,7 +17725,7 @@ import { join as join11 } from "node:path";
 // content/validator/src/load.js
 var import_gray_matter = __toESM(require_gray_matter(), 1);
 var import_yaml = __toESM(require_dist(), 1);
-import { readdirSync as readdirSync2, readFileSync, existsSync, lstatSync as lstatSync2, statSync } from "node:fs";
+import { readdirSync as readdirSync2, readFileSync, existsSync, statSync } from "node:fs";
 import { basename, join as join2, posix as posix2 } from "node:path";
 
 // content/validator/src/files.js
@@ -17841,6 +17841,15 @@ function listFiles(contributionDir, { exclude = [] } = {}) {
   walk(base, "");
   return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
 }
+function lstatOrNull(path) {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+}
+var isPlainDir = (path) => lstatOrNull(path)?.isDirectory() === true;
+var isPlainFile = (path) => lstatOrNull(path)?.isFile() === true;
 function inventories(contributionDir) {
   return {
     fingerprint: listFiles(contributionDir, { exclude: ["reviews", "a4e.yaml"] }),
@@ -17937,7 +17946,7 @@ function loadContent(root) {
   loadYamlDir(content, join2(root, "watchlist"), "watchlist");
   loadYamlDir(content, join2(root, "benchmarks"), "benchmarks");
   content.editors = readRegistry(content, join2(root, "governance", "editors.yaml"));
-  loadRulings(content, join2(root, "records", "rulings"));
+  if (isPlainDir(join2(root, "records"))) loadRulings(content, join2(root, "records", "rulings"));
   return content;
 }
 function loadContribution(dir) {
@@ -18159,11 +18168,11 @@ function readRounds(content, dir, into) {
 }
 var RULING_SEQ = /--([0-9]+)\.yaml$/;
 function loadRulings(content, dir) {
-  if (!existsSync(dir) || !lstatSync2(dir).isDirectory()) return;
+  if (!isPlainDir(dir)) return;
   for (const name2 of readdirSync2(dir).sort()) {
     if (!name2.endsWith(".yaml")) continue;
     const file = join2(dir, name2);
-    if (!lstatSync2(file).isFile()) continue;
+    if (!isPlainFile(file)) continue;
     const { ok, data } = readYamlFile(content, file);
     if (!ok) continue;
     const m = RULING_SEQ.exec(name2);
@@ -23230,7 +23239,7 @@ __export(records_exports, {
   CHECKS: () => CHECKS14,
   check: () => check14
 });
-import { existsSync as existsSync3, lstatSync as lstatSync3, statSync as statSync5 } from "node:fs";
+import { existsSync as existsSync3, lstatSync as lstatSync2 } from "node:fs";
 import { basename as basename4, join as join9, relative as relative2, resolve as resolve4 } from "node:path";
 
 // content/validator/src/rulings.js
@@ -23263,8 +23272,9 @@ function activeRulings(rulings) {
 var DATE = /^\d{4}-\d{2}-\d{2}$/;
 function editorOn(editors2, handle, date) {
   if (!Array.isArray(editors2) || typeof handle !== "string" || typeof date !== "string" || !DATE.test(date)) return null;
+  const wanted = handle.toLowerCase();
   for (const e of editors2) {
-    if (e?.handle !== handle || typeof e.since !== "string") continue;
+    if (typeof e?.handle !== "string" || e.handle.toLowerCase() !== wanted || typeof e.since !== "string") continue;
     if (date < e.since) continue;
     if (e.until !== void 0 && e.until !== null && !(typeof e.until === "string" && date <= e.until)) continue;
     return e;
@@ -23284,7 +23294,15 @@ var UPDATE_ITEMS = ["type", "authors"];
 var STAGE_5 = "verifications and discrepancies are not available until Stage 5 (owner decision 25)";
 var FIX_REWRITE = "a ruling is written from the ruling template; correct the field the message names";
 var FIX_EDITOR = "a ruling is made by an editor listed in content/governance/editors.yaml on main whose membership covers the ruling's date; a pull request cannot appoint its own editor, because the editors file changes only through its own pull request, merged by an editor or the owner";
+var FIX_LINK = "replace the link with the files themselves, or remove it; content/records/ and everything in it must be real folders and files in the repository";
 var finding = (file, message, fix) => ({ file, rule: RULE2, message, fix });
+function lstatOrNull2(path) {
+  try {
+    return lstatSync2(path);
+  } catch {
+    return null;
+  }
+}
 function editorsProblems(list2) {
   const validate = getValidator("editors");
   const problems = validate(list2) ? [] : [`the editors file is not valid: ${formatErrors(validate.errors)}`];
@@ -23315,13 +23333,19 @@ function editors(content, ctx, findings) {
 }
 function strayFiles(content, findings) {
   const dir = join9(content.root, "records");
-  if (!existsSync3(dir) || !lstatSync3(dir).isDirectory()) return;
+  if (!lstatOrNull2(dir)) return;
+  if (!isPlainDir(dir)) {
+    findings.push(finding(dir, "content/records is a symbolic link or not a folder; records are read only from a real folder, and nothing under it was read", FIX_LINK));
+    return;
+  }
   for (const f of listFiles(dir)) {
     const parts = f.path.split("/");
-    if (parts[0] !== "rulings") {
+    if (f.symlink) {
+      findings.push(finding(f.abs, `records/${f.path} is a symbolic link; links under content/records/ are not followed, so nothing behind it was read`, FIX_LINK));
+    } else if (parts[0] !== "rulings") {
       findings.push(finding(f.abs, STAGE_5, "remove this file; verification and discrepancy records are accepted from Stage 5"));
-    } else if (f.symlink || parts.length !== 2 || !parts[1].endsWith(".yaml")) {
-      findings.push(finding(f.abs, `records/${f.path} is not a ruling file: a ruling is a file content/records/rulings/<contribution>--<seq>.yaml, not a link and not in a subfolder`, "move the ruling to content/records/rulings/<contribution>--<seq>.yaml, or remove the file"));
+    } else if (parts.length !== 2 || !parts[1].endsWith(".yaml")) {
+      findings.push(finding(f.abs, `records/${f.path} is not a ruling file: a ruling is a file content/records/rulings/<contribution>--<seq>.yaml, not in a subfolder`, "move the ruling to content/records/rulings/<contribution>--<seq>.yaml, or remove the file"));
     }
   }
 }
@@ -23363,14 +23387,18 @@ function checkDiscrepancy(r, content, findings) {
     findings.push(finding(r.file, `a discrepancy ruling needs reported_by, discrepancy and confirms_discrepancy; it has no ${missing.join(", ")}`, "add who filed the discrepancy, the path of its record and whether the editor confirms it"));
   }
   if (typeof d.discrepancy === "string") {
-    const file = join9(content.root, "records", "discrepancies", basename4(d.discrepancy));
-    if (!existsSync3(file) || !statSync5(file).isFile()) {
+    const records2 = join9(content.root, "records");
+    const file = join9(records2, "discrepancies", basename4(d.discrepancy));
+    if (!isPlainDir(records2) || !isPlainDir(join9(records2, "discrepancies")) || !isPlainFile(file)) {
       findings.push(finding(r.file, `the ruling names the discrepancy ${d.discrepancy}, which does not exist; ${STAGE_5}`, "rule on a discrepancy only once its record is in content/records/discrepancies/; until Stage 5, remove this ruling"));
     }
   }
 }
-function checkEditor(r, c, trusted, findings) {
+function checkEditor(r, c, trusted, ctx, findings) {
   const d = r.data;
+  if (typeof ctx.today === "string" && d.date > ctx.today) {
+    findings.push(finding(r.file, `the ruling is dated ${d.date}, after today (${ctx.today})`, "date the ruling on the day the editor makes it"));
+  }
   const entry = editorOn(trusted, d.editor.handle, d.date);
   if (!entry) {
     findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is not an editor on ${d.date}: no entry in the editors file the checks read covers that date`, FIX_EDITOR));
@@ -23495,7 +23523,7 @@ function check14(content, ctx) {
       checkBound(r, c, findings);
     }
     if (d.trigger === "discrepancy") checkDiscrepancy(r, content, findings);
-    checkEditor(r, c, trusted, findings);
+    checkEditor(r, c, trusted, ctx ?? {}, findings);
   }
   checkSupersession(valid, findings);
   return findings;
@@ -23507,7 +23535,7 @@ __export(scorecard_exports, {
   CHECKS: () => CHECKS15,
   check: () => check15
 });
-import { existsSync as existsSync4, readdirSync as readdirSync4, readFileSync as readFileSync11, statSync as statSync6 } from "node:fs";
+import { existsSync as existsSync4, readdirSync as readdirSync4, readFileSync as readFileSync11, statSync as statSync5 } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { basename as basename5, join as join10 } from "node:path";
 
@@ -23618,10 +23646,10 @@ function scorecardFiles(dir) {
   const found = [];
   for (const sub of ["reviews", "reviews/independent"]) {
     const folder = join10(dir, ...sub.split("/"));
-    if (!existsSync4(folder) || !statSync6(folder).isDirectory()) continue;
+    if (!existsSync4(folder) || !statSync5(folder).isDirectory()) continue;
     for (const name2 of readdirSync4(folder).sort()) {
       const abs = join10(folder, name2);
-      if (ROUND_FILE.test(name2) && statSync6(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
+      if (ROUND_FILE.test(name2) && statSync5(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
     }
   }
   return found;
@@ -23635,7 +23663,7 @@ function immutability(content, ctx, findings) {
       const label3 = `contributions/${base.dirName}/${rel}`;
       let problem = null;
       if (!existsSync4(now)) problem = "deleted";
-      else if (!statSync6(now).isFile()) problem = "replaced by something that is not a file";
+      else if (!statSync5(now).isFile()) problem = "replaced by something that is not a file";
       else if (!readFileSync11(abs).equals(readFileSync11(now))) problem = "modified";
       if (problem) {
         findings.push({
@@ -23820,7 +23848,7 @@ function runValidation(root, opts = {}) {
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync5, readFileSync as readFileSync12, statSync as statSync7, writeFileSync } from "node:fs";
+import { existsSync as existsSync5, readFileSync as readFileSync12, statSync as statSync6, writeFileSync } from "node:fs";
 import { dirname as dirname2, relative as relative4, resolve as resolve5 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -23941,14 +23969,14 @@ var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
   const path = resolve5(value);
-  if (!existsSync5(path) || !statSync7(path).isDirectory()) {
+  if (!existsSync5(path) || !statSync6(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
   const path = resolve5(value);
-  if (!existsSync5(path) || !statSync7(path).isFile()) {
+  if (!existsSync5(path) || !statSync6(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
   return readFileSync12(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);

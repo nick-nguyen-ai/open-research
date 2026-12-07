@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync, existsSync, lstatSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { basename, join, posix } from "node:path";
 import matter from "gray-matter";
 import { parse as parseYaml } from "yaml";
-import { listFiles, resolveInside } from "./files.js";
+import { isPlainDir, isPlainFile, listFiles, resolveInside } from "./files.js";
 import { hashFile } from "./fingerprint.js";
 
 export function loadContent(root) {
@@ -20,7 +20,8 @@ export function loadContent(root) {
   loadYamlDir(content, join(root, "watchlist"), "watchlist");
   loadYamlDir(content, join(root, "benchmarks"), "benchmarks");
   content.editors = readRegistry(content, join(root, "governance", "editors.yaml"));
-  loadRulings(content, join(root, "records", "rulings"));
+  // A linked records/ or rulings/ folder is not followed; the records rule reports it.
+  if (isPlainDir(join(root, "records"))) loadRulings(content, join(root, "records", "rulings"));
   return content;
 }
 
@@ -279,11 +280,11 @@ const RULING_SEQ = /--([0-9]+)\.yaml$/;
 // Every regular `.yaml` file directly in records/rulings/, as { file, seq, data }. `seq` is the number
 // after the last `--` in the name, or null. Any other entry in the folder is reported by the records rule.
 function loadRulings(content, dir) {
-  if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return;
+  if (!isPlainDir(dir)) return;
   for (const name of readdirSync(dir).sort()) {
     if (!name.endsWith(".yaml")) continue;
     const file = join(dir, name);
-    if (!lstatSync(file).isFile()) continue;
+    if (!isPlainFile(file)) continue;
     const { ok, data } = readYamlFile(content, file);
     if (!ok) continue;
     const m = RULING_SEQ.exec(name);
