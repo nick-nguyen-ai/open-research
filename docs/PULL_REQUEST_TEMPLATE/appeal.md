@@ -13,7 +13,7 @@ reason: >-
 ```
 
 - Appeal a check from the scorecard's combined checks, or a dimension, from the latest round.
-- A script check finding is fixed, not appealed.
+- A ruling can bind only to a reviewer check or a dimension in a scorecard. If you believe a script check is wrong, comment on the pull request and tag the owner.
 - A safety scan finding cannot be appealed. Remove what it found instead.
 - For a published contribution, appeal within 30 days of the ruling or scorecard that caused the failure. The owner has not decided this limit yet.
 
