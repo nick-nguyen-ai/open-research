@@ -35,7 +35,7 @@ After that approval, and before any counted calibration run, an audit found that
 The runs come after Task 58 Step 3, once its accepted candidate is released into `toolkit/plugins/a4e/standard/`. Each is made once, through `a4e run`, from the repository root of the checkout that holds the run root `evals/review/runs/`, with no uncommitted change.
 
 1. **Check the candidate first.** Run the plan's baseline command with `--dry-run` added. It prints `candidate standard: <hash>` and calls and writes nothing. Compare that hash with the one the complete calibration report under `evals/review/reports/` names for the accepted candidate. If they differ, the stored runs are not this candidate's: make neither run.
-2. **Write the run inputs.** Each run's input, `.a4e/run-inputs/review-gate-report/<run id>.yaml`, names the plan and lists under `data:` each data source the plan's Evaluation data section names (`references/experiment-plan.md`, section 6):
+2. **Write the run inputs.** Each run's input, `.a4e/run-inputs/review-gate-report/<run id>.yaml`, names the plan and lists under `data:` each data source the plan's Evaluation data section names, each with the one classification that section gives (`references/experiment-plan.md`, section 6):
 
    ```yaml
    schema: a4e/run-input@1
@@ -48,11 +48,11 @@ The runs come after Task 58 Step 3, once its accepted candidate is released into
      - name: evals/experiments/labels.csv
        version: as committed with plan-2.md (unchanged since plan.md)
        access: this repository
-       classification: "public: labels fixed by construction, no personal data"
+       classification: "public: written cases and two published contributions, no customer text"
      - name: evals/review/runs/<first 12 characters of the candidate's hash>/ (the stored validator results and reviewer runs)
        version: as the calibration of the accepted candidate (Task 58 Step 3) leaves them
        access: evals/review/runs/, which git ignores, on the machine that ran the calibration
-       classification: "public: reviews of the written and published cases, no customer text"
+       classification: "public: written cases and two published contributions, no customer text"
    ```
 
 3. **Make the runs**, the baseline first:
