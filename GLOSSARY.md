@@ -85,15 +85,23 @@ The checker inside the writing process that the author uses to improve a draft b
 _Avoid_: Judge, reviewer
 
 **Editor**:
-A person who settles a check the reviewers disagree on, or rules on an author's appeal against a reviewer's verdict.
+A person who settles a check the reviewers disagree on (a split), or rules on an author's appeal against a reviewer's verdict. In the pilot, the owner is the one human editor, and an AI stand-in, labelled as such, takes the second editor's place; a second founding editor, a person, is recruited before general launch (owner decisions 22, 27).
 _Avoid_: Moderator, maintainer, area chair
+
+**AI stand-in**:
+An AI model that stands in for the second editor in the pilot. Wherever an editor is named, it is labelled as an AI model, not a person, and its editors-file entry, rulings and independent scorecards carry `kind: ai-stand-in`. No record it makes reads as a human sign-off, and its independence is only nominal: same machine, same account, separate brief (owner decisions 22, 26).
+_Avoid_: Second human editor, AI reviewer
+
+**Split**:
+A check on which a Technical report's two reviewers disagree, one passing it and one failing it. A split on a must-pass check needs an editor's ruling (owner decision 22). In calibration, a split counts toward making a check a reword candidate, as evidence the check is unclear, but is never reported as caught or missed (owner decision 35).
+_Avoid_: Tie, disagreement, conflict
 
 **Appeal**:
 An author's request that an editor re-examine a check their contribution failed.
 _Avoid_: Override, dispute, rebuttal
 
 **Ruling**:
-An editor's public, reasoned decision on an appeal or on a check the reviewers disagreed on.
+An editor's public, reasoned decision on an appeal or on a split. In the pilot, a ruling may be the AI stand-in's, recorded with `kind: ai-stand-in` and never as a human sign-off (owner decisions 22, 26).
 _Avoid_: Override, dissent
 
 **Verifier**:
