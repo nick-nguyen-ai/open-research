@@ -327,6 +327,24 @@ const runsPct = (count, of) => (of === 0 ? "no runs" : `runs ${pct(count, of)}`)
 const casesPct = (count, of) => (of === 0 ? "no cases" : `cases ${pct(count, of)}`);
 const usd = (v) => `$${v.toFixed(2)}`;
 const cell = (v) => String(v).replaceAll("|", "\\|");
+
+// A run's reason as a run made with the retry (@3) prints it in a committed report (fix wave F3): the reason can hold
+// reviewer-written text (finish's quote of a reply, a cited locator, a check id, a tool call's path), which the full
+// run.json keeps. Printed is its subject only: every quoted string set aside, the detail after " (" or "; " (and from
+// a quote left open) cut, on one line, at most REASON_CHARS characters, then escaped so that no Markdown heading,
+// emphasis, code, link or table border and no HTML renders. Cut before escaping, so a cut never splits an escape.
+const REASON_CHARS = 120;
+const QUOTED = /"(?:[^"\\]|\\.)*"/g;
+function shortReason(text) {
+  let subject = String(text ?? "").replace(QUOTED, "[quoted]");
+  for (const stop of [" (", "; ", "\""]) {
+    const at = subject.indexOf(stop);
+    if (at >= 0) subject = subject.slice(0, at);
+  }
+  subject = subject.replace(/\s+/g, " ").trim();
+  if (subject.length > REASON_CHARS) subject = `${subject.slice(0, REASON_CHARS - 3)}...`;
+  return subject.replace(/[\\`*_[\]|#]/g, "\\$&").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
 // A section's first-attempt rate after its invalid-output rate, in a report whose runs were made with the retry.
 const firstAttempt = (report, section) => (report.retry ? ` At the first attempt, before the one retry: ${pct(section.invalid_first_attempt.count, section.invalid_first_attempt.of)}.` : "");
 
@@ -426,17 +444,22 @@ export function renderReport(report, meta) {
       push("");
     }
   }
-  if (meta.run_list?.length && report.retry) {
-    // `retried`: the reviewers given the one retry, and why their first attempt was rejected.
-    push("## Every run", "", "Every run, scored or not, is listed (N48).", "", "| case | run folder | status | retried | reason | cost |", "|---|---|---|---|---|---|");
-    for (const r of meta.run_list) {
-      const retried = r.retried?.length ? `reviewer ${r.retried.join(" and ")} (first attempt: ${r.first_attempt_reason ?? "no reason recorded"})` : "";
-      push(`| ${r.case} | ${cell(r.folder)} | ${r.status} | ${cell(retried)} | ${cell(r.reason ?? "")} | ${r.cost === null ? "unknown" : usd(r.cost)} |`);
-    }
-    push("");
-  } else if (meta.run_list?.length) {
-    push("## Every run", "", "Every run, scored or not, is listed (N48).", "", "| case | run folder | status | reason | cost |", "|---|---|---|---|---|");
-    for (const r of meta.run_list) push(`| ${r.case} | ${cell(r.folder)} | ${r.status} | ${cell(r.reason ?? "")} | ${r.cost === null ? "unknown" : usd(r.cost)} |`);
+  if (meta.run_list?.length) {
+    // One table, whose `retried` column (the reviewers given the one retry, and why their first attempt was rejected)
+    // is there only in a report of runs made with the retry. A row of such a run (@3, which alone carries `retried`)
+    // prints its reasons short (shortReason); a row of @2 prints them as before, so its report renders unchanged.
+    const columns = [
+      ["case", (r) => r.case],
+      ["run folder", (r) => cell(r.folder)],
+      ["status", (r) => r.status],
+      ...(report.retry ? [["retried", (r) => (r.retried?.length
+        ? `reviewer ${r.retried.join(" and ")} (first attempt: ${r.first_attempt_reason == null ? "no reason recorded" : shortReason(r.first_attempt_reason)})`
+        : "")]] : []),
+      ["reason", (r) => (Array.isArray(r.retried) ? shortReason(r.reason ?? "") : cell(r.reason ?? ""))],
+      ["cost", (r) => (r.cost === null ? "unknown" : usd(r.cost))]
+    ];
+    push("## Every run", "", "Every run, scored or not, is listed (N48).", "", `| ${columns.map(([name]) => name).join(" | ")} |`, `|${columns.map(() => "---").join("|")}|`);
+    for (const r of meta.run_list) push(`| ${columns.map(([, value]) => value(r)).join(" | ")} |`);
     push("");
   }
   return `${lines.join("\n").replace(/\n+$/, "")}\n`;

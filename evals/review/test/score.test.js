@@ -2,6 +2,7 @@
 // materialised, no model is called and nothing depends on the real date.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { score, renderReport } from "../score.mjs";
 
 const DIMS = ["soundness", "evidence", "clarity", "usefulness"];
@@ -270,3 +271,78 @@ function meta(extra = {}) {
     claude_code_versions: ["2.1.331"], generated: "2026-12-07", arm: "scripts-and-reviewers", ...extra
   };
 }
+
+// Stage 3 fix wave F3 (C-I1, B-M1; Q1 minors 831 and 835): a reason holds reviewer-written text (a parse snippet, a
+// cited locator, a check id, a tool call's path). A run made with the retry (@3) prints each reason, in the reason
+// column and the retried column, as its subject only: at most about 120 characters, on one line, with Markdown and
+// HTML neutralised. A run of @2 is rendered exactly as before, so stored reports stay reproducible.
+const HOSTILE = [
+  'reviewer output 2 is not valid JSON (Unexpected token \'I\', "I\'ve read "... is not valid JSON)',
+  "reviewer output 1 cites \"x\n## Injected heading\n[a link](https://example.org) <img src=x onerror=alert(1)> | pipe\"",
+  "a".repeat(400)
+];
+const hostileReport = (protocol) => {
+  const cases = [kase("d1")];
+  const retry = protocol === "a4e/calibration-run@3";
+  const runs = HOSTILE.map((reason) => ({ case: "d1", status: "invalid", reason, invocations: [{ minutes: 1, cost_usd: 0.5 }], schema: protocol, ...(retry ? { retried: [1] } : {}) }));
+  const run_list = HOSTILE.map((reason, i) => ({ case: "d1", folder: `20261208T000000Z-abcdef/d1-${i}`, status: "invalid", reason, cost: 0.5,
+    ...(retry ? { retried: [1], first_attempt_reason: HOSTILE[(i + 1) % HOSTILE.length] } : {}) }));
+  return renderReport(score({ cases, runs, scriptResults: passing(cases) }), meta({ run_list }));
+};
+const everyRun = (text) => text.slice(text.indexOf("## Every run"));
+// The cells of a table row, split at the pipes Markdown reads as cell borders (a pipe after a backslash is text).
+const cellsOf = (row) => row.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
+// The reason cell (the one before the cost) of the one run of an @3 run list whose reason is `reason`. With no scored
+// run the report has no retried column, as in the scripts arm, and the row's reason is still printed short.
+const shownReason = (reason) => {
+  const cases = [kase("d1")];
+  const text = renderReport(score({ cases, runs: [], scriptResults: passing(cases) }),
+    meta({ run_list: [{ case: "d1", folder: "s/d1", status: "invalid", reason, cost: 0, retried: [], first_attempt_reason: null }] }));
+  return cellsOf(everyRun(text).trimEnd().split("\n").at(-1)).at(-2);
+};
+
+test("an @3 run's reasons are printed as their subject, bounded and escaped: no injected line, heading, link or HTML (fix wave F3)", () => {
+  const section = everyRun(hostileReport("a4e/calibration-run@3"));
+  const lines = section.trimEnd().split("\n");
+  assert.deepEqual(lines.slice(0, 6), ["## Every run", "", "Every run, scored or not, is listed (N48).", "", "| case | run folder | status | retried | reason | cost |", "|---|---|---|---|---|---|"]);
+  const rows = lines.slice(6);
+  assert.equal(rows.length, 3, "one line per run: a newline in a reason never leaves its cell");
+  for (const row of rows) {
+    const cells = cellsOf(row);
+    assert.equal(cells.length, 6, row);
+    const [, , , retried, reason] = cells;
+    assert.ok(reason.length <= 130, `the reason is bounded: ${reason.length}`);
+    assert.ok(retried.length <= 170, `the retried cell is bounded: ${retried.length}`);
+    for (const text of [retried, reason]) {
+      assert.doesNotMatch(text, /<[a-z]/i, "no HTML tag");
+      assert.doesNotMatch(text, /(?<!\\)\[[^\]]*(?<!\\)\]\(/, "no Markdown link");
+    }
+  }
+  const [parse, locator, long] = rows.map((row) => cellsOf(row)[4]);
+  assert.equal(parse, "reviewer output 2 is not valid JSON", "the subject, without the parser's quote of the reply");
+  assert.equal(locator, "reviewer output 1 cites \\[quoted\\]");
+  assert.equal(long, `${"a".repeat(117)}...`);
+  assert.equal(cellsOf(rows[0])[3], `reviewer 1 (first attempt: ${locator})`);
+  assert.equal(cellsOf(rows[2])[3], `reviewer 1 (first attempt: ${parse})`);
+  assert.doesNotMatch(section, /Injected|example\.org|onerror/);
+});
+
+test("the subject of a reason: quoted text is dropped, the detail after ' (' or '; ' is cut, and Markdown and HTML are escaped (fix wave F3)", () => {
+  assert.equal(shownReason("reviewer 2 answered check `C-R4` | *x*, which is not an applicable reviewer check"),
+    "reviewer 2 answered check \\`C-R4\\` \\| \\*x\\*, which is not an applicable reviewer check");
+  assert.equal(shownReason("reviewer 1: a Read call reads ../../secret <b> & co, outside the sandbox; a Grep call reads x"),
+    "reviewer 1: a Read call reads ../../secret &lt;b&gt; &amp; co, outside the sandbox");
+  assert.equal(shownReason('reviewer output 1 cites "a.md#x" as evidence for C-R4, but "a.md" is not a file of the contribution under review (a locator is a path)'),
+    "reviewer output 1 cites \\[quoted\\] as evidence for C-R4, but \\[quoted\\] is not a file of the contribution under review");
+  assert.equal(shownReason("# heading\r\nand ![img](x) ends with a backslash \\"), "\\# heading and !\\[img\\](x) ends with a backslash \\\\");
+  assert.equal(shownReason(""), "");
+});
+
+test("an @2 run is rendered byte for byte as before the fix wave, hostile reasons included, so stored reports stay reproducible (fix wave F3)", () => {
+  const text = hostileReport("a4e/calibration-run@2");
+  assert.equal(createHash("sha256").update(text).digest("hex"), "29bd59ed4fb43c653c506db7c67012de3931ab72201795b6c581af74736f37f9", "the hash of the full report rendered before the change");
+  assert.equal(everyRun(text), "## Every run\n\nEvery run, scored or not, is listed (N48).\n\n| case | run folder | status | reason | cost |\n|---|---|---|---|---|\n"
+    + "| d1 | 20261208T000000Z-abcdef/d1-0 | invalid | reviewer output 2 is not valid JSON (Unexpected token 'I', \"I've read \"... is not valid JSON) | $0.50 |\n"
+    + "| d1 | 20261208T000000Z-abcdef/d1-1 | invalid | reviewer output 1 cites \"x\n## Injected heading\n[a link](https://example.org) <img src=x onerror=alert(1)> \\| pipe\" | $0.50 |\n"
+    + `| d1 | 20261208T000000Z-abcdef/d1-2 | invalid | ${"a".repeat(400)} | $0.50 |\n`);
+});

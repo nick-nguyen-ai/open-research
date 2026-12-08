@@ -248,7 +248,7 @@ node evals/review/score.mjs --run-root evals/review/runs --standard-hash <hash o
 - **Whole decisions.** Pass is right for a clean case and fail for a defect case. `needs-editor` is reported as its own outcome and is never counted right.
 - **Agreement.** For each check, the cases whose scored runs all gave it the same result, over the cases with at least 2 scored runs.
 - **Dimension range.** For each case, each dimension's highest score less its lowest, over its scored runs.
-- **Invalid output.** Invalid runs over scored and invalid runs, after the one retry. Stopped runs are in no rate. For runs made with the retry, the report also gives the rate at the first attempt, over the same runs: the invalid runs and the runs scored only after a retry. The run list then names, for each run, the reviewers retried and why their first attempt was rejected.
+- **Invalid output.** Invalid runs over scored and invalid runs, after the one retry. Stopped runs are in no rate. For runs made with the retry, the report also gives the rate at the first attempt, over the same runs: the invalid runs and the runs scored only after a retry. The run list then names, for each run, the reviewers retried and why their first attempt was rejected. For these runs every reason, there and in the reason column, is printed as its subject only: quoted text set aside, the detail after it cut, at most about 120 characters on one line, with Markdown and HTML escaped, since a reason can quote what a reviewer wrote. The full reason stays in the run's git-ignored `run.json`. Runs made without the retry (`@2`) print their reasons as before.
 - **Reviewer minutes and cost.** The median minutes of a reviewer invocation, and the total cost the invocations reported.
 
 ### Gold cases

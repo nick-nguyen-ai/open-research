@@ -2071,3 +2071,14 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 2. If you stub `gh pr view` in tests, give each comment an `author: { login }`.
 
 **Check:** `npm test` passes, including "status reads CI's report only from CI's login ..." in `toolkit/plugins/a4e/test/submit-update.test.js`.
+
+## 2026-12-09 - Calibration reports print a short, escaped reason for runs made with the retry
+**What and why:** Stage 3 fix wave F3 (C-I1, B-M1; Q1 minors 831 and 835). A run's reason can quote what a reviewer wrote: `finish`'s quote of a reply that is not JSON, a cited locator, a check id, or the path of a tool call the stream audit refused. `score.mjs` printed it whole into the "Every run" table of a report that is committed, where a newline could start a heading and a link or HTML tag rendered. For runs made with the retry (`a4e/calibration-run@3`), each reason, in the reason column and in the retried column, is now printed as its subject: quoted strings set aside as `[quoted]`, the detail after ` (` or `; ` cut, on one line, at most 120 characters, then escaped so no Markdown or HTML renders. The full reason stays in the git-ignored `run.json`. Runs of `@2` render byte for byte as before, so the committed `1fc1db837fa1` report and plan-2's outputs stay reproducible. The table's columns are built once, with the retried column only in a report of runs made with the retry. `finish`'s messages are unchanged.
+
+**Contracts affected:** the "Every run" table of a calibration report of `@3` runs.
+
+**Files:** `evals/review/score.mjs`, `evals/review/README.md`, `evals/review/test/score.test.js`.
+
+**Porting steps:** none, unless you parse the reason column of an `@3` report: read the full reason from the run's `run.json`.
+
+**Check:** `npm test -w evals/review` passes, including the three "(fix wave F3)" tests of `evals/review/test/score.test.js`, one of which pins an `@2` report to its hash before the change.
