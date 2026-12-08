@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { finish, prepare, sandboxPath, SessionError } from "../lib/session.mjs";
+import { shortScorecard } from "../bin/a4e.mjs";
 
 // A child environment without the caller's EVAL_A4E_* and A4E_HOME, so a developer's shell cannot redirect the A4E home.
 const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
@@ -408,6 +409,108 @@ for (const [name, edit] of Object.entries(BAD_OUTPUTS)) {
   });
 }
 
+// ---- the one exception: a prose lead-in before the object (owner decision 41, Q1(a)) ---------------------------
+
+const LEAD_IN = "I've read all the files. The JSON below is my review.\n";
+// The message a reply gets when it is refused: the strict parse's own error, exactly as before the exception.
+const notJson = (raw, n = 1) => {
+  try {
+    JSON.parse(raw);
+  } catch (err) {
+    return `reviewer output ${n} is not valid JSON (${String(err.message).split(/\r?\n/)[0]})`;
+  }
+  throw new Error("the reply parses");
+};
+
+test("a lead-in that holds no '{' before exactly one JSON object running to the end is dropped, and finish says so", async () => {
+  const { dir, home } = setup();
+  const plain = await prep({ dir, home });
+  const reference = await fin({ sessionId: plain.sessionId, outputs: [JSON.stringify(output(home, plain.sessionId))], home });
+  assert.ok(!("lead_ins_dropped" in reference), "a reply without a lead-in has nothing to report");
+  const variants = {
+    "one sentence, then the object": (o) => LEAD_IN + JSON.stringify(o),
+    "a lead-in with no line break": (o) => `Here is the review: ${JSON.stringify(o)}`,
+    "a pretty-printed object and trailing white space": (o) => `${LEAD_IN}\n${JSON.stringify(o, null, 2)}\n\n  \t\r\n`,
+    "a lead-in holding brackets and quotes, but no '{'": (o) => `Done [all files] "read"; } here it is:\n${JSON.stringify(o)}`,
+    // An opening fence on its own is a lead-in like any other (a fence closed after the object is refused, below), and
+    // so is any other prefix with no "{" in it.
+    "an opening code fence the reviewer never closed": (o) => "```json\n" + JSON.stringify(o),
+    "a bare '[' before the object": (o) => `[${JSON.stringify(o)}`,
+    "a bare quote mark before the object": (o) => `"${JSON.stringify(o)}`
+  };
+  for (const [name, make] of Object.entries(variants)) {
+    const { dir: d, home: h } = setup();
+    const r = await prep({ dir: d, home: h });
+    const raw = make(output(h, r.sessionId));
+    const done = await fin({ sessionId: r.sessionId, outputs: [raw], home: h });
+    const leadIn = raw.slice(0, raw.indexOf("{"));
+    assert.deepEqual(done.lead_ins_dropped, [{ output: 1, characters: leadIn.length }], name);
+    const strip = ({ session, created, ...rest }) => rest;
+    assert.deepEqual(strip(done.scorecard), strip(reference.scorecard), `${name}: the scorecard is the object's alone`);
+    // A one-character lead-in ("[") is in any JSON text, so only a lead-in of words can show that none is echoed.
+    if (leadIn.trim().length > 3) assert.ok(!JSON.stringify(done).includes(leadIn.trim()), `${name}: the lead-in's text is not echoed`);
+  }
+});
+
+test("only the output that had a lead-in is named, by its number", async () => {
+  const { home, plugin, r } = await twoReviewerSession();
+  const done = await fin({ sessionId: r.sessionId, outputs: [JSON.stringify(output(home, r.sessionId)), LEAD_IN + JSON.stringify(output(home, r.sessionId))], home, pluginDir: plugin });
+  assert.deepEqual(done.lead_ins_dropped, [{ output: 2, characters: LEAD_IN.length }]);
+  assert.equal(done.scorecard.decision, "pass");
+});
+
+test("anything else around the object is refused exactly as before: text after it, two objects, a '{' in the lead-in, a fence, a cut", async () => {
+  const { dir, home } = setup();
+  const r = await prep({ dir, home });
+  const text = JSON.stringify(output(home, r.sessionId));
+  const refused = {
+    "text after the object": `${text}\nThat is my review.`,
+    "a lead-in and text after the object": `${LEAD_IN}${text}\nThat is my review.`,
+    "two objects": `${LEAD_IN}${text}\n${text}`,
+    "two objects without a lead-in": `${text}${text}`,
+    "a '{' in the lead-in": `I read {index.md} and wrote:\n${text}`,
+    "a lead-in whose '{' opens a second object": `{"note": "first"}\n${text}`,
+    "a Markdown fence": `${LEAD_IN}\`\`\`json\n${text}\n\`\`\``,
+    "a fence without a lead-in": `\`\`\`json\n${text}\n\`\`\``,
+    "a lead-in and a cut object": `${LEAD_IN}${text.slice(0, 200)}`,
+    "a lead-in and an array": `${LEAD_IN}[${text}]`,
+    "prose with no object": "I could not finish the review."
+  };
+  for (const [name, raw] of Object.entries(refused)) {
+    await assert.rejects(fin({ sessionId: r.sessionId, outputs: [raw], home }), (err) => {
+      assert.ok(isOutputError(err), name);
+      assert.equal(err.message, notJson(raw), `${name}: the message is the strict parse's, as before`);
+      return true;
+    });
+  }
+  assert.deepEqual(reviewsOf(dir), []);
+  assertKept(home, r.sessionId);
+});
+
+test("an object after a lead-in is still held to every rule of the reviewer output", async () => {
+  const { dir, home } = setup();
+  const r = await prep({ dir, home });
+  const o = output(home, r.sessionId);
+  await assert.rejects(fin({ sessionId: r.sessionId, outputs: [LEAD_IN + JSON.stringify({ ...o, checks: o.checks.slice(1) })], home }),
+    (err) => isOutputError(err) && /did not answer check/.test(err.message));
+  await assert.rejects(fin({ sessionId: r.sessionId, outputs: [LEAD_IN + JSON.stringify({ ...o, verdict: "pass" })], home }),
+    (err) => isOutputError(err) && /reviewer output 1 does not have the reviewer output shape/.test(err.message));
+  const big = JSON.stringify(o);
+  await assert.rejects(fin({ sessionId: r.sessionId, outputs: [LEAD_IN + big + " ".repeat(256 * 1024 + 1 - Buffer.byteLength(LEAD_IN + big))], home }),
+    (err) => isOutputError(err) && /larger than the 256 KB limit/.test(err.message), "the size limit counts the lead-in");
+  assert.deepEqual(reviewsOf(dir), []);
+  assertKept(home, r.sessionId);
+});
+
+test("the Evaluator's finish drops a lead-in the same way and says so", async () => {
+  const { dir, home } = setup();
+  const r = await prep({ dir, home, mode: "evaluator" });
+  const done = await fin({ sessionId: r.sessionId, outputs: [LEAD_IN + JSON.stringify(output(home, r.sessionId))], home });
+  assert.equal(done.mode, "evaluator");
+  assert.equal(done.findings.ready, true);
+  assert.deepEqual(done.lead_ins_dropped, [{ output: 1, characters: LEAD_IN.length }]);
+});
+
 test("an output over 256 KB throws ReviewOutputError naming the limit, as text or as an object", async () => {
   const { dir, home } = setup();
   const r = await prep({ dir, home });
@@ -430,6 +533,57 @@ test("the wrong number of outputs throws ReviewOutputError", async () => {
   }
   assert.deepEqual(reviewsOf(dir), []);
   assertKept(home, r.sessionId);
+});
+
+// ---- two reviewers (Task 55) -------------------------------------------------------------------------
+// A session whose type needs two reviewers, as the Technical report does: the Note in a plugin copy whose type file
+// says `reviewers: 2`, so these tests do not depend on a Technical report fixture.
+
+async function twoReviewerSession() {
+  const { dir, home } = setup();
+  const plugin = pluginCopy();
+  editFile(join(plugin, "standard", "types", "note.yaml"), /^reviewers: 1\r?$/m, "reviewers: 2");
+  const r = await prep({ dir, home, pluginDir: plugin });
+  assert.equal(r.status, "ready");
+  assert.equal(r.reviewers, 2);
+  return { dir, home, plugin, r };
+}
+
+test("a two-reviewer session given one output throws ReviewOutputError and writes nothing", async () => {
+  const { dir, home, plugin, r } = await twoReviewerSession();
+  const one = (err) => isOutputError(err) && /expected 2 reviewers, got 1/.test(err.message);
+  await assert.rejects(fin({ sessionId: r.sessionId, outputs: [output(home, r.sessionId)], home, pluginDir: plugin }), one);
+  assert.deepEqual(reviewsOf(dir), [], "no round file");
+  assert.ok(!existsSync(join(home, ".a4e", "rounds")), "no snapshot of a round");
+  assertKept(home, r.sessionId);
+});
+
+test("a two-reviewer session given two valid outputs writes one round with both reviewers", async () => {
+  const { dir, home, plugin, r } = await twoReviewerSession();
+  const done = await fin({ sessionId: r.sessionId, outputs: [output(home, r.sessionId), output(home, r.sessionId, { score: 2 })], home, pluginDir: plugin });
+  assert.deepEqual(reviewsOf(dir), ["round-01.json"]);
+  assert.equal(done.scorecard.decision, "pass");
+  assert.deepEqual(done.scorecard.reviewers.map((x) => x.n), [1, 2]);
+  assert.deepEqual(Object.values(done.scorecard.combined.dimensions), [2, 2, 2, 2], "each dimension takes the lower score");
+  assert.deepEqual(shortScorecard(done.scorecard).split, [], "no split");
+  assertCleaned(home, r.sessionId);
+});
+
+test("two reviewers who split on a must-pass check give needs-editor, and the short scorecard names the split with both answers", async () => {
+  const { dir, home, plugin, r } = await twoReviewerSession();
+  const done = await fin({ sessionId: r.sessionId, outputs: [output(home, r.sessionId), output(home, r.sessionId, { failing: ["N1.r"] })], home, pluginDir: plugin });
+  assert.deepEqual(reviewsOf(dir), ["round-01.json"]);
+  assert.equal(done.scorecard.decision, "needs-editor");
+  assert.deepEqual(done.scorecard.failed, [], "a split check is not a failed item");
+  assert.equal(done.scorecard.combined.checks.find((c) => c.id === "N1.r").result, "split");
+  const short = shortScorecard(done.scorecard);
+  assert.deepEqual(short.split, [{
+    id: "N1.r", must_pass: true,
+    answers: [
+      { n: 1, pass: true, expects: "what it expects", shows: "what it shows" },
+      { n: 2, pass: false, expects: "what it expects", shows: "what it shows", what: "N1.r what", where: "N1.r where", fix: "N1.r fix" }
+    ]
+  }]);
 });
 
 // ---- the Evaluator ----------------------------------------------------------------------------------
@@ -544,13 +698,29 @@ test("a4e review finish --short prints the scorecard cut to the fields the skill
   assert.ok(Object.hasOwn(written, "manifest") && Object.hasOwn(written.reviewers[0], "checks"), "the round file is the whole scorecard");
   assert.deepEqual(Object.keys(res.json), ["mode", "scorecard", "file"]);
   assert.deepEqual(res.json.scorecard, {
-    round: 1, decision: "fail", failed: written.failed,
+    round: 1, decision: "fail", failed: written.failed, split: [],
     combined: { dimensions: written.combined.dimensions },
     reviewer_version: { claude_code_version: written.reviewer_version.claude_code_version },
     fingerprint: written.fingerprint,
     reviewers: written.reviewers.map((x) => ({ n: x.n, summary: x.summary, dimensions: x.dimensions }))
   });
   assert.deepEqual(res.json.scorecard.failed.map((f) => f.id), ["N1.r"]);
+});
+
+test("a4e review finish prints which output's lead-in it dropped, with --short too, and leaves the output file as it was", async () => {
+  for (const short of [false, true]) {
+    const { dir, home } = setup();
+    const r = await prep({ dir, home });
+    const file = outputFile(LEAD_IN + JSON.stringify(output(home, r.sessionId)));
+    const before = readFileSync(file);
+    const res = a4e(["review", "finish", "--session", r.sessionId, "--output", file, ...(short ? ["--short"] : [])], home);
+    assert.equal(res.code, 0, res.err);
+    assert.equal(res.err, "");
+    assert.deepEqual(Object.keys(res.json), ["mode", "scorecard", "file", "lead_ins_dropped"]);
+    assert.deepEqual(res.json.lead_ins_dropped, [{ output: 1, characters: LEAD_IN.length }]);
+    assert.ok(existsSync(join(dir, "reviews", "round-01.json")));
+    assert.ok(readFileSync(file).equals(before), "the reply on disk is unchanged");
+  }
 });
 
 test("a4e evaluate finish prints the findings with ready and exits 0 when ready, 1 when not", async () => {
@@ -600,6 +770,7 @@ test("a4e review finish marks every rejected reviewer output with 'a4e: reviewer
     ["review", "finish", "--session", r.sessionId, "--output", outputFile("{ truncated")],
     ["review", "finish", "--session", r.sessionId, "--output", outputFile(" ".repeat(256 * 1024 + 1))],
     ["review", "finish", "--session", r.sessionId, "--output", outputFile("[]")],
+    ["review", "finish", "--session", r.sessionId, "--output", outputFile(`${LEAD_IN}${JSON.stringify(output(home, r.sessionId))}\nThat is all.`)],
     ["review", "finish", "--session", r.sessionId, "--output", outputFile(JSON.stringify({ checks: [], dimensions: {}, summary: "s" }))],
     ["review", "finish", "--session", r.sessionId, "--output", good, "--output", good]
   ];

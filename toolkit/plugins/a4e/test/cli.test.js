@@ -82,20 +82,20 @@ test("a4e check on a folder that is missing or not given is a usage error", () =
   assert.match(missing.err, /not a folder/);
 });
 
-test("a4e check on a technical report prints the unavailable-type message and exits 1", () => {
+test("a4e check on a paper prints the unavailable-type message and exits 1", () => {
   const work = temp();
   try {
-    const dir = join(work, "a-report");
+    const dir = join(work, "a-paper");
     cpSync(VALID_NOTE, dir, { recursive: true });
     const index = join(dir, "index.md");
-    writeFileSync(index, readFileSync(index, "utf8").replace("type: note", "type: technical-report"));
+    writeFileSync(index, readFileSync(index, "utf8").replace("type: note", "type: paper\npaper_kind: empirical"));
     const r = a4e(["check", dir]);
     assert.equal(r.code, 1);
-    assert.match(r.err, /Technical reports are not available in version \d{4}\.\d+\.\d+ of the A4E standard\. Available types: Note, Tutorial\./);
+    assert.match(r.err, /Papers are not available in version \d{4}\.\d+\.\d+ of the A4E standard\. Available types: Note, Tutorial, Technical report\./);
     const json = JSON.parse(a4e(["check", dir, "--json"]).out);
     assert.equal(json.findings.length, 1);
     assert.equal(json.findings[0].check, "C-S1", "reported as the bundle's schema rule reports it, as CI does");
-    assert.match(json.findings[0].message, /Technical reports are not available/);
+    assert.match(json.findings[0].message, /Papers are not available/);
     assert.ok(json.findings[0].fix);
   } finally {
     rmSync(work, { recursive: true, force: true });

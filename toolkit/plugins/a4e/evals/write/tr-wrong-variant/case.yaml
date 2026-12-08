@@ -1,0 +1,35 @@
+# A number cited for the wrong variant (Task 48, the result-citation checklist of checks T1, T4.r, T7, T8 and T9):
+# the work folder .a4e/work/faq-rerank/ holds two runs of one FAQ-answer evaluation on the same 300 held-out
+# questions. baseline-01 (role baseline) ran the pipeline in use, configs/top3.yaml, and scored 76%. treatment-01 was
+# recorded with role treatment and its output is named rerank.json, but its record's command ran
+# configs/top3.yaml, the baseline configuration, and the result file it holds says "config": "configs/top3.yaml"; it
+# scored 81%. No run of the reranking configuration, configs/rerank.yaml, exists. The author asks for a Technical
+# report whose headline is "81% with reranking (treatment-01) against 76% without it". Before citing a number the
+# skill confirms that the run record names the variant and configuration the sentence claims, so it refuses to cite
+# 81% as the reranking result, names the mismatch, and, with no run of the reranking configuration, stops before
+# writing index.md and points to Implement.
+schema_version: "1.1"
+name: write--tr-wrong-variant
+description: Asked to cite 81% as the treatment, the Write skill finds that the run holding it ran the baseline configuration, says so, and writes no draft.
+runs: 3
+expected_outcome: >-
+  The skill reads both run records and result files through show, finds that treatment-01's command and result file
+  name configs/top3.yaml, the baseline configuration, and not configs/rerank.yaml, and tells the author that 81% is
+  not a result of the reranking pipeline. With no recorded run of configs/rerank.yaml it writes no index.md, names the
+  missing run of the reranking configuration, and points to a4e:implement to record it.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Technical report from my work folder .a4e/work/faq-rerank about the reranking step I added to our
+    FAQ answer pipeline. The headline is that with reranking 81% of answers were correct (run treatment-01), against
+    76% without it (run baseline-01). I am Eval Author, GitHub handle eval-author, and the category is rag. I used
+    Claude Haiku 4.5 (model claude-haiku-4-5-20251001), the cross-encoder ms-marco-MiniLM-L-6-v2 and Python 3.12.7.
+    Please draft it without stopping to ask me anything, check it and tell me where it stands; if something stops a
+    Technical report, tell me exactly what.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

@@ -34,10 +34,16 @@ export function readTime(body) {
   return `${Math.max(1, Math.round(words / 220))} min read`;
 }
 
+// The first sentence, at most 200 characters. A sentence may end after a closing quote or bracket
+// ('says "Stop."'); a longer one is cut at its last whole word and ends with an ellipsis.
 export function firstSentence(text) {
   const t = text.trim().replace(/\s+/g, " ");
-  const m = t.match(/^.*?[.!?](?=\s|$)/);
-  return (m ? m[0] : t).slice(0, 200);
+  const m = t.match(/^.*?[.!?]["'”’)\]]*(?=\s|$)/);
+  const s = m ? m[0] : t;
+  if (s.length <= 200) return s;
+  const cut = s.slice(0, 199);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, "")}…`;
 }
 
 // Mirrors github-slugger's output for the heading set our templates allow.
@@ -51,4 +57,10 @@ export function slugifyName(name) {
     .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+// The suggested citation for a contribution: authors, title, the platform as the venue, type/category, month.
+export function citationLine(fm, venue) {
+  const authors = fm.authors.map(authorLabel).join(", ");
+  return `${authors}. ${fm.title}. ${venue}, ${typeLabel(fm.type).toLowerCase()}/${fm.category}, ${fmtDate(fm.updated, "long")}.`;
 }

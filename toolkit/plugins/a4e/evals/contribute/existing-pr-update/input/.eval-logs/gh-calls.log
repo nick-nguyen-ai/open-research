@@ -1,0 +1,1 @@
+gh pr create --base main --head contribute/temperature-zero-reruns-differ --title Five identical requests to Claude Haiku 4.5 gave three different summaries of one ticket --body-file /tmp/a4e-pr-Qx7mPz/body.md

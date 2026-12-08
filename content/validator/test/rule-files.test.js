@@ -56,6 +56,20 @@ test("disallowed names, oversize files, bad UTF-8 and bad image headers are flag
   }
 });
 
+test("a run left pending (.pending/) is flagged, with the commands that record or drop it (Task 60 fix round 1, C1)", () => {
+  const dir = folder({ ".pending/treatment-01.json": "{\"schema\": \"a4e/pending-run@1\"}\n", "notes.md": "hello" });
+  try {
+    const findings = run(dir);
+    assert.deepEqual(names(findings), ["treatment-01.json"]);
+    assert.equal(findings[0].check, "C-S8");
+    assert.match(findings[0].message, /^\.pending\/treatment-01\.json is a run left pending, not yet recorded$/);
+    assert.match(findings[0].fix, /a4e run finish/);
+    assert.match(findings[0].fix, /a4e run discard/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a symbolic link is flagged and not followed", () => {
   const dir = folder({ "real.md": "x" });
   try {

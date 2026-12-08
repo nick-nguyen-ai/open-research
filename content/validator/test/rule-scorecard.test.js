@@ -4,7 +4,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stringify } from "yaml";
 import { check, CHECKS } from "../src/rules/scorecard.js";
+import * as scorecardRule from "../src/rules/scorecard.js";
+import * as immutableRule from "../src/rules/scorecard-immutable.js";
 import { RULES, runValidation } from "../src/runner.js";
 import { loadContent } from "../src/load.js";
 import { combine } from "../src/combine.js";
@@ -34,19 +37,20 @@ const answer = (id, pass) => ({
   id, interpretation: "How this check reads here", expects: "what it expects", shows: "what it shows", pass, evidence: ["index.md:1"],
   ...(pass ? {} : { what: `${id} what`, where: `${id} where`, fix: `${id} fix` })
 });
-const reviewerFor = (applicable, failing) => ({
-  n: 1,
+const reviewerFor = (applicable, failing, n = 1) => ({
+  n,
   checks: applicable.filter((c) => c.kind !== "script").map((c) => answer(c.id, !failing.includes(c.id))),
   dimensions: Object.fromEntries(DIMS.map((d) => [d, { score: 3, rationale: `${d} rationale text`, improvement: `${d} improvement text` }])),
   summary: "summary"
 });
 
 // A consistent scorecard for the folder as it is now.
-function scorecard(root, { round = 1, failing = [], previous, handle = "sam-w", role = "author", edit } = {}) {
+// `failing` lists the checks reviewer 1 fails; `second`, when given, the checks a second reviewer fails (a Technical report).
+function scorecard(root, { round = 1, failing = [], second, previous, handle = "sam-w", role = "author", edit } = {}) {
   const dir = dirOf(root);
   const fm = frontmatterOf(root);
   const applicable = applicableChecks(standard, fm);
-  const reviewers = [reviewerFor(applicable, failing)];
+  const reviewers = [reviewerFor(applicable, failing), ...(second ? [reviewerFor(applicable, second, 2)] : [])];
   const result = combine(standard.types[fm.type], applicable, reviewers);
   const card = {
     schema: "a4e/scorecard@1", contribution: ID, type: fm.type, round,
@@ -67,13 +71,24 @@ function write(root, card, round = card.round) {
   writeFileSync(file, `${JSON.stringify(card, null, 2)}\n`);
   return file;
 }
-const verify = (root, ids = [ID], baseRoot) =>
-  check(loadContent(root), { standard, scope: ids === null ? null : scope(...ids), baseContent: baseRoot ? loadContent(baseRoot) : null });
+// The two scorecard modules as the runner calls them: the immutability invariant, then verification.
+function verify(root, ids = [ID], baseRoot) {
+  const ctx = { standard, scope: ids === null ? null : scope(...ids), baseContent: baseRoot ? loadContent(baseRoot) : null, notices: [] };
+  const content = loadContent(root);
+  return [...immutableRule.check(content, ctx), ...check(content, ctx)];
+}
 const messages = (findings) => findings.map((f) => f.message).join(" | ");
 
 test("the rule owns no configured check and is registered last", () => {
   assert.deepEqual(CHECKS, []);
   assert.equal(RULES[RULES.length - 1].check, check);
+});
+
+test("immutability is its own invariant module, registered just before verification, which is a publication rule", () => {
+  assert.equal(immutableRule.KIND, "invariant");
+  assert.equal(scorecardRule.KIND, "publication");
+  assert.deepEqual(immutableRule.CHECKS, []);
+  assert.equal(RULES.indexOf(immutableRule), RULES.indexOf(scorecardRule) - 1);
 });
 
 test("a passing Note with one author round passes", () => {
@@ -290,6 +305,10 @@ test("through runValidation with a base root, an edited round gives one finding 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].rule, "scorecard");
   assert.ok(findings[0].fix);
+  // Immutability is an invariant: a scope that does not name the contribution still reports the edit.
+  const scoped = runValidation(pr, { standardDir: STANDARD_DIR, baseRoot: base, scope: scope("another-id") });
+  assert.deepEqual(scoped.map((f) => f.rule), ["scorecard"]);
+  assert.match(scoped[0].message, /is on main and was modified/);
 });
 
 test("through runValidation, a changed contribution with a good scorecard is clean and a stale one is not", () => {
@@ -413,4 +432,269 @@ test("a round number too large for a float is printed in full digits, truncated 
   const msgs = messages(verify(root));
   assert.doesNotMatch(msgs, /e\+/);
   assert.match(msgs, /the highest round is 100000000000\.\.\./);
+});
+
+// ---- Task 51: the effective decision, the record-only path (spec 5.5, 6.2, 6.5, 6.6; B03, B10, B14, N31) ----
+
+const TODAY = "2026-12-10";
+const EDITOR = { handle: "ed-person", name: "Ed Person", kind: "person" };
+const REASON = "The editor read the evidence for this item and explains the ruling here.";
+const records = (...ids) => ({ changed: new Set(), records: new Set(ids) });
+const pad = (n) => String(n).padStart(2, "0");
+const read = (root, round, sub) => JSON.parse(readFileSync(fileFor(root, round, sub), "utf8"));
+
+function writeYaml(file, data) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, stringify(data));
+  return file;
+}
+const writeEditors = (root) => writeYaml(join(root, "governance", "editors.yaml"), [{ ...EDITOR, since: "2026-12-01" }]);
+// A valid bound ruling on an author round, as an editor writes it: fingerprint, role and round copied from the scorecard.
+function ruling(root, seq, { round = 1, ...over } = {}) {
+  const card = read(root, round);
+  const data = {
+    contribution: ID, scorecard: `reviews/round-${pad(round)}.json`, fingerprint: card.fingerprint, role: "author", round,
+    trigger: "appeal", decision: "pass", reason: REASON, editor: { ...EDITOR }, date: TODAY, ...over
+  };
+  return writeYaml(join(root, "records", "rulings", `${ID}--${String(seq).padStart(3, "0")}.yaml`), data);
+}
+// Every rule, as CI runs them, with a scope; the notices the rules push are returned beside the findings.
+function gate(root, s, extra = {}) {
+  const notices = [];
+  const findings = runValidation(root, { standardDir: STANDARD_DIR, today: TODAY, scope: s, notices, ...extra });
+  return { findings, notices };
+}
+const ofRule = (findings, rule = "scorecard") => findings.filter((f) => f.rule === rule);
+function assertShape(findings) {
+  for (const f of findings) {
+    assert.ok(typeof f.message === "string" && f.message.length > 0);
+    assert.ok(typeof f.fix === "string" && f.fix.length > 0, `${f.message} has no fix`);
+  }
+}
+
+test("a later editor ruling that accepts every failed item: the scorecard stays valid and unchanged, the effective decision passes", () => {
+  const root = copyRoot();
+  writeEditors(root);
+  const file = write(root, scorecard(root, { failing: ["N2", "N4"] }));
+  const bytes = readFileSync(file);
+  assert.match(messages(ofRule(gate(root, scope(ID)).findings)), /round 1\) has effective decision fail.*N2, N4/);
+  ruling(root, 1, { item: "N2" });
+  ruling(root, 2, { item: "N4" });
+  assert.deepEqual(gate(root, scope(ID)).findings, []);
+  assert.ok(readFileSync(file).equals(bytes), "the scorecard file is not touched");
+  assert.equal(read(root, 1).decision, "fail", "the original decision stays as recorded");
+});
+
+test("a ruling on an older fingerprint has no effect on current content", () => {
+  const root = copyRoot();
+  writeEditors(root);
+  write(root, scorecard(root, { round: 1, failing: ["N2"] }));
+  ruling(root, 1, { item: "N2" });
+  assert.deepEqual(gate(root, scope(ID)).findings, [], "the ruling makes round 1 pass");
+  const index = join(dirOf(root), "index.md");
+  writeFileSync(index, `${readFileSync(index, "utf8")}\nOne more sentence.\n`);
+  write(root, scorecard(root, { round: 2, failing: ["N2"], previous: { round: 1, failed: ["N2"], diff: "available" } }));
+  assert.notEqual(read(root, 2).fingerprint, read(root, 1).fingerprint);
+  const f = gate(root, scope(ID)).findings;
+  assert.deepEqual(f.map((x) => x.rule), ["scorecard"]);
+  assert.match(f[0].message, /round 2\) has effective decision fail.*N2/);
+});
+
+test("a ruling arriving after a scorecard does not invalidate it", () => {
+  const base = copyRoot();
+  writeEditors(base);
+  write(base, scorecard(base, { failing: ["N2"] }));
+  const pr = copyRoot();
+  cpSync(base, pr, { recursive: true });
+  ruling(pr, 1, { item: "N2" });
+  const recordOnly = gate(pr, records(ID), { baseRoot: base });
+  assert.deepEqual(recordOnly.findings, []);
+  assert.deepEqual(recordOnly.notices, [`${ID}: effective decision pass after rulings`]);
+  assert.deepEqual(gate(pr, { changed: new Set([ID]), records: new Set([ID]) }, { baseRoot: base }).findings, []);
+});
+
+test("an earlier passing round, even with a pass ruling, does not rescue a later failure", () => {
+  const root = copyRoot();
+  writeEditors(root);
+  write(root, scorecard(root, { round: 1 }));
+  ruling(root, 1, { item: "N2" });
+  write(root, scorecard(root, { round: 2, failing: ["N2"] }));
+  const f = gate(root, scope(ID)).findings;
+  assert.deepEqual(f.map((x) => x.rule), ["scorecard"]);
+  assert.match(f[0].message, /round 2\) has effective decision fail.*N2.*an earlier pass does not count/);
+});
+
+test("a record-only pull request on an old contribution with an outdated criteria_version gives no finding", () => {
+  const root = copyRoot();
+  writeEditors(root);
+  write(root, scorecard(root, { failing: ["N2"], edit: (c) => { c.criteria_version = "2026.1.1"; c.standard_sha256 = "d".repeat(64); c.reviewer_version.requested_model_id = "claude-old"; } }));
+  ruling(root, 1, { item: "N2" });
+  const { findings, notices } = gate(root, records(ID));
+  assert.deepEqual(findings, []);
+  assert.deepEqual(notices, [`${ID}: effective decision pass after rulings`]);
+  // The same contribution changed is measured against the current standard (the test has teeth).
+  assert.match(messages(gate(root, scope(ID)).findings), /criteria version 2026\.1\.1/);
+});
+
+test("the record-only path reads the scorecard as recorded, not the current content or type", () => {
+  const root = copyRoot();
+  writeEditors(root);
+  write(root, scorecard(root, { failing: ["N2"] }));
+  const index = join(dirOf(root), "index.md");
+  writeFileSync(index, `${readFileSync(index, "utf8")}\nOne more sentence.\n`);
+  const { findings, notices } = gate(root, records(ID));
+  assert.deepEqual(ofRule(findings), []);
+  assert.deepEqual(notices, [`${ID}: effective decision fail after rulings`]);
+
+  // A Technical report scorecard with a failed dimension, on a contribution whose frontmatter now says note. Read
+  // with the current type, the dimension would not block and effective would refuse the scorecard; read as recorded,
+  // the dimension blocks until an editor rules on it.
+  const tr = technicalReport();
+  const dimension = { id: "soundness", kind: "dimension", what: "soundness scored 2, below the minimum of 3", where: "the contribution as a whole (dimension soundness)", fix: "say why the method fits" };
+  write(tr, scorecard(tr, { second: [], edit: (c) => { c.failed = [dimension]; c.decision = "fail"; } }));
+  const trIndex = join(dirOf(tr), "index.md");
+  writeFileSync(trIndex, `${readFileSync(trIndex, "utf8").replace("type: technical-report", "type: note")}\nOne more sentence.\n`);
+  assert.deepEqual(gate(tr, records(ID)).notices, [`${ID}: effective decision fail after rulings`]);
+  ruling(tr, 1, { item: "soundness" });
+  const after = gate(tr, records(ID));
+  assert.deepEqual(after.findings, []);
+  assert.deepEqual(after.notices, [`${ID}: effective decision pass after rulings`]);
+});
+
+test("a historical round on an old legitimate version is preserved while the authoritative new round uses the current standard", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { round: 1, failing: ["N2"], edit: (c) => { c.criteria_version = "2026.12.12"; c.standard_sha256 = "e".repeat(64); c.reviewer_version.prompt_sha256 = "f".repeat(64); } }));
+  write(root, scorecard(root, { round: 2, previous: { round: 1, failed: ["N2"], diff: "available" } }));
+  assert.deepEqual(verify(root), []);
+  assert.deepEqual(gate(root, scope(ID)).findings, []);
+});
+
+// A Technical report: the fixture's frontmatter with another type, and two reviewers.
+function technicalReport() {
+  const root = copyRoot();
+  writeEditors(root);
+  const index = join(dirOf(root), "index.md");
+  writeFileSync(index, readFileSync(index, "utf8").replace("type: note", "type: technical-report"));
+  return root;
+}
+
+test("a Technical report with a split and no ruling fails, and the finding names the split check and how to resolve it", () => {
+  const root = technicalReport();
+  write(root, scorecard(root, { second: ["T5"] }));
+  assert.equal(read(root, 1).decision, "needs-editor");
+  const f = ofRule(gate(root, scope(ID)).findings);
+  assertShape(f);
+  assert.equal(f.length, 1, messages(f));
+  assert.match(f[0].message, /round 1\) has effective decision needs-editor: the reviewers split on the must-pass check T5 and no editor has ruled on it/);
+  assert.match(f[0].fix, /editor ruling.*trigger: reviewer-split/);
+  assert.match(f[0].fix, /revise the contribution and run the Review skill again/);
+});
+
+test("a Technical report with a split and a pass ruling passes", () => {
+  const root = technicalReport();
+  write(root, scorecard(root, { second: ["T5"] }));
+  ruling(root, 1, { item: "T5", trigger: "reviewer-split" });
+  const { findings } = gate(root, scope(ID));
+  assert.deepEqual(ofRule(findings), []);
+  assert.deepEqual(ofRule(findings, "records"), []);
+  assert.equal(read(root, 1).decision, "needs-editor", "the original decision stays as recorded");
+});
+
+test("a fail ruling on a split fails the Technical report, and the finding also names a split left without a ruling", () => {
+  const root = technicalReport();
+  write(root, scorecard(root, { second: ["T5", "T9"] }));
+  ruling(root, 1, { item: "T5", trigger: "reviewer-split", decision: "fail" });
+  const f = ofRule(gate(root, scope(ID)).findings);
+  assert.equal(f.length, 1, messages(f));
+  assert.match(f[0].message, /effective decision fail.*failed: T5.*split without a ruling: T9/);
+});
+
+test("only active rulings bound to the scorecard's file and fingerprint are passed to effective", () => {
+  const run = (root) => verify(root);
+  const base = () => {
+    const root = copyRoot();
+    write(root, scorecard(root, { round: 1, failing: ["N2"] }));
+    write(root, scorecard(root, { round: 2, failing: ["N2"], previous: { round: 1, failed: ["N2"], diff: "available" } }));
+    return root;
+  };
+  // Bound to round 2's file and fingerprint: it applies.
+  const bound = base();
+  ruling(bound, 1, { round: 2, item: "N2" });
+  assert.deepEqual(run(bound), []);
+  // Bound to the earlier round's file: no effect on the latest round.
+  const earlier = base();
+  ruling(earlier, 1, { round: 1, item: "N2" });
+  assert.match(messages(run(earlier)), /effective decision fail/);
+  // Naming round 2's file with another fingerprint (the records rule reports it): no effect.
+  const otherPrint = base();
+  ruling(otherPrint, 1, { round: 2, item: "N2", fingerprint: `v1:${"0".repeat(64)}` });
+  assert.match(messages(run(otherPrint)), /effective decision fail/);
+  // On another contribution: no effect.
+  const otherId = base();
+  ruling(otherId, 1, { round: 2, item: "N2", contribution: "another-note" });
+  assert.match(messages(run(otherId)), /effective decision fail/);
+  // A fail ruling superseded by a later pass ruling on the same binding: only the active one counts. Were the
+  // superseded ruling passed too, effective would keep its fail.
+  const superseded = base();
+  ruling(superseded, 1, { round: 2, item: "N2", decision: "fail" });
+  assert.match(messages(run(superseded)), /effective decision fail/, "the fail ruling alone");
+  ruling(superseded, 2, { round: 2, item: "N2", supersedes: `${ID}--001` });
+  assert.deepEqual(run(superseded), []);
+  // The right file and fingerprint but another role or round: not bound, so not applied.
+  const otherRole = base();
+  ruling(otherRole, 1, { round: 2, item: "N2", role: "independent" });
+  assert.match(messages(run(otherRole)), /effective decision fail/);
+  const otherRound = base();
+  const roundFile = ruling(otherRound, 1, { round: 2, item: "N2" });
+  writeFileSync(roundFile, readFileSync(roundFile, "utf8").replace(/^round: 2$/m, "round: 1"));
+  assert.match(readFileSync(roundFile, "utf8"), /^scorecard: reviews\/round-02\.json$/m);
+  assert.match(messages(run(otherRound)), /effective decision fail/);
+  // A ruling that fails the ruling schema is the records rule's finding; here it is left out, never a crash.
+  const malformed = base();
+  ruling(malformed, 1, { round: 2, item: "N2", decision: "maybe" });
+  assert.match(messages(run(malformed)), /effective decision fail/);
+});
+
+test("a ruling naming a scorecard the contribution lacks gives one finding, from the records rule", () => {
+  const root = copyRoot();
+  writeEditors(root);
+  write(root, scorecard(root));
+  const file = ruling(root, 1, { item: "N2" });
+  writeFileSync(file, readFileSync(file, "utf8").replace("reviews/round-01.json", "reviews/round-05.json"));
+  const { findings, notices } = gate(root, records(ID));
+  assert.deepEqual(findings.map((f) => f.rule), ["records"]);
+  assert.match(findings[0].message, /reviews\/round-05\.json, which is not in the contribution/);
+  assert.deepEqual(notices, [`${ID}: effective decision pass after rulings`]);
+});
+
+test("the record-only path gives a notice per role's latest round and never fails on a broken scorecard", () => {
+  const root = copyRoot();
+  write(root, scorecard(root, { round: 1 }));
+  write(root, scorecard(root, { round: 2, failing: ["N2"] }));
+  const independent = fileFor(root, 1, "independent");
+  mkdirSync(dirname(independent), { recursive: true });
+  writeFileSync(independent, JSON.stringify(scorecard(root, { role: "independent", handle: "ed-person" })));
+  const notices = [];
+  assert.deepEqual(check(loadContent(root), { standard, scope: records(ID), notices }), []);
+  assert.deepEqual(notices, [`${ID}: effective decision fail after rulings`, `${ID}: independent round: effective decision pass after rulings`]);
+
+  writeFileSync(fileFor(root, 2), JSON.stringify({ schema: "a4e/scorecard@1" }));
+  const after = [];
+  assert.deepEqual(check(loadContent(root), { standard, scope: records(ID), notices: after }), []);
+  assert.match(after[0], /^scorecard-note: the effective decision of author round 2 cannot be computed: /);
+  // An id in scope.records with no such contribution is the records rule's matter.
+  assert.deepEqual(check(loadContent(root), { standard, scope: records("no-such-note"), notices: [] }), []);
+});
+
+test("a scorecard that lists a dimension its type does not block on is a finding, never a crash", () => {
+  const root = copyRoot();
+  const dimension = { id: "soundness", kind: "dimension", what: "soundness scored 1", where: "the contribution as a whole (dimension soundness)", fix: "do better" };
+  write(root, scorecard(root, { edit: (c) => { c.failed = [dimension]; c.decision = "fail"; } }));
+  const f = verify(root);
+  assertShape(f);
+  assert.match(messages(f), /does not match its own answers: failed, decision/);
+  assert.match(messages(f), /the effective decision of the latest scorecard \(round 1\) cannot be computed: .*soundness/);
+  const notices = [];
+  assert.deepEqual(check(loadContent(root), { standard, scope: records(ID), notices }), []);
+  assert.match(notices[0], /cannot be computed/);
 });

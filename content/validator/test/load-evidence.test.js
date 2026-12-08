@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -280,6 +281,211 @@ test("runValidation: dirty code without patch or unrebuildable is explained", ()
     const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "typechecks-note");
     assert.equal(findings.length, 1);
     assert.match(findings[0].message, /dirty: true.*"patch" or "unrebuildable"/);
+    assert.match(findings[0].message, /"untracked"/);
+  } finally {
+    s.done();
+  }
+});
+
+test("runValidation: unrebuildable code that still keeps a copied untracked file is explained (Task 60 fix round 1)", () => {
+  const live = [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    `  code: { repository: r, commit: c, dirty: true, unrebuildable: a file was not text, untracked: [{ path: helper.py, sha256: "${HASH}" }] }`,
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const s = withRun(live);
+  try {
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "typechecks-note");
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /"unrebuildable" and also a saved patch or untracked files/);
+  } finally {
+    s.done();
+  }
+});
+
+test("runValidation: a count of untracked files elsewhere with dirty: false is explained (Task 61 fix round 3)", () => {
+  const live = [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    "  code: { repository: r, commit: c, dirty: false, untracked_elsewhere: 2 }",
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const s = withRun(live);
+  try {
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "typechecks-note");
+    assert.equal(findings.length, 1, JSON.stringify(findings));
+    assert.match(findings[0].message, /counts untracked files the run left out of its code under "untracked_elsewhere", so it must have dirty: true/);
+  } finally {
+    s.done();
+  }
+});
+
+test("runValidation: same_as is no longer a field of an untracked entry (Task 61 fix round 1: every run copies its own files)", () => {
+  const live = [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    `  code: { repository: r, commit: c, dirty: true, untracked: [{ path: fresh/helper.py, sha256: "${HASH}", same_as: code/helper.py }] }`,
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const s = withRun(live);
+  try {
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule === "schema");
+    assert.ok(findings.some((f) => f.check === "C-S3" && /same_as/.test(`${f.message} ${f.fix}`)), JSON.stringify(findings));
+  } finally {
+    s.done();
+  }
+});
+
+// ---- Task 61, ruling 1a: the code evidence a run record names is really there, with the hashes it records.
+
+const sha256Of = (text) => createHash("sha256").update(text).digest("hex");
+const PATCH_TEXT = "diff --git a/eval.py b/eval.py\n--- a/eval.py\n+++ b/eval.py\n@@ -1 +1 @@\n-print(1)\n+print(2)\n";
+const UNTRACKED_TEXT = "print('helper')\n";
+const TWIN_TEXT = "print('twin')\n";
+
+// A live run eval-01 with the code given (YAML flow), and the evidence files `files` ({ path below evidence/: text }).
+// Returns the schema rule's findings, the ones these checks give.
+function codeEvidence(code, files) {
+  const live = [
+    "id: eval-01", "recorded: live", "role: treatment", "observed:",
+    "  command: python eval.py",
+    `  code: ${code}`,
+    "  runtime: python 3.12", "  started: 2026-11-20T09:14:00Z", "  ended: 2026-11-20T09:52:10Z",
+    "  exit_code: 1", "  outputs: []", "supplied: {}", ""
+  ].join("\n");
+  const s = scratch((evidence) => {
+    writeFileSync(join(evidence, "runs", "eval-01.yaml"), live);
+    for (const [path, text] of Object.entries(files)) {
+      const abs = join(evidence, ...path.split("/"));
+      mkdirSync(join(abs, ".."), { recursive: true });
+      writeFileSync(abs, text);
+    }
+  });
+  try {
+    return runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule === "schema");
+  } finally {
+    s.done();
+  }
+}
+
+const patchCode = `{ repository: r, commit: c, dirty: true, patch: runs/eval-01.patch, patch_sha256: "${sha256Of(PATCH_TEXT)}" }`;
+const untrackedCode = `{ repository: r, commit: c, dirty: true, untracked: [{ path: src/helper.py, sha256: "${sha256Of(UNTRACKED_TEXT)}" }] }`;
+const twinCode = `{ repository: r, commit: c, dirty: true, untracked: [{ path: fresh/twin.py, sha256: "${sha256Of(TWIN_TEXT)}" }] }`;
+
+// No finding may quote a file's content: only paths, the run and what to do.
+function assertNoContent(findings) {
+  for (const f of findings) {
+    for (const text of [PATCH_TEXT, UNTRACKED_TEXT, TWIN_TEXT, "print(2)", "print('helper')", "print('twin')", "print('changed')"]) {
+      assert.ok(!`${f.message} ${f.fix}`.includes(text), `${f.message} quotes ${text}`);
+    }
+  }
+}
+
+test("runValidation: the run patch the record names and its hash pass", () => {
+  assert.deepEqual(codeEvidence(patchCode, { "runs/eval-01.patch": PATCH_TEXT }), []);
+});
+
+test("runValidation: a run patch the contribution does not hold is flagged (C-S3)", () => {
+  const findings = codeEvidence(patchCode, {});
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /the patch evidence\/runs\/eval-01\.patch of run "eval-01" is not in the contribution/);
+  assert.ok(findings[0].fix.length > 0);
+  assertNoContent(findings);
+});
+
+test("runValidation: a run patch whose sha256 differs from patch_sha256 is flagged without its content (C-S3)", () => {
+  const findings = codeEvidence(patchCode, { "runs/eval-01.patch": `${PATCH_TEXT}changed\n` });
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /the patch evidence\/runs\/eval-01\.patch of run "eval-01" does not have the sha256 the record gives as patch_sha256/);
+  assertNoContent(findings);
+});
+
+test("runValidation: a copied untracked file the contribution does not hold is flagged (C-S3)", () => {
+  assert.deepEqual(codeEvidence(untrackedCode, { "code/untracked/eval-01/src/helper.py": UNTRACKED_TEXT }), []);
+  const findings = codeEvidence(untrackedCode, {});
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /untracked file "src\/helper\.py" of run "eval-01" was copied to evidence\/code\/untracked\/eval-01\/src\/helper\.py, which the contribution does not hold/);
+  assert.ok(findings[0].fix.length > 0);
+  assertNoContent(findings);
+});
+
+test("runValidation: a copied untracked file whose sha256 differs from the record's is flagged without its content (C-S3)", () => {
+  const findings = codeEvidence(untrackedCode, { "code/untracked/eval-01/src/helper.py": "print('changed')\n" });
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].check, "C-S3");
+  assert.match(findings[0].message, /untracked file "src\/helper\.py" of run "eval-01": its copy evidence\/code\/untracked\/eval-01\/src\/helper\.py does not have the sha256 the record gives/);
+  assertNoContent(findings);
+});
+
+test("runValidation: a file a run copied that was byte for byte one of evidence/code/ stays valid when evidence/code/ changes later (fix round 1)", () => {
+  // The run's own copy is under untracked/<run id>/, so a later repair or copy that replaces evidence/code/twin.py
+  // leaves the record true.
+  const own = { "code/untracked/eval-01/fresh/twin.py": TWIN_TEXT };
+  assert.deepEqual(codeEvidence(twinCode, { ...own, "code/twin.py": TWIN_TEXT }), []);
+  assert.deepEqual(codeEvidence(twinCode, { ...own, "code/twin.py": "print('changed')\n" }), []);
+  assert.deepEqual(codeEvidence(twinCode, own), []);
+  // Without its own copy the record is flagged, whatever evidence/code/ holds.
+  const findings = codeEvidence(twinCode, { "code/twin.py": TWIN_TEXT });
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /untracked file "fresh\/twin\.py" of run "eval-01" was copied to evidence\/code\/untracked\/eval-01\/fresh\/twin\.py, which the contribution does not hold/);
+  assert.match(findings[0].fix, /never edited or deleted/);
+  assertNoContent(findings);
+});
+
+// ---- Stage 3 fix wave F7 (A-M3): the record's own paths cannot redirect the code evidence check.
+
+test("runValidation: a patch named other than runs/<run id>.patch is flagged, even when it resolves to the run's patch (fix wave F7)", () => {
+  const files = { "runs/eval-01.patch": PATCH_TEXT, "runs/other.patch": PATCH_TEXT };
+  for (const patch of ["runs/../runs/eval-01.patch", "./runs/eval-01.patch", "runs/other.patch", "runs//eval-01.patch"]) {
+    const code = `{ repository: r, commit: c, dirty: true, patch: "${patch}", patch_sha256: "${sha256Of(PATCH_TEXT)}" }`;
+    const findings = codeEvidence(code, files);
+    assert.equal(findings.length, 1, `${patch}: ${findings.map((f) => f.message).join(" | ")}`);
+    assert.equal(findings[0].check, "C-S3");
+    assert.equal(findings[0].message, `the patch of run "eval-01" is named ${patch}, but a run's patch is always runs/eval-01.patch`);
+    assert.match(findings[0].fix, /set patch to runs\/eval-01\.patch, the path the run saved its patch at/);
+    assertNoContent(findings);
+  }
+});
+
+test("runValidation: an untracked file's path that is not a plain relative path is refused by the schema, so it cannot point at another copy (fix wave F7)", () => {
+  // Each of these, joined below code/untracked/eval-01/, would lead the hash check to a file the record does not own.
+  const bad = ["../eval-01/src/helper.py", "src/../src/helper.py", "./src/helper.py", "src//helper.py", "src/.", "/src/helper.py", "C:/src/helper.py", "src\\\\helper.py", ".."];
+  const files = { "code/untracked/eval-01/src/helper.py": UNTRACKED_TEXT };
+  for (const path of bad) {
+    const code = `{ repository: r, commit: c, dirty: true, untracked: [{ path: "${path}", sha256: "${sha256Of(UNTRACKED_TEXT)}" }] }`;
+    const findings = codeEvidence(code, files);
+    assert.equal(findings.length, 1, `${path}: ${findings.map((f) => f.message).join(" | ")}`);
+    assert.equal(findings[0].check, "C-S3");
+    assert.match(findings[0].message, /\/observed\/code\/untracked\/0\/path is not a plain relative path/);
+    assert.match(findings[0].fix, /relative to the folder the run worked in, with \/ between folders and no empty, \. or \.\. part/);
+  }
+  // A plain relative path, a dotted file name included, stays valid.
+  for (const path of ["src/helper.py", ".env.example", "a/.hidden/b..c.py"]) {
+    const copy = `code/untracked/eval-01/${path}`;
+    const code = `{ repository: r, commit: c, dirty: true, untracked: [{ path: "${path}", sha256: "${sha256Of(UNTRACKED_TEXT)}" }] }`;
+    assert.deepEqual(codeEvidence(code, { [copy]: UNTRACKED_TEXT }), [], path);
+  }
+});
+
+test("runValidation: the code evidence of an after-the-fact record's supplied code is checked too", () => {
+  const record = [
+    "id: eval-01", "recorded: after-the-fact", "role: treatment",
+    "observed:", "  outputs: []", '  recorded_at: "2026-12-02T10:00:00Z"',
+    "supplied:", "  command: python eval.py", "  exit_code: 1",
+    `  code: ${patchCode}`, ""
+  ].join("\n");
+  const s = withRun(record);
+  try {
+    const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule === "schema");
+    assert.equal(findings.length, 1);
+    assert.match(findings[0].message, /the patch evidence\/runs\/eval-01\.patch of run "eval-01" is not in the contribution/);
   } finally {
     s.done();
   }

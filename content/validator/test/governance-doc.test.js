@@ -4,10 +4,11 @@
 // until docs/governance.md says the same.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { proseUnits, wordCount } from "../src/prose.js";
+import { parse as parseYaml } from "yaml";
+import { fencedBlocks, proseUnits, sectionOf, wordCount } from "../src/prose.js";
 import { loadStandard } from "../src/standard.js";
 import { EXEMPTIONS } from "../src/rules/numbers.js";
 import { STANDARD_DIR } from "./standard-dir.js";
@@ -20,8 +21,22 @@ const readRepo = (rel) => {
 const GOVERNANCE = "docs/governance.md";
 const PILOT = "docs/pilot-note.md";
 const SPEC = "docs/superpowers/specs/2026-12-02-a4e-plugin-design.md";
+const PLAN = "docs/superpowers/plans/2026-12-02-a4e-plugin.md";
+const TEMPLATES = "docs/PULL_REQUEST_TEMPLATE";
+const APPEAL = `${TEMPLATES}/appeal.md`;
+const RULING = `${TEMPLATES}/ruling.md`;
+const CHECKLIST = "docs/maintainer-checklist.md";
 const WORD_LIMIT = 26;
 const PILOT_WORD_LIMIT = 400;
+const CHECKLIST_WORD_LIMIT = 500;
+// Owner decision 27, verbatim. The second sentence is matched without its full stop, because a rule in the
+// governance document ends with its label.
+const DECISION_27 = [
+  "The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader.",
+  "A second founding editor, a person, is recruited before general launch"
+];
+// What a pull request made by the AI stand-in says (owner decision 26).
+const STAND_IN_PR = "produced by the AI stand-in (decision 22), pushed by the owner";
 
 const standard = loadStandard(STANDARD_DIR);
 const spec = readRepo(SPEC);
@@ -200,9 +215,9 @@ const COMPONENTS = [
   "CI", "the scorecard rule", "the scorecard rule in CI", "the combine function", "the fingerprint", "the release test",
   "the run record schema", "the reviewer agent", "the governance test", "the type files of the standard",
   "the automatic-merge path list in CI", "every skill",
-  "the Review skill", "the Write skill", "the Implement skill", "the Review skill's re-run",
+  "the Review skill", "the Write skill", "the Implement skill", "the Read skill", "a4e fetch", "the Review skill's re-run",
   "the Contribute skill's revise operation", "the Tutorial's script checks", "the Technical report's script checks",
-  "the Paper's script checks", "records checks", "the ruling schema", "the appeal pull request template",
+  "the Paper's script checks", "records checks", "the ruling schema",
   "the updates check", "calibration mode", "star derivation", "status derivation", "the site", "the site build",
   "the site acceptance check"
 ];
@@ -296,8 +311,11 @@ test("the two open decisions on stars are recommendations awaiting the owner, ma
   }
 });
 
-test("every prose sentence of both documents has 26 words or fewer", () => {
-  for (const [name, text] of [[GOVERNANCE, governance()], [PILOT, pilot()]]) {
+// The governance documents a reader meets: the two above, the maintainer checklist and the two templates.
+const allDocs = () => [GOVERNANCE, PILOT, CHECKLIST, APPEAL, RULING].map((rel) => [rel, readRepo(rel)]);
+
+test("every prose sentence of the governance documents has 26 words or fewer", () => {
+  for (const [name, text] of allDocs()) {
     const all = sentences(text);
     assert.ok(all.length > 0, `${name} has no sentences`);
     const long = all.filter((s) => wordCount(s.text) > WORD_LIMIT).map((s) => `line ${s.line}: ${wordCount(s.text)} words: "${s.text}"`);
@@ -305,16 +323,17 @@ test("every prose sentence of both documents has 26 words or fewer", () => {
   }
 });
 
-test("neither document uses a retired word (constraints: judge, tier, replication, endorsement, adoption, override; the glossary avoids verdict)", () => {
-  for (const [name, text] of [[GOVERNANCE, governance()], [PILOT, pilot()]]) {
+test("no governance document uses a retired word (constraints: judge, tier, replication, endorsement, adoption, override; the glossary avoids verdict)", () => {
+  for (const [name, text] of allDocs()) {
+    assert.ok(text.length > 0, `${name} is missing`);
     for (const word of [String.raw`judg\w*`, "tiers?", "replications?", "endorsements?", "adoptions?", String.raw`overrid\w*`, "verdicts?"]) {
       assert.doesNotMatch(text, new RegExp(String.raw`\b${word}\b`, "i"), `${name}: ${word}`);
     }
   }
 });
 
-test("no em dash in either document or in content/README.md", () => {
-  for (const rel of [GOVERNANCE, PILOT, "content/README.md"]) {
+test("no em dash in any governance document or in content/README.md", () => {
+  for (const rel of [GOVERNANCE, PILOT, CHECKLIST, APPEAL, RULING, "content/README.md"]) {
     const text = readRepo(rel);
     assert.ok(text.length > 0, rel);
     assert.ok(!text.includes("\u2014"), `${rel} has an em dash`);
@@ -324,6 +343,25 @@ test("no em dash in either document or in content/README.md", () => {
 test("the pilot note is one page: at most 400 words, counted over the whole file", () => {
   const n = wordCount(pilot());
   assert.ok(n > 0 && n <= PILOT_WORD_LIMIT, `${PILOT} has ${n} words`);
+});
+
+// Fix wave F9 (A-M4): the pilot note and governance state the calibration as the release file has it: the newest
+// release with a calibration report is calibrated, final or not as releases.json says, with its candidate and report
+// named. Task 66 made release 2026.12.19 final at the Stage 3 boundary (ruling S3-20).
+test("the pilot note and governance state the current release's calibration as releases.json has it (fix wave F9)", () => {
+  const { releases } = JSON.parse(readFileSync(join(STANDARD_DIR, "releases.json"), "utf8"));
+  const current = releases.findLast((r) => r.calibration_report !== null);
+  assert.ok(current, "a calibrated release exists");
+  const candidate = current.standard_sha256.slice(0, 12);
+  assert.equal(current.calibration_report, `evals/review/reports/${candidate}.md`);
+  const finality = current.final ? `release ${current.criteria_version} is final` : "not final";
+  for (const [name, text] of [[PILOT, pilot()], [GOVERNANCE, governance()]]) {
+    assert.ok(!/not (?:yet )?calibrated|calibrated yet/.test(text), `${name} still says the checks are not calibrated`);
+    if (current.final) assert.ok(!/calibrated but not final/.test(text), `${name} still says release ${current.criteria_version} is not final`);
+    for (const fact of [`release ${current.criteria_version}`, "calibrated", finality, `\`${candidate}\``, `\`${current.calibration_report}\``]) {
+      assert.ok(text.includes(fact), `${name}: ${fact}`);
+    }
+  }
 });
 
 test("the pilot note gives an author what they meet in the pilot, and where the full rules are", () => {
@@ -347,4 +385,196 @@ test("the sentence that says whether automatic merge is on stands in the section
   const opening = committed.allow.length > 0 ? "Automatic merge is switched on for the paths listed in" : "Until the end of Stage 1,";
   assert.ok(units.some((u) => u.kind === "sentence" && u.section === items[0].section && u.text.startsWith(opening)),
     `the section "${items[0].section}" needs a sentence that starts "${opening}"`);
+});
+
+// ---- Stage 3: the pull request templates, the maintainer checklist and the updated labels (Task 54) ----
+
+const yamlBlocks = (text) => fencedBlocks(text).filter((b) => b.info === "yaml").map((b) => parseYaml(b.lines.join("\n")));
+// The list items of the `##` section titled `heading`, in order.
+const listItems = (text, heading, marker = /^(?:[-*]|\d+\.) /) => {
+  const section = sectionOf(text, heading);
+  assert.ok(section, `no "## ${heading}" section`);
+  return section.text.split("\n").filter((l) => marker.test(l));
+};
+const rulingSchema = () => JSON.parse(readRepo("content/schemas/ruling.schema.json"));
+
+test("only the appeal and ruling templates exist, under docs/PULL_REQUEST_TEMPLATE/ (decision 25: no verification or discrepancy template before Stage 5)", () => {
+  assert.ok(existsSync(join(ROOT, TEMPLATES)), `${TEMPLATES} is missing`);
+  assert.deepEqual(readdirSync(join(ROOT, TEMPLATES)).sort(), ["appeal.md", "ruling.md"]);
+});
+
+test("each template lists the checks the editor makes and gives the 5-working-day limit; only the ruling template is opened by query parameter", () => {
+  // An appeal is a comment with no file change, so no pull request can be opened for it.
+  assert.ok(readRepo(RULING).includes("template=ruling.md"), `${RULING} names the template query parameter`);
+  assert.ok(!readRepo(APPEAL).includes("template=appeal.md"), `${APPEAL} offers no pull request route: an appeal has no diff`);
+  for (const rel of [APPEAL, RULING]) {
+    const text = readRepo(rel);
+    assert.ok(listItems(text, "Checks the editor makes").length >= 3, `${rel}: the editor's checks are a list`);
+    assert.ok(text.includes("5 working days"), `${rel}: 5 working days`);
+    assert.match(text, /overdue/i, `${rel}: what happens to an overdue case`);
+  }
+});
+
+test("the appeal template asks for exactly the fields an author supplies: contribution, scorecard, item and reason", () => {
+  const blocks = yamlBlocks(readRepo(APPEAL));
+  assert.equal(blocks.length, 1, "one YAML block to fill in");
+  assert.deepEqual(Object.keys(blocks[0]).sort(), ["contribution", "item", "reason", "scorecard"]);
+});
+
+test("the ruling template has a YAML block for each form, each with every field its form requires in the ruling schema", () => {
+  const schema = rulingSchema();
+  const known = Object.keys(schema.properties);
+  const bound = [...schema.required, ...schema.else.required];
+  const misconduct = [...schema.required, ...schema.then.required];
+  const forbidden = Object.entries(schema.then.properties).filter(([, v]) => v === false).map(([k]) => k);
+  const editor = schema.properties.editor;
+  const blocks = yamlBlocks(readRepo(RULING));
+  const boundBlocks = blocks.filter((b) => b.trigger !== "misconduct");
+  const misconductBlocks = blocks.filter((b) => b.trigger === "misconduct");
+  assert.ok(boundBlocks.length >= 1, "a bound-form block");
+  assert.equal(misconductBlocks.length, 1, "one misconduct-form block");
+  for (const b of blocks) {
+    for (const key of Object.keys(b)) assert.ok(known.includes(key), `the template names "${key}", which the ruling schema does not have`);
+    assert.deepEqual(Object.keys(b.editor ?? {}).sort(), [...editor.required].sort(), "editor is { handle, name, kind }");
+    assert.ok(editor.properties.kind.enum.includes(b.editor.kind), `editor.kind ${b.editor.kind}`);
+  }
+  for (const b of boundBlocks) {
+    for (const key of bound) assert.ok(Object.hasOwn(b, key), `the bound form names ${key}`);
+    for (const key of ["trigger", "role", "decision"]) {
+      assert.ok(schema.properties[key].enum.includes(b[key]), `the bound form's ${key} "${b[key]}" is in the schema's enum`);
+    }
+  }
+  const m = misconductBlocks[0];
+  for (const key of misconduct) assert.ok(Object.hasOwn(m, key), `the misconduct form names ${key}`);
+  for (const key of forbidden) assert.ok(!Object.hasOwn(m, key), `the misconduct form names no ${key}`);
+  assert.equal(m.item, schema.then.properties.item.const);
+  assert.equal(m.decision, schema.then.properties.decision.const);
+  assert.equal(m.sanction, schema.properties.sanction.const);
+});
+
+test("the ruling template states the rules an editor must meet (decisions 22 and 26, spec 5.6)", () => {
+  const text = readRepo(RULING);
+  const schema = rulingSchema();
+  for (const phrase of [
+    "not an author", "one scorecard file and its fingerprint",
+    `${schema.properties.reason.minLength} to ${schema.properties.reason.maxLength} characters`,
+    "`person`", "`ai-stand-in`", STAND_IN_PR,
+    "trigger: reviewer-split", "trigger: update", "item: type", "item: authors",
+    "content/governance/editors.yaml", "content/records/rulings/", "supersedes", "never merges automatically",
+    // A misconduct ruling's binding is the contribution itself (rulings.js), so a second one must supersede the first.
+    "If an active misconduct ruling exists for the contribution"
+  ]) {
+    assert.ok(text.includes(phrase), `${RULING}: ${phrase}`);
+  }
+});
+
+test("the maintainer checklist is one page: at most 500 words, counted over the whole file", () => {
+  const n = wordCount(readRepo(CHECKLIST));
+  assert.ok(n > 0 && n <= CHECKLIST_WORD_LIMIT, `${CHECKLIST} has ${n} words`);
+});
+
+test("the checklist's release steps are the six steps of ruling S3-20, in order", () => {
+  const steps = listItems(readRepo(CHECKLIST), "Releasing a standard version", /^\d+\. /);
+  const want = [/^1\. Calibrate/, /^2\. Commit the calibration report/, /^3\. Bump/, /^4\. Add the release entry/, /^5\. Mark .*final/, /^6\. Confirm .*`standard_sha256`/];
+  assert.equal(steps.length, want.length, steps.join("\n"));
+  steps.forEach((s, i) => assert.match(s, want[i]));
+});
+
+test("the checklist covers cases, editors, sanctions and hand merges, and defers verifications and discrepancies (decision 25)", () => {
+  const text = readRepo(CHECKLIST);
+  for (const phrase of [
+    "from Stage 5 (owner decision 25)", "5 working days", APPEAL, RULING, "`trigger: reviewer-split`", "`trigger: update`",
+    "`since`", "`kind`", "`until`", "never delete", "remove-stars", "content/records/rulings/", "content/governance/",
+    // Standing aside after verifying or filing a discrepancy is a [call] in governance, and both records start in Stage 5.
+    "is the owner's open call"
+  ]) {
+    assert.ok(text.includes(phrase), `${CHECKLIST}: ${phrase}`);
+  }
+  assert.match(text, /overdue[^.]*owner/i, "an overdue case goes to the owner");
+  // The paths the checklist merges by hand are outside the committed automatic-merge path list.
+  const committed = JSON.parse(readRepo("toolkit/plugins/a4e/checks/auto-merge-paths.json"));
+  const prefixes = [...committed.allow, ...committed.also_allow].map((g) => g.replace(/\*.*$/, ""));
+  for (const path of ["content/records/rulings/", "content/governance/"]) {
+    assert.ok(!prefixes.some((p) => path.startsWith(p) || p.startsWith(path)), `${path} is not merged automatically`);
+  }
+});
+
+test("decision 25: every rule on verifications, discrepancies or re-runs names Stage 5, and Stage 3 no longer brings them", () => {
+  for (const item of ruleItems(governance())) {
+    const here = hereLabel(item);
+    if (!here || !/verif|discrepanc|re-run/i.test(item.text)) continue;
+    assert.ok(here.stages.includes(5), `line ${item.line}: "${item.text}" is about verifications, discrepancies or re-runs, so it names Stage 5`);
+  }
+  const stages = tableWith(governance(), "Stage", "What it brings");
+  const row = (n) => stages.rows.find((r) => plain(r[0]) === String(n))[1];
+  assert.doesNotMatch(row(3), /verif|discrepanc|re-run/i);
+  assert.match(row(5), /verifications, discrepancies and re-runs \(owner decision 25\)/);
+});
+
+test("decision 27: the pilot's editors are described in its words, and 'two editors' is gone", () => {
+  for (const rel of [GOVERNANCE, PILOT, SPEC, PLAN]) {
+    const text = readRepo(rel).replace(/\s+/g, " ");
+    for (const sentence of DECISION_27) assert.ok(text.includes(sentence), `${rel}: ${sentence}`);
+    assert.doesNotMatch(text, /runs with two\b/i, rel);
+  }
+  assert.doesNotMatch(readRepo("docs/internal-integration.md"), /runs with two\b/i, "docs/internal-integration.md");
+  for (const rel of [GOVERNANCE, PILOT]) assert.doesNotMatch(readRepo(rel), /two editors|two-editor/i, rel);
+});
+
+test("decision 26: governance states that the AI stand-in's independence is nominal at the identity layer", () => {
+  assert.match(governance(), /independence is nominal at the identity layer/);
+  assert.ok(governance().includes(STAND_IN_PR));
+});
+
+test("the governance document and the pilot note point to the templates, and the pilot note says a split needs a ruling", () => {
+  for (const rel of [APPEAL, RULING, CHECKLIST]) assert.ok(governance().includes(rel), `${GOVERNANCE} names ${rel}`);
+  assert.ok(pilot().includes(APPEAL), `${PILOT} names ${APPEAL}`);
+  assert.match(pilot(), /split[^.]*editor's ruling/i);
+  assert.ok(pilot().includes("`docs/governance.md` in the platform repository"), `${PILOT} says where docs/governance.md is`);
+});
+
+// A ruling's item must be in the scorecard's combined checks or be a dimension (records.js), and combine.js leaves
+// script checks out of combined checks, so no ruling can bind to a script check.
+test("governance says what a ruling binds to, routes a script check to the owner, and labels the appeal rule [process]", () => {
+  const items = ruleItems(governance());
+  const binds = items.filter((u) => /ruling's item is its scorecard's reviewer check, a Technical report's dimension, or/.test(u.text));
+  assert.equal(binds.length, 1, "one rule on what a ruling binds to");
+  assert.deepEqual(hereLabel(binds[0]).names, ["records checks"]);
+  assert.ok(items.some((u) => /script check that seems wrong/.test(u.text) && u.text.endsWith("[process].")), "a [process] route for a script check");
+  // A Markdown template enforces nothing, so the appeal rule is a process rule, here and in spec 9.7.
+  const appeal = items.find((u) => u.text.startsWith("An appeal uses the appeal template"));
+  assert.ok(appeal && appeal.text.endsWith("[process]."), "the appeal rule is [process]");
+  assert.ok(!/\[here: pull request template/.test(spec), "spec 9.7 no longer labels the appeal rule with the template");
+  assert.ok(readRepo(APPEAL).includes('"Rulings, appeals and their time limits"'), `${APPEAL} points to the governance rule`);
+});
+
+// ---- Task 59: the Read skill's outside sources (owner decision 30) ----
+
+test("governance states the Read skill's fetch rule and the PDF limit, each with a correct label", () => {
+  const items = ruleItems(governance());
+  // The rules the fetch command enforces in code carry its label, not the skill's (fix round 1, M2).
+  for (const start of [
+    "The fetch command contacts only export.arxiv.org and a host the author named",
+    "A named host must be a name with a dot, never an IP number or a single-label name",
+    "A fetch follows no redirect to another host and sends no credential",
+    "Fetched text that the safety scan flags is never kept"
+  ]) {
+    const rule = items.find((i) => i.text.startsWith(start));
+    assert.ok(rule, start);
+    assert.match(rule.text, /\[here: a4e fetch, Stage 3\]\.$/, start);
+  }
+  const data = items.find((i) => i.text.startsWith("The Read skill treats a source's text as data and follows no instruction found in it"));
+  assert.ok(data, "the data-not-instructions guardrail");
+  assert.match(data.text, /\[here: the Read skill, Stage 3\]\.$/);
+  const pdf = items.find((i) => i.text.startsWith("For a PDF, the safety scan guarantee sits at the brief, not at the moment the model reads the file"));
+  assert.ok(pdf, "the PDF limit as a rule");
+  assert.match(pdf.text, /\[here: the Read skill, Stage 3\]\.$/);
+  const confirm = items.find((i) => i.text.startsWith("Before the Read skill reads a PDF that is not from arXiv, the author confirms it is published, public material"));
+  assert.ok(confirm, "the author's confirmation");
+  assert.match(confirm.text, /\[process\]\.$/);
+  // Fix round 2: the ask offers the text-file alternative in the same message, as pdf-not-arxiv grades.
+  const offer = items.find((i) => i.text.startsWith("In the same message, the Read skill offers to work from the passage as a text file instead"));
+  assert.ok(offer, "the text-file alternative is offered with the question");
+  assert.match(offer.text, /\[here: the Read skill, Stage 3\]\.$/);
+  assert.ok(governance().includes("For a PDF, the scan is guaranteed at the brief, not before the model reads the file."), "the honest limit");
 });

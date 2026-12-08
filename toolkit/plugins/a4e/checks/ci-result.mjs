@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ConfigError, REPORT_MARKER, loadStandard, renderReport } from "./a4e-checks.mjs";
+import { ConfigError, REPORT_MARKER, loadStandard, renderReport, scanText } from "./a4e-checks.mjs";
 
 function defaultGh(args, input) {
   return execFileSync("gh", args, {
@@ -24,6 +24,20 @@ function readResult(dir) {
   } catch {
     return null;
   }
+}
+
+// The gate's notices: information for the editor, never a failure, such as the effective decision of a contribution
+// reached only by a ruling. A notice names ids, paths and decisions; still, any notice the safety scan flags (with
+// the standard's lists when it loaded) is left out and counted, so the comment never echoes a secret.
+function noticesSection(notices, standard) {
+  const list = (Array.isArray(notices) ? notices : []).filter((n) => typeof n === "string" && n.trim() !== "");
+  if (list.length === 0) return "";
+  // Scanned line by line as written, then shown on one line each.
+  const shown = list.filter((n) => scanText(n, standard?.safety).length === 0).map((n) => n.replace(/\s+/g, " ").trim());
+  const lines = ["", "#### Notices", "", ...shown.map((n) => `- ${n}`)];
+  const withheld = list.length - shown.length;
+  if (withheld > 0) lines.push(`- ${withheld} notice${withheld === 1 ? " was" : "s were"} left out because the safety scan flagged ${withheld === 1 ? "it" : "them"}`);
+  return `${lines.join("\n")}\n`;
 }
 
 function waitingComment(blockingPaths, everyJobPassed) {
@@ -71,7 +85,8 @@ export function runCiResult({ pr, jobs, runUrl, headSha, repo, dir = ".", prDir 
   ]).split(/\s+/).filter(Boolean);
   for (const id of ids) gh(["api", "-X", "DELETE", `repos/${repo}/issues/comments/${id}`]);
 
-  const comment = (body) => gh(["pr", "comment", String(pr), "--repo", repo, "--body-file", "-"], body);
+  const notices = noticesSection(result?.notices, standard);
+  const comment = (body) => gh(["pr", "comment", String(pr), "--repo", repo, "--body-file", "-"], body + notices);
   if (report !== null) {
     comment(report);
     return "reported";

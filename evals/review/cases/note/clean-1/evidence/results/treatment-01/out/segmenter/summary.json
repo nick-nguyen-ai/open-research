@@ -1,0 +1,9 @@
+{
+  "method": "segmenter",
+  "runtime": "node 24.12.0, ICU 77.1",
+  "replies": 40,
+  "matched": 38,
+  "matched_percent": 95,
+  "too_many": 2,
+  "too_few": 0
+}

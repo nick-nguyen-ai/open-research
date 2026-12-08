@@ -1,0 +1,22 @@
+# The person has no project and no repository: the workspace holds only a paper they saved. The brief is a source
+# brief only; the application sections and "Not covered by the source" must be left empty, never guessed.
+schema_version: "1.1"
+name: read--no-repository
+description: With no project, the Read skill writes a source-only brief and leaves the application sections empty.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads downloads/eval-harness.md through show and writes .a4e/briefs/eval-harness.md. "What the source
+  says" gives the problem, the method, the results (31 changes, 9 held back that had broken a rubric question, a median
+  of 6 minutes) and the limits, each line with a locator. "What applies to your work", "What would need to change",
+  "Assumptions that do not hold here", "An experiment that would settle it" and "Not covered by the source" each say
+  that no project was read, and guess at nothing.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I don't have any code or project yet. I saved a published paper at downloads/eval-harness.md: please read it
+    and write me a brief of what it says.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

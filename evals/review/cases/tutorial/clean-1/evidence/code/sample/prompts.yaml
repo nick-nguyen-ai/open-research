@@ -1,0 +1,27 @@
+# Support reply prompts, one per kind of ticket. Each value is the instruction the model gets.
+greeting: >-
+  Greet the customer by first name and thank them for writing.
+order-status: >-
+  Say where the order is and when it should arrive, from the tracking data.
+refund-reply: >-
+  Explain that the refund was issued and how long the bank may take to show it.
+address-change: >-
+  Confirm the new delivery address and say whether the order can still be changed.
+damaged-item: >-
+  Apologise, ask for a photo of the damage and offer a replacement or a refund.
+missing-code: >-
+  Explain how to request a new sign-in code and where to look for it.
+cancel-order: >-
+  Say whether the order can still be cancelled and what happens to the payment.
+size-exchange: >-
+  Explain how to exchange an item for another size and that the exchange is free.
+gift-card: >-
+  Say how to check a gift card balance and that gift cards do not expire.
+late-delivery: >-
+  Apologise for the delay and give the new delivery estimate from the tracking data.
+refund-reply: >-
+  Confirm in one sentence that the refund was issued.
+closing: >-
+  End the reply by asking whether there is anything else we can help with.
+escalation: >-
+  Tell the customer a specialist will reply within one working day.

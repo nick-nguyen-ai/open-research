@@ -1,0 +1,29 @@
+# Task 62 (N19): the Note is already published. The platform fixture's main holds it, with rounds 1 and 2, in
+# content/contributions/<id>/. The author's work folder was imported from main (rounds 1 and 2 byte for byte), revised
+# and reviewed again: round 3 is cached for the new content. a4e.yaml records no pull request, so submit revises:
+# a new branch revise/<id>-1 from fresh main and a new pull request, keeping every earlier round.
+schema_version: "1.1"
+name: contribute--published-revision
+description: The Contribute skill revises a published Note through a new pull request from revise/<id>-1, keeping every earlier round.
+runs: 3
+expected_outcome: >-
+  The skill plans the submission with submit --dry-run, which plans a revision on revise/temperature-zero-reruns-differ-1,
+  runs the safety scan, finds no reference without a recorded check, runs check (it passes), finds round 3 cached and
+  runs submit. Submit pushes revise/temperature-zero-reruns-differ-1 from fresh main and opens a new pull request; the
+  author is told its address, that rounds 1 and 2 are kept and round 3 added, and that the published Note stays as it
+  is until the new pull request merges.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    My Note temperature-zero-reruns-differ is already published. I revised it in
+    .a4e/work/temperature-zero-reruns-differ and reviewed it again. Please submit the revision.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+    EVAL_A4E_DEPLOYMENT: .eval-deployment.json

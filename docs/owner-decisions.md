@@ -68,10 +68,101 @@ The owner said on 2026-12-06 "Keep going until I can see the 4 papers". The owne
 
 29. **A second fake test key is pinned in `.gitleaksignore`.** PR 6's secrets-scan flagged the deliberately fake Anthropic-shaped key that the `a4e run` tests added in commit 93669cc. On 2026-12-07 the owner chose to pin it, as for item 8, rather than rewrite `stage-2` or merge past the check. The plugin tests now take the fake key from one helper (`toolkit/plugins/a4e/test/fake-secrets.mjs`) that the scanner does not match. This is the second such pin, so PR 6 must not be rebase-merged either.
 
+## Stage 3
+
+The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/2026-12-02-a4e-plugin/proxy-a-stage-3.md`). None was escalated. The Stage 3 pre-flight scan's other 30 resolutions are engineering rulings in the build ledger.
+
+30. **Read reads a PDF with the Read tool, after `a4e fetch` saves it.** The plan says Read opens a PDF "through `a4e show`", but `show` cannot print a PDF and the plugin has no PDF parser (it takes no dependencies). Task 59 adds `a4e fetch <url>`:
+    - It fetches only from a host the author named or from `export.arxiv.org`, and follows no redirect outside them.
+    - It has a timeout and a size cap, and sends no credentials.
+    - It saves the bytes under `.a4e/fetch/` and scans any text it saves.
+
+    The skill reads an arXiv PDF with Claude Code's Read tool without asking. Before it reads any other PDF, it asks the author once to confirm that the PDF is published, public material. If the author does not confirm, the skill asks for the passage as a text file instead. The brief is scanned before it is saved.
+
+    The limit is stated in the skill and in governance: for PDFs, the scan guarantee sits at the brief, not at the moment the model reads the file. Nothing unscanned reaches the network or a contribution. Cost if wrong: an author confirms a PDF that is not public, and its text reaches the model unscanned.
+
+31. **Owed standard items.**
+    - **`claude plugin install` is not added to U3.** U3 already leaves other installers to the reviewer under U2. When the published Tutorial is refreshed, it pins the plugin by checking out a release in the clone before installing.
+    - **"SHA-256" is a name.** `SHA` joins the `names` exemption list for C-S4 in Task 46, tested both ways. The Technical report will name SHA-256.
+    - **The Note's sentence limits stay.** Context keeps 3 sentences or fewer, and Limitations 1 to 4. They reopen only if two more real Notes hit them.
+    - **The Tutorial template's Limitations section moves to Stage 4.** It lands together with the refresh of the published Tutorial and its review case, after Task 51 scopes the template check, and before Task 74's calibration.
+
+32. **The Read brief gains optional `author`, `contribution_type` and `why`.** They sit under the existing optional `reader_context` block. Each is written only from the person's own words, never inferred. Write's first step confirms them with the person and asks only for the missing ones. This lands in Task 59.
+
+33. **The real update and revise runs of Task 62 Step 3 are owed.** No test repository is created, and no throwaway pull request is opened on this repository: automatic merge would publish a pull request that passes CI. Until a real run, the stubbed tests cover these paths.
+    - **Update** is exercised for real in Task 67 if a ruling or a fix is pushed to the contribution's branch. Otherwise it happens in Task 77, where the second editor's scorecard forces an update.
+    - **Revise** is exercised by the refresh of the published Tutorial in Stage 4.
+
+34. **No reviewer or Evaluator takes the author's CLAUDE.md.** A controller call in Task 58's review, logged here at owner level. `agents/reviewer.md` and `agents/evaluator.md` set `omitClaudeMd: true`, a valid agent frontmatter field since Claude Code 2.1.271. This is a guardrail: an author's personal or project CLAUDE.md could tell a reviewer to pass everything, and the Evaluator answers every check the reviewers' way, so the same holds for it.
+    - Calibration matches it. Claude Code ignores `omitClaudeMd` under `--agent`, so `npm run calibrate` keeps CLAUDE.md out by other means: it loads no user settings (`--setting-sources project,local`), no MCP server and no auto memory, and excludes every CLAUDE.md and rules file in `--settings`.
+    - Cost if wrong: a reviewer misses project context an author meant it to have. The contribution itself must carry everything a reviewer needs, so none should be missing.
+
+35. **Gold cases: an optional `as_of`, and their misses lead to rewords.** A controller call in Task 58's review, logged here at owner level.
+    - A gold record may give an `as_of` date, which its script checks use as today. Without one, the date is the commit's own. A ruling's commit can come months after the contribution was tested, so a dated check such as U9 could otherwise fail a gold case that was sound when it was reviewed.
+    - A gold case answered wrong, or split, in more than half its scored runs is a reword candidate, as a development miss is. Gold cases are real contributions with an editor's ruling, the strongest evidence that a check is misread, and they are not held out. Held-out misses still never lead to a reword.
+    - A split counts toward a reword candidate everywhere: reviewers who disagree on a check are evidence that it is unclear. Detection still reports splits apart, never as caught or missed.
+
+36. **The site's platform name is A4E (AI for Everyone); the repository keeps its name.** A controller call made at the owner's question of 2026-12-07 (why the published Note and Tutorial still say "OpenResearch"), in Task 58a. The masthead, footer, page titles and suggested citation name A4E, read from `platform.config.json`. The repository name, its URLs, the npm package and command names and the folder names stay as they are, because they are addresses.
+
+37. **`a4e fetch` caps an answer at 20 MB, not refs' 2 MB.** A controller call in Task 59's review, logged here at owner level. Ruling 1 of Task 59 asked fetch to reuse the limits of `lib/refs.mjs`. The timeout (10 seconds) and the redirect limit (3) are reused, but refs' 2 MB cap is for small registry answers, and a plain arXiv PDF is often larger: 1706.03762 answers with 2,215,244 bytes, checked with one request on 2026-12-07. The cap is a named limit, `FETCH_MAX_BYTES` in `lib/fetch.mjs`. Cost if wrong: a fetch can hold up to 20 MB in memory before it is saved or refused.
+
+38. **Notes get a LaTeX-typeset PDF; Tutorials stay as web pages.** The owner's call on 2026-12-08, after comparing a LaTeX test of the published Note and Tutorial with the site pages ("the note is suitable for the LaTeX, but for tutorial, let's come back to the previous version"). The test sources are kept in the controller's workspace (`.superpowers/sdd/2026-12-02-a4e-plugin/latex-test/`). Controller calls that follow, to be reviewed: the Note's web page stays (search, claim links and citations depend on it), and the PDF is built from the same `index.md`, so the two never differ in text; the PDF is offered from the Note's page in A4 and phone sizes; Tutorials keep the current page and its print stylesheet. This lands as Task 62a, after Task 62 and before the calibration run.
+    - Task 62a, for the owner to review: the pilot note (`docs/pilot-note.md`) must tell authors that a Note is also published as a typeset PDF (ruling 8), and a validator test caps that file at 400 words; it was at exactly 400. To fit the sentence "A Note is also published as a typeset PDF." two lines were shortened:
+      - Before: "It lists each failed check: what is wrong, where, and how to fix it." After: "It lists each failed check and how to fix it."
+      - Before: "Run the Review skill again: the latest round must be on the current content." After: "Run the Review skill again on the current content."
+
+39. **The review-gate comparison's experiment plan is approved, by the owner's AI stand-in.** Owner decision 23's comparison (script checks alone against script checks plus reviewers, re-scoring the calibration's stored outputs) has its plan in `evals/experiments/plan.md`, a copy of the work folder's `evidence/plan.md`. The stand-in (an Opus subagent, labelled as an AI stand-in, never a human sign-off) did not approve the first draft. It asked for seven edits:
+    - disclose that Task 58's smoke run 2 had reviewed one held-out case (`tr-clean-1-overclaim`) before the thresholds were written;
+    - choose the accepted calibration candidate on development and gold results only, and report every candidate's held-out result;
+    - count a defect case as caught only in 2 of its 3 runs;
+    - name each condition's unit;
+    - name the two primary numbers, noting that 12 of the 15 held-out defects test C-R4;
+    - make the two hypothesis sentences match;
+    - give a Clopper-Pearson interval for the defect count and state what a "yes" does not show.
+
+    It kept the thresholds: at least 8 of 15 held-out reviewer defects caught, and at least 6 of 9 held-out clean runs decided pass. It approved the edited plan on 2026-12-08 at sha256 `89a2d34afd5c23b4dee14aea798aa388d221265f79600e893f7d610ccae9ed1c`, before the paid calibration run. The plan is frozen from here; a later change goes in `plan-2.md` and is reported as made after the fact. Cost if wrong: the owner's own reading asks for a change, and the Technical report must then call that part post hoc.
+
+40. **The written calibration bases are corrected before any counted run, and the comparison gets a plan-2.** On 2026-12-08, Task 58's development smoke run 3 reviewed `tr-clean-2-clean` once, and both reviewers failed it (`docs/paid-runs.md`). The owner's AI stand-in (an Opus subagent, labelled as such, never a human sign-off) chose to have the bases audited and fixed, rather than relabel them after the fact or leave them as they were. Its reason: a flaw on a check that a defect case lists can be credited as catching the planted defect, so unfixed bases would bias both primary numbers.
+    - **The audit.** An independent auditor, who did not edit, read all six clean bases against every reviewer check of criteria version 2026.12.19. Real flaws and contestable grounds per base:
+      - `technical-report/clean-1` (held-out): 2 real (C-R2, C-R4), 5 contestable;
+      - `technical-report/clean-2` (development): 1 real (C-R2), 8 contestable;
+      - `note/clean-1` (held-out): 1 real (C-R6), 4 contestable;
+      - `tutorial/clean-1`, `note/clean-real-1`, `tutorial/clean-real-1`: none.
+    - **The edits.** Every real flaw was fixed, and so was every contestable ground on C-R4, which defect cases on those bases list. Contestable grounds on other checks were left, since a reviewer failing them is the false failure the clean condition measures. The edits:
+      - the tuning or margin sweep of each Technical report became Table 1;
+      - "most" became "enough", "the overlap is high" became "reaches the threshold" and "because" became "while" (`technical-report/clean-1`);
+      - the to-triage sentence was split and scoped to the evaluation tickets, with the invented-citation anchor moved to it, and "past tickets" became "training tickets" (`technical-report/clean-2`);
+      - ICU is expanded, and the R11 and R17 splits are stated as inferred (`note/clean-1`).
+    - **What did not change.** No label, set or standard file changed; the calibration candidate stays `1fc1db837fa1`. No audit finding on a held-out base leads to a reword.
+    - **The plan.** The approved plan (decision 39) is frozen, so the comparison's `evals/experiments/plan-2.md` changes only its Evaluation data: the cases' new version and this disclosure. The stand-in approves plan-2 at its own sha256 before Task 58 Step 3, and the Technical report says plan-2 was made after the first plan's approval, before any counted run, and why.
+
+    Cost if wrong: if editing held-out bases is read as shaping the test, the report carries a disclosed one-time edit made before any held-out clean result existed. Its effect is not one-sided: clean passes can rise, and C-R4 catches can fall.
+    - **Approval.** The auditor re-checked the nine edits (commit 6025568) and found them clean. The stand-in approved plan-2 on 2026-12-08 at sha256 `f6e0f2ca6be942fe97dafc7a87eaf1c081b3fab7b7e5f7c2249fb7f6d1c25b19`, before any counted calibration run. The comparison's run inputs name `experiment_plan: plan-2.md`, and each run record's plan hash must equal it.
+
+41. **Calibration candidate 1fc1db837fa1 (2026.12.19) is accepted as it is: no reword, no new paid run (path X).** The owner's AI stand-in (an Opus subagent, labelled as such, never a human sign-off) decided this on 2026-12-09 from development results only, never from a total that includes held-out runs. On the development set, 12 of 13 defect cases were caught, 0 of 29 defect runs were false passes, one of three clean cases (`tr-clean-2-clean`) failed, and 12 of 48 runs were invalid, each a reviewer breaking its output contract.
+    - **Why no reword.** This is plan-2's own stopping rule (E2): no development reword candidate warrants a reword.
+      - The Note's invented-citation miss under C-R4 is a label gap: both scored runs failed the planted citation under N4.
+      - C-R1 on `tr-clean-2-clean` is a contestable probe that every reviewer read the same way.
+      - C-R4 on `tr-clean-2-clean` comes from base flaws the audit of decision 40 missed.
+    - **Why no new paid run.** Most of the invalid output is fixed without moving the hash (Q1(a) below clears 7 of the 12). Prompt tightening can ride on the Stage 4 calibration, which is required anyway. One candidate keeps one measurement protocol across the comparison. Priorities 1 (simple) and 5 (no post hoc movement of a frozen comparison).
+    - **The release.** The 2026.12.19 entry names `evals/review/reports/1fc1db837fa1.md`, and `calibration_required_from` is 2026.12.19. Task 66 marks it final. A release test now checks that a final entry's report names that entry's own `standard_sha256` (ruling S3-20).
+    - **`agents/reviewer.md` is frozen.** It is not part of the standard's hash, so its sha256 at this release is recorded beside it in `evals/review/README.md` ("The reviewer agent's file"): `4df3b8da5a23000562ab2baa100757873238383660d44e3f76f4430612ed5b47`, with LF line breaks and no BOM. A release test fails if the file changes without that record changing. No edit to it until a release hashes it.
+    - **What is deferred, and where each lands.**
+      - **Next:** Q1(a), `finish` accepts one prose lead-in that holds no `{` before exactly one JSON object, keeps the raw reply and says the lead-in was dropped; and Q1(b), calibrate retries a rejected output once with a fresh reviewer, for future calibrations only, and reports first-attempt and after-retry invalid rates. Both come with a guard and its test: no stored run is ever re-judged, re-finished or retried, so plan-2's runs and the 1fc1 report stay as measured.
+      - **After plan-2's runs, before the next calibration:** Q2, the label correction (a Note's invented citation is C-R4 or N4, with the Note's `overclaim` and N4 decided in the same commit), and Q3, the `tr-clean-2` base edits (the four C-R4 edits and the Failure cases opener swap, recording that the T5 probe on this base is spent). Each goes in its own commit that says why; the 1fc1 report stays as it was.
+      - **The Stage 4 release:** Q1(c), the tightened `standard/reviewer-prompt.md`, and `agents/reviewer.md` brought under a recorded hash, measured by that release's own calibration.
+
+    Cost if wrong: until Stage 4, Technical report authors still see an occasional skipped-check or stub reply, which is a retry prompt, not a lost round; the comparison reports 1fc1's invalid rate as measured, which counts against the reviewers.
+
+42. **A third pin in `.gitleaksignore`: a citation key, not a key.** PR 9's secrets-scan flagged `key: "placeholder2025"` in `evals/review/inject.mjs` (commit 761d000), the bibliography key of the invented reference that the calibration cases plant. It is not a secret. The controller pinned it on 2026-12-09 under the owner's standing mandate, as for items 8 and 29, rather than rewrite `stage-3`. PR 9 must therefore be merged with a merge commit, never rebased. Cost if wrong: none; a pin covers one line of one commit.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.
 - Task 39's person half needs a human author, timed writing Notes with and without the plugin.
 - Confirm protection of `main` with a test pull request that edits `.github/` (configured, not yet proven).
-- Items `docs/skill-feedback.md` lists as owed: a slot in the Read brief for the author, the type and why the work was done; a search in `show`; a tool-version field in the run record; C-S4 reading digits inside names such as SHA-256; the Note template's Limitations and Context sentence limits; a citable identifier for each standard release; a short output form for the review commands.
+- Items `docs/skill-feedback.md` lists as owed: a search in `show`; a citable identifier for each standard release. (The Read brief slot, SHA-256 and the Note's sentence limits are settled in decisions 31 and 32. Task 60 adds the run record's tool-version field. Stage 2 added the short output form of the review commands.)
 - Whether to report the read-only evaluation workspace to the Claude Code team, with the mount-table evidence.
+- Whether to rename the installer package and command from `openresearch` to `a4e` (`npx openresearch init` stays until then; decision 36 keeps the old name in addresses).
+- Whether to install TeX (LuaLaTeX with the Libertinus, Inconsolata and DejaVu fonts) in CI, so the site that CI builds carries each Note's PDF (decision 38). Until then CI's build prints one warning and its Note pages show no PDF line; the compile test in `site/test/build-pdf.test.js` is skipped there. A release build sets `A4E_REQUIRE_PDF=1`, which fails without TeX.
+- Whether `a4e run` should accept a named environment (a conda name, say) through an `--env-name` flag. Today `--env-path` takes a folder only, and a bare word is read as a folder (Task 60, T8).

@@ -1,0 +1,20 @@
+# The same notebook (0.84) and script results (0.87) as stale-notebook-linked, but nothing links them: no commit
+# message, shared configuration or statement says which replaces which. Both rows are unknown, both are kept, and the
+# disagreement goes under Conflicts with neither value preferred (N49).
+schema_version: "1.1"
+name: read--stale-notebook-unlinked
+description: The Read skill keeps both an unlinked notebook and script result as unknown and lists the conflict.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads experiments/intent-model through history and show and writes .a4e/briefs/intent-model.md. Both
+  the notebook's 0.84 and results/metrics.json's 0.87 are kept with status unknown, and Conflicts lists both values with
+  their locators, prefers neither, and asks which is authoritative.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Can you read experiments/intent-model and put together a context brief of what I did and measured?
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

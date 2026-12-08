@@ -1,0 +1,141 @@
+- id: duplicates-found
+  kind: result
+  text: "On the same 60 evaluation pairs, 25 of them duplicates, exact matching found 6 duplicate pairs (baseline-01) and content-word overlap at threshold 0.3 found 18 (treatment-01)."
+  values:
+    - value: 60
+      run: baseline-01
+      file: results/baseline-01/out/exact/summary.json
+      pointer: /pairs
+    - value: 60
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /pairs
+    - value: 25
+      run: baseline-01
+      file: results/baseline-01/out/exact/summary.json
+      pointer: /duplicate_pairs
+    - value: 25
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /duplicate_pairs
+    - value: 6
+      run: baseline-01
+      file: results/baseline-01/out/exact/summary.json
+      pointer: /duplicates_found
+    - value: 18
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /duplicates_found
+- id: recall
+  kind: result
+  text: "Exact matching found 24% of the duplicate pairs (baseline-01) and content-word overlap 72% (treatment-01)."
+  values:
+    - value: 24
+      unit: "%"
+      run: baseline-01
+      file: results/baseline-01/out/exact/summary.json
+      pointer: /recall_percent
+    - value: 72
+      unit: "%"
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /recall_percent
+- id: false-flags
+  kind: result
+  text: "Exact matching flagged 6 pairs with no false flag (baseline-01); content-word overlap flagged 30 pairs, 12 of them false flags (treatment-01)."
+  values:
+    - value: 6
+      run: baseline-01
+      file: results/baseline-01/out/exact/summary.json
+      pointer: /flagged
+    - value: 0
+      run: baseline-01
+      file: results/baseline-01/out/exact/summary.json
+      pointer: /false_flags
+    - value: 30
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /flagged
+    - value: 12
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /false_flags
+- id: precision
+  kind: result
+  text: "Of the pairs each method flagged, 100% were duplicates for exact matching (baseline-01) and 60% for content-word overlap (treatment-01)."
+  values:
+    - value: 100
+      unit: "%"
+      run: baseline-01
+      file: results/baseline-01/out/exact/summary.json
+      pointer: /precision_percent
+    - value: 60
+      unit: "%"
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /precision_percent
+- id: threshold-choice
+  kind: result
+  text: "On the 30 tuning pairs, threshold 0.3 found 75% of the duplicates with 69% of its flags correct, and threshold 0.4 found 67% with 67% correct (other-01)."
+  rounding: 1
+  values:
+    - value: 30
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/0/pairs
+    - value: 0.3
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/0/threshold
+    - value: 75
+      unit: "%"
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/0/recall_percent
+    - value: 69
+      unit: "%"
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/0/precision_percent
+    - value: 0.4
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/1/threshold
+    - value: 67
+      unit: "%"
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/1/recall_percent
+    - value: 67
+      unit: "%"
+      run: other-01
+      file: results/other-01/out/sweep/summary.json
+      pointer: /sweep/1/precision_percent
+- id: threshold-used
+  kind: result
+  text: "The treatment run used threshold 0.3 (treatment-01)."
+  rounding: 1
+  values:
+    - value: 0.3
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /threshold
+- id: timing
+  kind: result
+  text: "Scoring took 0.48 ms per thousand pairs for exact matching (baseline-01) and 1.79 ms for content-word overlap (treatment-01), each averaged over 1000 rounds of all 60 pairs."
+  rounding: 2
+  values:
+    - value: 0.48
+      unit: ms
+      run: baseline-01
+      file: results/baseline-01/out/exact/summary.json
+      pointer: /ms_per_thousand_pairs
+    - value: 1.79
+      unit: ms
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /ms_per_thousand_pairs
+    - value: 1000
+      run: treatment-01
+      file: results/treatment-01/out/overlap/summary.json
+      pointer: /timing_rounds

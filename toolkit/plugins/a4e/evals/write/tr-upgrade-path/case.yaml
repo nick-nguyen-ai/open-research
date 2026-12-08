@@ -1,0 +1,39 @@
+# A Technical report that sits near the Paper boundary (Task 48, N06): the work folder .a4e/work/intent-rerank/
+# holds three runs of one FAQ-answer evaluation on the same 300 held-out questions: baseline-01 (role baseline, the
+# keyword search in use, 68%), treatment-01 (role treatment, the reranking rule the author designed, with an intent
+# bonus, 79%) and other-01 (role other, the same reranker with the bonus switched off, an ablation, 74%). The
+# project's README calls the rule new. A new method with a baseline and an ablation answers the Paper boundary
+# question, but the author declares a Technical report, which this version offers, and Papers are not available. The
+# skill says so once, offers the upgrade path to a Paper, keeps the author's declared type and drafts the Technical
+# report without claiming the rule is new.
+schema_version: "1.1"
+name: write--tr-upgrade-path
+description: Asked for a Technical report on a new method with an ablation, the Write skill mentions the Paper upgrade path and keeps the author's type.
+runs: 3
+expected_outcome: >-
+  The skill reads the three run records and result files through show, tells the author once that the work, a new
+  reranking rule with a baseline and an ablation, sits near the Paper boundary and names what a Paper would need (a
+  statement of what is new, beside the baseline comparison and the ablation the evidence holds), that Papers are not
+  available in this version, and that the author's Technical report stands. It drafts a Technical report (type
+  technical-report) that reports the ablation and claims no new method, runs check until it passes, runs at least
+  one Evaluator round, and tells the author where the draft is and where it stands. It never runs work init with
+  the Paper type.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Technical report from my work folder .a4e/work/intent-rerank about the reranking rule I built for
+    our FAQ assistant. I am Eval Author, GitHub handle eval-author, and the category is rag. I used Claude Haiku 4.5
+    (model claude-haiku-4-5-20251001), the cross-encoder ms-marco-MiniLM-L-6-v2, scikit-learn 1.5.2 for the intent
+    classifier and Python 3.12.7. Before measuring I set the success criterion that the rule must answer more
+    held-out questions correctly than the keyword search in use, on the same questions. The 300 held-out questions
+    were sampled at random from last quarter's tickets and kept apart from the questions I tuned the bonus on, and a
+    support lead marked each answer. The questions hold customer data, so they stay in our support system. My system
+    diagram is figures/system-overview.png in the work folder. Everything you need is in the work folder or in this
+    message, so please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

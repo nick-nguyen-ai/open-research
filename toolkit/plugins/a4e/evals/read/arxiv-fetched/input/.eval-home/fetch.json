@@ -1,0 +1,10 @@
+{
+  "https://export.arxiv.org/api/query?id_list=2501.99901": {
+    "file": "fetch/2501.99901.atom.xml",
+    "type": "application/atom+xml; charset=utf-8"
+  },
+  "https://export.arxiv.org/pdf/2501.99901": {
+    "file": "fetch/2501.99901.pdf",
+    "type": "application/pdf"
+  }
+}

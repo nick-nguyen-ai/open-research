@@ -16,6 +16,7 @@ An observed fact is something you can point at: a line a file holds (read throug
 | `seeds`, `settings`, `models`, `data`, `hardware` | a file the run used or wrote states them, or the person says them | leave the field out |
 | `synthetic` | the person declares that the data is synthetic and names its generator | leave it out |
 | `environment_clean` | the person declares it | leave it out |
+| `tools` (each other tool the run used, with its version: `- { name: claude-code, version: 2.1.331 }`) | the person names the version, or a file the run wrote states it | leave it out; never look a version up |
 
 A commit's date is when the commit was made, not when the run started or ended: never use it for `started` or `ended`. A file's modification time is not evidence either: copying or checking out a project changes it.
 
@@ -28,7 +29,7 @@ Some evidence is not a script's result but a file the person fetched or copied (
 - `role` is still the person's to give, as the table says. A fetch is usually `other`: offer that in your one question, unless they already said.
 - `command` is the fetch command as the person or a log gives it, and `exit_code` as they give it.
 - `code` is `unknown`: the run used none of the person's code, so there is no code file to give `code-version`. Say so in your summary, so that `unknown` is not read as a lost fact. A commit or tag named in the command (the version of the fetched file) stays in the command, as the person recorded it.
-- `runtime` is the tool that fetched it and its version (`gh 2.96.0`), when the person or a file states it. This is the one place a run record holds a tool's version. For any other tool or model the Note names, tell the person their version goes to `a4e:write` for the Note's `tools`, as their own statement.
+- `runtime` is the tool that fetched it and its version (`gh 2.96.0`), when the person or a file states it. Any other tool's version the person gives goes under `tools` (`- { name: claude-code, version: 2.1.331 }`). For a model the Note names, tell the person its version goes to `a4e:write` for the Note's `tools`, as their own statement.
 - `started` and `ended` come from a file the person kept or from the person; otherwise `unknown`.
 - The fetched file is the output (`--output`). An excerpt of it is recorded in the same command with `--derived-from <excerpt>=<fetched file> --method <text>` (see `SKILL.md`, step 7).
 
@@ -115,12 +116,13 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" record --work-dir <dir> --id <run-id> -
 
 ## What a record can still support
 
-This follows release 2026.12.16 of the A4E standard, in which the Note and the Tutorial are the available contribution types. Tell the person what applies to their record.
+This follows release 2026.12.19 of the A4E standard, in which the Note, the Tutorial and the Technical report are the available contribution types. Tell the person what applies to their record.
 
 - `exit_code: unknown`: the record cannot back a result value. The script checks refuse a registered result whose run's exit code is not 0 (check C-S3). Its outputs still count as evidence that exists (check N3.s), and the script checks allow such an output to be the artifact of an observation, which names no run.
 - `exit_code: 0` with `code`, `command`, `runtime`, `started` or `ended` as `unknown`: the script checks allow the record to back a result value, because they check only the exit code, that the run lists the file and that the file's hash matches. No check of the Note names a run record's fields. This is a reading of the checks, not a rule of the standard: a reviewer may weigh an unknown field when answering whether every statement is supported by the evidence provided (N4) and whether a claim is stronger than its evidence (C-R4); N5 asks that the method be enough to repeat a comparison; and N3.r applies when the record's output is the artifact of an observation, which must be enough to reproduce the observation. The standard has no rule that settles how a reviewer weighs an unknown code version or command; say so plainly, and do not promise a pass.
 - For a Tutorial, a record made here cannot be the one clean run that check U12 asks for: U12 needs an exit code observed while the run happened, and this command records the exit code the person states. With `exit_code: 0`, an output of the record can still be the file an output block shows (check U4).
-- Technical reports and Papers are not available in this version, and the standard has no checks for them yet, so nothing can be said about what a record supports there.
+- For a Technical report, check T4.s asks for one run with `role: baseline` and one with `role: treatment`, each with exit code 0 and each named by a registered result. A record made here with `exit_code: 0` and the right `role` can be either run; one with `exit_code: unknown` cannot.
+- Papers are not available in this version, and the standard has no checks for them yet, so nothing can be said about what a record supports there.
 
 ## Honest records
 

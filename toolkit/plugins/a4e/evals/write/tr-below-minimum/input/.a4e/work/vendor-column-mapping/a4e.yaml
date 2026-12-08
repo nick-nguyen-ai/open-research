@@ -1,0 +1,6 @@
+contribution: vendor-column-mapping
+type: technical-report
+briefs: []
+runs:
+  - baseline-01
+  - treatment-01

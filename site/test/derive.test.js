@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { derive } from "../scripts/derive.mjs";
+import { derive, summaryText } from "../scripts/derive.mjs";
 
 const root = fileURLToPath(new URL("./fixtures/derive-root", import.meta.url));
 const brokenRoot = fileURLToPath(new URL("./fixtures/broken-root", import.meta.url));
@@ -41,4 +41,16 @@ test("evidence: record lists are empty and rev is injected", () => {
 
 test("derive throws loudly on loader errors, naming the file", () => {
   assert.throws(() => derive(brokenRoot, { rev: fakeRev }), /bad-yaml/);
+});
+
+test("a card's summary is plain text: no claim markers, Markdown marks or quote prefix, cut at a word", () => {
+  assert.equal(summaryText("> **You will have:** a `sample` Note in its [work folder](https://example.org/w). More."),
+    "You will have: a sample Note in its work folder.");
+  assert.equal(summaryText('It says "Never state a limitation." [claim:instruction-text] In our copy, it is on line 83.'),
+    'It says "Never state a limitation."');
+  assert.equal(summaryText("Cost fell. [claim:a][claim:b] Then rose."), "Cost fell.");
+});
+
+test("a card's summary keeps code as written: emphasis marks inside code are not stripped", () => {
+  assert.equal(summaryText("Import `__init__.py` and **run** `a_b_`. More."), "Import __init__.py and run a_b_.");
 });

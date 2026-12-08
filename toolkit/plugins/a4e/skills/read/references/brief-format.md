@@ -4,9 +4,13 @@ The context brief is the file the Read skill writes, and the file the Write skil
 
 ## Where it goes
 
-`.a4e/briefs/<slug>.md` in the person's project, where the project is the repository's top level, or the folder Claude Code was started in when there is no repository. `<slug>` is the name the person gives the brief, if they give one; otherwise it is the last part of the first folder they named (`experiments/search-ranking` gives `search-ranking`), or, when they named a file, its name without the extension (`reports/agent-review.md` gives `agent-review`). Use lower case, digits and hyphens only.
+`.a4e/briefs/<slug>.md` in the person's project, where the project is the repository's top level, or the folder Claude Code was started in when there is no repository. `<slug>` is the name the person gives the brief, if they give one; otherwise it is the last part of the first folder they named (`experiments/search-ranking` gives `search-ranking`), or, when they named a file, its name without the extension (`reports/agent-review.md` gives `agent-review`). For a source brief it is otherwise the arXiv id with its dot made a hyphen (`2501.01234` gives `2501-01234`), the source file's name without its extension, the last part of the page's address without its extension, or the contribution's id. Use lower case, digits and hyphens only.
 
-## The template
+Nothing unscanned stands at the brief's path. Write the brief first as a draft, `.a4e/briefs/drafts/<slug>.md`, run `scan` on the draft, and write `.a4e/briefs/<slug>.md` only when the scan finds nothing. On a finding, the flagged text is removed from the draft, the draft is written again and scanned again; the flagged text never reaches the brief. The draft stays beside the brief with the same content, as the copy the scan read.
+
+There are two kinds of brief, with one template each: a project brief, of the person's own work, and a source brief, of an outside source (a paper, a PDF, a saved text, a web page or a contribution on the platform), related to the person's work when they name a project of theirs.
+
+## The template of a project brief
 
 ```markdown
 ---
@@ -18,6 +22,9 @@ read_on: <YYYY-MM-DD>
 reader_context:
   repository: <the name of the repository's top-level folder>
   workflow: <how the person works, in their own words>
+  author: <the author or authors, as the person names them>
+  contribution_type: <the type of contribution the person has in mind, in their words>
+  why: <why the person did the work, in their own words>
 ---
 
 # Context brief: <what the project is, in a few words>
@@ -35,14 +42,54 @@ reader_context:
 ## Not covered
 ```
 
+## The template of a source brief
+
+```markdown
+---
+source:
+  kind: <arxiv, pdf, text, web or contribution>
+  ref:
+    - <the source, as the person gave it or as it appears in what was fetched>
+read_on: <YYYY-MM-DD>
+reader_context:
+  repository: <the name of the repository's top-level folder>
+  workflow: <how the person works, in their own words>
+  author: <the author or authors, as the person names them>
+  contribution_type: <the type of contribution the person has in mind, in their words>
+  why: <why the person did the work, in their own words>
+---
+
+# Source brief: <the source's title, as the source gives it>
+
+## What the source says
+
+## What applies to your work
+
+## What would need to change
+
+## Assumptions that do not hold here
+
+## An experiment that would settle it
+
+## Not covered by the source
+
+## Not covered
+```
+
 ## Frontmatter
 
-- `source.kind`: `project` for the person's own work. Later versions add other kinds for outside sources.
-- `source.ref`: a list of the folders read, each relative to the repository's top level, in the order the person named them. A folder read with the person's permission later on is added to the list.
+- `source.kind`: one of `project`, `arxiv`, `pdf`, `text`, `web` or `contribution`:
+  - `project`: the person's own work.
+  - `arxiv`: an arXiv paper, fetched from export.arxiv.org with `fetch`.
+  - `pdf`: a PDF file the person gives, read with the Read tool under the PDF rule of `SKILL.md`.
+  - `text`: a source's text the person saved as a text or Markdown file, read through `show`.
+  - `web`: a web page, fetched with `fetch` from the host of the address the person gave.
+  - `contribution`: a contribution on the platform, read from the platform clone.
+- `source.ref`: for a project brief, a list of the folders read, each relative to the repository's top level, in the order the person named them. A folder read with the person's permission later on is added to the list. For a source brief, the source: the arXiv id, the file's path, the page's address or the contribution's id, exactly as the person gave it or as it appears in what was fetched, never from memory; add the path of each file `fetch` saved (`.a4e/fetch/<name>`) or the person gave.
 - `read_on`: the date the brief was written.
-- `reader_context`: optional; leave it out when neither part is known. `repository` is the name of the repository's top-level folder, never the address it is hosted at (an address can hold a password or a token). `workflow` is present only when the person described how they work, and holds their description, not yours.
+- `reader_context`: optional; leave it out when no part is known, and leave out each part that is not known. `repository` is the name of the repository's top-level folder, never the address it is hosted at (an address can hold a password or a token). `workflow` is present only when the person described how they work, and holds their description, not yours. `author`, `contribution_type` and `why` are written only from the person's own words, never inferred: the authors as the person names them, the type of contribution they say they have in mind, and why they say they did the work. The Write skill confirms them with the person before it uses them.
 
-## The sections
+## The sections of a project brief
 
 The four sections come in this order, and all four are always present. Every path anywhere in the brief, in Gap, Conflicts, What is missing and Not covered too, is relative to the repository's top level, as in Backed by: `experiments/ticket-routing/README.md:13`, not `README.md:13`.
 
@@ -84,3 +131,44 @@ Write `None found.` when there are none.
 ### Not covered
 
 Start with what was read: the files read through `show`, by name or pattern, so the brief's scope is plain. Then say what the brief did not look at, and why, so that a reader does not take silence for absence: folders outside the ones named, files skipped as not relevant (name them or the pattern), files whose content `show` did not print (images, binary data), and history the brief did not examine. Also state what the brief does not assess: it records what the files hold, not whether the results support any claim.
+
+## The sections of a source brief
+
+The seven sections come in this order, and all seven are always present. A line that cites the person's project uses a project locator, `<path>:<line>` or `<path>#<pointer>`, as a project brief does, from a file read through `show`. `references/reading-a-source.md` explains how to read a source and relate it to a project.
+
+When no project of the person's was read, "What applies to your work", "What would need to change", "Assumptions that do not hold here", "An experiment that would settle it" and "Not covered by the source" each hold only the line `Not assessed: no project was read.`, never a guess.
+
+### What the source says
+
+One bullet per point, each starting with what it is: **Problem**, **Method**, **Result** or **Limit**. A result gives the value exactly as the source states it, with the method and the setting it was measured in. Each line of "What the source says" ends with a locator: a section, a page or a URL fragment of the source, in square brackets, such as `[Section 4.1, Table 2]`, `[p. 6]` or `[#results]`.
+
+- A section is named as the source numbers or titles it; add the table or figure that holds a value (`[Section 4.2, Table 3]`), so the locator lands on the value, not near it.
+- A page is the PDF page as the Read tool counts it, from 1 (`[p. 6]`).
+- A URL fragment is an `id` the fetched page holds (`[#results]`).
+- When a text the person saved shows no section or page, the line `show --numbered` printed stands in for it: `[<path>:<line>]`.
+
+A locator is one place, never a range or a list. A line that quotes the source puts the words in quotation marks, exactly as read. Report a claim at the strength the source gives it: an association stays an association, and a claim the source makes is written as the source's claim. What the source does not say is not added; anything you add from outside it does not belong in this section.
+
+### What applies to your work
+
+One bullet per point of the source that bears on the person's project, naming the point (its source locator) and the part of the project it bears on (a project locator). Only what both the source and the project's files show; a guess about the project is not a point.
+
+### What would need to change
+
+What the person would have to change in their project to use the source's method or result, each with its project locator: a setting, a data set, a step, a tool. Say only what follows from the source and the files; give no estimate of the effort or the gain.
+
+### Assumptions that do not hold here
+
+Each assumption the source makes (stated or required by its method, with its source locator) that the person's project does not meet, with the project locator that shows it. A component the method needs and the project cannot use (a model whose weights it cannot change, a data field it does not collect) goes here. Write `None found.` when every assumption you checked holds, and say which you checked.
+
+### An experiment that would settle it
+
+One small experiment in the person's project that would show whether the source's result holds there: the baseline and the change, what is measured and on what, each from the project's own files. It predicts no number. When the source reports an association, this is where a controlled comparison is proposed.
+
+### Not covered by the source
+
+The parts of the person's work, read in their files, that the source does not address, so that a reader does not take the source as covering them.
+
+### Not covered
+
+As in a project brief: what was read (the source's files, each with the path `fetch` saved or the person gave, and the project's files through `show`), and what was not (pages of a PDF not read, links in a page not fetched, a source that could not be fetched and why, folders outside the ones named). Also state what the brief does not assess: it records what the source says and what the files hold, not whether the source is right.

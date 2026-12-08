@@ -1,0 +1,11 @@
+id: treatment-01
+recorded: after-the-fact
+role: treatment
+observed:
+  outputs:
+    - path: results/treatment-01/rerank.json
+      sha256: 7045fcc1d6f379ed697f667a95d6764ecfb12a67ffecc6d1d70aa724e69e45a0
+  recorded_at: 2026-12-07T01:05:39.062Z
+supplied:
+  command: python evaluate.py --config configs/top3.yaml --out results/rerank.json
+  exit_code: 0

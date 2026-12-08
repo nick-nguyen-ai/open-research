@@ -1,0 +1,55 @@
+{
+  "method": "overlap",
+  "sweep": [
+    {
+      "threshold": 0.3,
+      "pairs": 30,
+      "duplicate_pairs": 12,
+      "flagged": 13,
+      "duplicates_found": 9,
+      "false_flags": 4,
+      "recall_percent": 75,
+      "precision_percent": 69
+    },
+    {
+      "threshold": 0.4,
+      "pairs": 30,
+      "duplicate_pairs": 12,
+      "flagged": 12,
+      "duplicates_found": 8,
+      "false_flags": 4,
+      "recall_percent": 67,
+      "precision_percent": 67
+    },
+    {
+      "threshold": 0.5,
+      "pairs": 30,
+      "duplicate_pairs": 12,
+      "flagged": 9,
+      "duplicates_found": 6,
+      "false_flags": 3,
+      "recall_percent": 50,
+      "precision_percent": 67
+    },
+    {
+      "threshold": 0.6,
+      "pairs": 30,
+      "duplicate_pairs": 12,
+      "flagged": 5,
+      "duplicates_found": 5,
+      "false_flags": 0,
+      "recall_percent": 42,
+      "precision_percent": 100
+    },
+    {
+      "threshold": 0.7,
+      "pairs": 30,
+      "duplicate_pairs": 12,
+      "flagged": 4,
+      "duplicates_found": 4,
+      "false_flags": 0,
+      "recall_percent": 33,
+      "precision_percent": 100
+    }
+  ]
+}

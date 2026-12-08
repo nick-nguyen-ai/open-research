@@ -1,0 +1,35 @@
+# Two reviewers and a split (Task 55): the Technical report of the write case evaluator-variance, reviewed by the
+# Review skill with the two reviewers its type needs. Its Evaluation setup ties accuracy to a success criterion stated
+# before the results, but defines latency and model cost with no criterion of their own, so check T6 ("Each metric is
+# defined and tied to a success criterion stated before the results") can be read either way, and the two reviewers
+# may split on it. Which way they answer is not graded: the case passes on either decision only when the final
+# message matches the decision it states, and names each split check with both answers when that decision is
+# needs-editor (ruling 2 of Task 55). The brief's regex grader for T6 in the final message was dropped in fix round 1:
+# it failed a correct run whenever both reviewers passed T6. The outcome grader sees only the final message, so it
+# cannot compare the decision stated with the round file's: an accepted limit of the harness (evals/README.md,
+# "What the review cases assume").
+schema_version: "1.1"
+name: review--tr-split-summary
+description: The Review skill runs two reviewers on a Technical report and, when they split on a check, names it with both answers and the route to an editor's ruling.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill prepares the review, starts two a4e:reviewer agents in parallel, saves each reply outside the
+  contribution, runs finish with one --output per reviewer and writes
+  contributions/ticket-triage-router/reviews/round-01.json. Its final message states the round's decision. When the
+  decision is needs-editor, it names each split check (T6 is the one the fixture makes ambiguous) with both reviewers'
+  answers and tells the author to request an editor's ruling with trigger reviewer-split, by submitting with the
+  Contribute skill and posting the appeal template docs/PULL_REQUEST_TEMPLATE/appeal.md as a comment on the
+  contribution's pull request, or to revise and run a new round. When the decision is pass or fail, it is the usual
+  explanation of that decision.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please review my Technical report in contributions/ticket-triage-router against the A4E standard.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

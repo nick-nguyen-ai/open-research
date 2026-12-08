@@ -3,7 +3,9 @@
 // establishes about a result's code version, create, snapshot and restore work folders, run and record a command
 // (run), record past runs, check a
 // draft's references, prepare and finish reviews, and decide whether a Write revision is kept, using only what ships
-// in the plugin, and open a pull request for a work folder (submit). Only refs and submit use the network.
+// in the plugin, open or update a pull request for a work folder (submit), read its CI result (status), import a
+// published contribution into a work folder (work import), and fetch one outside source for the Read skill (fetch).
+// Only refs, submit, status, work import and fetch use the network.
 // Exit codes: 0 clean, 1 findings or hits, 2 usage or configuration error (as the validator). refs is an exception:
 // it exits 0 whatever statuses it records, and 1 only for a safety scan hit. run is another: it exits 0 when the
 // record is written, whatever the command's exit code (the record holds it).
@@ -11,16 +13,19 @@ import { closeSync, openSync, readFileSync, readSync, readdirSync, realpathSync,
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ConfigError, HandleError, checkPlatform, defaultExec, deploymentOrLoaded, findHandle, loadChecks, loadPluginStandard, platformDir, readConfig, writeConfig
+  ConfigError, HandleError, checkPlatform, defaultExec, deploymentOrLoaded, evalFetch, findHandle, loadChecks, loadPluginStandard, platformDir, readConfig, writeConfig
 } from "../lib/config.mjs";
+import { isTextContent } from "../lib/bytes.mjs";
+import { ARXIV_HOST, FETCH_DIR, FETCH_MAX_BYTES, FetchError, fetchSource, isAllowedHostName } from "../lib/fetch.mjs";
+import { CopyRefusal, CopyUsageError, copyCode } from "../lib/code-copy.mjs";
 import { CHECKED_LIMIT, CodeVersionError, decideCodeVersion } from "../lib/code-version.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "../lib/git.mjs";
 import { RecordError, SafetyError, recordAfterTheFact, refuseFlaggedRunId } from "../lib/record.mjs";
-import { REFERENCES, RefsError, resolveReferences } from "../lib/refs.mjs";
-import { ROLES, runAndRecord, runExec } from "../lib/run.mjs";
+import { MAX_REDIRECTS, REFERENCES, RefsError, TIMEOUT_MS, resolveReferences } from "../lib/refs.mjs";
+import { ROLES, discardRun, finishRun, runAndRecord, runExec } from "../lib/run.mjs";
 import { MAX_OUTPUT_BYTES, SessionError, cleanSessions, finish, prepare } from "../lib/session.mjs";
-import { SubmitError, planCreate, scanSubmission, submit as submitWork } from "../lib/submit.mjs";
-import { WorkError, initWork, readWork, shown } from "../lib/work.mjs";
+import { SubmitError, planSubmit, recordPullRequest, scanSubmission, status as prStatus, submit as submitWork } from "../lib/submit.mjs";
+import { WorkError, importPublished, initWork, readWork, shown } from "../lib/work.mjs";
 import {
   WriteError, WriteRefusal, bindRecord, checkSavePath, evaluationFromEvaluator, evaluationFromFindings, keepRevision, mustPassIds, readEvaluation,
   readSnapshot, ready, restoreWork, saveEvaluation, snapshotWork, contentOf, sameDraft, unreadable, HELD_OPEN
@@ -29,7 +34,8 @@ import {
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const HELP = `a4e - check, fingerprint, scan and safely show files, keep work folders, run and record runs, check references,
-prepare and finish reviews, and submit a work folder as a pull request (no network needed, except refs and submit)
+prepare and finish reviews, submit a work folder as a pull request and read its CI result, and fetch an outside source
+(no network needed, except refs, submit, status, work import and fetch)
 
 usage:
   a4e check <dir> [--json]        run the plugin's checks on one contribution folder
@@ -74,6 +80,18 @@ usage:
                                   "a4e: note:" line saying whether it added .a4e/ to .gitignore,
                                   found it there or found no repository; an id whose folder
                                   exists, or a type the standard does not have, exits 1
+  a4e work import <project-dir> --id <id>
+                                  create the work folder <project-dir>/.a4e/work/<id>/ from the
+                                  contribution published on main, to revise it: fetches main in the
+                                  configured platform clone (origin checked as submit does) and
+                                  copies the published folder from git's objects, every scorecard
+                                  included, with a new a4e.yaml (the type from index.md, the run ids
+                                  of evidence/runs/, no pull request); the clone's working tree is
+                                  not touched; prints the folder, then on stderr how many files came
+                                  from which main commit and the .gitignore note; every published file
+                                  is safety-scanned first; an id not on main, a scan finding (path,
+                                  kind and line, never the text), a folder that exists or a link on
+                                  the way exits 1, with nothing written
   a4e work snapshot <work-dir> --to <folder>
                                   copy the draft files (index.md, evidence/claims.yaml,
                                   evidence/references.yaml), byte for byte, to a new folder
@@ -87,38 +105,93 @@ usage:
                                   restored folder is built beside it and swapped in, so a failure
                                   leaves it as it was; names each reference the restore removes;
                                   a snapshot of another work folder exits 1
+  a4e work copy-code <work-dir> <file>...
+                                  copy each file a run used, byte for byte, to the work folder's
+                                  evidence/code/<its path in the project> (the project is the folder
+                                  holding .a4e): each named one by one, scanned first; a file
+                                  evidence/code/ holds already, byte for byte, is not copied again,
+                                  and one it holds with other bytes is replaced (no run record names
+                                  those files: each run keeps its own copies); prints one line per
+                                  file; exit 1, and nothing copied, for a scan finding (the kind and
+                                  line, never the text), the home folder's path, a file under .a4e/,
+                                  .claude/, .harness/, a4e-clean-runs/ or an environment, .gitignore
+                                  or .gitattributes, a credential or settings file by name, a file
+                                  that is not text or over 5 MB, or a write that fails (what was
+                                  written is undone); 2 for a folder, a missing file or one outside
+                                  the project
   a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>]
-          [--setup <command> --env-path <path>] --watch <path>... -- <command>
+          [--setup <command> --env-path <path> [--lock <file>]] [--tool <name>=<version>]...
+          --watch <path>... -- <command>
                                   run the command (no shell; its input and output are the
                                   terminal's) in the current folder and write a live run record,
                                   evidence/runs/<id>.yaml: the command, the code version (git
-                                  origin, else the project folder's name, and HEAD; a dirty tree is
-                                  recorded as not rebuildable), the runtime, the environment
-                                  (--setup and --env-path, with the first lock file in the folder:
-                                  package-lock.json, uv.lock, poetry.lock, requirements.txt, then
-                                  npm, pnpm, yarn, pylock and conda ones), the start and end times,
-                                  the exit code and the outputs: the files under the --watch paths
-                                  (inside the project, the folder holding .a4e) that the command
-                                  wrote, copied to evidence/results/<id>/ under their path in the
-                                  project; supplied fields come from --input (default a4e-run.yaml,
-                                  schema: a4e/run-input@1); the id defaults to <role>-<NN>; files
-                                  changed outside the watch paths (not git-ignored, not in the
-                                  environment) are listed, never copied; the paths it records are
-                                  relative to the project; --work-dir is required; the id, run input,
-                                  command and watch paths are checked before the command runs (the
-                                  path of your home folder in the command, the setup command or a
-                                  run input value refuses the run, exit 1), and
-                                  a note (no run input, no lock file) is printed before it starts;
+                                  origin, else the project folder's name, and HEAD) and the code
+                                  state read before the run (a dirty tree's git diff HEAD saved as
+                                  evidence/runs/<id>.patch; each untracked file listed with its hash
+                                  and copied to evidence/code/untracked/<id>/, every one, even one
+                                  byte for byte the work folder's evidence/code/ copy; left out, the
+                                  tree still clean: the watch paths, the environment, .a4e/,
+                                  .claude/, .harness/ and git-ignored files; left out, the tree
+                                  dirty, the files counted as untracked_elsewhere: other
+                                  a4e-clean-runs/ folders, a fresh folder's evidence/code/untracked/,
+                                  .gitignore and .gitattributes, and, in a clean run (one run in
+                                  a4e-clean-runs/<work id>/<run id>/), every untracked file outside
+                                  that folder; a credential or settings file by name (.env*,
+                                  *.pem, id_rsa and its kin, credentials, settings.local.json),
+                                  changed or untracked, a patch or untracked file that fails the
+                                  safety scan, a file that is not text (unless byte for byte the
+                                  work folder's evidence/code/ file at its path), or more than 5 MB
+                                  makes the code unrebuildable: the record says why, by count where
+                                  it is a kind of file, and none of the code is saved), the runtime,
+                                  the platform (the OS and its release), the environment (--setup
+                                  and --env-path, with the lock file --lock names, else the first in
+                                  the folder: package-lock.json, uv.lock, poetry.lock,
+                                  requirements.txt, then npm, pnpm, yarn, pylock and conda ones,
+                                  else lockfile: none), the start and end times, the exit code and
+                                  the outputs: the files under the --watch paths (inside the
+                                  project, the folder holding .a4e) that the command wrote, copied
+                                  to evidence/results/<id>/ under their path in the project;
+                                  supplied fields come from --input (default a4e-run.yaml, schema:
+                                  a4e/run-input@1) and each --tool, as given; the id defaults to
+                                  <role>-<NN>; files changed outside the watch paths (not
+                                  git-ignored, not in the environment) are listed, never copied; the
+                                  paths it records are relative to the project (the patch and
+                                  untracked files to the repository's top); --work-dir is required;
+                                  the id, run input, tools, command and watch paths are checked
+                                  before the command runs (the path of your home folder in the
+                                  command, the setup command, a tool or a run input value refuses
+                                  the run, exit 1), and
+                                  a note (no run input, no lock file, code that will not be
+                                  rebuildable) is printed before it starts;
                                   exit 0 when the record is written, whatever the command's exit
                                   code: the line "recorded run ...: the command exited with code
                                   <n>" and observed.exit_code in the record say how the command
                                   ended, so a script reads those, not a4e's own exit status; 1 for
                                   a run id already used (also by another run that finished first:
                                   its outputs stay where the command wrote them), a scan hit (an
-                                  output holding the home folder's path is one), an output over 5 MB or a data file over 200 KB not declared synthetic,
-                                  or a command that exits 0 having written nothing (nothing is
-                                  copied); 2 for a bad option or run input, or a command that cannot
-                                  be started
+                                  output holding the home folder's path is one), an output over 5 MB
+                                  or a data file over 200 KB not declared synthetic (nothing is
+                                  copied: the run is left pending in the work folder's
+                                  .pending/<id>.json for a4e run finish), or a command that exits
+                                  0 having written nothing (nothing is copied); 2 for a bad option
+                                  or run input, or a command that cannot be started
+  a4e run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>
+                                  record the run a4e run left pending because an output was too
+                                  large: each summary (a file inside the work folder) is scanned
+                                  and copied as an output beside where its original would have
+                                  been, with derived_from naming the original's path, hash and
+                                  size and --method; the original is never copied; finish is the
+                                  sub-verb only right after run (a command named finish goes after
+                                  --); 1 for a scan hit, a summary too large or an output changed
+                                  since the run; 2 for a bad option, no --method, an id with no
+                                  pending run, a summary outside the work folder or under its
+                                  evidence/, or a pending file that names a path outside the project
+  a4e run discard --work-dir <dir> <id>
+                                  drop the run a4e run left pending: remove its
+                                  .pending/<id>.json and nothing else; discard is the sub-verb only
+                                  right after run; 1 for an id the scan flags or a write lock
+                                  another a4e command holds; 2 for a bad option or an id with no
+                                  pending run
   a4e record --work-dir <dir> --id <run-id> --from <input.yaml> [--output <path>[=<name>]...]
              [--derived-from <summary>=<original> --method <text>]
                                   record a run done before the plugin was used: copies each output
@@ -146,28 +219,75 @@ usage:
                                   it), 1 only for a safety scan hit in the file (nothing is
                                   sent), 2 for a usage or configuration error
   a4e submit <work-dir> [--dry-run] [--handle <login>]
-                                  open a pull request for a work folder from the configured platform
-                                  clone: safety scan of every submitted file (scorecards included),
-                                  push access, clean clone, fetch main, branch contribute/<id> from
-                                  origin/main, copy the files (never a4e.yaml) into
-                                  content/contributions/<id>/, checks and fingerprint on the copy,
-                                  commit, push, gh pr create, the pull request recorded in a4e.yaml,
-                                  the clone switched back; runs no git hook; pushes only
-                                  refs/heads/contribute/<id>, no tag, and only to an origin that
-                                  names platform_repo on platform_host; --dry-run prints the plan as JSON, changes
-                                  nothing and makes no network call: it reads the clone locally
-                                  (git rev-parse, remote get-url and ls-tree of origin/main as last
-                                  fetched) and git config a4e.handle, never the signed-in gh user
-                                  (handle null: found when submitting; handle_from says where the
-                                  handle came from); exit 0 opened (it prints the pull request's
-                                  address, the branch and commit, the number recorded in a4e.yaml
-                                  and the branch the clone is back on), 1 refused (a
-                                  scan hit, a symbolic link, a4e.yaml and index.md ids that differ,
-                                  a dirty clone, an origin that goes elsewhere, an id already on
-                                  main, a pull request already recorded, no push access), 2 a
+                                  submit a work folder from the configured platform clone, by one of
+                                  three operations: with a pull request recorded in a4e.yaml, gh pr
+                                  view asks its state: open updates it, merged or closed revises the
+                                  contribution when it is on main and creates it otherwise; with none,
+                                  an id on main is revised and any other created. create: branch
+                                  contribute/<id> from fresh main, gh pr create. revise: branch
+                                  revise/<id>-<n> (the next n free) from fresh main, only when every
+                                  scorecard on main is in the work folder byte for byte and the folder
+                                  adds a round; a new pull request. update: a new commit on the
+                                  recorded branch, only when every commit pushed since the last
+                                  submission touches nothing but the contribution's
+                                  reviews/independent/ or its rulings under content/records/rulings/
+                                  (kept), pushed without force; head_commit recorded. Every operation:
+                                  safety scan of every submitted file (scorecards included), push
+                                  access, clean clone, fetch main, copy the files (never a4e.yaml)
+                                  into content/contributions/<id>/, checks and fingerprint on the
+                                  copy, commit, push, the clone switched back; runs no git hook;
+                                  pushes only the one branch, no tag, and only to an origin that
+                                  names platform_repo on platform_host; --dry-run prints the plan as
+                                  JSON, changes nothing and makes no network call: it reads the clone
+                                  locally (git rev-parse, remote get-url and ls-tree of origin/main
+                                  as last fetched) and git config a4e.handle, never the signed-in gh
+                                  user (handle null: found when submitting; handle_from says where
+                                  the handle came from); exit 0 done (it prints the pull request's
+                                  address, the branch and commit, what a4e.yaml records and the
+                                  branch the clone is back on, then whether an editor's update
+                                  ruling is needed because the type or the authors changed), 1
+                                  refused (a scan hit, a symbolic link, a run a4e run left pending,
+                                  a4e.yaml and index.md ids that differ, a dirty clone, an origin
+                                  that goes elsewhere, a branch left by an earlier pull request, a
+                                  revision that drops a scorecard or adds no round, an update over
+                                  another person's commit, nothing new, no push access), 2 a
                                   configuration problem or a failed step (before the push the clone
                                   is put back; after it, the line names the one command, for a POSIX
-                                  shell, that finishes the job)
+                                  shell, that finishes the job, and when that opens the pull request,
+                                  the record command below)
+  a4e submit <work-dir> --record <number>
+                                  record in a4e.yaml a pull request opened by hand after gh pr create
+                                  failed, so the next submit updates it: gh pr view <number> must
+                                  show it open, from this repository, on contribute/<id> or
+                                  revise/<id>-<n>, and that branch on the platform repository must
+                                  hold the commit the platform clone's branch of that name holds
+                                  (the one submit pushed), which is recorded as head_commit; exit 0
+                                  recorded, 1 refused (nothing written), 2 a usage error or a failed
+                                  step
+  a4e status <work-dir>          the CI result of the pull request a4e.yaml records, read with gh pr
+                                  view and gh pr checks from the configured platform clone: prints
+                                  "pull request <url>: <state>" (pending, failed, waiting for an
+                                  editor or the owner, passed, merged or closed), then for a failed
+                                  pull request each item of CI's latest report: "failed: <check>
+                                  (<job>)" with what, where and fix lines (the report is read only
+                                  from a comment by deployment.json's ci_login, github-actions by
+                                  default; it is text on the pull request: every line passes the
+                                  safety lists); changes
+                                  nothing; exit 0, 1 when a4e.yaml records no pull request
+  a4e fetch <url> --work-dir <dir> [--host <host>]
+                                  fetch one outside source for the Read skill and save its bytes as
+                                  <dir>/${FETCH_DIR}/<sha256>.<ext>; only https, on the default port, to
+                                  ${ARXIV_HOST} or to the one host the author named with --host (a
+                                  name with a dot: never an IP number or a single-label name such as
+                                  localhost; what it resolves to is not checked), and no redirect to
+                                  any other host (at most ${MAX_REDIRECTS}); sends no cookie,
+                                  credential or authorisation header; ${TIMEOUT_MS / 1000} seconds and ${FETCH_MAX_BYTES / 1024 / 1024} MB at
+                                  most; text is safety-scanned whole before it is saved (a hit keeps
+                                  nothing), a PDF is saved unscanned (the scan cannot read it), and
+                                  anything else is not kept; prints "saved: <path>", "content type:
+                                  <type>" and "scanned: ..."; exit 0 saved, 1 refused or failed (one
+                                  line "a4e: fetch failed: <reason>; nothing was saved"), 2 usage or
+                                  a fetch stub (EVAL_A4E_FETCH) that cannot be read
   a4e config set platform <path>  remember where the platform repository is cloned
   a4e config get                  print the stored configuration
   a4e review prepare <dir> [--handle <login>] [--short]
@@ -175,9 +295,21 @@ usage:
                                   prints one JSON object (status ready, cached, script-findings
                                   or unavailable-type) with the handle used and handle_from, where
                                   it came from; --short cuts a cached scorecard to round,
-                                  decision, failed, combined.dimensions, reviewer_version
+                                  decision, failed, split (each split check with every
+                                  reviewer's answer), combined.dimensions, reviewer_version
                                   .claude_code_version, fingerprint and each reviewer's n,
                                   summary and dimensions
+  a4e review prepare <dir> --calibration --standard-dir <dir> --case-id <id> --run-root <dir> --today <YYYY-MM-DD>
+                                  a calibration run of a materialised calibration case (evals/review/):
+                                  copies the standard folder into <run-root>/<standard hash prefix
+                                  12>/<session id>/standard/ and reviews the case against that copy
+                                  only, run by the handle calibration, never from the cache; --today
+                                  is the case's as_of date, which the script checks use as today;
+                                  the run root must exist outside the case, the standard folder and
+                                  any content/ tree. review finish then writes scorecard.json, with
+                                  "calibration": true, in <run-root>/<hash prefix>/<session id>/<case
+                                  id>/ and nothing in the case; such a scorecard fails the scorecard
+                                  schema, so it can never be published
   a4e evaluate prepare <dir> [--handle <login>] [--save <file>]
                                   the same for the Write skill's Evaluator (no round, no cache);
                                   --save writes the round's evaluation record to a new file
@@ -192,12 +324,18 @@ usage:
                                   check the reviewers' outputs (one --output file per reviewer,
                                   in reviewer order) and write reviews/round-NN.json; prints one
                                   JSON object { mode, scorecard, file }; --short prints the
-                                  scorecard cut as for prepare (the round file stays whole)
+                                  scorecard cut as for prepare (the round file stays whole); a
+                                  calibration session gives mode calibration and writes only its
+                                  run folder's scorecard.json. An output is one JSON object; the
+                                  one exception is a lead-in with no "{" before exactly one object
+                                  that runs to the end, which is dropped (the file is unchanged)
+                                  and named in lead_ins_dropped: [{ output, characters }]
   a4e evaluate finish --session <id> --output <file> [--save <file>]
                                   the same for the Evaluator: prints { mode, findings } with
-                                  findings.ready; writes nothing in the contribution; --save
-                                  writes the round's evaluation record to a new file outside the
-                                  contribution and the sandbox
+                                  findings.ready, and lead_ins_dropped as for review finish;
+                                  writes nothing in the contribution; --save writes the round's
+                                  evaluation record to a new file outside the contribution and
+                                  the sandbox
   a4e revision --work-dir <dir> --after <file> [--before <file> --snapshot <folder>]
                                   read evaluation records saved with --save: with --before, say
                                   whether the revision is kept ("keep: ..." or "discard: ...");
@@ -309,17 +447,6 @@ async function check(args, { stdout, stderr }, checks) {
   refuseHeldFiles("check", dir);
   const argv = ["--contribution", dir, "--standard", join(PLUGIN_DIR, "standard"), ...(flags.has("--json") ? ["--json"] : [])];
   return checks.main(argv, { stdout, stderr });
-}
-
-// Valid UTF-8 with no NUL byte: what this command calls text, whatever the file is named.
-function isTextContent(bytes) {
-  if (bytes.includes(0)) return false;
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // A whole number from `min` to `max`, or a usage error naming the option.
@@ -620,10 +747,12 @@ export const GITIGNORE_NOTES = {
   "no-repository": "the project is not in a git repository, so no .gitignore entry was needed"
 };
 
-async function work(args, { stdout, stderr }) {
-  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder>";
+async function work(args, { stdout, stderr }, context) {
+  const usage = "usage: a4e work init <project-dir> --id <id> --type <type> [--paper-kind <kind>] | a4e work import <project-dir> --id <id> | a4e work snapshot <work-dir> --to <folder> | a4e work restore <work-dir> --from <folder> | a4e work copy-code <work-dir> <file>...";
   const [verb, ...rest] = args;
   if (verb === "snapshot" || verb === "restore") return workCopy(verb, rest, { stdout, stderr }, usage);
+  if (verb === "copy-code") return workCopyCode(rest, { stdout, stderr }, usage);
+  if (verb === "import") return workImport(rest, { stdout, stderr }, usage, context);
   if (verb !== "init") throw new UsageError(usage);
   const { positionals, values } = parseArgs(rest, [], ["--id", "--type", "--paper-kind"]);
   if (positionals.length !== 1 || !values["--id"] || !values["--type"]) throw new UsageError(usage);
@@ -635,6 +764,33 @@ async function work(args, { stdout, stderr }) {
     // The project folder is the person's own: a path the scan flags is still used, and printed withheld. Stdout stays
     // the one line callers read as the folder's path; what happened to the .gitignore entry is a note on stderr.
     stdout.write(`${withheldLines(dir, checks, standard.safety)}\n`);
+    stderr.write(`a4e: note: ${GITIGNORE_NOTES[gitignore]}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
+    return 1;
+  }
+}
+
+// work import <project-dir> --id <id>: the published folder of <id> on main, every scorecard included, as a new work
+// folder (importPublished in lib/work.mjs), read from the configured platform clone after a fetch. Stdout is the
+// folder's path, as work init's; stderr says what was read and what happened to the .gitignore entry.
+async function workImport(rest, { stdout, stderr }, usage, { home, exec, deployment }) {
+  const { positionals, values } = parseArgs(rest, [], ["--id"]);
+  if (positionals.length !== 1 || !values["--id"]) throw new UsageError(usage);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
+  try {
+    const platform = await platformDir({ home, exec });
+    let gitignore = null;
+    let read = null;
+    const dir = await importPublished({
+      projectDir: positionals[0], platformDir: platform, id: values["--id"], exec, deployment, safety: standard.safety,
+      onRead: (info) => { read = info; }, onGitignore: (state) => { gitignore = state; }
+    });
+    stdout.write(`${withheldLines(dir, checks, standard.safety)}\n`);
+    stderr.write(`a4e: imported ${read.files} files from main (commit ${read.commit.slice(0, 7)}), every scorecard included\n`);
     stderr.write(`a4e: note: ${GITIGNORE_NOTES[gitignore]}\n`);
     return 0;
   } catch (err) {
@@ -714,6 +870,30 @@ function restoreLines(checks, workDir, snapDir, contribution) {
     ...(lost.length ? [`references removed with the draft: ${lost.join(", ")} (add them again if the restored draft needs them)`] : []),
     ...(leftover ? [`the copy of the folder as it was before the restore could not be removed: delete ${leftover} by hand`] : [])
   ];
+}
+
+// work copy-code <work-dir> <file>...: the Implement skill's copy of the code a Technical report's runs used into
+// evidence/code/ (lib/code-copy.mjs). One line per file; exit 1 for a refusal (nothing copied), 2 for a mistake in the
+// command. Every line is scanned before it is printed.
+async function workCopyCode(args, { stdout, stderr }, usage) {
+  const { positionals } = parseArgs(args, [], []);
+  if (positionals.length < 2) throw new UsageError(usage);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
+  const [workDir, ...files] = positionals;
+  let copied;
+  try {
+    copied = copyCode({ workDir, files, checks, safety: standard.safety });
+  } catch (err) {
+    if (!(err instanceof CopyRefusal)) throw err;
+    stderr.write(`a4e: ${withheldLines(`${err.message}; nothing was copied`, checks, standard.safety)}\n`);
+    return 1;
+  }
+  const lines = copied.map((c) => (c.outcome === "copy" ? `copied ${c.path} to evidence/code/${c.path}`
+    : c.outcome === "replace" ? `copied ${c.path} to evidence/code/${c.path}, replacing the other bytes it held`
+      : `not copied ${c.path}: evidence/code/${c.path} holds it already`));
+  stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
+  return 0;
 }
 
 // work snapshot <work-dir> --to <folder> | work restore <work-dir> --from <folder>: the Write skill's copy of a draft
@@ -854,6 +1034,20 @@ async function revision(args, { stdout, stderr }) {
 
 // A value naming two files joined by "=", either of which may hold "=" itself: the one split where both sides
 // are files. Returns null unless exactly one split works.
+// --summary <large file>=<summary file>: split where the right side is a file that exists. The large file need
+// not exist any more (finishRun refuses it as gone, keeping the pending run); when more than one split names an
+// existing summary, the one whose left side also exists is taken. Null when no split, or more than one, fits.
+function summaryPair(value) {
+  const splits = [];
+  for (let i = value.indexOf("="); i > 0; i = value.indexOf("=", i + 1)) {
+    const [left, right] = [value.slice(0, i), value.slice(i + 1)];
+    if (stat(resolve(right))?.isFile()) splits.push([left, right]);
+  }
+  if (splits.length === 1) return splits[0];
+  const both = splits.filter(([left]) => stat(resolve(left))?.isFile());
+  return both.length === 1 ? both[0] : null;
+}
+
 function filePair(value) {
   const splits = [];
   for (let i = value.indexOf("="); i > 0; i = value.indexOf("=", i + 1)) {
@@ -933,16 +1127,21 @@ async function record(args, { stdout, stderr }, checks) {
 // At most this many files changed outside the watch paths are printed by name.
 const UNEXPECTED_SHOWN = 20;
 
-// run --work-dir <dir> --role <role> [--id <id>] [--input <file>] [--setup <command> --env-path <path>]
-// --watch <path>... -- <command>. Everything after the first "--" is the command, run in the current folder; the
-// destination is never inferred (N12). Exit 0 when the record is written, whatever the command's exit code; 1 for a
-// refusal (run id taken, a scan hit, an output too large, a successful command that wrote nothing); 2 for usage
-// and run input errors and a command that cannot be started. Named runCommand: `run` is the dispatcher.
-async function runCommand(args, { stdout, stderr }, checks, exec) {
-  const usage = "usage: a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>] [--setup <command> --env-path <path>] --watch <path>... -- <command>";
+// run --work-dir <dir> --role <role> [--id <id>] [--input <file>] [--setup <command> --env-path <path> [--lock <file>]]
+// [--tool <name>=<version>]... --watch <path>... -- <command>. Everything after the first "--" is the command, run in
+// the current folder; the destination is never inferred (N12). Exit 0 when the record is written, whatever the
+// command's exit code; 1 for a refusal (run id taken, a scan hit, an output too large, which leaves the run pending,
+// a successful command that wrote nothing); 2 for usage and run input errors and a command that cannot be started.
+// `run finish` (finishCommand) is a sub-verb only as the first argument after run, before any option: a command
+// named finish goes after "--" like any other. Named runCommand: `run` is the dispatcher.
+async function runCommand(args, io, checks, exec, lock) {
+  if (args[0] === "finish") return finishCommand(args.slice(1), io, checks);
+  if (args[0] === "discard") return discardCommand(args.slice(1), io, checks, lock);
+  const { stdout, stderr } = io;
+  const usage = "usage: a4e run --work-dir <dir> --role <baseline|treatment|other> [--id <id>] [--input <file>] [--setup <command> --env-path <path> [--lock <file>]] [--tool <name>=<version>]... --watch <path>... -- <command>";
   const at = args.indexOf("--");
   const command = at < 0 ? [] : args.slice(at + 1);
-  const { positionals, values } = parseArgs(at < 0 ? args : args.slice(0, at), [], ["--work-dir", "--role", "--id", "--input", "--setup", "--env-path"], ["--watch"]);
+  const { positionals, values } = parseArgs(at < 0 ? args : args.slice(0, at), [], ["--work-dir", "--role", "--id", "--input", "--setup", "--env-path", "--lock"], ["--watch", "--tool"]);
   if (positionals.length) throw new UsageError(`the command goes after --\n${usage}`);
   if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e run never guesses which work folder to write to\n${usage}`);
   if (!values["--role"]) throw new UsageError(`--role is required: ${ROLES.join(", ")}\n${usage}`);
@@ -952,6 +1151,17 @@ async function runCommand(args, { stdout, stderr }, checks, exec) {
   if ((values["--setup"] === undefined) !== (values["--env-path"] === undefined)) {
     throw new UsageError("--setup and --env-path go together: the command that made the environment, and where the environment is");
   }
+  if (values["--lock"] !== undefined && values["--setup"] === undefined) {
+    throw new UsageError("--lock names the lock file the environment was made from: give it with --setup and --env-path");
+  }
+  // Each tool the author names, as given (supplied.tools): never inferred.
+  const tools = (values["--tool"] ?? []).map((value) => {
+    const split = value.indexOf("=");
+    const [name, version] = split < 0 ? [value, ""] : [value.slice(0, split), value.slice(split + 1)];
+    if (name.trim() === "" || version.trim() === "") throw new UsageError(`--tool takes <name>=<version>, such as --tool gh=2.96.0\n${usage}`);
+    return { name, version };
+  });
+  if (new Set(tools.map((t) => t.name.toLowerCase())).size !== tools.length) throw new UsageError("--tool names each tool once, with the version that ran");
   const standard = await loadPluginStandard(PLUGIN_DIR);
   const safety = standard.safety;
   try {
@@ -962,7 +1172,8 @@ async function runCommand(args, { stdout, stderr }, checks, exec) {
     // Notes (no run input read, no lock file) go to stderr as soon as they are known, before the command starts.
     const { record: written, unexpected } = await runAndRecord({
       command, cwd: process.cwd(), workDir, id: values["--id"], role: values["--role"], inputFile: values["--input"], watch: values["--watch"],
-      setupCommand: values["--setup"], environmentPath: values["--env-path"], exec: exec === defaultExec ? runExec : exec, checks, safety,
+      setupCommand: values["--setup"], environmentPath: values["--env-path"], lockFile: values["--lock"], tools: tools.length ? tools : undefined,
+      exec: exec === defaultExec ? runExec : exec, checks, safety,
       onNote: (note) => stderr.write(`${withheldLines(`a4e: note: ${note}`, checks, safety)}\n`)
     });
     const n = written.observed.outputs.length;
@@ -974,6 +1185,70 @@ async function runCommand(args, { stdout, stderr }, checks, exec) {
       if (unexpected.length > UNEXPECTED_SHOWN) lines.push(`  and ${unexpected.length - UNEXPECTED_SHOWN} more`);
     }
     stdout.write(`${withheldLines(lines.join("\n"), checks, safety)}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, safety)}\n`);
+    return 1;
+  }
+}
+
+// run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>: records the run a4e run
+// left pending because an output was too large to copy (N53), with a summary of each large output (lib/run.mjs
+// finishRun). Exit 0 when the record is written; 1 for a refusal (a scan hit, an output changed since the run, a
+// summary too large); 2 for usage errors, an id with no pending run, a summary outside the work folder or under its
+// evidence/, and a pending file that is not as a4e run wrote it.
+async function finishCommand(args, { stdout, stderr }, checks) {
+  const usage = "usage: a4e run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>";
+  const { positionals, values } = parseArgs(args, [], ["--work-dir", "--method"], ["--summary"]);
+  if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e run finish never guesses which work folder to write to\n${usage}`);
+  if (positionals.length !== 1) throw new UsageError(`name the pending run's id once\n${usage}`);
+  if (!values["--method"]) throw new UsageError(`--method is required: say how each summary was made from its original (the command or the procedure)\n${usage}`);
+  if (!values["--summary"]) throw new UsageError(`--summary is required: name each large output and its summary as <large file>=<summary file>\n${usage}`);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const safety = standard.safety;
+  try {
+    refuseFlaggedRunId(positionals[0], checks, safety);
+    const workDir = resolve(values["--work-dir"]);
+    if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
+    const summaries = values["--summary"].map((value) => {
+      const pair = summaryPair(value);
+      if (pair === null) throw new UsageError("--summary takes <large file>=<summary file>, the summary a file that exists");
+      return { original: pair[0], summary: pair[1] };
+    });
+    const written = await finishRun({ workDir, id: positionals[0], summaries, method: values["--method"], cwd: process.cwd(), checks, safety });
+    const n = written.observed.outputs.length;
+    const k = written.observed.outputs.filter((o) => o.derived_from).length;
+    // As in record, no ":" or "=" follows the id.
+    const done = `recorded run ${written.id} in evidence/runs/${written.id}.yaml: the command exited with code ${written.observed.exit_code}, `
+      + `${n} output${n === 1 ? "" : "s"} in evidence/results/${written.id}/, ${k} of them a summary of a large output`;
+    stdout.write(`${withheldLines(done, checks, safety)}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, safety)}\n`);
+    return 1;
+  }
+}
+
+// run discard --work-dir <dir> <id>: drops the run a4e run left pending (lib/run.mjs discardRun): its pending file
+// is removed, nothing else. Exit 0 when it is; 1 for a refusal, as in finish: an id the scan flags, or a write lock
+// another a4e command holds; 2 for usage errors and an id with no pending run. `lock` is the write lock's timing
+// (tests only).
+async function discardCommand(args, { stdout, stderr }, checks, lock) {
+  const usage = "usage: a4e run discard --work-dir <dir> <id>";
+  const { positionals, values } = parseArgs(args, [], ["--work-dir"], []);
+  if (!values["--work-dir"]) throw new UsageError(`--work-dir is required: a4e run discard never guesses which work folder to change\n${usage}`);
+  if (positionals.length !== 1) throw new UsageError(`name the pending run's id once\n${usage}`);
+  const safety = (await loadPluginStandard(PLUGIN_DIR)).safety;
+  try {
+    refuseFlaggedRunId(positionals[0], checks, safety);
+    const workDir = resolve(values["--work-dir"]);
+    if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir: ${shown(workDir, safety)} is not a folder`);
+    const id = await discardRun({ workDir, id: positionals[0], checks, safety, lock });
+    // As in record, no ":" or "=" follows the id.
+    const done = `discarded pending run ${id} (its file .pending/${id}.json is removed); nothing was recorded, and the run's outputs stay where the command wrote them`;
+    stdout.write(`${withheldLines(done, checks, safety)}\n`);
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;
@@ -1006,6 +1281,45 @@ async function codeVersion(args, { stdout }, checks, exec) {
     : i === 0 ? `${NOT_ESTABLISHED_PREFIX}the safety scan withheld part of the answer`
     : notice("a code file (name withheld by the safety scan)")));
   stdout.write(`${out.join("\n")}\n`);
+  return 0;
+}
+
+// fetch <url> --work-dir <dir> [--host <host>] (owner decision 30): lib/fetch.mjs does the work. Every value given is
+// scanned before use; inside an evaluation the stub EVAL_A4E_FETCH names answers in place of the network.
+async function fetchCommand(args, { stdout, stderr }, { fetch, sleep }) {
+  const { positionals, values } = parseArgs(args, [], ["--work-dir", "--host"]);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  const checks = await loadChecks(PLUGIN_DIR);
+  const usage = "a4e fetch <url> --work-dir <dir> [--host <host>]";
+  if (positionals.length !== 1) throw new UsageError(`a4e fetch takes one address: ${usage}`);
+  try {
+    refuseFlaggedValues([["the address", positionals[0]], ["--host", values["--host"]], ["--work-dir", values["--work-dir"]]], checks, standard.safety);
+  } catch (err) {
+    stderr.write(`a4e: ${err.message}\n`);
+    return 1;
+  }
+  if (values["--work-dir"] === undefined) throw new UsageError(`a4e fetch needs --work-dir, the folder whose ${FETCH_DIR}/ receives the file: ${usage}`);
+  const workDir = resolve(values["--work-dir"]);
+  if (!stat(workDir)?.isDirectory()) throw new UsageError(`--work-dir ${values["--work-dir"]}: ${workDir} is not a folder`);
+  const host = values["--host"];
+  if (host !== undefined && !isAllowedHostName(host)) throw new UsageError("--host takes one bare lower-case host name with a dot, as in the address the author gave (no scheme, port, path, IP number or single-label name such as localhost)");
+  try {
+    new URL(positionals[0]);
+  } catch {
+    throw new UsageError(`a4e fetch takes a full address starting with https://: ${usage}`);
+  }
+  let saved;
+  try {
+    saved = await fetchSource(positionals[0], { host, workDir, fetch: evalFetch() ?? fetch, sleep, scan: (text) => checks.scanText(text, standard.safety) });
+  } catch (err) {
+    if (!(err instanceof FetchError)) throw err;
+    stderr.write(`a4e: fetch failed: ${err.message}; nothing was saved\n`);
+    return 1;
+  }
+  const shownDir = values["--work-dir"].replaceAll("\\", "/");
+  const path = shownDir === "." || shownDir === "./" ? `${FETCH_DIR}/${saved.name}` : `${shownDir.replace(/\/+$/, "")}/${FETCH_DIR}/${saved.name}`;
+  stdout.write(`saved: ${path}\ncontent type: ${saved.type}\n`);
+  stdout.write(saved.scanned ? "scanned: yes, nothing found\n" : "scanned: no, not text (a PDF: the safety scan cannot read it)\n");
   return 0;
 }
 
@@ -1092,7 +1406,7 @@ async function finishSession(command, args, { stdout }, { home, exec }) {
   const result = await finish({ sessionId: values["--session"], outputs, mode, home, exec, pluginDir: PLUGIN_DIR, ...hooks });
   if (saveFile && result.mode === "evaluator") result.saved = saveFile;
   stdout.write(`${JSON.stringify(flags.has("--short") ? { ...result, scorecard: shortScorecard(result.scorecard) } : result, null, 2)}\n`);
-  if (result.mode === "review") return result.scorecard.decision === "pass" ? 0 : 1;
+  if (result.mode === "review" || result.mode === "calibration") return result.scorecard.decision === "pass" ? 0 : 1;
   return result.findings.ready ? 0 : 1;
 }
 
@@ -1111,7 +1425,12 @@ async function session(command, args, { stdout }, { home, exec }) {
       ? "usage: a4e review prepare <dir> [--handle <login>] [--short] | a4e review finish --session <id> --output <file> [--output <file>...] [--short] | a4e review sessions --clean"
       : "usage: a4e evaluate prepare <dir> [--handle <login>] [--save <file>] | a4e evaluate finish --session <id> --output <file> [--save <file>]");
   }
-  const { positionals, values, flags } = parseArgs(rest, command === "review" ? ["--short"] : [], command === "review" ? ["--handle"] : ["--handle", "--save"]);
+  const { positionals, values, flags } = parseArgs(rest, command === "review" ? ["--short", "--calibration"] : [],
+    command === "review" ? ["--handle", ...CALIBRATION_OPTIONS] : ["--handle", "--save"]);
+  if (flags.has("--calibration")) return calibrationPrepare(positionals, values, flags, { stdout }, { home });
+  for (const option of CALIBRATION_OPTIONS) {
+    if (values[option] !== undefined) throw new UsageError(`${option} is only for --calibration: ${CALIBRATION_USAGE}`);
+  }
   let saveFile = null;
   let saveRecord = null;
   if (values["--save"] !== undefined) {
@@ -1149,13 +1468,45 @@ async function session(command, args, { stdout }, { home, exec }) {
   return result.status === "ready" || result.status === "cached" ? 0 : 1;
 }
 
+// The values a calibration run takes, each required and given as a flag (N17): nothing comes from the current folder.
+const CALIBRATION_OPTIONS = ["--standard-dir", "--case-id", "--run-root", "--today"];
+const CALIBRATION_USAGE = "a4e review prepare <dir> --calibration --standard-dir <dir> --case-id <id> --run-root <dir> --today <YYYY-MM-DD>";
+
+// review prepare --calibration: the library call with every value from its flag. Prints the status object as JSON.
+async function calibrationPrepare(positionals, values, flags, { stdout }, { home }) {
+  // A calibration run never uses the cache, so there is no cached scorecard for --short to cut.
+  if (flags.has("--short")) throw new UsageError(`--short is not used with --calibration: a calibration run never returns a cached scorecard; ${CALIBRATION_USAGE}`);
+  if (values["--handle"] !== undefined) throw new UsageError(`--handle is not used with --calibration: a calibration run is run by the handle calibration; ${CALIBRATION_USAGE}`);
+  for (const option of CALIBRATION_OPTIONS) {
+    if (values[option] === undefined) throw new UsageError(`${option} is required with --calibration: ${CALIBRATION_USAGE}`);
+  }
+  const dir = folderArg("review prepare", positionals);
+  const result = await prepare({
+    mode: "calibration", dir, standardDir: values["--standard-dir"], caseId: values["--case-id"], runRoot: values["--run-root"],
+    today: values["--today"], home, pluginDir: PLUGIN_DIR
+  });
+  stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  return result.status === "ready" ? 0 : 1;
+}
+
 // review prepare --short (cached) and review finish --short: the scorecard cut to the fields the Review and Contribute
 // skills read, under the same names, so a caller reads them without the manifest and every answer to every check.
+// `split` is the one field not in the scorecard under that name: each check of `combined.checks` whose result is
+// `split` (two reviewers gave different answers), with each reviewer's answer to it, so the Review skill can name the
+// split and both answers without the round file. It is empty when no check is split.
 export function shortScorecard(card) {
   return {
     round: card.round,
     decision: card.decision,
     failed: card.failed,
+    split: (card.combined?.checks ?? []).filter((c) => c.result === "split").map((c) => ({
+      id: c.id,
+      must_pass: c.must_pass,
+      answers: (card.reviewers ?? []).map((r) => {
+        const a = (r.checks ?? []).find((x) => x.id === c.id) ?? {};
+        return { n: r.n, pass: a.pass, expects: a.expects, shows: a.shows, ...(a.pass === false ? { what: a.what, where: a.where, fix: a.fix } : {}) };
+      })
+    })),
     combined: { dimensions: card.combined?.dimensions },
     reviewer_version: { claude_code_version: card.reviewer_version?.claude_code_version },
     fingerprint: card.fingerprint,
@@ -1181,18 +1532,28 @@ export function withheldLines(message, checks, safety) {
 // What a dry run's handle_from says when no handle is found without the network.
 export const NO_HANDLE_OFFLINE = "not found without the network: neither --handle nor git config a4e.handle is set, so submit asks the signed-in gh user";
 
-// submit <work-dir> [--dry-run] [--handle <login>]: the create operation of lib/submit.mjs. The platform clone is the
-// configured one (config set platform); without it, exit 2 naming that command. Every printed line passes the safety
-// lists. A refusal exits 1; a failed step or a configuration problem exits 2 (thrown to run's handler).
+// submit <work-dir> [--dry-run] [--handle <login>]: lib/submit.mjs's submit, which creates, revises or updates (it
+// chooses; the dry run plans the same choice offline); submit <work-dir> --record <number>: recordPullRequest, for a
+// pull request opened by hand after gh pr create failed. The platform clone is the configured one (config set
+// platform); without it, exit 2 naming that command. Every printed line passes the safety lists. A refusal exits 1; a failed step or a configuration problem exits 2 (thrown to run's handler).
 async function submitCommand(args, { stdout, stderr }, { home, exec, deployment }) {
-  const usage = "usage: a4e submit <work-dir> [--dry-run] [--handle <login>]";
-  const { positionals, flags, values } = parseArgs(args, ["--dry-run"], ["--handle"]);
+  const usage = "usage: a4e submit <work-dir> [--dry-run] [--handle <login>] | --record <number>";
+  const { positionals, flags, values } = parseArgs(args, ["--dry-run"], ["--handle", "--record"]);
   if (positionals.length !== 1) throw new UsageError(usage);
+  const record = values["--record"];
+  if (record !== undefined && (!/^[1-9][0-9]{0,8}$/.test(record) || flags.has("--dry-run") || values["--handle"] !== undefined)) throw new UsageError(usage);
   const workDir = resolve(positionals[0]);
   if (!stat(workDir)?.isDirectory()) throw new UsageError(`${positionals[0]}: ${workDir} is not a folder`);
   const checks = await loadChecks(PLUGIN_DIR);
   const standard = await loadPluginStandard(PLUGIN_DIR);
   try {
+    if (record !== undefined) {
+      // A pull request the author opened by hand after gh pr create failed: checked, then written to a4e.yaml.
+      const platform = await platformDir({ home, exec });
+      const pr = await recordPullRequest({ workDir, platformDir: platform, number: Number(record), exec, deployment });
+      stdout.write(`${withheldLines(`recorded in a4e.yaml: pull request #${pr.number} (${pr.url}), branch ${pr.branch}, commit ${pr.head_commit.slice(0, 7)}`, checks, standard.safety)}\n`);
+      return 0;
+    }
     // Nothing else runs before the safety scan: not the platform check, not the handle lookup (which may ask gh).
     readWork(workDir);
     scanSubmission(workDir, checks, standard.safety);
@@ -1200,7 +1561,7 @@ async function submitCommand(args, { stdout, stderr }, { home, exec, deployment 
     // A dry run asks no one over the network: the handle comes from --handle or git config, else submit finds it.
     const { handle, from } = await findHandle({ flag: values["--handle"], exec, network: !flags.has("--dry-run") });
     if (flags.has("--dry-run")) {
-      const plan = await planCreate({ workDir, platformDir: platform, handle, exec, deployment });
+      const plan = await planSubmit({ workDir, platformDir: platform, handle, exec, deployment });
       // handle_from follows handle, so a null handle is explained where it is read.
       const shownPlan = Object.fromEntries(Object.entries(plan).flatMap(([key, value]) => (key === "handle"
         ? [[key, value], ["handle_from", from ?? NO_HANDLE_OFFLINE]]
@@ -1209,12 +1570,56 @@ async function submitCommand(args, { stdout, stderr }, { home, exec, deployment 
       return 0;
     }
     const result = await submitWork({ workDir, platformDir: platform, handle, exec, deployment });
+    const commit = result.commit.slice(0, 7);
     stdout.write(`${withheldLines([
-      `pull request opened: ${result.prUrl}`,
-      `branch ${result.branch}, commit ${result.commit.slice(0, 7)}`,
-      `recorded in a4e.yaml: pull_request number ${result.number}`,
-      `the platform clone is back on ${result.restored}`
+      ...(result.operation === "update"
+        ? [`pull request updated: ${result.prUrl}`, `branch ${result.branch}, commit ${commit}`, `recorded in a4e.yaml: head_commit ${commit}`]
+        : [`pull request opened: ${result.prUrl}`, `branch ${result.branch}, commit ${commit}`, `recorded in a4e.yaml: pull_request number ${result.number}`]),
+      `the platform clone is back on ${result.restored}`,
+      // Ruling 4 (Task 62): a type or author change needs an editor's update ruling before the pull request can merge.
+      ...(result.update_changes?.length ? [`an editor's update ruling is needed: ${result.update_changes.join("; ")}; ask for one on the pull request`] : [])
     ].join("\n"), checks, standard.safety)}\n`);
+    return 0;
+  } catch (err) {
+    if (!err?.refusal) throw err;
+    stderr.write(`a4e: ${withheldLines(err.message, checks, standard.safety)}\n`);
+    return 1;
+  }
+}
+
+// What a4e status prints for each state of lib/submit.mjs's status.
+const STATUS_WORDS = {
+  pending: "pending: a check still runs, or none has reported yet",
+  failed: "failed",
+  waiting: "every check passed: waiting for an editor or the owner",
+  passed: "every check passed",
+  merged: "merged",
+  closed: "closed without merging"
+};
+
+// status <work-dir>: the CI result of the recorded pull request, read through gh from the configured platform clone.
+// The report comes from the pull request, which anyone can write to: every line passes the safety lists and is data.
+async function statusCommand(args, { stdout, stderr }, { home, exec, deployment }) {
+  const usage = "usage: a4e status <work-dir>";
+  const { positionals } = parseArgs(args, [], []);
+  if (positionals.length !== 1) throw new UsageError(usage);
+  const workDir = resolve(positionals[0]);
+  if (!stat(workDir)?.isDirectory()) throw new UsageError(`${positionals[0]}: ${workDir} is not a folder`);
+  const checks = await loadChecks(PLUGIN_DIR);
+  const standard = await loadPluginStandard(PLUGIN_DIR);
+  try {
+    readWork(workDir);
+    const platform = await platformDir({ home, exec });
+    const result = await prStatus({ workDir, platformDir: platform, exec, deployment });
+    const lines = [`pull request ${result.pull_request}: ${STATUS_WORDS[result.state]}`];
+    for (const item of result.failed) {
+      const name = item.check ?? item.rule;
+      lines.push(name ? `failed: ${name} (${item.job})` : `failed: ${item.job}`);
+      lines.push(`  what: ${item.message}`);
+      if (item.where) lines.push(`  where: ${item.where.replaceAll("`", "")}`);
+      if (item.fix) lines.push(`  fix: ${item.fix}`);
+    }
+    stdout.write(`${withheldLines(lines.join("\n"), checks, standard.safety)}\n`);
     return 0;
   } catch (err) {
     if (!err?.refusal) throw err;
@@ -1229,15 +1634,16 @@ async function submitCommand(args, { stdout, stderr }, { home, exec, deployment 
 async function isUserError(err) {
   if (err instanceof UsageError || err instanceof ConfigError || err instanceof HandleError || err instanceof SessionError
     || err instanceof WorkError || err instanceof RecordError || err instanceof CodeVersionError || err instanceof RefsError || err instanceof WriteError
-    || err instanceof SubmitError) return true;
+    || err instanceof SubmitError || err instanceof CopyUsageError) return true;
   const checks = await loadChecks(PLUGIN_DIR);
   return err instanceof checks.ConfigError || err instanceof checks.FingerprintError || err instanceof checks.ReviewOutputError;
 }
 
-// Returns the exit code. `home`, `exec`, for refs `fetch`, `sleep` and `now`, and for refs and submit `deployment`, are
-// injected by tests; without `home` the A4E home comes from the environment (a4eHome in lib/config.mjs), and without
+// Returns the exit code. `home`, `exec`, for refs and fetch `fetch` and `sleep`, for refs `now`, for refs and submit `deployment`, and
+// for run discard the write lock's timing `lock` ({ waitMs, now }), are injected by tests; without `home` the A4E
+// home comes from the environment (a4eHome in lib/config.mjs), and without
 // `deployment` it is loadDeployment's (lib/config.mjs); one passed in is held to the same schema.
-export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now, deployment } = {}) {
+export async function run(argv, { stdout = process.stdout, stderr = process.stderr, home, exec = defaultExec, fetch = globalThis.fetch, sleep, now, deployment, lock } = {}) {
   const io = { stdout, stderr };
   try {
     const [command, ...args] = argv;
@@ -1254,11 +1660,13 @@ export async function run(argv, { stdout = process.stdout, stderr = process.stde
     if (command === "config") return await config(args, io, { home, exec });
     // These write into a contribution or a session; exit 1 means findings or refusals, so a failure that is not the
     // person's input (a file system error, say) is one plain line and exit 2, never a stack trace.
-    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "run" || command === "refs" || command === "revision" || command === "submit") {
+    if (command === "review" || command === "evaluate" || command === "work" || command === "record" || command === "run" || command === "refs" || command === "revision" || command === "submit" || command === "status" || command === "fetch") {
       try {
+        if (command === "fetch") return await fetchCommand(args, io, { fetch, sleep });
         if (command === "submit") return await submitCommand(args, io, { home, exec, deployment });
-        if (command === "run") return await runCommand(args, io, await loadChecks(PLUGIN_DIR), exec);
-        if (command === "work") return await work(args, io);
+        if (command === "status") return await statusCommand(args, io, { home, exec, deployment });
+        if (command === "run") return await runCommand(args, io, await loadChecks(PLUGIN_DIR), exec, lock);
+        if (command === "work") return await work(args, io, { home, exec, deployment });
         if (command === "revision") return await revision(args, io);
         if (command === "refs") return await refs(args, io, { fetch, sleep, now, deployment });
         if (command === "record") return await record(args, io, await loadChecks(PLUGIN_DIR));

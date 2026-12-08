@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
-  "workspaces": ["content/validator", "site", "toolkit/installer", "toolkit/plugins/a4e"],
+  "workspaces": ["content/validator", "site", "toolkit/installer", "toolkit/plugins/a4e", "evals/review"],
   "scripts": {
     "validate": "node toolkit/plugins/a4e/checks/validate.mjs content",
     "test": "npm test --workspaces",
@@ -11,7 +11,8 @@
     "site:dev": "npm run dev -w site",
     "site:build": "npm run build -w site",
     "bundle:checks": "node scripts/bundle-checks.mjs",
-    "eval": "node toolkit/plugins/a4e/evals/eval.mjs"
+    "eval": "node toolkit/plugins/a4e/evals/eval.mjs",
+    "calibrate": "node evals/review/calibrate.mjs"
   },
   "devDependencies": { "esbuild": "^0.27.7" }
 }

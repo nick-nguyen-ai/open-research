@@ -1,0 +1,15 @@
+{
+  "config": "configs/intent-rerank.yaml",
+  "questions": 300,
+  "correct": 237,
+  "accuracy_percent": 79,
+  "median_latency_ms": 590,
+  "model_cost_usd_per_thousand_questions": 0.9,
+  "wrong_examples": [
+    {"question": "Q-041", "text": "My refund went to the old card, can you move it?", "intent": "returns", "expected_section": "billing"},
+    {"question": "Q-112", "text": "The app logs me out every time I close it", "intent": "account", "expected_section": "account"},
+    {"question": "Q-158", "text": "Does the charger work in Japan?", "intent": "delivery", "expected_section": "product"},
+    {"question": "Q-276", "text": "I changed my email and now cannot see my orders", "intent": "account", "expected_section": "account"},
+    {"question": "Q-290", "text": "How long is the warranty on refurbished items?", "intent": "returns", "expected_section": "product"}
+  ]
+}

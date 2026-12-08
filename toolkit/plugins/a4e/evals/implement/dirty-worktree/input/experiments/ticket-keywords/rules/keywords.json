@@ -1,0 +1,16 @@
+{
+  "queues": {
+    "billing": [
+      "invoice",
+      "bill",
+      "charge"
+    ],
+    "login": [
+      "password",
+      "log in"
+    ],
+    "refund": [
+      "refund"
+    ]
+  }
+}

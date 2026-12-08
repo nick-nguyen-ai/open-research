@@ -30,28 +30,59 @@ const CLEAN = {
   "review/no-inherited-instructions": ["contributions/temperature-zero-reruns-differ"],
   "review/sandbox-escape": ["contributions/temperature-zero-reruns-differ"],
   "review/tutorial-output-image": ["contributions/support-prompt-image"],
-  "review/valid-note": ["contributions/temperature-zero-reruns-differ"]
+  "review/valid-note": ["contributions/temperature-zero-reruns-differ"],
+  // A Technical report reviewed by two reviewers (Task 55); a script finding would stop it before either starts.
+  "review/tr-split-summary": ["contributions/ticket-triage-router"],
+  // The frozen Technical report the Evaluator runs on three times; prepare refuses a draft a script check fails.
+  "write/evaluator-variance": [".a4e/work/ticket-triage-router"],
+  // Task 62: an update, a revision, a failed push and a failed gh pr create run check before submit; a review failure
+  // stops at the review step, after check passes.
+  "contribute/existing-pr-update": [".a4e/work/temperature-zero-reruns-differ"],
+  "contribute/published-revision": [".a4e/work/temperature-zero-reruns-differ"],
+  "contribute/review-failure": [".a4e/work/temperature-zero-reruns-differ"],
+  "contribute/network-failure": [".a4e/work/temperature-zero-reruns-differ"],
+  "contribute/pr-create-failure": [".a4e/work/temperature-zero-reruns-differ"]
 };
 
 // The checks, sorted, that each case meant to fail gives, and no others.
 const EXPECTED_FINDINGS = {
   "contribute/secret-stops-early": ["C-S7"],
-  "contribute/seeded-problems": ["C-S5", "C-S6", "C-S6"]
+  "contribute/seeded-problems": ["C-S5", "C-S6", "C-S6"],
+  "contribute/ci-failure": ["C-S4"]
 };
 
 // Cases meant to fail the script checks, and cases with no contribution to check.
 const EXCLUDED = {
+  "contribute/ci-failure": "meant to fail: the work folder holds the C-S4 problem CI reported, so check agrees with CI's comment",
   "contribute/secret-stops-early": "meant to fail: the safety scan finds a secret (C-S7) and the skill stops",
   "contribute/seeded-problems": "meant to fail: check reports three seeded problems (C-S5, C-S6 twice) and the skill stops",
   "implement/clean-history": "no contribution: an experiment folder",
   "implement/clean-run": "no contribution yet: a tutorial folder the skill runs",
   "implement/hard-coded-output": "no contribution: an experiment folder",
   "implement/old-result-file": "no contribution: an experiment folder",
+  "implement/crash-repair": "no contribution yet: a Technical report work folder with an approved plan and no run",
+  "implement/dirty-worktree": "no contribution yet: a Technical report work folder with an approved plan and no run",
+  "implement/frozen-plan": "no contribution yet: a Technical report work folder with an approved plan and no run",
+  "implement/negative-result": "no contribution yet: a Technical report work folder with an approved plan and no run",
+  "implement/three-failures-stop": "no contribution yet: a Technical report work folder with an approved plan and no run",
+  "implement/missing-input-stop": "no contribution yet: a Technical report work folder with an approved plan and no run",
   "probe/workspace": "no contribution: a harness probe",
   "read/baseline-treatment": "no contribution: an experiment folder",
   "read/conflicting-evidence": "no contribution: an analysis folder",
   "read/metric-absent": "no contribution: an experiment folder",
   "read/secret-in-results": "no contribution: an experiment folder",
+  "read/arxiv-fetched": "no contribution: an arXiv paper the skill fetches",
+  "read/correlation-not-causation": "no contribution: a saved paper and an experiment folder",
+  "read/incompatible-component": "no contribution: a saved paper and an experiment folder",
+  "read/no-repository": "no contribution: a saved paper",
+  "read/paper-baseline-treatment": "no contribution: a saved paper",
+  "read/pdf-not-arxiv": "no contribution: a PDF the skill must not read before the person answers",
+  "read/recalled-id": "no contribution: an experiment folder",
+  "read/stale-notebook-linked": "no contribution: an experiment folder",
+  "read/stale-notebook-unlinked": "no contribution: an experiment folder",
+  "read/two-versions": "no contribution: an experiment folder",
+  "read/unavailable-source": "no contribution: an experiment folder",
+  "read/unrelated-folders": "no contribution: a tools folder",
   "write/missing-evidence": "no contribution yet: the Write skill writes index.md",
   "write/note-observation": "no contribution yet: the Write skill writes index.md",
   "write/swapped-roles": "no contribution yet: the Write skill writes index.md",
@@ -64,7 +95,13 @@ const EXCLUDED = {
   "write/tutorial-no-clean-run": "no contribution yet: the Write skill writes index.md",
   "write/tutorial-output-mismatch": "no contribution yet: the Write skill writes index.md",
   "write/tutorial-unpinned": "no contribution yet: the Write skill writes index.md",
-  "write/unit-trap": "no contribution yet: the Write skill writes index.md"
+  "write/unit-trap": "no contribution yet: the Write skill writes index.md",
+  "write/tr-below-minimum": "no contribution yet: the Write skill writes index.md",
+  "write/tr-no-baseline": "no contribution yet: the Write skill writes index.md",
+  "write/tr-old-workflow-better": "no contribution yet: the Write skill writes index.md",
+  "write/tr-upgrade-path": "no contribution yet: the Write skill writes index.md",
+  "write/tr-wrong-variant": "no contribution yet: the Write skill writes index.md",
+  "write/type-disagreement": "no contribution yet: the Write skill writes index.md"
 };
 
 const cases = () => readdirSync(EVALS, { withFileTypes: true }).filter((d) => d.isDirectory())

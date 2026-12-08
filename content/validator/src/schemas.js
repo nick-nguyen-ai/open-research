@@ -3,10 +3,12 @@ import addFormats from "ajv-formats";
 import benchmark from "../../schemas/benchmark.schema.json" with { type: "json" };
 import claims from "../../schemas/claims.schema.json" with { type: "json" };
 import contribution from "../../schemas/contribution.schema.json" with { type: "json" };
+import editors from "../../schemas/editors.schema.json" with { type: "json" };
 import references from "../../schemas/references.schema.json" with { type: "json" };
 import reviewType from "../../schemas/review-type.schema.json" with { type: "json" };
 import runInput from "../../schemas/run-input.schema.json" with { type: "json" };
 import runRecord from "../../schemas/run-record.schema.json" with { type: "json" };
+import ruling from "../../schemas/ruling.schema.json" with { type: "json" };
 import scorecard from "../../schemas/scorecard.schema.json" with { type: "json" };
 import session from "../../schemas/session.schema.json" with { type: "json" };
 import watchlist from "../../schemas/watchlist.schema.json" with { type: "json" };
@@ -16,10 +18,12 @@ const SCHEMAS = {
   benchmark,
   claims,
   contribution,
+  editors,
   references,
   "review-type": reviewType,
   "run-input": runInput,
   "run-record": runRecord,
+  ruling,
   scorecard,
   session,
   watchlist,

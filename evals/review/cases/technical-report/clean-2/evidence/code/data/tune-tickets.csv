@@ -1,0 +1,25 @@
+id,team,text
+U01,access,I am locked out after changing my password
+U02,access,Cannot sign in to the payroll system
+U03,access,Need my access to the risk reports restored
+U04,access,Security code text messages stopped arriving
+U05,access,Please create an account for our contractor
+U06,access,My password expired while I was on leave
+U07,network,VPN connects but nothing loads
+U08,network,No wifi signal in the north stairwell meeting room
+U09,network,The shared drive is unreachable from the Leeds branch
+U10,network,Video calls freeze on the office connection
+U11,network,Desk network port 7C has no link light
+U12,network,Internet drops whenever the VPN is on
+U13,hardware,Laptop will not power on this morning
+U14,hardware,The printer prints blank pages
+U15,hardware,Monitor shows no signal from the dock
+U16,hardware,Need a new charger for my laptop
+U17,hardware,Mouse cursor jumps around the screen
+U18,hardware,Headset crackles in one ear
+U19,software,Please install the database client
+U20,software,Excel add-in fails to load
+U21,software,Outlook search returns no results
+U22,software,Licence expired for the design tool
+U23,software,Browser update broke the expense app
+U24,software,Teams will not start after restart

@@ -1,0 +1,370 @@
+% a4e-note-preamble.tex: the typeset design of a published Note (owner decision 38).
+%
+% site/scripts/build-pdf.mjs compiles every published Note with LuaLaTeX, twice: once as A4 and once as a
+% phone page. Each wrapper defines \AFformat ("a4" or "phone"), inputs this file, then inputs the body that
+% site/scripts/note-latex.mjs generated from the Note's index.md. The design is the one the owner approved
+% in the typesetting test (.superpowers/sdd/2026-12-02-a4e-plugin/latex-test/a4e-preamble.tex); the parts
+% only a Tutorial used are left out, and every command the generated body uses is defined here.
+%
+% The body is generated from an author's text, which is hostile input: every character of it reaches this
+% file escaped, a code block is read from its own file with \VerbatimInput (so no line of it can end the
+% block), and lualatex runs with -no-shell-escape. A character the fonts lack stops the compile
+% (\tracinglostchars=3), so no text is ever dropped silently.
+\usepackage{iftex}
+\RequireLuaTeX
+\usepackage{etoolbox}
+\newif\ifphone
+\ifdefstring{\AFformat}{phone}{\phonetrue}{\phonefalse}
+\tracinglostchars=3
+
+% ---------------------------------------------------------------- page
+\ifphone
+  \usepackage[paperwidth=110mm,paperheight=190mm,
+    left=7.5mm,right=7.5mm,top=9mm,bottom=15mm,footskip=8mm]{geometry}
+\else
+  \usepackage[a4paper,textwidth=132mm,hcentering,
+    top=30mm,bottom=36mm,footskip=14mm]{geometry}
+\fi
+
+% ---------------------------------------------------------------- fonts
+\usepackage{fontspec}
+\setmainfont{LibertinusSerif}[
+  Extension=.otf,
+  UprightFont=*-Regular,
+  ItalicFont=*-Italic,
+  BoldFont=*-Semibold,
+  BoldItalicFont=*-SemiboldItalic,
+  Ligatures=TeXOff]% ' " ` and -- print as the author wrote them, as the web page shows them
+\setmonofont{Inconsolatazi4}[
+  Extension=.otf,
+  UprightFont=*-Regular,
+  BoldFont=*-Bold,
+  Scale=MatchLowercase]
+\newfontfamily\symbolfallback{DejaVuSansMono}[Extension=.ttf,
+  Scale=MatchLowercase]
+\usepackage{newunicodechar}
+\newunicodechar{✔}{{\symbolfallback ✔}}
+
+\usepackage[protrusion=true,expansion=true,tracking=true,final]{microtype}
+\SetTracking{encoding=*,shape=sc}{45}
+\linespread{1.04}
+\frenchspacing
+
+% ---------------------------------------------------------------- colour
+\usepackage{xcolor}
+\definecolor{linkblue}{RGB}{24,52,104}
+\definecolor{claimred}{RGB}{140,34,44}
+\definecolor{rulegray}{gray}{0.70}
+\definecolor{codebg}{gray}{0.95}
+\definecolor{outtext}{gray}{0.26}
+\definecolor{metagray}{gray}{0.36}
+
+% ---------------------------------------------------------------- paragraphs
+\widowpenalty=10000
+\clubpenalty=10000
+\displaywidowpenalty=10000
+\brokenpenalty=5000
+\raggedbottom
+\setlength{\emergencystretch}{1.5em}
+\ifphone
+  \setlength{\parindent}{1em}
+\else
+  \setlength{\parindent}{1.4em}
+\fi
+
+% ---------------------------------------------------------------- inline code and addresses
+% The generator marks where a line may break inside inline code or an address: \afeB after / \ : ? & = # ; ,
+% | ! and at a space (cheap), \afeb after . _ - @ ] ) > + ' (dear). Two letters are never split, so a
+% commit hash stays whole. The monospace font is never hyphenated (fontspec's default).
+\DeclareRobustCommand{\afeB}{\penalty50\hskip0pt plus 0.5pt\relax}
+\DeclareRobustCommand{\afeb}{\penalty6000\hskip0pt plus 0.5pt\relax}
+\DeclareRobustCommand{\afesp}{\penalty50\ }
+\DeclareRobustCommand{\afecode}[1]{{\ttfamily\microtypesetup{protrusion=false}#1}}
+% An identifier or path in running text (a word with _ or /, or a file name): never hyphenated (LuaTeX keeps
+% the language per glyph, so a local switch works), and it may break after _ or / (\afeusc).
+\makeatletter
+\DeclareRobustCommand{\ident}[1]{{\ifdefined\l@nohyphenation\language=\l@nohyphenation\fi #1}}
+\makeatother
+\DeclareRobustCommand{\afeusc}{\penalty400\hskip0pt\relax}
+\DeclareRobustCommand{\afeurl}[1]{{\ttfamily\microtypesetup{protrusion=false}#1}}
+
+% ---------------------------------------------------------------- lists
+\usepackage{enumitem}
+\setlist{itemsep=0.3ex plus 0.2ex, topsep=0.8ex plus 0.3ex, parsep=0pt}
+\setlist[itemize]{label=\textbullet, leftmargin=1.4em}
+% With no level given, enumitem applies a key to every level: each level is numbered 1., 2. and bulleted with a
+% disc, as the web page shows nested lists (global.css), never (a) or (i).
+\setlist[enumerate]{label=\arabic*., leftmargin=1.6em}
+
+% ---------------------------------------------------------------- headings
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.7em}{}
+\titlespacing*{\section}{0pt}{3.0ex plus 1ex minus .4ex}{1.1ex plus .3ex}
+\titleformat{\subsection}{\normalfont\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{2.4ex plus .8ex minus .3ex}{0.8ex plus .2ex}
+\usepackage{needspace}
+
+% ---------------------------------------------------------------- figures and tables
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+% An image from the Note's folder: as wide as the text at most, never taller than about half a page.
+\newcommand{\afeimage}[1]{\par\medskip
+  {\centering\includegraphics[width=\linewidth,height=0.45\textheight,keepaspectratio]{#1}\par}%
+  \medskip}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+
+% ---------------------------------------------------------------- code
+\usepackage{fvextra}
+% fancyvrb 5.0 calls tagging sockets this LaTeX kernel (2025-11-01) does not
+% declare; this untagged PDF does not need them, so restore the no-op hooks.
+\makeatletter
+\def\FV@tag@vmode{}\def\FV@tag@para{}\def\FV@tag@listbegin{}%
+\def\FV@tag@listend{}\def\FV@tag@linebegin{}\def\FV@tag@lineend{}%
+\def\FV@tag@line#1{#1}\def\FV@tag@number#1{#1}\def\FV@tag@artifact#1{#1}%
+\def\FV@tag@label#1{#1}\def\FV@tag@inlinebegin{}\def\FV@tag@inlineend{}%
+\def\FV@tag@boxbegin{}\def\FV@tag@boxend{}\def\FV@tag@boxline#1{#1}%
+\makeatother
+\ifphone
+  \newcommand\codesize{\footnotesize}
+\else
+  \newcommand\codesize{\small}
+\fi
+\fvset{
+  fontsize=\codesize,
+  breaklines=true,
+  breakanywhere=true,
+  breakpreferspaces=true,
+  breaksymbolleft={\textcolor{black!40}{\symbolfallback\scriptsize ↪}},
+  breaksymbolsepleft=0.35em,
+  breakindent=1.6em,
+  formatcom={\microtypesetup{protrusion=false}},
+}
+% Graded break points inside code lines (fvextra's breakafter would switch
+% off breakanywhere): cheap after / and \ or before ?, dearer after - _ . = :,
+% dearest between two letters, never inside "--".
+\makeatletter
+\begingroup\catcode`\_=12 \gdef\afe@us{_}\endgroup
+\newcount\afe@pen
+\def\afe@setpen#1{%
+  \afe@pen=4000
+  \ifx\FV@LastToken/\afe@pen=40 \fi
+  \expandafter\ifx\expandafter\FV@LastToken\@backslashchar\afe@pen=40 \fi
+  \ifx#1?\afe@pen=40 \fi
+  \ifx\FV@LastToken-\afe@pen=1200 \fi
+  \ifx\FV@LastToken.\afe@pen=1200 \fi
+  \ifx\FV@LastToken=\afe@pen=1200 \fi
+  \ifx\FV@LastToken:\afe@pen=1200 \fi
+  \expandafter\ifx\expandafter\FV@LastToken\afe@us\afe@pen=1200 \fi
+  \ifx\FV@LastToken-\ifx#1-\afe@pen=10000 \fi\fi}
+\def\FV@Break@AnyToken#1{%
+  \ifx\FV@FVSpaceToken#1\relax
+    \expandafter\@firstoftwo
+  \else
+    \expandafter\@secondoftwo
+  \fi
+   {\let\FV@LastToken=#1\FV@BreakBuffer@Append{#1}\FV@Break@Scan}%
+   {\ifx\FV@LastToken\FV@FVSpaceToken
+      \expandafter\@firstoftwo
+    \else
+      \expandafter\@secondoftwo
+    \fi
+     {\let\FV@LastToken=#1%
+      \FV@BreakBuffer@Append{#1}\FV@Break@Scan}%
+     {\afe@setpen{#1}%
+      \let\FV@LastToken=#1%
+      \expandafter\FV@BreakBuffer@Append\expandafter
+        {\expandafter\penalty\the\afe@pen\relax#1}\FV@Break@Scan}}}
+\makeatother
+% Re-select the token scanner so the key picks up the definition above.
+\fvset{breakanywhere=true}
+% A code block is read from its own file, never from the body: \afecodeblock{kind}{file}.
+% command: a command the reader runs, on a quiet grey ground, kept on one page and with what follows;
+% longcommand: the same, eight lines or more, which may run across a page break;
+% output: what a command prints, behind a thin rule on the left, slightly lighter text;
+% longoutput: the same, eight lines or more, which may run across a page break.
+% Spacing: text to block 1.6ex, block to text 1.6ex, command to its output 0.9ex.
+\makeatletter
+\newskip\afe@cmdskip
+\AtBeginDocument{\afe@cmdskip=\dimexpr0.5em+1.4ex+0.01pt\relax}
+\newcommand{\afe@cmdopts}{bgcolor=codebg,bgcolorpadding=0.5em,xleftmargin=0.5em,xrightmargin=0.5em}
+\newcommand{\afe@outopts}{frame=leftline,framerule=0.6pt,rulecolor=\color{rulegray},%
+  framesep=0.75em,xleftmargin=0pt,formatcom*={\color{outtext}}}
+\newcommand{\afe@blockstart}{\nointerlineskip\noindent
+  \begin{minipage}[t]{\linewidth}\vspace{0pt}%
+  \setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}\setlength{\parskip}{0pt}}
+\newcommand{\afe@input}[2]{\expandafter\VerbatimInput\expandafter[#1]{#2}}
+\newcommand{\afecodeblock}[2]{%
+  \ifstrequal{#1}{command}{%
+    \par\nopagebreak\vskip\dimexpr0.5em+1.4ex\relax
+    \afe@blockstart\afe@input{\afe@cmdopts}{#2}\end{minipage}%
+    \par\nopagebreak\vskip\afe@cmdskip}{}%
+  \ifstrequal{#1}{longcommand}{%
+    \par\vskip\dimexpr0.5em+1.4ex\relax
+    \begingroup\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}%
+    \setlength{\parskip}{0pt}\interlinepenalty=150\relax
+    \afe@input{\afe@cmdopts}{#2}\endgroup\par\vskip0.3ex\relax}{}%
+  \ifstrequal{#1}{output}{%
+    \par
+    \ifdim\lastskip=\afe@cmdskip
+      \vskip-\lastskip\nopagebreak\vskip\dimexpr0.5em+0.8ex\relax
+    \else\nopagebreak\vskip1.4ex\relax\fi
+    \afe@blockstart\afe@input{\afe@outopts}{#2}\end{minipage}\par\vskip1.4ex\relax}{}%
+  \ifstrequal{#1}{longoutput}{%
+    \par\vskip1.4ex\relax
+    \begingroup\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}%
+    \setlength{\parskip}{0pt}\interlinepenalty=150\relax
+    \afe@input{\afe@outopts}{#2}\endgroup\par\vskip1.4ex\relax}{}}
+\makeatother
+
+% ---------------------------------------------------------------- notes
+% Each worded link prints its address in a footnote, so a page may hold any number of footnotes. The marks
+% restart on each page and run † ‡ § ¶, then doubled (†† ‡‡ §§ ¶¶), tripled and so on, with no last mark
+% (a fixed table of marks, as footmisc defines one, stops the compile at its end: "Counter too large").
+\usepackage[perpage,hang]{footmisc}
+\ExplSyntaxOn
+\cs_new:Npn \afe_fnsymbol:n #1
+  {
+    \int_compare:nNnF {#1} < { 1 }
+      {
+        \prg_replicate:nn { \int_div_truncate:nn { #1 - 1 } { 4 } + 1 }
+          {
+            \int_case:nn { \int_mod:nn { #1 - 1 } { 4 } }
+              { { 0 } { \textdagger } { 1 } { \textdaggerdbl } { 2 } { \textsection } { 3 } { \textparagraph } }
+          }
+      }
+  }
+\cs_new_eq:NN \afefnsymbol \afe_fnsymbol:n
+\ExplSyntaxOff
+\renewcommand{\thefootnote}{\afefnsymbol{\value{footnote}}}
+% The footnote's text hangs at \footnotemargin; a mark too wide for it (††† on) gets a box of its own width plus
+% a gap, so it never runs into the address. footmisc's hang layout is patched at its one mark box; if a footmisc
+% release changes that line, the compile stops here rather than printing marks over text.
+\makeatletter
+\newcommand{\afe@fnmarkbox}{%
+  \setbox\z@\hbox{\@makefnmark}%
+  \ifdim\dimexpr\wd\z@+0.3em\relax>\footnotemargin
+    \hb@xt@\dimexpr\wd\z@+0.3em\relax{\box\z@\hss}%
+  \else
+    \hb@xt@\footnotemargin{\box\z@\hss}%
+  \fi}
+\patchcmd{\@makefntext}{\hb@xt@\footnotemargin{\@makefnmark\hss}}{\afe@fnmarkbox}{}%
+  {\PackageError{a4e-note-preamble}{footmisc's footnote layout changed; the mark box patch did not apply}{}}
+\makeatother
+\setlength{\footnotemargin}{1em}
+\renewcommand{\footnotelayout}{\raggedright}
+
+% ---------------------------------------------------------------- header and footer
+% The platform's name and what it stands for (platform.config.json, owner decision 36), set by the body.
+\makeatletter
+\newcommand{\afe@platform}{}
+\newcommand{\setplatform}[1]{\renewcommand{\afe@platform}{#1}}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize\color{metagray}\scshape\afe@platform}
+\fancyfoot[R]{\footnotesize\color{metagray}\thepage}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[L]{\footnotesize\color{metagray}\scshape\afe@platform}%
+  \fancyfoot[R]{\footnotesize\color{metagray}\thepage}}
+\makeatother
+
+% ---------------------------------------------------------------- links
+\usepackage[hyperfootnotes=false,bookmarksnumbered=true]{hyperref}
+\hypersetup{colorlinks=true, linkcolor=claimred, citecolor=linkblue,
+  urlcolor=linkblue, pdfcreator={LuaLaTeX}}
+% A link in the text: its words link to the address, and a footnote prints the address for paper.
+\newcommand{\afelink}[3]{\href{#1}{#2}\footnote{\href{#1}{\afeurl{#3}}}}
+
+% ---------------------------------------------------------------- claims
+% A claim marker becomes a superscript number, by first appearance as on the site, linked to the claim's
+% entry in the list at the end: \afeclaims{\afeclaimref{1},\afeclaimref{2}}. A marker inside a link's
+% words is a plain number (\afeclaimplain), so a link never holds a link.
+\makeatletter
+\newcommand{\supfig}[1]{{\addfontfeatures{VerticalPosition=Superior}#1}}
+\DeclareRobustCommand{\afeclaims}[1]{\unskip\supfig{#1}}
+\DeclareRobustCommand{\afeclaimref}[1]{\hyperlink{afe.claim.#1}{#1}}
+\DeclareRobustCommand{\afeclaimplain}[1]{#1}
+\newenvironment{claims}{%
+  \Needspace{7\baselineskip}%
+  \section*{Claims and their evidence}%
+  \addcontentsline{toc}{section}{Claims and their evidence}%
+  \small
+  \begin{list}{}{%
+    \setlength{\labelwidth}{1.6em}\setlength{\leftmargin}{2.0em}%
+    \setlength{\labelsep}{0.4em}\setlength{\itemsep}{1.1ex plus .3ex}%
+    \setlength{\parsep}{0.25ex}\setlength{\topsep}{0.5ex}}%
+  \interlinepenalty=10000\relax}%
+  {\end{list}}
+% \afeclaimitem{number}{claim}{kind, evidence files, references and locator}
+\newcommand{\afeclaimitem}[3]{%
+  \item[\hfill\textcolor{claimred}{#1}]%
+    \Hy@raisedlink{\hypertarget{afe.claim.#1}{}}#2\par\nopagebreak
+    {\raggedright\leavevmode\color{metagray}#3\par}}
+\newcommand{\evkind}[1]{{\scshape #1}}
+\newcommand{\afesep}{\enspace\textperiodcentered\enspace}
+\makeatother
+
+% ---------------------------------------------------------------- citations and references
+% A citation's key becomes the number of its entry: \afeciteref{number}{key}. The key is kept in the
+% source (and dropped on the page) so the generated body can be read back against the Note's text.
+\DeclareRobustCommand{\afeciteref}[2]{\hyperlink{afe.ref.#1}{#1}}
+% The list only: the body sets the "References" heading itself, where the author's section has it.
+\makeatletter
+\renewenvironment{thebibliography}[1]{%
+  \small\raggedright
+  \list{\@biblabel{\@arabic\c@enumiv}}{%
+    \settowidth\labelwidth{\@biblabel{#1}}%
+    \leftmargin\labelwidth \advance\leftmargin\labelsep
+    \setlength{\itemsep}{0.6ex plus .2ex}%
+    \@openbib@code
+    \usecounter{enumiv}\let\p@enumiv\@empty
+    \renewcommand\theenumiv{\@arabic\c@enumiv}}}%
+  {\def\@noitemerr{\@latex@warning{Empty `thebibliography' environment}}%
+   \endlist}
+% \afebibitem{number}{key}: one entry, anchored for the citations that name it.
+\newcommand{\afebibitem}[2]{\item[\@biblabel{#1}]\Hy@raisedlink{\hypertarget{afe.ref.#1}{}}}
+\makeatother
+
+% ---------------------------------------------------------------- title block
+\makeatletter
+\newcommand{\afe@type}{}\newcommand{\afe@title}{}\newcommand{\afe@authors}{}\newcommand{\afe@date}{}
+\newcommand{\settype}[1]{\renewcommand{\afe@type}{#1}}
+\newcommand{\settitle}[1]{\renewcommand{\afe@title}{#1}}
+\newcommand{\setauthors}[1]{\renewcommand{\afe@authors}{#1}}
+\newcommand{\setdate}[1]{\renewcommand{\afe@date}{#1}}
+% \afeauthor{name}{handle}{team}: one author, as the site's byline shows it.
+\newcommand{\afeauthor}[3]{{\large #1}\ifstrempty{#2}{}{\quad{\small\ttfamily\color{metagray}@#2}}%
+  \ifstrempty{#3}{}{\ {\small(#3)}}}
+\newcommand{\maketitleblock}{%
+  \thispagestyle{plain}%
+  \begin{center}
+    {\small\color{metagray}\scshape \afe@type\par}%
+    \vspace{1.6ex}%
+    {\ifphone\Large\else\LARGE\fi\linespread{1.0}\selectfont
+     \afe@title\par}%
+    \vspace{2.2ex}%
+    {\afe@authors\par}%
+    \vspace{0.8ex}%
+    {\small \afe@date\par}%
+  \end{center}
+  \vspace{1.5ex}}
+\makeatother
+
+% Abstract-style Summary (the Note's own "Summary" section).
+\newenvironment{summary}{%
+  \begin{center}{\small\bfseries Summary}\end{center}\vspace{-1.6ex}%
+  \ifphone\else\small\list{}{\leftmargin=2.2em\rightmargin=2.2em}\item\relax\fi
+  \noindent\ignorespaces}%
+  {\ifphone\else\endlist\fi\vspace{0.5ex}}
+
+% Narrow phone measure: ragged right, so long code words never stretch a line.
+\ifphone
+  \usepackage{ragged2e}
+  \setlength{\RaggedRightRightskip}{0pt plus 3em}
+  \AtBeginDocument{\RaggedRight\setlength{\parindent}{1em}\hyphenpenalty=700\relax\tolerance=10000\relax\pretolerance=-1\relax}
+\fi

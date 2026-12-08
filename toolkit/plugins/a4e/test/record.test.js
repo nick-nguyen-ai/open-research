@@ -276,9 +276,9 @@ test("a4e work init and a4e record: a folder, a record, and plain refusals with 
     const again = a4e(["work", "init", ".", "--id", "cache-notes", "--type", "note"], proj, home);
     assert.equal(again.code, 1, "an existing work id is a refusal");
     assert.match(again.err, /^a4e: .*already exists/);
-    const report = a4e(["work", "init", ".", "--id", "guide", "--type", "technical-report"], proj, home);
-    assert.equal(report.code, 1);
-    assert.match(report.err, /Technical reports are not available in version .* Available types: Note, Tutorial\./);
+    const paper = a4e(["work", "init", ".", "--id", "guide", "--type", "paper"], proj, home);
+    assert.equal(paper.code, 1);
+    assert.match(paper.err, /Papers are not available in version .* Available types: Note, Tutorial, Technical report\./);
 
     writeFileSync(join(proj, "out", "a", "scores.json"), "1\n");
     writeFileSync(join(proj, "out", "a", "big.txt"), "a\n".repeat(3 * 1024 * 1024));
@@ -323,7 +323,7 @@ test("a4e work init and a4e record: a folder, a record, and plain refusals with 
     const methodAlone = a4e(["record", "--work-dir", workDir, "--id", "base-05", "--from", "run.yaml", "--output", "out/a/scores.json", "--method", "x"], proj, home);
     assert.equal(methodAlone.code, 2);
     assert.deepEqual(readWork(workDir).runs, ["base-01", "base-02"]);
-    for (const r of [again, report, noWorkDir, reused, large, leak, missing, methodAlone]) assert.ok(!/\n\s+at /.test(r.err), "no stack trace");
+    for (const r of [again, paper, noWorkDir, reused, large, leak, missing, methodAlone]) assert.ok(!/\n\s+at /.test(r.err), "no stack trace");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -745,7 +745,7 @@ test("the unavailable-type message is the bundle's one message, grammatical for 
     const r = a4e(["work", "init", ".", "--id", "x", "--type", "nosuch"], root, home);
     assert.equal(r.code, 1);
     assert.equal(r.err, `a4e: ${checks.unavailableTypeMessage(standard, "nosuch")}\n`);
-    assert.match(r.err, /^a4e: The type "nosuch" is not available in version \S+ of the A4E standard\. Available types: Note, Tutorial\.\n$/);
+    assert.match(r.err, /^a4e: The type "nosuch" is not available in version \S+ of the A4E standard\. Available types: Note, Tutorial, Technical report\.\n$/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

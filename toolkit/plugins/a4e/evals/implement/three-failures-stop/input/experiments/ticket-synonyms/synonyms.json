@@ -1,0 +1,10 @@
+{
+  "synonyms": {
+    "invoices": "invoice",
+    "bills": "bill",
+    "passwords": "password",
+    "refunds": "refund",
+    "login": "log in",
+    "signin": "sign in"
+  }
+}

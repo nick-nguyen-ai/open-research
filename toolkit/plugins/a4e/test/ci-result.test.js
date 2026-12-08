@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { runCiResult } from "../checks/ci-result.mjs";
 import { loadStandard } from "../checks/a4e-checks.mjs";
+import { FAKE_KEY } from "./fake-secrets.mjs";
 
 const MARKER = "<!-- a4e-ci-report -->";
 const REPO = "owner/platform";
@@ -240,3 +241,54 @@ test("the command line still runs when no standard is beside it, so a broken gat
   }
 });
 
+
+// ---- Task 51 fix round 1: the gate's notices reach the comment ----
+
+test("a record-only pull request's notice is shown under Notices in the waiting comment, after the findings", () => {
+  const notice = "scorecard-note: effective decision pass after rulings";
+  const dir = workspace({ ...clean(false, ["content/records/rulings/scorecard-note--001.yaml"]), notices: [notice] });
+  try {
+    const { gh, calls } = stubGh();
+    assert.equal(call(dir, gh, needs()), "waiting");
+    const body = calls[1].input;
+    assert.match(body, /^#### Notices$/m);
+    assert.match(body, /^- scorecard-note: effective decision pass after rulings$/m);
+    assert.ok(body.indexOf("#### Notices") > body.indexOf("content/records/rulings/scorecard-note--001.yaml"), "after the paths");
+    assert.ok(body.endsWith("\n"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("notices follow the findings in a failure report, and a comment without notices has no Notices heading", () => {
+  const finding = { file: join(tmpdir(), "elsewhere", "x"), rule: "schema", check: "C-S1", message: "bad", fix: "fix it" };
+  const dir = workspace({ findings: [finding], notices: ["a-note: effective decision fail after rulings"], auto_merge: false, blocking_paths: [] });
+  const quiet = workspace(clean(false, []));
+  try {
+    const { gh, calls } = stubGh();
+    assert.equal(call(dir, gh, needs({ gate: "failure" }, "1")), "reported");
+    const body = calls[1].input;
+    assert.ok(body.indexOf("#### Notices") > body.indexOf("#### C-S1"), "the notices come after the findings");
+    assert.match(body, /^- a-note: effective decision fail after rulings$/m);
+    const other = stubGh();
+    call(quiet, other.gh, needs());
+    assert.doesNotMatch(other.calls[1].input, /Notices/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(quiet, { recursive: true, force: true });
+  }
+});
+
+test("a notice the safety scan flags is left out of the comment and counted, never echoed", () => {
+  const dir = workspace({ ...clean(false, []), notices: [`odd: ${FAKE_KEY}`, "ok-note: effective decision pass after rulings"] });
+  try {
+    const { gh, calls } = stubGh();
+    call(dir, gh, needs());
+    const body = calls[1].input;
+    assert.ok(!body.includes(FAKE_KEY));
+    assert.match(body, /^- ok-note: effective decision pass after rulings$/m);
+    assert.match(body, /^- 1 notice was left out because the safety scan flagged it$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

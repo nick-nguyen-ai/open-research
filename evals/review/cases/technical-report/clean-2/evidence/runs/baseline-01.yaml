@@ -1,0 +1,26 @@
+id: baseline-01
+recorded: live
+role: baseline
+observed:
+  command: node route.mjs --method keywords --tickets data/eval-tickets.csv --out out/keywords
+  code:
+    repository: ticket-router
+    commit: b8c9c5645fea9a221a92dceccd28935c165132d7
+    dirty: false
+  runtime: node 24.12.0
+  started: 2026-12-07T06:28:08.776Z
+  ended: 2026-12-07T06:28:08.876Z
+  exit_code: 0
+  outputs:
+    - path: results/baseline-01/out/keywords/summary.json
+      sha256: 1d24810509200939d87a37f5a225d87b383b36339d5c1989f77aab87497a19b4
+    - path: results/baseline-01/out/keywords/tickets.csv
+      sha256: 0da76c007f33684c115de5c2274efb57607c94c081ebfe937ff0520ec20a0c12
+supplied:
+  settings:
+    method: keywords
+  data:
+    - name: helpdesk-tickets-evaluation
+      version: 2026-12-07
+      access: evidence/code/data/eval-tickets.csv in this report
+      classification: "public: invented tickets, no staff or customer text"

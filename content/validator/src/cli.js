@@ -14,6 +14,7 @@ const OPTIONS = {
   contribution: { type: "string" },
   "changed-files": { type: "string" },
   "base-root": { type: "string" },
+  governance: { type: "string" },
   standard: { type: "string" },
   today: { type: "string" },
   json: { type: "boolean" },
@@ -84,6 +85,9 @@ export async function main(argv, { stdout, stderr }) {
     }
     opts.standardDir = resolve(values.standard);
     if (values["base-root"] !== undefined) opts.baseRoot = existingDir("--base-root", values["base-root"]);
+    // The editors the checks trust. Without the flag: <base-root>/governance when a base is given (CI,
+    // main's content), else <root>/governance; runValidation applies that default.
+    if (values.governance !== undefined) opts.governanceDir = existingDir("--governance", values.governance);
     if (values["changed-files"] !== undefined) {
       if (values["base-root"] === undefined) {
         throw new UsageError("--changed-files needs --base-root: without main's content a scorecard edited in the pull request cannot be detected");

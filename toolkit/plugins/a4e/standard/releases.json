@@ -1,5 +1,5 @@
 {
-  "calibration_required_from": null,
+  "calibration_required_from": "2026.12.19",
   "releases": [
     {
       "criteria_version": "2026.12.0",
@@ -119,6 +119,27 @@
       "date": "2026-12-07",
       "final": true,
       "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.17",
+      "standard_sha256": "d67a514d8ea832243d97678cf995ca7a29a5621fc3050f81d60a5b34296f3d76",
+      "date": "2026-12-07",
+      "final": false,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.18",
+      "standard_sha256": "287c630477b97ff91a70c90cde2b2b977100cc2d0e27fdf95d94dc45b404661b",
+      "date": "2026-12-07",
+      "final": false,
+      "calibration_report": null
+    },
+    {
+      "criteria_version": "2026.12.19",
+      "standard_sha256": "1fc1db837fa1554081a47bf19603a220cf679399fd3574ce4bf8e3dfb44e1881",
+      "date": "2026-12-08",
+      "final": true,
+      "calibration_report": "evals/review/reports/1fc1db837fa1.md"
     }
   ]
 }

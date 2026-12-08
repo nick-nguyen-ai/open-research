@@ -19,7 +19,7 @@ claude plugin install a4e@a4e
 `npx openresearch update [--version <semver>]` re-resolves and reinstalls the pinned
 plugin version. Every command accepts `--dry-run` to print the exact commands it would run.
 
-## Plugin: `a4e` (v2026.12.16)
+## Plugin: `a4e` (v2026.12.19)
 
 Five skills, invoked as `a4e:<name>`.
 
@@ -54,4 +54,4 @@ toolkit/
 ```
 
 Portability is governed by `platform.config.json` at the repo root and by the plugin's
-`deployment.json` (`platform_repo`, `platform_host`, `reference_hosts`), which a deploying organisation sets in its copy.
+`deployment.json` (`platform_repo`, `platform_host`, `ci_login`, `reference_hosts`), which a deploying organisation sets in its copy. `ci_login` is the login CI posts its report comment as (default `github-actions`); `a4e status` reads that comment from no one else.

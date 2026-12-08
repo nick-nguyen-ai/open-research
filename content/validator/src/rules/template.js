@@ -6,6 +6,7 @@ import { sectionOf } from "../prose.js";
 import { appliesTo, typeConfig } from "../standard.js";
 
 export const CHECKS = ["C-S2"];
+export const KIND = "publication";
 
 function requiredSections(type, frontmatter) {
   const required = [...type.sections.required];

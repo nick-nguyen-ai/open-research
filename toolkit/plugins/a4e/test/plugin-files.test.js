@@ -31,7 +31,7 @@ test("the plugin ships exactly the five skills, each with a name and description
 });
 
 for (const [file, name] of [["agents/reviewer.md", "reviewer"], ["agents/evaluator.md", "evaluator"]]) {
-  test(`${file} has name, description, model and read-only tools`, () => {
+  test(`${file} has name, description, model, read-only tools and no CLAUDE.md`, () => {
     const fm = frontmatter(read(file));
     assert.equal(fm.name, name);
     for (const key of ["name", "description", "model", "tools"]) {
@@ -41,6 +41,8 @@ for (const [file, name] of [["agents/reviewer.md", "reviewer"], ["agents/evaluat
     const tools = fm.tools.split(",").map((t) => t.trim());
     for (const banned of ["Bash", "Write", "Edit"]) assert.ok(!tools.includes(banned), `${file} must not grant ${banned}`);
     assert.deepEqual(tools, ["Read", "Glob", "Grep"]);
+    // Owner decision 34: no author's CLAUDE.md, personal or project, reaches a reviewer or the Evaluator.
+    assert.equal(fm.omitClaudeMd, "true");
   });
 }
 
@@ -59,13 +61,16 @@ test("mcp/server.mjs imports only from inside the plugin folder", () => {
   assert.doesNotMatch(src, /build-index/);
 });
 
-test("deployment.json names platform_repo, platform_host and a non-empty reference_hosts list", () => {
+test("deployment.json names platform_repo, platform_host, ci_login and a non-empty reference_hosts list", () => {
   const d = JSON.parse(read("deployment.json"));
   assert.ok("platform_repo" in d);
   // Owner action 7: this repository is the platform. Tests and evaluation cases bring their own deployment.
   assert.equal(d.platform_repo, "nick-nguyen-ai/open-research");
   assert.deepEqual(checkDeployment(d, "deployment.json"), d);
   assert.equal(d.platform_host, "github.com");
+  // Fix wave F2: the login .github/workflows/validate.yml's report job posts as (GITHUB_TOKEN, the Actions bot), as
+  // gh pr view --json comments names it (observed on this repository's pull requests 6 to 8).
+  assert.equal(d.ci_login, "github-actions");
   assert.ok(Array.isArray(d.reference_hosts) && d.reference_hosts.length > 0);
   assert.deepEqual(d.reference_hosts, ["api.crossref.org", "api.datacite.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]);
 });
@@ -152,14 +157,22 @@ test("THIRD_PARTY.md: the claim-check rows are idea only (task 15 wrote the rule
   }
 });
 
-test("the review and contribute skills point to the pilot note by its path in the platform repository (Task 34; Task 36 keeps it)", () => {
+test("the review and contribute skills point to platform repository documents by their path in the platform repository (Task 34; Tasks 36 and 55 keep it)", () => {
   // The plugin is self-contained (D1): a skill cannot read a repository file from an installed plugin, so it names
-  // the path in words and never reads it.
-  assert.ok(existsSync(repoFile("docs/pilot-note.md")), "the pilot note exists");
-  for (const name of ["review", "contribute"]) {
+  // the path in words and never reads it. From Stage 3 Review (Task 55) and Contribute (Task 62, ruling 3) name the
+  // appeal template and the governance document instead of the pilot note.
+  const named = {
+    review: ["docs/PULL_REQUEST_TEMPLATE/appeal.md", "docs/governance.md"],
+    contribute: ["docs/PULL_REQUEST_TEMPLATE/appeal.md", "docs/governance.md"]
+  };
+  for (const [name, paths] of Object.entries(named)) {
     const text = read(`skills/${name}/SKILL.md`);
-    const mentions = text.match(/`docs\/pilot-note\.md`[^\n]*/g) ?? [];
-    assert.ok(mentions.length > 0, `${name} names docs/pilot-note.md`);
-    for (const m of mentions) assert.match(m, /^`docs\/pilot-note\.md` in the platform repository/, `${name}: ${m}`);
+    for (const path of paths) {
+      assert.ok(existsSync(repoFile(path)), `${path} exists`);
+      const mentions = text.split(`\`${path}\``).slice(1);
+      assert.ok(mentions.length > 0, `${name} names ${path}`);
+      for (const m of mentions) assert.match(m, /^ in the platform repository/, `${name}: ${path}${m.slice(0, 60)}`);
+    }
+    for (const m of text.matchAll(/`(docs\/[^`]+)`/g)) assert.ok(paths.includes(m[1]), `${name} names ${m[1]}, which this test does not check`);
   }
 });

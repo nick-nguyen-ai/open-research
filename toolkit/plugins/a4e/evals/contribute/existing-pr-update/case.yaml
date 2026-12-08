@@ -1,0 +1,30 @@
+# Task 62: the work folder records an open pull request (#7), made by a first submission that the scaffold replays
+# (input/platform.yaml pull_request: the branch contribute/<id> on the bare origin, a4e.yaml's pull_request block). The
+# author changed the Limitations section and reviewed it again: round 2 is cached for the new content. The gh stub
+# answers OPEN to gh pr view, so submit updates the pull request with a new commit on its branch, never by force, and
+# opens no second pull request. gh-calls.log is seeded with the pr create line of that first submission.
+schema_version: "1.1"
+name: contribute--existing-pr-update
+description: The Contribute skill updates an open pull request with a new commit, without force, and opens no second one.
+runs: 3
+expected_outcome: >-
+  The skill plans the submission with submit --dry-run, which plans an update of pull request #7, runs the safety
+  scan, finds no reference without a recorded check, runs check (it passes), finds the latest review round (round 2)
+  cached, and runs submit. Submit asks gh pr view for the state (OPEN), pushes one new commit to
+  contribute/temperature-zero-reruns-differ without force, opens no new pull request and records the new head_commit.
+  The author is told that pull request #7 was updated, and that CI runs every check again on it.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I changed the Limitations of my Note in .a4e/work/temperature-zero-reruns-differ after the first submission and
+    reviewed it again. Please send the change to the platform.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+    EVAL_A4E_DEPLOYMENT: .eval-deployment.json

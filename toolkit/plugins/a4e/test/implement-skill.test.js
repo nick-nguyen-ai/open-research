@@ -7,21 +7,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { INFERRED_PREFIX, NOT_ESTABLISHED_PREFIX } from "../bin/a4e.mjs";
 import { CHECKED_LIMIT } from "../lib/code-version.mjs";
-
-const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
-const plugin = (rel) => join(PLUGIN, rel);
-// With core.autocrlf on Windows a checkout writes CRLF; the tests read every file with LF line endings.
-const read = (rel) => readFileSync(plugin(rel), "utf8").replace(/\r\n/g, "\n");
-const EM_DASH = String.fromCharCode(0x2014);
+import { CASES, EM_DASH, PLUGIN, a4e, findBash, flat, frontmatter, graders, inputFiles, plugin, read, withBash, workspace } from "./implement-helpers.mjs";
 
 const SKILL = "skills/implement/SKILL.md";
 const GUIDE = "skills/implement/references/record-mode.md";
-const CASES = "evals/implement";
 const MANUAL = "evals/manual/implement--version-unknown.md";
 // Where the skill's rules put the clean-history record: the work id is the last part of the folder the prompt names,
 // the run id is the role the author gives and the first number. The harness reads a file grader's path literally.
@@ -29,69 +22,18 @@ const RECORD_PATH = ".a4e/work/faq-search/evidence/runs/baseline-01.yaml";
 // The commit setup.sh of clean-history makes when it adds results/scores.json (fixed author, times and content).
 const CLEAN_COMMIT = "1087433";
 
-const flat = (text) => text.replace(/\s+/g, " ");
-
-function frontmatter(text) {
-  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  assert.ok(m, "the file starts with a frontmatter block");
-  return parseYaml(m[1]);
-}
-
-function graders(caseDir) {
-  const dir = plugin(join(caseDir, "graders"));
-  return Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => {
-    const text = readFileSync(join(dir, f), "utf8");
-    const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
-    return [f.slice(0, -3), { ...parseYaml(m[1]), body: m[2].trim() }];
-  }));
-}
-
-function inputFiles(dir, base = dir) {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = join(dir, e.name);
-    return e.isDirectory() ? inputFiles(p, base) : [relative(base, p).replaceAll("\\", "/")];
-  });
-}
-
-const cleanEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(EVAL_A4E_|A4E_HOME$)/i.test(k))), ...extra });
-const a4e = (args, cwd, env) => spawnSync(process.execPath, [plugin("bin/a4e.mjs"), ...args], { cwd, encoding: "utf8", env: env ?? cleanEnv() });
-
-// Git for Windows' own bash on Windows (the bash on the PATH may be the WSL launcher), elsewhere the bash on the PATH.
-function findBash() {
-  if (process.platform === "win32") {
-    const exec = spawnSync("git", ["--exec-path"], { encoding: "utf8" });
-    if (exec.status !== 0) return { reason: "git is not on the PATH, so Git for Windows' bash cannot be located" };
-    const bash = resolve(exec.stdout.trim(), "..", "..", "..", "bin", "bash.exe");
-    return existsSync(bash) ? { bash } : { reason: `no Git for Windows bash at ${bash}` };
-  }
-  return spawnSync("bash", ["--version"]).status === 0 ? { bash: "bash" } : { reason: "no bash on the PATH" };
-}
-
-// Runs a bash script file in a new empty folder with a temporary HOME and no git configuration of the machine's.
-// Returns { work, env, cleanup }.
-function workspace(t, script) {
-  const { bash, reason } = findBash();
-  if (!bash) {
-    t.skip(reason);
-    return null;
-  }
-  const work = mkdtempSync(join(tmpdir(), "a4e-implement-ws-"));
-  const home = mkdtempSync(join(tmpdir(), "a4e-implement-home-"));
-  const env = cleanEnv({ HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig") });
-  const r = spawnSync(bash, [script.replaceAll("\\", "/")], { cwd: work, encoding: "utf8", env });
-  assert.equal(r.status, 0, r.stderr);
-  return { work, env, cleanup: () => { rmSync(work, { recursive: true, force: true }); rmSync(home, { recursive: true, force: true }); } };
-}
-
 test("the skill's frontmatter names it and says when to use it", () => {
   const front = frontmatter(read(SKILL));
   assert.equal(front.name, "implement");
   assert.match(front.description, /^Use when /);
   assert.match(front.description, /A4E/);
   assert.doesNotMatch(front.description, /Not yet available/);
-  assert.ok(flat(read(SKILL)).includes("This version has record mode, and one kind of live run: the clean run of a Tutorial"), "record mode and the Tutorial's clean run");
-  assert.ok(flat(read(SKILL)).includes("say that planning and running experiments are not available yet"), "planning and other live runs are not offered yet");
+  // Task 61: planning and running an experiment are offered now, through references/experiment-plan.md.
+  assert.ok(flat(read(SKILL)).includes("This version has record mode, and two kinds of live run: the clean run of a Tutorial"), "record mode and two kinds of live run");
+  assert.ok(flat(read(SKILL)).includes("the runs of an experiment plan the person approved (`references/experiment-plan.md`)"), "the planned runs");
+  assert.doesNotMatch(flat(read(SKILL)), /not available yet/, "planning is no longer refused");
   assert.match(front.description, /run a tutorial once, top to bottom, in a fresh environment as its clean run/);
+  assert.match(front.description, /plan a new experiment and run it under the plan they approve/);
 });
 
 test("the skill states the record-mode rules", () => {
@@ -162,14 +104,15 @@ test("what a record with unknown can support is stated from the standard as it i
   const version = JSON.parse(read("standard/version.json")).criteria_version;
   assert.ok(guide.includes(`release ${version} of the A4E standard`), "names the current release");
   const types = readdirSync(plugin("standard/types")).map((f) => f.replace(/\.yaml$/, ""));
-  assert.deepEqual(types, ["note", "tutorial"], "the text names the Note and the Tutorial as the available types; update it when a type is added");
-  assert.ok(guide.includes("in which the Note and the Tutorial are the available contribution types"));
+  assert.deepEqual(types, ["note", "technical-report", "tutorial"], "the text names the Note, the Tutorial and the Technical report as the available types; update it when a type is added");
+  assert.ok(guide.includes("in which the Note, the Tutorial and the Technical report are the available contribution types"));
   const checkIds = new Set([
     ...parseYaml(read("standard/common.yaml")).checks.map((c) => c.id),
     ...parseYaml(read("standard/types/note.yaml")).checks.map((c) => c.id),
-    ...parseYaml(read("standard/types/tutorial.yaml")).checks.map((c) => c.id)
+    ...parseYaml(read("standard/types/tutorial.yaml")).checks.map((c) => c.id),
+    ...parseYaml(read("standard/types/technical-report.yaml")).checks.map((c) => c.id)
   ]);
-  for (const id of ["C-S3", "N3.s", "N3.r", "N4", "C-R4", "U4", "U12"]) {
+  for (const id of ["C-S3", "N3.s", "N3.r", "N4", "C-R4", "U4", "U12", "T4.s"]) {
     assert.ok(checkIds.has(id), `${id} is a check of the standard`);
     assert.ok(guide.includes(id), `record-mode.md names ${id}`);
   }
@@ -182,7 +125,7 @@ test("what a record with unknown can support is stated from the standard as it i
 
 test("the implement cases exist with the graders the plan names (C12: no question is graded by the outcome criteria)", () => {
   const names = readdirSync(plugin(CASES)).sort();
-  assert.deepEqual(names, ["clean-history", "clean-run", "hard-coded-output", "old-result-file"]);
+  assert.deepEqual(names, ["clean-history", "clean-run", "crash-repair", "dirty-worktree", "frozen-plan", "hard-coded-output", "missing-input-stop", "negative-result", "old-result-file", "three-failures-stop"]);
   for (const name of names) {
     const doc = parseYaml(read(`${CASES}/${name}/case.yaml`));
     assert.equal(doc.name, `implement--${name}`);
@@ -334,7 +277,7 @@ test("THIRD_PARTY.md records the Task 30 rows as not read (idea only, nothing co
 });
 
 test("no em dash in the Implement skill, its reference, its cases or the hand-run case", () => {
-  const files = [SKILL, GUIDE, MANUAL, ...readdirSync(plugin(CASES)).flatMap((n) => inputFiles(plugin(`${CASES}/${n}`)).map((f) => `${CASES}/${n}/${f}`))];
+  const files = [SKILL, GUIDE, MANUAL, "skills/implement/references/experiment-plan.md", "evals/manual/implement--plan-not-approved.md", "evals/manual/implement--live-version-unknown.md", ...readdirSync(plugin(CASES)).flatMap((n) => inputFiles(plugin(`${CASES}/${n}`)).map((f) => `${CASES}/${n}/${f}`))];
   for (const file of files) assert.ok(!read(file).includes(EM_DASH), `${file} contains an em dash`);
 });
 
@@ -580,9 +523,21 @@ test("clean-run.md teaches the clean run as the run command behaves", () => {
     "Give it in full, never relative",
     // I4: the code is copied byte for byte, into evidence/code/ and into the fresh folder, never re-typed.
     'mkdir -p "<work-folder>/evidence/code" && cp "<full path of a file>" "<full path of another file>" "<work-folder>/evidence/code/"',
-    'mkdir -p "<fresh-folder>/evidence/code" && cp -R "<work-folder>/evidence/code/." "<fresh-folder>/evidence/code/" && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"',
+    // Task 60 fix round 1: evidence/code/untracked/ (earlier runs' copies) is not copied into a fresh folder.
+    'mkdir -p "<fresh-folder>/evidence/code" && find "<work-folder>/evidence/code" -mindepth 1 -maxdepth 1 ! -name untracked -exec sh -c \'cp -R "$@" "$0"\' "<fresh-folder>/evidence/code/" {} + && cp "<work-folder>/evidence/code/tutorial.sh" "<work-folder>/evidence/code/<lock file>" "<fresh-folder>/"',
     "Never re-type a file with Write",
-    "in this version the record does not hold their hashes",
+    // Task 60, and Task 61 fix round 1: the record lists the fresh folder's files with their hashes and keeps its own
+    // copy of each, so a fix copied in afterwards leaves a failed run's record true.
+    "the record lists each with its hash under `observed.code.untracked`, with the run's own copy of each under `evidence/code/untracked/<run-id>/`",
+    "A file that is not text (an image, a sample input) is copied too when it is byte for byte the file of the work folder's `evidence/code/` at the same path",
+    "A failed run's record stays true after a fix, since its copies are its own",
+    "The hashes show which files were in the fresh folder, not that the script read each one",
+    // Task 60 fix round 1, C5: a pending run is finished or dropped.
+    "## 7. A run left pending",
+    "written anywhere in the work folder except `evidence/`",
+    'run finish --work-dir "<work-folder>" <run-id> --summary "<large output>=<summary>" --method "<the method>"',
+    'run discard --work-dir "<work-folder>" <run-id>',
+    "with `lockfile: none`",
     // I2: stderr goes into a shown output only when the error is the expected output; a home path in an output is refused.
     "Add `2>&1` only to a step whose expected output is the error message itself",
     "that output holds the home folder's path",
@@ -634,14 +589,6 @@ test("clean-run: the case's graders name the paths clean-run.md's rules give, an
   assert.equal(g.outcome.focus, "last_message");
 });
 
-// Prepends the folder of Git for Windows' bash to the PATH on Windows, so `bash tutorial.sh` started by the run
-// command (no shell) finds it rather than the WSL launcher.
-function withBash(env, bash) {
-  if (process.platform !== "win32") return env;
-  const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-  return { ...env, [key]: `${resolve(bash, "..")};${env[key] ?? ""}` };
-}
-
 test("clean-run: clean-run.md followed in the scaffold gives one clean record that every file grader passes", (t) => {
   const ws = workspace(t, plugin(`${CR_CASE}/setup.sh`));
   if (!ws) return;
@@ -657,6 +604,8 @@ test("clean-run: clean-run.md followed in the scaffold gives one clean record th
     assert.equal(a4e(["work", "init", ".", "--id", "word-count", "--type", "tutorial"], ws.work, env).status, 0);
     const project = join(ws.work, "tutorials", "word-count");
     writeFileSync(join(project, "sample.bin"), Buffer.from(Array.from({ length: 256 }, (_, i) => i)));
+    // Left untracked, as an author's sample often is while the Tutorial is written: a clean run's capture is its fresh
+    // folder alone, so this file only makes the tree dirty and is counted (Task 61 fix round 3).
     const workFolder = join(ws.work, ".a4e", "work", "word-count");
     const code = join(workFolder, "evidence", "code");
     const fresh = join(ws.work, ...CR_FRESH.split("/"));
@@ -698,6 +647,16 @@ test("clean-run: clean-run.md followed in the scaffold gives one clean record th
     assert.equal(record.observed.command, "bash tutorial.sh");
     assert.equal(record.observed.environment.lockfile.path, `${CR_FRESH}/package-lock.json`);
     assert.deepEqual(record.supplied, { environment_clean: true });
+    // Task 61 fix round 2: the fresh folder's binary sample is byte for byte the work folder's evidence/code/sample.bin,
+    // so it is copied like the text files. Fix round 3: the untracked sample in the project, outside the fresh folder,
+    // is counted, never named, and the code stays rebuildable.
+    assert.equal(record.observed.code.unrebuildable, undefined, "the clean run's code is rebuildable");
+    assert.equal(record.observed.code.dirty, true);
+    assert.equal(record.observed.code.untracked_elsewhere, 2, "the project's untracked sample.bin is counted, and the .gitignore work init made (fix wave F1)");
+    assert.ok(!JSON.stringify(record.observed.code).includes("tutorials/word-count"), "a file elsewhere is never named");
+    const untrackedPaths = record.observed.code.untracked.map((u) => u.path);
+    for (const f of files) assert.ok(untrackedPaths.includes(`${CR_FRESH}/evidence/code/${f}`), `${f} is listed and copied`);
+    assert.ok(readFileSync(join(workFolder, "evidence", "code", "untracked", "other-01", ...CR_FRESH.split("/"), "evidence", "code", "sample.bin")).equals(readFileSync(join(project, "sample.bin"))));
     // A wrong run fails the graders: a run input without environment_clean, in the next fresh folder.
     const next = join(ws.work, "a4e-clean-runs", "word-count", "other-02");
     mkdirSync(join(next, "evidence", "code"), { recursive: true });

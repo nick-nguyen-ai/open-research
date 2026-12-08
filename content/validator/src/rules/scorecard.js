@@ -1,34 +1,37 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { basename, join } from "node:path";
-import { combine, ReviewOutputError } from "../combine.js";
+import { basename, relative } from "node:path";
+import { combine, dimensionsBlock, effective, ReviewOutputError } from "../combine.js";
 import { fingerprint, FingerprintError, manifest } from "../fingerprint.js";
+import { validActiveRulings } from "../rulings.js";
 import { formatErrors, getValidator } from "../schemas.js";
 import { applicableChecks, typeConfig } from "../standard.js";
 
-// Scorecard verification (spec 5.5, 6.2, 6.6 step 3). What it proves: that a scorecard has not been
-// edited since it was written (immutability against main), that its recorded combined result,
-// failed list and decision follow from its own recorded answers, and that it is bound to the
-// contribution's current content and the current standard. What it does NOT prove: that a reviewer
-// produced the answers (an author can hand-write a self-consistent all-pass round), or that the
-// handle on it belongs to the person who ran it (an author can add a handle to `authors` and sign
-// with it). The spec admits both limits. The rule is not itself a configured check, so it owns no
-// check id and its findings carry `rule: "scorecard"` and no `check` (the report groups them by rule).
+// Scorecard verification (spec 5.5, 6.2, 6.6 step 3; B03, B10, B14, N31). What it proves: that a scorecard's
+// recorded combined result, failed list and decision (the original decision) follow from its own recorded answers,
+// that it is bound to the contribution's current content and the current standard, and that its effective decision,
+// after the editors' rulings bound to it, is `pass`. What it does NOT prove: that a reviewer produced the answers (an
+// author can hand-write a self-consistent all-pass round), or that the handle on it belongs to the person who ran it
+// (an author can add a handle to `authors` and sign with it). The spec admits both limits. The rule is not itself a
+// configured check, so it owns no check id and its findings carry `rule: "scorecard"` and no `check` (the report
+// groups them by rule). That no scorecard on main is edited is the invariant `scorecard-immutable.js`.
 //
-// Two parts. The immutability invariant runs on every pull request: a scorecard file that is on
-// main must be in the pull request with the same bytes (N26). It needs `ctx.baseContent`; the CLI
-// requires --base-root with --changed-files (CI), and a local `--contribution` run without a base
-// does not check immutability. Verification runs only for the contributions in `ctx.scope.changed`
-// (a Set; a scope without one throws, it never passes silently): schema, numbering, the chain of
-// previous rounds, and for the latest author round the fingerprint, manifest, standard versions,
-// recomputed decision and who ran it. A changed contribution with no author scorecard is a finding.
-// Independent scorecards (reviews/independent/) are covered by the invariant only until Stage 4.
-// Stage 1 has no rulings, so the decision must be `pass` as recorded (Task 51 replaces that line
-// with the effective decision).
+// It is a publication rule, and it needs an explicit scope, which only CI gives: with `ctx.scope` null (a push to
+// main, `a4e check`, `review prepare`, `submit`) it does nothing. `ctx.scope` must hold two Sets; anything else
+// throws, so it never passes silently.
+// - Ids in `scope.changed`: schema, numbering, the chain of previous rounds, and for the latest author round the
+//   fingerprint, manifest, standard versions, recomputed original decision, effective decision and who ran it. An
+//   earlier round is kept as history, whatever standard it was made with; only the latest round decides (B10). A
+//   changed contribution with no author scorecard is a finding.
+// - Ids in `scope.records` and not in `scope.changed` (reached only by a changed ruling): each role's latest round's
+//   effective decision, from the scorecard's own `combined` and `failed`, as a notice. Nothing is compared with the
+//   current content or standard, so a record-only pull request never measures an old contribution by a newer rubric.
+//   A ruling bound to a scorecard the contribution lacks is the records rule's finding, not reported again here.
+//   The runner gives publication rules only the changed contributions; these come from `ctx.allContributions`.
+// Independent scorecards (reviews/independent/) are verified from Stage 4.
 export const CHECKS = [];
+export const KIND = "publication";
 
 const RULE = "scorecard";
-const ROUND_FILE = /^round-([0-9]+)\.json$/;
 const CANONICAL = /^round-[0-9]{2}\.json$/;
 const MAX_LISTED = 10;
 // A round number for a message: whole digits (never 1e+23), cut after 12 digits; a number beyond float range is named as such.
@@ -39,44 +42,57 @@ function roundText(n) {
 }
 const ids = (failed) => (Array.isArray(failed) ? failed.map((f) => f?.id) : []);
 
-// Every scorecard file of one contribution folder, author and independent: { rel, abs }.
-function scorecardFiles(dir) {
-  const found = [];
-  for (const sub of ["reviews", "reviews/independent"]) {
-    const folder = join(dir, ...sub.split("/"));
-    if (!existsSync(folder) || !statSync(folder).isDirectory()) continue;
-    for (const name of readdirSync(folder).sort()) {
-      const abs = join(folder, name);
-      if (ROUND_FILE.test(name) && statSync(abs).isFile()) found.push({ rel: `${sub}/${name}`, abs });
-    }
-  }
-  return found;
-}
-
-// N26: no scorecard that is on main is modified or deleted. Compared as bytes, not as parsed JSON.
-function immutability(content, ctx, findings) {
-  if (!ctx.baseContent || content.partial) return;
-  for (const base of ctx.baseContent.contributions) {
-    const dir = join(content.root, "contributions", base.dirName);
-    for (const { rel, abs } of scorecardFiles(base.dir)) {
-      const now = join(dir, ...rel.split("/"));
-      const label = `contributions/${base.dirName}/${rel}`;
-      let problem = null;
-      if (!existsSync(now)) problem = "deleted";
-      else if (!statSync(now).isFile()) problem = "replaced by something that is not a file";
-      else if (!readFileSync(abs).equals(readFileSync(now))) problem = "modified";
-      if (problem) {
-        findings.push({
-          file: now, rule: RULE,
-          message: `the scorecard ${label} is on main and was ${problem} in this pull request; a scorecard is never changed after it is written`,
-          fix: "restore the scorecard from main; add a new round instead"
-        });
-      }
-    }
-  }
-}
-
 const finding = (file, message, fix) => ({ file, rule: RULE, message, fix });
+
+// ---- the effective decision (spec 5.5, 6.2, 6.5) ---------------------------------------------------------------
+
+// The rulings that apply to one scorecard: those the ruling schema accepts, active (not superseded), and bound to
+// this contribution and this scorecard file with its fingerprint, role and round. Any other ruling has no effect
+// here; the records rule reports the ones that are wrong.
+function boundRulings(content, c, round) {
+  const path = relative(c.dir, round.file).split(/[\\/]/).join("/");
+  const card = round.data;
+  return validActiveRulings(content.rulings).filter((r) => {
+    const d = r.data;
+    return d.contribution === c.dirName && d.scorecard === path && d.fingerprint === card.fingerprint &&
+      d.role === card.run_by?.role && d.round === card.round;
+  });
+}
+
+// The effective decision of one scorecard as it was recorded: its own `combined` and `failed`, the rulings bound to
+// it, and whether its type's dimensions block (a fact about the type, never the current minimums; ruling S3-8).
+// Throws TypeError when the recorded result does not fit its type.
+function effectiveOf(content, c, round) {
+  const { data } = round;
+  const original = { combined: data.combined, failed: data.failed, decision: data.decision };
+  return effective(original, boundRulings(content, c, round), { blocksOnDimensions: dimensionsBlock(data.type) });
+}
+
+const plural = (list, one, many) => (list.length === 1 ? one : many);
+
+// The finding for a latest round whose effective decision is not `pass`: the items that fail and the must-pass checks
+// the reviewers split on with no ruling, and how to resolve each.
+function decisionFinding(file, at, data, result) {
+  const mustPass = new Set((data.combined?.checks ?? []).filter((x) => x?.must_pass).map((x) => x.id));
+  const blocking = (it) => it.kind === "dimension" || mustPass.has(it.id);
+  const failed = result.items.filter((it) => blocking(it) && it.effective === "fail").map((it) => it.id);
+  const split = result.items.filter((it) => blocking(it) && it.effective === "split").map((it) => it.id);
+  const scorecard = `reviews/${basename(file)}`;
+  const askEditor = `ask an editor for a ruling on ${plural(split, "it", "each")}, with trigger: reviewer-split, bound to ${scorecard}`;
+  if (result.decision === "needs-editor") {
+    return finding(file,
+      `${at} has effective decision needs-editor: the reviewers split on the must-pass ${plural(split, "check", "checks")} ${split.join(", ")} and no editor has ruled on ${plural(split, "it", "them")}`,
+      `request an editor ruling: ${askEditor}; or revise the contribution and run the Review skill again to add a new round`);
+  }
+  const parts = [];
+  if (failed.length) parts.push(`failed: ${failed.join(", ")}`);
+  if (split.length) parts.push(`split without a ruling: ${split.join(", ")}`);
+  return finding(file,
+    `${at} has effective decision ${result.decision}${parts.length ? ` (${parts.join("; ")})` : ""}; an earlier pass does not count`,
+    `fix what the scorecard lists, then run the Review skill again to add a new round; if you believe a failed item is wrong, request an appeal: an editor's ruling of pass (trigger: appeal) makes it pass${split.length ? `; for a split check, ${askEditor}` : ""}`);
+}
+
+// ---- changed contributions -----------------------------------------------------------------------------------
 
 function manifestDifference(recorded, actual) {
   const was = new Map(recorded.map((e) => [e.path, e.sha256]));
@@ -92,7 +108,7 @@ function manifestDifference(recorded, actual) {
 }
 
 // The contribution's checks against its latest author round.
-function checkLatest(c, round, ctx, findings) {
+function checkLatest(c, round, content, ctx, findings) {
   const { file, data } = round;
   const standard = ctx.standard;
   const at = `the latest scorecard (round ${round.round})`;
@@ -149,10 +165,15 @@ function checkLatest(c, round, ctx, findings) {
     }
   }
 
-  if (data.decision !== "pass") {
-    const failedIds = ids(data.failed);
-    findings.push(finding(file, `${at} has decision ${data.decision}${failedIds.length ? ` (${failedIds.join(", ")})` : ""}; an earlier pass does not count`, "fix what the scorecard lists, then run the Review skill again to add a new round"));
+  // The effective decision gates publication (spec 5.5, 6.2): the recorded result with the rulings bound to it.
+  let result = null;
+  try {
+    result = effectiveOf(content, c, round);
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    findings.push(finding(file, `the effective decision of ${at} cannot be computed: ${err.message}`, "restore the scorecard the Review skill wrote, or run the review again; a scorecard is never edited"));
   }
+  if (result && result.decision !== "pass") findings.push(decisionFinding(file, at, data, result));
 
   const authors = Array.isArray(c.frontmatter?.authors) ? c.frontmatter.authors.map((a) => a?.handle) : [];
   if (!authors.includes(data.run_by?.handle)) {
@@ -160,7 +181,7 @@ function checkLatest(c, round, ctx, findings) {
   }
 }
 
-function verify(c, ctx, findings) {
+function verify(c, content, ctx, findings) {
   const rounds = c.reviews?.author ?? [];
   if (rounds.length === 0) {
     findings.push(finding(c.file, `the contribution "${c.dirName}" has no author scorecard in reviews/`, "run the Review skill on the contribution and commit the scorecard it writes"));
@@ -185,8 +206,8 @@ function verify(c, ctx, findings) {
     const missing = [];
     for (let n = 1; n < highest && missing.length < MAX_LISTED; n++) if (!distinct.has(n)) missing.push(n);
     const more = highest - distinct.size > missing.length;
-    const plural = more || missing.length > 1;
-    parts.push(`${plural ? "rounds" : "round"} ${missing.join(", ")}${more ? " and others" : ""} ${plural ? "are" : "is"} missing`);
+    const many = more || missing.length > 1;
+    parts.push(`${many ? "rounds" : "round"} ${missing.join(", ")}${more ? " and others" : ""} ${many ? "are" : "is"} missing`);
   }
   if (duplicated.length) parts.push(`${duplicated.length > 1 ? "rounds" : "round"} ${duplicated.map(roundText).join(", ")} ${duplicated.length > 1 ? "have" : "has"} more than one file`);
   if (parts.length) {
@@ -220,17 +241,49 @@ function verify(c, ctx, findings) {
   }
 
   const latest = rounds[rounds.length - 1];
-  if (valid.has(latest.round)) checkLatest(c, latest, ctx, findings);
+  if (valid.has(latest.round)) checkLatest(c, latest, content, ctx, findings);
+}
+
+// ---- contributions reached only by a record -------------------------------------------------------------------
+
+// A notice per role: the effective decision of the role's latest round, from what the scorecard recorded. It is
+// information for the editor merging the record, never a finding.
+function recordOnly(c, content, ctx) {
+  const validate = getValidator("scorecard");
+  for (const [role, label] of [["author", c.dirName], ["independent", `${c.dirName}: independent round`]]) {
+    const rounds = c.reviews?.[role] ?? [];
+    if (rounds.length === 0) continue;
+    const latest = rounds[rounds.length - 1];
+    const cannot = (why) => ctx.notices?.push(`${c.dirName}: the effective decision of ${role} round ${roundText(latest.round)} cannot be computed: ${why}`);
+    if (!validate(latest.data)) {
+      cannot(`the scorecard is not valid (${formatErrors(validate.errors)})`);
+      continue;
+    }
+    try {
+      ctx.notices?.push(`${label}: effective decision ${effectiveOf(content, c, latest).decision} after rulings`);
+    } catch (err) {
+      if (!(err instanceof TypeError)) throw err;
+      cannot(err.message);
+    }
+  }
 }
 
 export function check(content, ctx) {
   const findings = [];
-  immutability(content, ctx, findings);
-  if (!ctx.scope) return findings;
-  if (!(ctx.scope.changed instanceof Set)) throw new Error("the scorecard rule needs ctx.scope to be null or { changed: Set, records: Set }");
-  for (const id of ctx.scope.changed) {
+  const scope = ctx?.scope;
+  if (!scope) return findings;
+  if (!(scope.changed instanceof Set) || !(scope.records instanceof Set)) {
+    throw new Error("the scorecard rule needs ctx.scope to be null or { changed: Set, records: Set }");
+  }
+  for (const id of scope.changed) {
     const c = content.contributions.find((x) => x.dirName === id);
-    if (c) verify(c, ctx, findings);
+    if (c) verify(c, content, ctx, findings);
+  }
+  const all = ctx.allContributions ?? content.contributions;
+  for (const id of scope.records) {
+    if (scope.changed.has(id)) continue;
+    const c = all.find((x) => x.dirName === id);
+    if (c) recordOnly(c, content, ctx);
   }
   return findings;
 }

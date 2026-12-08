@@ -1,0 +1,7 @@
+{
+  "run": "run-b",
+  "model": "claude-haiku-4-5",
+  "tickets": 150,
+  "faithful_percent": 91.5,
+  "date": "2026-01-20"
+}

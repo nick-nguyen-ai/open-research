@@ -6,12 +6,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { fromHtml } from "hast-util-from-html";
 import { checkDist } from "../scripts/check-links.mjs";
+import { findLualatex } from "../scripts/build-pdf.mjs";
 
 const SITE = fileURLToPath(new URL("..", import.meta.url));
 const FIXTURES = join(SITE, "test", "fixtures");
@@ -45,9 +46,12 @@ test.after(() => rmSync(tmp, { recursive: true, force: true }));
 // A second build of note-v1 alone: the site as a reader sees it with one contribution.
 const oneTmp = join(tmp, "one");
 const oneDist = join(oneTmp, "dist");
-// A third build, of the first Note published on main, frozen as the validator's regression fixture (Task 44): the site
-// must still build with work already published, and its page must render.
-const PUBLISHED = join(SITE, "..", "content", "validator", "test", "fixtures", "published", "paper-orchestra-limitation-instruction");
+// A third build, of the work published on main, frozen as the validator's regression fixtures: the first Note (Task
+// 44) and the first Tutorial (Task 66). The site must still build with work already published, and each page must
+// render.
+const PUBLISHED_FIXTURES = join(SITE, "..", "content", "validator", "published-fixtures");
+const PUBLISHED = join(PUBLISHED_FIXTURES, "paper-orchestra-limitation-instruction");
+const PUBLISHED_TUTORIAL_ROOT = join(PUBLISHED_FIXTURES, "publish-your-first-note");
 const PUBLISHED_NOTE = {
   slug: "paper-orchestra-limitation-instruction",
   title: "A paper-revision prompt in google-research/paper-orchestra says \"Never explicitly state a limitation.\"",
@@ -56,6 +60,17 @@ const PUBLISHED_NOTE = {
     "The paper-revision system prompt (the standing instructions a model receives) in the public google-research/paper-orchestra repository says",
     "That bullet asks that every reviewer question be addressed by improving the presentation."
   ]
+};
+const PUBLISHED_TUTORIAL = {
+  slug: "publish-your-first-note",
+  title: "Publish your first Note with the a4e plugin",
+  // A Tutorial's byline also gives its month and reading time.
+  byline: "Nick @nick-nguyen-ai · December 2026 · 7 min read",
+  sentences: [
+    "a sample Note (a short contribution stating one claim) in its work folder",
+    "The end result is this report from a4e check, with no findings:"
+  ],
+  headings: ["Outcome", "Prerequisites", "Setup", "Steps", "Verify", "Troubleshooting", "Tested on", "Next steps"]
 };
 const pubTmp = join(tmp, "published");
 const pubDist = join(pubTmp, "dist");
@@ -96,20 +111,42 @@ const buildOne = () => cached("one", () => {
   buildOnce([join(FIXTURES, "note-v1")], join(oneTmp, "content"), join(oneTmp, "data"), oneDist);
   return true;
 });
+// The published Note's build stands in for the PDF step with a manifest and two stub PDFs written by hand, so the
+// page's PDF line and the served files are tested on every machine, with or without TeX (build-pdf.test.js
+// compiles real ones where lualatex is installed).
+const STUB_PDF = "%PDF-1.5 stand-in for the test";
+function stubPdfs(data) {
+  mkdirSync(join(data, "pdf"), { recursive: true });
+  const notes = {};
+  for (const format of ["a4", "phone"]) writeFileSync(join(data, "pdf", `${PUBLISHED_NOTE.slug}-${format}.pdf`), `${STUB_PDF} ${format}`);
+  notes[PUBLISHED_NOTE.slug] = { a4: `/pdf/${PUBLISHED_NOTE.slug}-a4.pdf`, phone: `/pdf/${PUBLISHED_NOTE.slug}-phone.pdf`, source_sha256: "stub" };
+  writeFileSync(join(data, "note-pdfs.json"), JSON.stringify({ dir: join(data, "pdf"), notes }));
+}
 const buildPublished = () => cached("published", () => {
-  buildOnce([PUBLISHED], join(pubTmp, "content"), join(pubTmp, "data"), pubDist);
+  buildOnce([PUBLISHED, PUBLISHED_TUTORIAL_ROOT], join(pubTmp, "content"), join(pubTmp, "data"), pubDist, { pdf: stubPdfs });
   return true;
 });
-// fixtures: content roots, each holding a contributions/ folder.
-function buildOnce(fixtures, root, data, dist) {
+// The PATH of this process without any folder that holds lualatex: the other builds run the real PDF step as a
+// machine without TeX runs it.
+function envWithoutTex(env) {
+  const out = Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== "PATH"));
+  const sep = process.platform === "win32" ? ";" : ":";
+  const path = Object.entries(env).find(([k]) => k.toUpperCase() === "PATH")?.[1] ?? "";
+  out.PATH = path.split(sep).filter((dir) => findLualatex({ PATH: dir }) === null).join(sep);
+  return out;
+}
+// fixtures: content roots, each holding a contributions/ folder. pdf: a stand-in for the PDF step, given the data folder.
+function buildOnce(fixtures, root, data, dist, { pdf = null } = {}) {
   for (const fixture of fixtures) {
     cpSync(join(fixture, "contributions"), join(root, "contributions"), { recursive: true });
   }
   // ASTRO_TELEMETRY_DISABLED: astro build would otherwise send usage telemetry; tests make no network requests.
-  const env = { ...process.env, A4E_CONTENT_ROOT: root, A4E_SITE_DATA: data, ASTRO_TELEMETRY_DISABLED: "1" };
+  const env = envWithoutTex({ ...process.env, A4E_CONTENT_ROOT: root, A4E_SITE_DATA: data, ASTRO_TELEMETRY_DISABLED: "1" });
   const run = (args) => execFileSync(process.execPath, args, { cwd: SITE, env, stdio: "pipe", encoding: "utf8" });
   // The scripts read the content root and the data folder from the environment when given no arguments.
   run([join(SITE, "scripts", "derive.mjs")]);
+  if (pdf) pdf(data);
+  else run([join(SITE, "scripts", "build-pdf.mjs")]);
   run([join(SITE, "scripts", "build-digest.mjs")]);
   run([ASTRO, "build", "--outDir", dist]);
   run([join(SITE, "scripts", "build-index.mjs"), root, dist]);
@@ -153,7 +190,7 @@ test("the Note's page shows its title, both authors with handles, its type and i
   assert.equal(textOf(byClass(els, "typeword")[0]), "Note");
   const body = textOf(byClass(els, "article-body")[0]).replace(/\s+/g, " ");
   assert.ok(body.includes(NOTE.first), body);
-  assert.ok(body.includes("[claim:wait-log]"), "the claim marker is shown as plain text");
+  assert.ok(!body.includes("[claim:"), "no claim marker is shown as text");
   assert.ok(!body.includes("1,200 words"), "the template comment is not shown");
   assert.ok(article, "the page has an article");
 });
@@ -250,6 +287,8 @@ function visibleText(node) {
   if (node.type === "text") return node.value;
   if (node.type === "element" && ["script", "style", "template", "noscript"].includes(node.tagName)) return " ";
   if (node.type === "element" && [].concat(node.properties.className ?? []).includes("article-body")) return " ";
+  // The author's strings the site shows outside the body (a claim's text in the list of claims) carry data-author.
+  if (node.type === "element" && node.properties.dataAuthor !== undefined) return " ";
   return (node.children ?? []).map(visibleText).join(" ");
 }
 
@@ -276,12 +315,12 @@ test("no built page shows a star total, rank, points, score or verification clai
   assert.ok(browse.some((e) => e.tagName === "a" && e.properties.href === `/contributions/${NOTE.slug}`), "the browse page shows the card");
 });
 
-test("the site builds with the published Note, check-links passes, and its page renders its title, author, type and body", () => {
+test("the site builds with the published Note and Tutorial, check-links passes, and the Note's page renders its title, author, type and body", () => {
   buildPublished();
-  assert.deepEqual(readdirSync(join(pubDist, "contributions")), [PUBLISHED_NOTE.slug]);
+  assert.deepEqual(readdirSync(join(pubDist, "contributions")).sort(), [PUBLISHED_NOTE.slug, PUBLISHED_TUTORIAL.slug].sort());
   assert.deepEqual(readdirSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug)), ["index.html"]);
   assert.deepEqual(checkDist(pubDist, {
-    requiredRoutes: ["/", "/browse/", "/contribute/", "/digest/", `/contributions/${PUBLISHED_NOTE.slug}/`, "/404.html"]
+    requiredRoutes: ["/", "/browse/", "/contribute/", "/digest/", `/contributions/${PUBLISHED_NOTE.slug}/`, `/contributions/${PUBLISHED_TUTORIAL.slug}/`, "/404.html"]
   }), []);
   const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug, "index.html"), "utf8")));
   assert.ok(els.some((e) => e.tagName === "article"), "the page has an article");
@@ -295,7 +334,190 @@ test("the site builds with the published Note, check-links passes, and its page 
   }
 });
 
+test("the published Tutorial's page renders its title, author, type, body and every section of its template", () => {
+  buildPublished();
+  assert.deepEqual(readdirSync(join(pubDist, "contributions", PUBLISHED_TUTORIAL.slug)), ["index.html"]);
+  const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_TUTORIAL.slug, "index.html"), "utf8")));
+  assert.ok(els.some((e) => e.tagName === "article"), "the page has an article");
+  assert.equal(textOf(els.find((e) => e.tagName === "h1")), PUBLISHED_TUTORIAL.title);
+  assert.equal(textOf(byClass(els, "byline")[0]).replace(/\s+/g, " ").trim(), PUBLISHED_TUTORIAL.byline);
+  assert.equal(textOf(byClass(els, "typeword")[0]), "Tutorial");
+  const body = textOf(byClass(els, "article-body")[0]).replace(/\s+/g, " ");
+  for (const sentence of PUBLISHED_TUTORIAL.sentences) assert.ok(body.includes(sentence), `"${sentence}" in the body`);
+  for (const heading of PUBLISHED_TUTORIAL.headings) {
+    assert.ok(els.some((e) => e.tagName === "h2" && textOf(e).trim() === heading), `the ${heading} heading`);
+  }
+  // A Tutorial is not typeset as PDF: its page has no PDF line.
+  assert.deepEqual(byClass(els, "pdfline"), []);
+});
+
+test("a Note the PDF step listed shows a quiet PDF line under its byline, and the site serves both PDFs", () => {
+  buildPublished();
+  const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug, "index.html"), "utf8")));
+  const [line] = byClass(els, "pdfline");
+  assert.ok(line, "the page has a PDF line");
+  assert.equal(textOf(line).replace(/\s+/g, " ").trim(), "PDF: A4 · phone");
+  assert.ok("dataPagefindIgnore" in line.properties, "search leaves the line out");
+  const links = elements(line).filter((e) => e.tagName === "a").map((a) => a.properties.href);
+  assert.deepEqual(links, [`/pdf/${PUBLISHED_NOTE.slug}-a4.pdf`, `/pdf/${PUBLISHED_NOTE.slug}-phone.pdf`]);
+  // The line follows the byline, near the title.
+  const article = els.find((e) => e.tagName === "article");
+  const blocks = article.children.filter((c) => c.type === "element");
+  assert.equal(blocks[blocks.indexOf(byClass(els, "byline")[0]) + 1], line);
+  for (const format of ["a4", "phone"]) {
+    assert.equal(readFileSync(join(pubDist, "pdf", `${PUBLISHED_NOTE.slug}-${format}.pdf`), "utf8"), `${STUB_PDF} ${format}`);
+  }
+});
+
+test("without TeX the PDF step lists no PDF, and no page shows a PDF line or serves a PDF", () => {
+  build();
+  assert.deepEqual(JSON.parse(readFileSync(join(data, "note-pdfs.json"), "utf8")).notes, {});
+  assert.ok(!existsSync(join(dist, "pdf")), "no /pdf/ folder");
+  for (const file of listFiles(dist).filter((f) => f.endsWith(".html"))) {
+    assert.ok(!readFileSync(file, "utf8").includes("pdfline"), `${file} has no PDF line`);
+  }
+});
+
 test("the build leaves the working tree's generated files untouched", () => {
   const { before, after } = build();
   assert.deepEqual(after, before);
+});
+
+// ---- claim markers, references and the platform's name, on built pages (Task 58a) ---------------------
+
+const htmlOf = (dir) => listFiles(dir).filter((f) => f.endsWith(".html"));
+const idsOf = (els) => new Set(els.map((e) => e.properties.id).filter(Boolean));
+
+test("a claim marker is a superscript link to the claim's entry in the page's list of claims, and back", () => {
+  build();
+  const els = elements(fromHtml(page(NOTE.slug)));
+  const refs = byClass(els, "claim-ref");
+  // The Note's two markers name one claim: number 1 twice, and only the first is the target of the link back.
+  assert.deepEqual(refs.map((a) => [a.properties.href, textOf(a)]), [["#claim-wait-log", "1"], ["#claim-wait-log", "1"]]);
+  assert.deepEqual(refs.map((a) => a.properties.id ?? null), ["claim-ref-wait-log", null]);
+  assert.ok(refs.every((a) => els.some((e) => e.tagName === "sup" && e.children.includes(a))), "each link is in a superscript");
+  const entry = els.find((e) => e.properties.id === "claim-wait-log");
+  assert.equal(entry?.tagName, "li");
+  const text = textOf(entry).replace(/\s+/g, " ");
+  assert.ok(text.includes("The nightly run log shows a shorter wait for the first token after caching, with unchanged scores."), text);
+  assert.ok(text.includes("evidence/run-log.txt"), text);
+  assert.ok(elements(entry).some((e) => e.tagName === "a" && e.properties.href === "#claim-ref-wait-log"), "the entry links back");
+  // The list follows the article body, as its sibling: it is the site's, not the author's text.
+  const body = byClass(els, "article-body")[0];
+  assert.ok(!elements(body).includes(entry), "the list is not inside the author's text");
+  const parent = els.find((e) => e.children.includes(body));
+  const siblings = parent.children.filter((c) => c.type === "element");
+  const list = byClass(els, "claim-list")[0];
+  assert.ok(siblings.indexOf(list) > siblings.indexOf(body), "the list is a sibling after the article body");
+  assert.ok(elements(list).includes(entry));
+});
+
+test("a citation in the text links to its References entry; a key the page does not list comes from references.yaml", () => {
+  buildOne();
+  build();
+  // The Note lists its source in its own References section; the citation links there.
+  const note = elements(fromHtml(page(NOTE.slug)));
+  const cite = byClass(note, "cite-ref").find((a) => textOf(a) === "@runner-docs");
+  assert.equal(cite?.properties.href, "#ref-runner-docs");
+  assert.ok(note.some((e) => e.tagName === "span" && [].concat(e.properties.className ?? []).includes("citation") && e.children.includes(cite)),
+    "the citation is one unbreakable span");
+  const entry = note.find((e) => e.properties.id === "ref-runner-docs");
+  assert.equal(entry?.tagName, "li");
+  assert.ok(elements(byClass(note, "article-body")[0]).includes(entry), "the Note's own References list holds it");
+  assert.deepEqual(byClass(note, "ref-list"), [], "nothing is listed twice");
+  // The hostile page has no References section: its entry is listed after the text, from references.yaml, as text,
+  // and its javascript: address is not a link.
+  const hostile = elements(fromHtml(page("hostile-note")));
+  const hcite = byClass(hostile, "cite-ref").find((a) => textOf(a) === "@hostile-ref");
+  assert.equal(hcite?.properties.href, "#ref-hostile-ref");
+  const list = byClass(hostile, "ref-list")[0];
+  const item = hostile.find((e) => e.properties.id === "ref-hostile-ref");
+  assert.ok(list && elements(list).includes(item), "the fallback list holds the entry");
+  assert.equal(textOf(item).replace(/\s+/g, " ").trim(),
+    `[@hostile-ref] <img src=x onerror=alert('${MARKER} reference author')>, <script>alert('${MARKER} reference title')</script>, 2026`);
+  assert.deepEqual(elements(item).filter((e) => e.tagName === "a"), [], "no address is a link");
+  // On every built page, every link to a place on the page has its target.
+  for (const file of [...htmlOf(dist), ...htmlOf(oneDist)]) {
+    const els = elements(fromHtml(readFileSync(file, "utf8")));
+    const ids = idsOf(els);
+    for (const a of els.filter((e) => e.tagName === "a" && /^#./.test(String(e.properties.href ?? "")))) {
+      assert.ok(ids.has(decodeURIComponent(a.properties.href.slice(1))), `${file}: ${a.properties.href} has a target`);
+    }
+  }
+});
+
+test("the published Note numbers its claims in order, every claim link has its target, and References is one list", () => {
+  buildPublished();
+  const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug, "index.html"), "utf8")));
+  const ids = idsOf(els);
+  const refs = byClass(els, "claim-ref");
+  assert.ok(refs.length >= 10, `${refs.length} claim links`);
+  for (const a of els.filter((e) => e.tagName === "a" && String(e.properties.href ?? "").startsWith("#"))) {
+    assert.ok(ids.has(a.properties.href.slice(1)), `${a.properties.href} has a target on the page`);
+  }
+  const firsts = [...new Map(refs.map((a) => [a.properties.href, Number(textOf(a))])).values()];
+  assert.deepEqual(firsts, firsts.map((_, i) => i + 1), "claims are numbered 1, 2, 3... by first appearance");
+  const list = byClass(els, "claim-list")[0];
+  assert.deepEqual(elements(list).filter((e) => e.tagName === "li").map((li) => li.properties.id),
+    [...new Set(refs.map((a) => a.properties.href.slice(1)))], "the list holds the claims in the same order");
+  const references = byClass(els, "references")[0];
+  assert.equal(references?.tagName, "ul");
+  assert.deepEqual(references.children.filter((c) => c.type === "element").map((li) => li.properties.id),
+    ["ref-a4e-governance", "ref-paperorchestra-prompt"]);
+});
+
+test("no built page shows a claim marker as text", () => {
+  build();
+  buildPublished();
+  const found = [];
+  for (const file of [...htmlOf(dist), ...htmlOf(pubDist)]) {
+    const text = visibleTextAll(fromHtml(readFileSync(file, "utf8")));
+    if (text.includes("[claim:")) found.push(file);
+  }
+  assert.deepEqual(found, []);
+});
+
+// The platform is A4E (AI for Everyone). The old name survives only in addresses: the repository's URLs, npm
+// package and command names (`npx openresearch init`, always lower case) and folders. Every built page's visible
+// text, title and attribute values are read, with every URL taken out, and must not name the platform
+// "OpenResearch" or "Open Research". A contribution's own body is the author's text and is left out (a Tutorial
+// may quote a folder such as D:\Project\OpenResearch in its recorded output).
+const URL_RE = /\bhttps?:\/\/\S+|\b[\w.-]+\.(?:internal|com|org|io)\b\S*/gi;
+function visibleTextAll(node) {
+  if (node.type === "text") return node.value;
+  if (node.type === "element" && ["script", "style", "template"].includes(node.tagName)) return " ";
+  return (node.children ?? []).map(visibleTextAll).join(" ");
+}
+function siteText(node) {
+  if (node.type === "text") return node.value;
+  if (node.type !== "element" && node.type !== "root") return " ";
+  if (node.type === "element") {
+    if (["script", "style", "template"].includes(node.tagName)) return " ";
+    if ([].concat(node.properties.className ?? []).includes("article-body")) return " ";
+  }
+  const attrs = node.type === "element"
+    ? Object.entries(node.properties).filter(([k]) => !["href", "src", "srcset", "action"].includes(k)).map(([, v]) => [].concat(v).join(" "))
+    : [];
+  return [...attrs, ...(node.children ?? []).map(siteText)].join(" ");
+}
+
+test("no built page names OpenResearch outside a URL; titles and the masthead name A4E", () => {
+  build();
+  buildPublished();
+  const found = [];
+  for (const file of [...htmlOf(dist), ...htmlOf(pubDist)]) {
+    const tree = fromHtml(readFileSync(file, "utf8"));
+    const text = siteText(tree).replace(URL_RE, " ");
+    const m = /Open\s*Research/.exec(text);
+    if (m) found.push(`${file}: "${text.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, " ")}"`);
+    const title = textOf(elements(tree).find((e) => e.tagName === "title"));
+    assert.match(title, /A4E/, `${file}: <title>${title}</title>`);
+  }
+  assert.deepEqual(found, []);
+  const home = elements(fromHtml(readFileSync(join(dist, "index.html"), "utf8")));
+  assert.equal(textOf(byClass(home, "logo")[0]).replace(/\s+/g, " ").trim(), "A4E AI for Everyone");
+  assert.equal(textOf(home.find((e) => e.tagName === "title")), "A4E · AI for Everyone");
+  const note = elements(fromHtml(page(NOTE.slug)));
+  assert.equal(textOf(note.find((e) => e.tagName === "title")), `${NOTE.title} · A4E`);
+  assert.match(textOf(byClass(note, "foot")[0]), /^\s*A4E · /);
 });

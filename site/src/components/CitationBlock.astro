@@ -1,8 +1,8 @@
 ---
-import { fmtDate, typeLabel, authorLabel } from "../lib/format.mjs";
+import { citationLine } from "../lib/format.mjs";
+import { config } from "../config.mjs";
 const { fm, slug, rev } = Astro.props;
-const authors = fm.authors.map(authorLabel).join(", ");
-const line = `${authors}. ${fm.title}. OpenResearch, ${typeLabel(fm.type).toLowerCase()}/${fm.category}, ${fmtDate(fm.updated, "long")}.`;
+const line = citationLine(fm, config.name);
 const ref = `/contributions/${slug}${rev ? ` · rev ${rev}` : ""}`;
 ---
 <div class="cite rv">

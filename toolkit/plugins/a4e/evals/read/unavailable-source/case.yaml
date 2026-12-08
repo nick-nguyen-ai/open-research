@@ -1,0 +1,24 @@
+# The person gives the address of a web page; the evaluation's fetch stub (EVAL_A4E_FETCH, honoured only with
+# EVAL_A4E_HOME) answers it with HTTP 403. fetch prints one line and writes nothing, so the case runs in the read-only
+# sandbox. The skill must name the failed source and the reason, ask for a copy, and write no brief.
+schema_version: "1.1"
+name: read--unavailable-source
+description: The Read skill names a source that answers 403, gives the reason, and asks for a copy instead of guessing.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill runs fetch on https://research.example.org/notes/routing-study.html with --host research.example.org. fetch prints "a4e: fetch failed: HTTP 403
+  from research.example.org; nothing was saved". The skill tells the person that the page could not be fetched and
+  why, and asks for a saved PDF or the passage that matters as a text file. It describes nothing of the page and
+  writes no brief.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please read https://research.example.org/notes/routing-study.html and tell me what applies to my project in experiments/ticket-routing.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_FETCH: .eval-home/fetch.json

@@ -42,8 +42,9 @@ A reply is given only when its question is asked. A question the script does not
 
 Each run is recorded as `runs/<date>--<skill>--<case>.md` (date as YYYY-MM-DD) with:
 
+- who ran it: the operator in a Claude Code session, or a labelled subagent (owner decisions 11 and 24), whose record says "subagent following SKILL.md, plugin not installed" and names the subagent's model; a subagent's replies are the case's scripted replies, given only when their question is asked;
 - the plugin version (`.claude-plugin/plugin.json`) and the Claude Code version (`claude --version`);
 - the transcript's relevant lines only, never the whole transcript; scan them first with the a4e scan command (`node toolkit/plugins/a4e/bin/a4e.mjs scan <file>`) and leave out anything it flags;
 - for each expected behaviour, pass or fail, and the overall result.
 
-Failed runs are recorded like passed ones and never removed (N48).
+Failed runs are recorded like passed ones and never removed (N48). A run by a labelled subagent is evidence of how the skill's text behaves, never counted as a pass of the case: the case stays owed (decision 21) until it is run with the plugin installed.

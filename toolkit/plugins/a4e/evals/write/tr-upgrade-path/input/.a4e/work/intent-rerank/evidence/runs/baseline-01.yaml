@@ -1,0 +1,11 @@
+id: baseline-01
+recorded: after-the-fact
+role: baseline
+observed:
+  outputs:
+    - path: results/baseline-01/keyword.json
+      sha256: 3ea4616ce7b7edd699cdc40bf98bcbc79e376d187330dd1718415b747849b5d9
+  recorded_at: 2026-12-07T01:56:27.330Z
+supplied:
+  command: python evaluate.py --config configs/keyword.yaml --out results/keyword.json
+  exit_code: 0

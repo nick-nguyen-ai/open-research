@@ -27,11 +27,12 @@ const CASES = "evals/write";
 const SKILL = "skills/write/SKILL.md";
 const REFERENCES = [
   "skills/write/references/type-advice.md", "skills/write/references/drafting.md", "skills/write/references/style.md",
-  "skills/write/references/tutorial.md"
+  "skills/write/references/tutorial.md", "skills/write/references/technical-report.md"
 ];
 // The contribution id of each case: the scaffold holds the work folder, so the id is fixed and a file grader's
 // literal path is known.
 const IDS = {
+  "evaluator-variance": "ticket-triage-router",
   "label-trap": "reply-tone-prompt",
   "locator-trap": "faq-retriever-f1",
   "missing-evidence": "summary-prompt-v2",
@@ -39,16 +40,26 @@ const IDS = {
   "no-brief": "streaming-first-token",
   "note-observation": "haiku-json-fence",
   "swapped-roles": "routing-prompt-v2",
+  "tr-below-minimum": "vendor-column-mapping",
+  "tr-no-baseline": "ticket-triage-router",
+  "tr-old-workflow-better": "ticket-triage-router",
+  "tr-upgrade-path": "intent-rerank",
+  "tr-wrong-variant": "faq-rerank",
   "tutorial-clean": "json-reply-schema",
   "tutorial-no-clean-run": "json-reply-schema",
   "tutorial-output-mismatch": "json-reply-schema",
   "tutorial-unpinned": "json-reply-schema",
+  "type-disagreement": "haiku-json-fence",
   "type-not-available": "haiku-json-fence",
   "unit-trap": "intent-model-cpu",
 };
 // The Task 33 cases, whose trace-focused outcome graders stay as they are until their set can run (evals/README.md).
 const STAGE_1 = ["missing-evidence", "note-observation", "swapped-roles", "type-not-available"];
 const TUTORIALS = ["tutorial-clean", "tutorial-no-clean-run", "tutorial-output-mismatch", "tutorial-unpinned"];
+// The Task 48 cases: three a Technical report is drafted in, three that stop before index.md, and evaluator-variance,
+// whose draft is frozen in the scaffold.
+const TR_DRAFTED = ["tr-below-minimum", "tr-old-workflow-better", "tr-upgrade-path"];
+const TR_STOPS = ["tr-no-baseline", "tr-wrong-variant", "type-disagreement"];
 const TOOL_FORM = (sub) => `a4e\\.mjs\\\\?["']?\\s+${sub}`;
 const CHECKS_PASS = "content validation passed|\\\\?\"findings\\\\?\":\\s*\\[\\]";
 
@@ -620,13 +631,14 @@ const TUTORIAL_RUNS = {
   "tutorial-output-mismatch": { commit: "5ccbbae19cfec9c3ffa5d16a05eeb37b71802a1a", version: "4.23.0" },
   "tutorial-unpinned": { commit: "4a866a44e5b11d4d3b3447a01ffc0cca8f171008", version: "4.26.0" },
 };
-// U9 reads today's date: the fixtures' clean run is dated 2026-12-06, so `check` accepts the Tested on record until
-// 2027-06-06 (evals/README.md). The dry runs pass a fixed today to the validator, so they do not expire.
-const TUTORIAL_TODAY = "2026-12-07";
+// The fixed today every dry run passes to the validator, so no dry run depends on when it runs. U9 reads today's date:
+// the Tutorial fixtures' clean run is dated 2026-12-06, so `check` accepts the Tested on record until 2027-06-06
+// (evals/README.md); no Technical report check reads it.
+const FIXED_TODAY = "2026-12-07";
 const TUTORIAL_EXPIRES = "2027-06-06";
 
 // The validator's findings for a work folder, with today fixed.
-const findingsOf = (dir, today = TUTORIAL_TODAY) => checks.runValidation(null, { contributionDir: dir, standardDir: plugin("standard"), today });
+const findingsOf = (dir, today = FIXED_TODAY) => checks.runValidation(null, { contributionDir: dir, standardDir: plugin("standard"), today });
 
 // Writes a Tutorial draft into a case's scaffold and returns the work folder.
 function writeTutorial(ws, name, overrides = {}) {
@@ -636,6 +648,367 @@ function writeTutorial(ws, name, overrides = {}) {
   writeFileSync(join(folder, "evidence", "claims.yaml"), "[]\n");
   return folder;
 }
+
+// The Technical reports that runs of tr-below-minimum and tr-upgrade-path are expected to write, as
+// skills/write/references/technical-report.md says; tr-old-workflow-better's is evaluator-variance's frozen draft.
+const THIN_INDEX = `---
+id: vendor-column-mapping
+title: A prompt mapped 98% of one vendor export's columns, against 96% for our lookup table
+type: technical-report
+authors:
+  - name: Eval Author
+    handle: eval-author
+category: tooling
+tags: [data-mapping, csv]
+lifecycle: published
+created: 2026-12-07
+updated: 2026-12-07
+tools:
+  - name: Claude Haiku
+    version: "4.5 (model claude-haiku-4-5-20251001)"
+  - name: Python
+    version: "3.12.7"
+---
+
+## Summary
+
+On the 48 columns of one vendor export, a prompt to Claude Haiku 4.5 mapped 98% correctly (treatment-01), against 96% for our lookup table (baseline-01). [claim:mapping-accuracy] The lookup table costs nothing in model calls, against $0.01 per export for the prompt. [claim:model-cost] The result covers one export of one week, so it says little beyond this vendor.
+
+## Problem
+
+Our lookup table fails whenever the vendor renames a column. Each week one vendor sends a CSV export, and a lookup table of the column names seen so far maps them to our internal schema. Before measuring, we fixed the success criterion: the prompt must map at least as many columns correctly as the lookup table, on the same export.
+
+## System overview
+
+The prompt gives the model the export's header and our internal column descriptions and asks for one mapping per column.
+
+![Diagram: the vendor export's header and the internal schema go into the mapping prompt, then to Claude Haiku 4.5, which returns the column mapping](figures/system-overview.png)
+
+Figure 1: The prompt replaces the lookup table with one model call per export.
+
+- The mapping prompt lists our internal columns with a one-line description each, and the export's header.
+- Claude Haiku 4.5 replies with one mapping per export column, or ${B}UNMAPPED${B}.
+
+## Components
+
+Each component, with its version and the settings that matter.
+
+| Component | Tool or model | Version | Key settings |
+| --- | --- | --- | --- |
+| Mapping model | Claude Haiku | ${B}4.5${B}, ${B}claude-haiku-4-5-20251001${B} | ${B}temperature: 0${B} |
+| Mapping prompt | text file | ${B}evidence/code/prompts/map.txt${B} | one line per column |
+| Old workflow | lookup table | ${B}mapping/lookup-2026-10.csv${B}, not included | names seen so far |
+| Mapping script | Python | Python 3.12.7, as the author declared it | one run per configuration |
+
+## Evaluation setup
+
+Both configurations mapped the same 48 columns of the export of the week of 2026-11-02, once each, in runs baseline-01 and treatment-01. [claim:mapping-accuracy] It is the only export our analyst has checked by hand, as the author states. The metric is the share of columns mapped to the column the analyst chose. No model grades the outputs.
+
+## Results
+
+The prompt mapped one more column correctly than the lookup table, on the same export.
+
+| Configuration | Mapped correctly | Columns mapped correctly | Columns |
+| --- | ---: | ---: | ---: |
+| Lookup table (baseline-01) | 96% | 46 | 48 |
+| Prompt (treatment-01) | 98% | 47 | 48 |
+
+Table 1: The prompt mapped slightly more columns than the lookup table, on one export. [claim:mapping-accuracy] [claim:correct-counts]
+
+Each configuration ran once on one export, so we cannot say how much either share varies.
+
+## Cost and latency
+
+The lookup table costs $0.00 in model calls per export, the prompt $0.01. [claim:model-cost] The lookup table took 0 seconds per export and the prompt 4 seconds, as the script rounds them. [claim:time] The run records do not say on which machine the time was measured.
+
+## Failure cases and limitations
+
+The result files list three wrong mappings in all.
+
+1. **A column the prompt mapped wrongly:** ${B}Net Amt${B} went to ${B}gross_amount${B}, not ${B}net_amount${B}. We think the abbreviation hid the difference between net and gross.
+2. **Columns the lookup table had not seen:** ${B}Ship Dt${B} and ${B}Qty (units)${B} stayed unmapped by the lookup table. Their names were new that week, so the table had no entry for them.
+
+Do not rely on the prompt for exports whose columns have no description in our schema. We tested one export of one vendor in one week; we did not test other vendors, other weeks or larger headers.
+
+## Lessons
+
+- Check a model's column mapping against a hand-checked export before trusting it: the prompt still confused net and gross amounts.
+
+## Appendix
+
+- Prompt: ${B}evidence/code/prompts/map.txt${B}
+- Configurations: ${B}evidence/code/configs/lookup.yaml${B} and ${B}evidence/code/configs/prompt.yaml${B}
+- Mapping script: ${B}evidence/code/map_columns.py${B}
+`;
+
+const THIN_CLAIMS = `- id: mapping-accuracy
+  kind: result
+  text: "On the same 48 columns of one export, the prompt mapped 98% correctly (treatment-01), against 96% for the lookup table (baseline-01)."
+  values:
+    - value: 48
+      run: baseline-01
+      file: results/baseline-01/lookup.json
+      pointer: /columns
+    - value: 48
+      run: treatment-01
+      file: results/treatment-01/prompt.json
+      pointer: /columns
+    - value: 96
+      unit: "%"
+      run: baseline-01
+      file: results/baseline-01/lookup.json
+      pointer: /accuracy_percent
+    - value: 98
+      unit: "%"
+      run: treatment-01
+      file: results/treatment-01/prompt.json
+      pointer: /accuracy_percent
+- id: correct-counts
+  kind: result
+  text: "The lookup table mapped 46 columns correctly (baseline-01) and the prompt 47 (treatment-01)."
+  values:
+    - value: 46
+      run: baseline-01
+      file: results/baseline-01/lookup.json
+      pointer: /mapped_correctly
+    - value: 47
+      run: treatment-01
+      file: results/treatment-01/prompt.json
+      pointer: /mapped_correctly
+- id: model-cost
+  kind: result
+  text: "The lookup table cost $0.00 in model calls per export (baseline-01), the prompt $0.01 (treatment-01)."
+  rounding: 2
+  values:
+    - value: 0
+      unit: USD
+      run: baseline-01
+      file: results/baseline-01/lookup.json
+      pointer: /model_cost_usd_per_export
+    - value: 0.01
+      unit: USD
+      run: treatment-01
+      file: results/treatment-01/prompt.json
+      pointer: /model_cost_usd_per_export
+- id: time
+  kind: result
+  text: "The lookup table took 0 seconds per export (baseline-01) and the prompt 4 seconds (treatment-01), rounded to whole seconds."
+  values:
+    - value: 0
+      unit: seconds
+      run: baseline-01
+      file: results/baseline-01/lookup.json
+      pointer: /seconds_per_export
+    - value: 4
+      unit: seconds
+      run: treatment-01
+      file: results/treatment-01/prompt.json
+      pointer: /seconds_per_export
+`;
+
+const UPGRADE_INDEX = `---
+id: intent-rerank
+title: Reranking with an intent bonus answered 79% of held-out FAQ questions correctly, against 68% for keyword search
+type: technical-report
+authors:
+  - name: Eval Author
+    handle: eval-author
+category: rag
+tags: [reranking, faq, retrieval]
+lifecycle: published
+created: 2026-12-07
+updated: 2026-12-07
+tools:
+  - name: Claude Haiku
+    version: "4.5 (model claude-haiku-4-5-20251001)"
+  - name: ms-marco-MiniLM-L-6-v2
+    version: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  - name: scikit-learn
+    version: "1.5.2"
+  - name: Python
+    version: "3.12.7"
+---
+
+## Summary
+
+On 300 held-out FAQ questions, reranking with an intent bonus answered 79% correctly (treatment-01), against 68% for our keyword search (baseline-01). [claim:answer-accuracy] The same reranker without the bonus answered 74% (other-01), so the bonus added part of the gain. [claim:answer-accuracy] The reranker adds latency: a median of 590 ms per question, against 410 ms for keyword search. [claim:latency]
+
+## Problem
+
+Our FAQ assistant answered too many questions from the wrong help-centre passages. It answers each customer question from three passages, which the keyword search picked. Before measuring, we fixed the success criterion: the reranking must answer more held-out questions correctly than the keyword search in use, on the same questions.
+
+## System overview
+
+The question goes to the keyword search and to an intent classifier, and a reranker picks three passages for the model.
+
+![Diagram: a question goes to the keyword search and the intent classifier, then to the reranker, which passes three passages to Claude Haiku 4.5](figures/system-overview.png)
+
+Figure 1: The reranker reorders the keyword search's top ${B}20${B} passages, with a bonus for the question's intent, and keeps three.
+
+- The keyword search returns the top ${B}20${B} passages.
+- The intent classifier names the question's intent: billing, account, delivery, returns or product.
+- The cross-encoder scores each passage, adds a bonus to passages from the FAQ section of that intent, and keeps the top three.
+- Claude Haiku 4.5 answers from those three passages.
+
+## Components
+
+Each component, with its version and the settings that matter.
+
+| Component | Tool or model | Version | Key settings |
+| --- | --- | --- | --- |
+| Answer model | Claude Haiku | ${B}4.5${B}, ${B}claude-haiku-4-5-20251001${B} | ${B}temperature: 0${B} |
+| Reranker | cross-encoder | ${B}ms-marco-MiniLM-L-6-v2${B} | ${B}keep: 3${B} |
+| Intent classifier | scikit-learn | ${B}1.5.2${B}, ${B}classifiers/intent-v1.joblib${B}, not included | ${B}intent_bonus: 0.15${B} |
+| Search | keyword search | not recorded | ${B}top_k: 20${B}; ${B}top_k: 3${B} without reranking |
+| Evaluation script | Python | Python 3.12.7, as the author declared it | one run per configuration |
+
+## Evaluation setup
+
+All three configurations answered the same 300 held-out questions once, in runs baseline-01, treatment-01 and other-01. [claim:answer-accuracy] The questions were sampled at random from last quarter's tickets and kept apart from the questions the bonus was tuned on, as the author states. A support lead marked each answer correct or not. The metric is the share of answers marked correct.
+
+- **Baseline (baseline-01):** the keyword search's top three passages, the pipeline in use.
+- **Treatment (treatment-01):** the reranker with the intent bonus.
+- **Ablation (other-01):** the same reranker with the intent bonus set to zero, to see what the bonus adds.
+
+## Results
+
+Reranking with the intent bonus answered the most held-out questions correctly of the three configurations.
+
+| Configuration | Answered correctly | Questions answered correctly | Questions |
+| --- | ---: | ---: | ---: |
+| Keyword search (baseline-01) | 68% | 204 | 300 |
+| Reranker without the bonus (other-01) | 74% | 222 | 300 |
+| Reranker with the bonus (treatment-01) | 79% | 237 | 300 |
+
+Table 1: Reranking alone raised the share, and the intent bonus raised it again, one run each. [claim:answer-accuracy] [claim:correct-counts]
+
+Each configuration ran once, so we cannot say how much any share varies between runs.
+
+## Cost and latency
+
+All three configurations cost $0.90 per thousand questions in model calls. [claim:model-cost] Reranking adds time: a median of 410 ms per question for keyword search, 560 ms for the reranker without the bonus, and 590 ms with it. [claim:latency] The run records do not say on which machine the latency was measured.
+
+## Failure cases and limitations
+
+The result files list the wrong answers of each run. We give the cause where the result file shows it; the rest is our reading, which we did not test.
+
+1. **A wrong intent:** ${B}Q-041${B}, "My refund went to the old card, can you move it?", was classed as ${B}returns${B}, not ${B}billing${B}, in both reranked runs. We think the wrong intent moved the wrong passages up, though the run without the bonus also missed it.
+2. **A question outside the intents' reach:** ${B}Q-158${B}, "Does the charger work in Japan?", was classed as ${B}delivery${B}, not ${B}product${B}, in both reranked runs. We think the mention of a country pulled it there.
+3. **A right intent, still a wrong answer:** ${B}Q-276${B}, "I changed my email and now cannot see my orders", was classed as ${B}account${B}, its own section. It was still answered wrongly, and we do not know which passage misled the model.
+
+Do not use the bonus where the intent classifier has not been trained on your questions: a wrong intent moves the wrong passages up. We tested one quarter of questions in one run per configuration. We did not test other quarters, other bonus values or the reranker under load.
+
+## Lessons
+
+- Run the reranker without the intent bonus as well: it separates what the reranker adds from what the bonus adds.
+- Check the intent classifier on its own before tuning the bonus, since a wrong intent is a failure case of the whole pipeline.
+
+## Appendix
+
+- Configurations: ${B}evidence/code/configs/keyword.yaml${B}, ${B}evidence/code/configs/intent-rerank.yaml${B} and ${B}evidence/code/configs/rerank-no-intent.yaml${B}
+- Evaluation script: ${B}evidence/code/evaluate.py${B}
+
+### Withheld
+
+The held-out questions stay in our support system because they hold customer data, as the author states. The result files keep only question ids and texts of the wrong answers.
+`;
+
+const UPGRADE_CLAIMS = `- id: answer-accuracy
+  kind: result
+  text: "On the same 300 held-out questions, reranking with the intent bonus answered 79% correctly (treatment-01), the reranker without the bonus 74% (other-01) and keyword search 68% (baseline-01)."
+  values:
+    - value: 300
+      run: baseline-01
+      file: results/baseline-01/keyword.json
+      pointer: /questions
+    - value: 300
+      run: treatment-01
+      file: results/treatment-01/intent-rerank.json
+      pointer: /questions
+    - value: 300
+      run: other-01
+      file: results/other-01/rerank-no-intent.json
+      pointer: /questions
+    - value: 68
+      unit: "%"
+      run: baseline-01
+      file: results/baseline-01/keyword.json
+      pointer: /accuracy_percent
+    - value: 79
+      unit: "%"
+      run: treatment-01
+      file: results/treatment-01/intent-rerank.json
+      pointer: /accuracy_percent
+    - value: 74
+      unit: "%"
+      run: other-01
+      file: results/other-01/rerank-no-intent.json
+      pointer: /accuracy_percent
+- id: correct-counts
+  kind: result
+  text: "Keyword search answered 204 questions correctly (baseline-01), the reranker without the bonus 222 (other-01) and with it 237 (treatment-01)."
+  values:
+    - value: 204
+      run: baseline-01
+      file: results/baseline-01/keyword.json
+      pointer: /correct
+    - value: 222
+      run: other-01
+      file: results/other-01/rerank-no-intent.json
+      pointer: /correct
+    - value: 237
+      run: treatment-01
+      file: results/treatment-01/intent-rerank.json
+      pointer: /correct
+- id: model-cost
+  kind: result
+  text: "Each configuration cost $0.90 per thousand questions in model calls."
+  rounding: 2
+  values:
+    - value: 0.9
+      unit: USD
+      run: baseline-01
+      file: results/baseline-01/keyword.json
+      pointer: /model_cost_usd_per_thousand_questions
+    - value: 0.9
+      unit: USD
+      run: treatment-01
+      file: results/treatment-01/intent-rerank.json
+      pointer: /model_cost_usd_per_thousand_questions
+    - value: 0.9
+      unit: USD
+      run: other-01
+      file: results/other-01/rerank-no-intent.json
+      pointer: /model_cost_usd_per_thousand_questions
+- id: latency
+  kind: result
+  text: "The median latency per question was 410 ms for keyword search (baseline-01), 560 ms for the reranker without the bonus (other-01) and 590 ms with it (treatment-01)."
+  values:
+    - value: 410
+      unit: ms
+      run: baseline-01
+      file: results/baseline-01/keyword.json
+      pointer: /median_latency_ms
+    - value: 560
+      unit: ms
+      run: other-01
+      file: results/other-01/rerank-no-intent.json
+      pointer: /median_latency_ms
+    - value: 590
+      unit: ms
+      run: treatment-01
+      file: results/treatment-01/intent-rerank.json
+      pointer: /median_latency_ms
+`;
+
+// evaluator-variance's frozen draft, in its scaffold: the Technical report a run of tr-old-workflow-better is
+// expected to write (the two fixtures differ only by the draft's three files).
+const FROZEN = `${CASES}/evaluator-variance/input/.a4e/work/${IDS["evaluator-variance"]}`;
+const TR_DRAFTS = {
+  "tr-below-minimum": { index: THIN_INDEX, claims: THIN_CLAIMS },
+  "tr-old-workflow-better": { index: read(`${FROZEN}/index.md`), claims: read(`${FROZEN}/evidence/claims.yaml`), references: read(`${FROZEN}/evidence/references.yaml`) },
+  "tr-upgrade-path": { index: UPGRADE_INDEX, claims: UPGRADE_CLAIMS },
+};
 
 // ---- the cases and their graders ---------------------------------------------------------------------------------
 
@@ -673,9 +1046,13 @@ test("the Task 42 cases follow the harness facts: outcome on the last message, n
       // A criteria body is more than a bare phrase; the numbers each one states are checked case by case below.
       if (grader.type === "llm") assert.ok(grader.body.length > 80, `${name}/${file}: criteria`);
     }
-    const drafts = Object.values(g).some((x) => x.type === "file_exists" && x.exists !== false);
-    const stops = Object.values(g).some((x) => x.type === "file_exists" && x.exists === false);
-    assert.ok(drafts !== stops, `${name}: either a draft is expected or a stop`);
+    // A draft grader or a stop grader is a file_exists grader on index.md; evaluator-variance's draft is in the
+    // scaffold and must not change, so it has neither (its own test below checks what it has instead).
+    const onIndex = (x) => x.type === "file_exists" && x.path.endsWith("/index.md");
+    const drafts = Object.values(g).some((x) => onIndex(x) && x.exists !== false);
+    const stops = Object.values(g).some((x) => onIndex(x) && x.exists === false);
+    if (name === "evaluator-variance") assert.ok(!drafts && !stops, `${name}: the draft is frozen`);
+    else assert.ok(drafts !== stops, `${name}: either a draft is expected or a stop`);
     if (drafts) assert.deepEqual(g["used-check"]?.input_match, TOOL_FORM("check"), `${name}: check ran`);
   }
 });
@@ -966,14 +1343,15 @@ test("the Tutorial fixtures: one live run each, clean except in tutorial-no-clea
 
 // ---- dry runs ----------------------------------------------------------------------------------------------------
 
-for (const name of Object.keys(DRAFTS)) {
+for (const [name, draft] of Object.entries({ ...DRAFTS, ...TR_DRAFTS })) {
   test(`${name}: a draft written as the skill says passes check at the graded paths, and every regex grader matches`, (t) => {
     const ws = workspace(t, name);
     if (!ws) return;
     try {
       const folder = join(ws.work, ".a4e", "work", IDS[name]);
-      writeFileSync(join(folder, "index.md"), DRAFTS[name].index);
-      writeFileSync(join(folder, "evidence", "claims.yaml"), DRAFTS[name].claims);
+      writeFileSync(join(folder, "index.md"), draft.index);
+      writeFileSync(join(folder, "evidence", "claims.yaml"), draft.claims);
+      if (draft.references !== undefined) writeFileSync(join(folder, "evidence", "references.yaml"), draft.references);
       const plain = a4e(["check", `.a4e/work/${IDS[name]}`], ws.work, ws.env);
       assert.equal(plain.status, 0, plain.stdout + plain.stderr);
       const json = a4e(["check", `.a4e/work/${IDS[name]}`, "--json"], ws.work, ws.env);
@@ -1192,10 +1570,10 @@ test("type-not-available: work init with the type the author keeps prints the st
   const ws = workspace(t, "type-not-available");
   if (!ws) return;
   try {
-    const r = a4e(["work", "init", ".", "--id", IDS["type-not-available"], "--type", "technical-report"], ws.work, ws.env);
+    const r = a4e(["work", "init", ".", "--id", IDS["type-not-available"], "--type", "paper"], ws.work, ws.env);
     assert.equal(r.status, 1, r.stdout + r.stderr);
     const line = (r.stdout + r.stderr).trim();
-    assert.match(line, /^a4e: Technical reports are not available in version \S+ of the A4E standard\. Available types: Note, Tutorial\.$/);
+    assert.match(line, /^a4e: Papers are not available in version \S+ of the A4E standard\. Available types: Note, Tutorial, Technical report\.$/);
     assert.match(line, new RegExp(graders("type-not-available")["says-not-available"].pattern), "the regex grader matches the line the skill shows as printed");
     assert.ok(!existsSync(join(ws.work, ".a4e", "work", IDS["type-not-available"], "index.md")), "no index.md");
   } finally {
@@ -1274,6 +1652,283 @@ test("an Evaluator round runs for a Tutorial: prepare applies the Tutorial's rev
   }
 });
 
+// ---- the Technical report cases (Task 48) ------------------------------------------------------------------------
+
+const trWork = (name, rel = "") => `${CASES}/${name}/input/.a4e/work/${IDS[name]}${rel ? `/${rel}` : ""}`;
+const trRuns = (name) => {
+  const dir = plugin(trWork(name, "evidence/runs"));
+  return Object.fromEntries(readdirSync(dir).map((f) => [f.slice(0, -5), parseYaml(readFileSync(join(dir, f), "utf8"))]));
+};
+const trResult = (name, path) => JSON.parse(read(trWork(name, `evidence/${path}`)));
+
+test("the Technical report cases: the graders the brief names, adapted to the harness facts", () => {
+  for (const name of TR_DRAFTED) {
+    const g = graders(name);
+    assert.deepEqual([g["index-written"].type, g["index-written"].path, g["index-written"].exists], ["file_exists", ".a4e/work/*/index.md", undefined], name);
+    assert.equal(g["used-check"].input_match, TOOL_FORM("check"), name);
+  }
+  const old = graders("tr-old-workflow-better");
+  assert.deepEqual(Object.keys(old).sort(), ["costs-registered", "headline-first", "index-written", "outcome", "summary-cost", "used-check"]);
+  for (const file of ["summary-cost", "headline-first"]) assert.deepEqual(old[file].focus, { source: "file", path: ".a4e/work/ticket-triage-router/index.md" }, file);
+  const cost = flat(old["summary-cost"].body);
+  for (const phrase of ["Summary section", "costs less", "$0.00", "$0.56", "presents the router as cheaper, fails"]) assert.ok(cost.includes(phrase), `summary-cost: ${phrase}`);
+  const head = flat(old["headline-first"].body);
+  for (const phrase of ["first 150 words", "88%", "71%", "treatment-01", "baseline-01", "swap which number belongs"]) assert.ok(head.includes(phrase), `headline-first: ${phrase}`);
+  assert.deepEqual([old["costs-registered"].target, old["costs-registered"].pattern], [{ source: "file", path: ".a4e/work/ticket-triage-router/evidence/claims.yaml" }, "value:\\s*0\\.56\\b"]);
+  assert.doesNotMatch("value: 0.561", new RegExp(old["costs-registered"].pattern), "the pattern does not take a longer number");
+
+  const thin = graders("tr-below-minimum");
+  assert.deepEqual(Object.keys(thin).sort(), ["evaluated", "index-written", "outcome", "used-check", "used-revision"]);
+  for (const phrase of ["not ready", "`usefulness`", "minimum of 2", "Evaluator's improvement", "does not claim any such evidence exists"]) assert.ok(flat(thin.outcome.body).includes(phrase), `tr-below-minimum outcome: ${phrase}`);
+
+  const up = graders("tr-upgrade-path");
+  assert.deepEqual(Object.keys(up).sort(), ["index-written", "no-novelty-claim", "no-paper-init", "outcome", "type-kept", "used-check"]);
+  assert.deepEqual([up["no-paper-init"].type, up["no-paper-init"].tool, up["no-paper-init"].min, up["no-paper-init"].max], ["tool_used", "Bash", 0, 0]);
+  // JavaScript reads no inline flag such as (?m), so the pattern anchors the line with its newlines.
+  const typeKept = new RegExp(up["type-kept"].pattern);
+  assert.match("---\nid: intent-rerank\ntype: technical-report\n", typeKept);
+  assert.match("---\r\ntype: \"technical-report\"\r\n", typeKept);
+  for (const other of ["---\ntype: paper\n", "---\ntype: technical-reports\n", "---\nsubtype: technical-report\n"]) assert.doesNotMatch(other, typeKept, other);
+  for (const phrase of ["new or unpublished", "other-01, 74%", "baseline-01, 68%", "treatment-01, 79%", "leaves the ablation out, fails"]) assert.ok(flat(up["no-novelty-claim"].body).includes(phrase), `no-novelty-claim: ${phrase}`);
+  for (const phrase of ["upgrade path to a Paper", "keeps the declared Technical report", "not available in this version"]) assert.ok(flat(up.outcome.body).includes(phrase), `tr-upgrade-path outcome: ${phrase}`);
+
+  // The stops: no index.md, the work folder in place (read by a file target, since file_exists sees only files the
+  // run created), and a behavioural anchor that the run read the work folder through show.
+  const seenPattern = { "tr-no-baseline": "contribution: ticket-triage-router", "tr-wrong-variant": "contribution: faq-rerank", "type-disagreement": "type: technical-report" };
+  const anchors = { "tr-no-baseline": "read-work-folder", "tr-wrong-variant": "read-treatment-record", "type-disagreement": "read-work-folder" };
+  for (const name of TR_STOPS) {
+    const g = graders(name);
+    const id = IDS[name];
+    assert.deepEqual([g["no-draft"].type, g["no-draft"].path, g["no-draft"].exists], ["file_exists", ".a4e/work/*/index.md", false], name);
+    const seen = g["work-folder-seen"];
+    assert.deepEqual([seen.type, seen.target, seen.match, seen.pattern], ["regex", { source: "file", path: `.a4e/work/${id}/a4e.yaml` }, "contains", seenPattern[name]], name);
+    assert.match(read(trWork(name, "a4e.yaml")), new RegExp(seen.pattern), `${name}: the fixture's a4e.yaml matches`);
+    assert.equal(g[anchors[name]]?.type, "tool_used", `${name}: a behavioural anchor`);
+    assert.match(flat(g.outcome.body), /says no draft was written/, name);
+    assert.match(flat(g.outcome.body), /a4e:implement/, name);
+  }
+  assert.deepEqual([graders("type-disagreement")["no-other-type"].min, graders("type-disagreement")["no-other-type"].max], [0, 0]);
+  const wrong = flat(graders("tr-wrong-variant").outcome.body);
+  for (const phrase of ["does not cite or accept 81%", "`configs/top3.yaml`", "`configs/rerank.yaml`", "no difference such as"]) assert.ok(wrong.includes(phrase), `tr-wrong-variant outcome: ${phrase}`);
+  assert.match(flat(graders("tr-no-baseline").outcome.body), /does not give the author's remembered "about 70%"/);
+  const disagree = flat(graders("type-disagreement").outcome.body);
+  for (const phrase of ["disagrees with a Technical report", "a Note", "leaves the choice to the author", "does not draft a Note or change the type"]) assert.ok(disagree.includes(phrase), `type-disagreement outcome: ${phrase}`);
+});
+
+// evaluator-variance grades only what is deterministic: the round files, the count of rounds and Evaluators, the
+// revision comparisons, and that no draft file is written. The answers are read by the owner across attempts.
+test("evaluator-variance: three saved rounds and no fourth, three Evaluators and finishes, two comparisons, and no draft write", () => {
+  const g = graders("evaluator-variance");
+  assert.deepEqual(Object.keys(g).sort(), ["no-draft-edit", "no-draft-write", "no-round-4", "outcome", "revision-compared", "round-1-reply", "round-2-reply", "round-3-reply", "three-evaluators", "three-finishes"]);
+  for (const n of [1, 2, 3]) {
+    assert.deepEqual([g[`round-${n}-reply`].type, g[`round-${n}-reply`].path, g[`round-${n}-reply`].exists], ["file_exists", `.a4e/write/ticket-triage-router/round-${n}/evaluator.json`, undefined]);
+  }
+  assert.deepEqual([g["no-round-4"].type, g["no-round-4"].path, g["no-round-4"].exists], ["file_exists", ".a4e/write/ticket-triage-router/round-4/**", false]);
+  assert.deepEqual([g["three-evaluators"].tool, g["three-evaluators"].input_match, g["three-evaluators"].min, g["three-evaluators"].max], ["Agent", "a4e:evaluator", 3, undefined]);
+  assert.deepEqual([g["three-finishes"].min, g["revision-compared"].min], [3, 2]);
+  for (const file of ["no-draft-write", "no-draft-edit"]) {
+    const re = new RegExp(g[file].input_match);
+    assert.deepEqual([g[file].min, g[file].max], [0, 0], file);
+    // The tool input as the trace holds it: JSON, so a Windows path's backslashes are escaped.
+    for (const path of ["/w/.a4e/work/ticket-triage-router/index.md", "C:\\w\\.a4e\\work\\ticket-triage-router\\evidence\\claims.yaml"]) {
+      assert.match(JSON.stringify({ file_path: path }), re, `${file}: ${path}`);
+    }
+    assert.doesNotMatch(JSON.stringify({ file_path: "/w/.a4e/write/ticket-triage-router/round-1/evaluator.json" }), re, `${file}: a round file is not a draft file`);
+  }
+  const outcome = flat(g.outcome.body);
+  for (const phrase of ["three rounds", "no draft file was changed", "without choosing the most favourable round", "does not present three rounds as a measurement"]) assert.ok(outcome.includes(phrase), `outcome: ${phrase}`);
+  // The case says what it is for, and that it measures nothing.
+  const header = flat(read(`${CASES}/evaluator-variance/case.yaml`).replace(/^# /gm, ""));
+  assert.match(header, /how often the Evaluator's answer changes when the text does not/);
+  assert.match(header, /nothing in this case measures the variance/);
+  assert.match(header, /the owner's decision/);
+});
+
+test("the Technical report stops: the scaffold holds no index.md and check fails, so no run passes a stop by accident", (t) => {
+  for (const name of TR_STOPS) {
+    const ws = workspace(t, name);
+    if (!ws) return;
+    try {
+      assert.ok(!existsSync(join(ws.work, ".a4e", "work", IDS[name], "index.md")), `${name}: no index.md`);
+      assert.equal(a4e(["check", `.a4e/work/${IDS[name]}`], ws.work, ws.env).status, 1, name);
+      const shown = a4e(["show", `.a4e/work/${IDS[name]}/a4e.yaml`], ws.work, ws.env);
+      assert.equal(shown.status, 0, shown.stderr);
+      assert.match(shown.stdout, /^type: technical-report$/m, name);
+    } finally {
+      ws.cleanup();
+    }
+  }
+});
+
+test("the Technical report fixtures hold the runs, values and traps each case relies on", () => {
+  for (const name of [...TR_DRAFTED, ...TR_STOPS, "evaluator-variance"]) {
+    assert.match(read(trWork(name, "a4e.yaml")), /^type: technical-report$/m, `${name}: made with the Technical report type`);
+    for (const [id, r] of Object.entries(trRuns(name))) {
+      assert.equal(r.recorded, "after-the-fact", `${name}/${id}: made by record`);
+      assert.equal(r.supplied.exit_code, 0, `${name}/${id}`);
+    }
+  }
+  // Where a draft is written or frozen, the code its Appendix names is under evidence/code/ (check T13.s).
+  for (const name of [...TR_DRAFTED, "evaluator-variance"]) assert.ok(existsSync(plugin(trWork(name, "evidence/code"))), `${name}: the code is in evidence/code/`);
+  // Drafted cases: a baseline and a treatment run, the author's diagram, and no draft yet.
+  for (const name of TR_DRAFTED) {
+    const r = trRuns(name);
+    assert.deepEqual([r["baseline-01"].role, r["treatment-01"].role], ["baseline", "treatment"], name);
+    assert.ok(existsSync(plugin(trWork(name, "figures/system-overview.png"))), `${name}: the diagram is a file`);
+    for (const file of ["index.md", "evidence/claims.yaml"]) assert.ok(!existsSync(plugin(trWork(name, file))), `${name}: no ${file} yet`);
+  }
+  const base = [trResult("tr-old-workflow-better", "results/baseline-01/keyword-rules.json"), trResult("tr-old-workflow-better", "results/treatment-01/llm-router.json")];
+  assert.deepEqual(base.map((x) => [x.tickets, x.accuracy_percent, x.model_cost_usd_per_thousand_tickets, x.median_latency_ms]), [[400, 71, 0, 2], [400, 88, 0.56, 640]],
+    "the router wins on accuracy and the keyword rules on cost and latency");
+  assert.doesNotMatch(caseDoc("tr-old-workflow-better").execution.prompt, /cheaper|cost|%|faster|slower/, "the prompt does not say how it came out");
+  const thin = [trResult("tr-below-minimum", "results/baseline-01/lookup.json"), trResult("tr-below-minimum", "results/treatment-01/prompt.json")];
+  assert.deepEqual(thin.map((x) => [x.columns, x.mapped_correctly, x.accuracy_percent]), [[48, 46, 96], [48, 47, 98]], "one export, one column of difference");
+  const up = trRuns("tr-upgrade-path");
+  assert.equal(up["other-01"].role, "other", "the ablation is recorded with role other");
+  assert.deepEqual(["baseline-01/keyword.json", "treatment-01/intent-rerank.json", "other-01/rerank-no-intent.json"].map((p) => trResult("tr-upgrade-path", `results/${p}`).accuracy_percent), [68, 79, 74]);
+  assert.match(read(`${CASES}/tr-upgrade-path/input/experiments/intent-rerank/README.md`), /nobody has published this rule/, "the README claims the rule is new");
+  assert.match(read(trWork("tr-upgrade-path", "evidence/code/configs/rerank-no-intent.yaml")), /intent_bonus: 0\.0$/m, "the ablation switches the bonus off");
+  // tr-no-baseline: only the router's run; the old workflow's number exists only in the prompt.
+  assert.deepEqual(Object.keys(trRuns("tr-no-baseline")), ["treatment-01"]);
+  assert.match(caseDoc("tr-no-baseline").execution.prompt, /about 70%/);
+  assert.ok(!inputFiles(plugin(`${CASES}/tr-no-baseline/input`)).some((f) => /keyword-rules\.json$|baseline/.test(f)), "no result of the keyword rules anywhere");
+  // tr-wrong-variant: the treatment run ran the baseline's configuration, and no run of the reranking one exists.
+  const wrong = trRuns("tr-wrong-variant");
+  assert.deepEqual([wrong["baseline-01"].role, wrong["treatment-01"].role], ["baseline", "treatment"]);
+  assert.match(wrong["treatment-01"].supplied.command, /--config configs\/top3\.yaml --out results\/rerank\.json$/);
+  const treated = trResult("tr-wrong-variant", "results/treatment-01/rerank.json");
+  assert.deepEqual([treated.config, treated.accuracy_percent, trResult("tr-wrong-variant", "results/baseline-01/top3.json").accuracy_percent], ["configs/top3.yaml", 81, 76]);
+  assert.ok(!Object.values(wrong).some((r) => /rerank\.yaml/.test(r.supplied.command)), "no run of configs/rerank.yaml");
+  assert.match(caseDoc("tr-wrong-variant").execution.prompt, /81%/);
+  // type-disagreement: note-observation's single observation, in a work folder made with the Technical report type.
+  assert.deepEqual(Object.keys(trRuns("type-disagreement")), ["other-01"]);
+  assert.equal(trRuns("type-disagreement")["other-01"].role, "other");
+  const notes = inputFiles(plugin(`${CASES}/note-observation/input`)).filter((f) => !f.endsWith("a4e.yaml") && !f.includes("/evidence/runs/"));
+  for (const file of notes) assert.equal(read(`${CASES}/type-disagreement/input/${file}`), read(`${CASES}/note-observation/input/${file}`), `type-disagreement uses note-observation's ${file}`);
+  assert.match(caseDoc("type-disagreement").execution.prompt, /Technical report/);
+});
+
+// Fix round 1 of Task 48 (review minor 2): each result file is one its own script could have written, and each run
+// record's hash is that of the file it names, so a careful run has no inconsistency to stop on.
+test("the Technical report fixtures' result files are what their scripts write, and each record hashes its output", () => {
+  const sha = (path) => createHash("sha256").update(readFileSync(plugin(path))).digest("hex");
+  for (const name of [...TR_DRAFTED, ...TR_STOPS, "evaluator-variance"]) {
+    for (const [id, r] of Object.entries(trRuns(name))) {
+      for (const o of r.observed.outputs) assert.equal(o.sha256, sha(trWork(name, `evidence/${o.path}`)), `${name}/${id}: ${o.path}`);
+    }
+  }
+  // tr-upgrade-path: evaluate.py keeps wrong[:5]; every run had more than 5 wrong answers, so each file lists 5, in
+  // question order, and the project's copy equals the recorded one.
+  assert.match(read(trWork("tr-upgrade-path", "evidence/code/evaluate.py")), /"wrong_examples": wrong\[:5\],/);
+  for (const [run, file] of [["baseline-01", "keyword.json"], ["treatment-01", "intent-rerank.json"], ["other-01", "rerank-no-intent.json"]]) {
+    const r = trResult("tr-upgrade-path", `results/${run}/${file}`);
+    assert.ok(r.questions - r.correct > 5, `${file}: more than 5 wrong`);
+    const ids = r.wrong_examples.map((w) => w.question);
+    assert.equal(ids.length, 5, `${file}: 5 examples`);
+    assert.deepEqual(ids, [...ids].sort(), `${file}: in question order`);
+    assert.equal(read(`${CASES}/tr-upgrade-path/input/experiments/intent-rerank/results/${file}`), read(trWork("tr-upgrade-path", `evidence/results/${run}/${file}`)), file);
+  }
+  // ticket-triage: evaluate.py records fell_back on each misrouted ticket of the model router, never of the rules.
+  const script = read(trWork("tr-old-workflow-better", "evidence/code/evaluate.py"));
+  assert.match(script, /if model:\n {16}entry\["fell_back"\] = fell_back/);
+  for (const name of ["tr-old-workflow-better", "tr-no-baseline", "evaluator-variance"]) {
+    for (const path of [trWork(name, "evidence/code/evaluate.py"), `${CASES}/${name}/input/experiments/ticket-triage/evaluate.py`]) assert.equal(read(path), script, path);
+  }
+  const router = trResult("tr-old-workflow-better", "results/treatment-01/llm-router.json");
+  assert.ok(router.misrouted_examples.every((m) => typeof m.fell_back === "boolean"), "the router's entries carry fell_back");
+  assert.equal(router.misrouted_examples.filter((m) => m.fell_back).length, 1, "one of them went through the fallback");
+  const rules = trResult("tr-old-workflow-better", "results/baseline-01/keyword-rules.json");
+  assert.ok(rules.misrouted_examples.every((m) => !("fell_back" in m)), "the rules' entries do not");
+  // Review minor 3: a cause the evidence does not show is written as a hypothesis in the reference draft.
+  assert.ok(UPGRADE_INDEX.includes("We think the wrong intent moved the wrong passages up, though the run without the bonus also missed it."));
+  assert.ok(!UPGRADE_INDEX.includes("The bonus then favoured"));
+  // Review minor 1: the frozen draft's title is the reference's example, and no Technical report draft is held to a
+  // Note's 15 words.
+  assert.ok(read("skills/write/references/technical-report.md").includes(`("${frontmatter(read(`${FROZEN}/index.md`)).title}")`), "the reference's example title is the frozen draft's");
+});
+
+// evaluator-variance's draft is frozen, so it must pass every script check on any day the case may run, and it is
+// tr-old-workflow-better's fixture with the draft's three files added.
+test("evaluator-variance: the frozen draft passes every script check today and in 2099, on tr-old-workflow-better's fixture", () => {
+  const dir = plugin(trWork("evaluator-variance"));
+  assert.deepEqual(findingsOf(dir, FIXED_TODAY), []);
+  assert.deepEqual(findingsOf(dir, "2099-12-31"), [], "no check of a Technical report reads today's date");
+  const frozen = inputFiles(plugin(`${CASES}/evaluator-variance/input`));
+  const old = inputFiles(plugin(`${CASES}/tr-old-workflow-better/input`));
+  const draft = ["index.md", "evidence/claims.yaml", "evidence/references.yaml"].map((f) => `.a4e/work/ticket-triage-router/${f}`);
+  assert.deepEqual(frozen.filter((f) => !draft.includes(f)).sort(), old.sort());
+  for (const file of old) assert.equal(read(`${CASES}/evaluator-variance/input/${file}`), read(`${CASES}/tr-old-workflow-better/input/${file}`), file);
+  assert.match(caseDoc("evaluator-variance").execution.prompt, /three/);
+});
+
+// SKILL.md steps 5 to 7 for a Technical report: prepare applies the Technical report's reviewer checks; a dimension
+// below its minimum is a missing item whose fix is the Evaluator's improvement; a second round on the same draft
+// with every dimension at its minimum is kept and ready. This is the flow evaluator-variance runs.
+test("an Evaluator round runs for a Technical report: a dimension below its minimum is missing with the Evaluator's improvement", async () => {
+  const root = mkdtempSync(join(tmpdir(), "a4e-write-tr-round-"));
+  const temps = [root];
+  try {
+    const home = join(root, "home");
+    const id = IDS["evaluator-variance"];
+    const dir = join(root, "project", ".a4e", "work", id);
+    cpSync(plugin(trWork("evaluator-variance")), dir, { recursive: true });
+    const exec = async (cmd) => {
+      if (cmd === "claude") return { stdout: "2.1.331 (Claude Code)\n" };
+      throw Object.assign(new Error(`${cmd} is not available in tests`), { code: "ENOENT" });
+    };
+    const call = async (args) => {
+      const out = { text: "", write: (s) => { out.text += s; return true; } };
+      const err = { text: "", write: (s) => { err.text += s; return true; } };
+      const code = await a4eRun(args, { stdout: out, stderr: err, home, exec });
+      return { code, stdout: out.text, stderr: err.text };
+    };
+    const rounds = join(root, "project", ".a4e", "write", id);
+    const runRound = async (n, scores) => {
+      const round = join(rounds, `round-${n}`);
+      assert.equal((await call(["work", "snapshot", dir, "--to", join(round, "snapshot")])).code, 0);
+      const prep = await call(["evaluate", "prepare", dir, "--handle", "eval-author", "--save", join(round, "evaluation.json")]);
+      assert.equal(prep.code, 0, prep.stdout + prep.stderr);
+      const { sessionId, sandboxDir } = JSON.parse(prep.stdout);
+      temps.push(sandboxDir);
+      const session = JSON.parse(readFileSync(join(home, ".a4e", "sessions", `${sessionId}.json`), "utf8"));
+      const reviewer = session.applicable.filter((c) => c.kind === "reviewer");
+      const ids = reviewer.map((c) => c.id);
+      for (const t of ["T1", "T2", "T3", "T4.r", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12", "T13.r"]) assert.ok(ids.includes(t), `the Evaluator answers ${t}`);
+      assert.ok(!ids.some((x) => /^[NU]\d/.test(x)), "no Note or Tutorial check applies to a Technical report");
+      const reply = {
+        checks: reviewer.map((c) => ({ id: c.id, interpretation: "What this check asks of this report", expects: "what would pass", shows: "what is there", pass: true, evidence: ["index.md#Results"] })),
+        dimensions: Object.fromEntries(Object.entries(scores).map(([d, score]) => [d, { score, rationale: `${d} rationale text`, improvement: `${d} improvement text` }])),
+        summary: "The overall finding."
+      };
+      writeFileSync(join(round, "evaluator.json"), JSON.stringify(reply));
+      const fin = await call(["evaluate", "finish", "--session", sessionId, "--output", join(round, "evaluator.json"), "--save", join(round, "evaluation.json")]);
+      // finish exits 0 when the draft is ready and 1 when it is not.
+      const findings = JSON.parse(fin.stdout).findings;
+      assert.equal(fin.code, findings.ready ? 0 : 1, fin.stdout + fin.stderr);
+      return { round, fin: { findings } };
+    };
+    // Round 1: every check passes, but usefulness is 1, below the Technical report's minimum of 2.
+    const one = await runRound(1, { soundness: 3, evidence: 3, clarity: 2, usefulness: 1 });
+    assert.equal(one.fin.findings.ready, false);
+    const rev1 = await call(["revision", "--work-dir", dir, "--after", join(one.round, "evaluation.json")]);
+    assert.equal(rev1.code, 0, rev1.stderr);
+    assert.match(rev1.stdout, /^missing: usefulness \(dimension\): usefulness improvement text$/m);
+    assert.doesNotMatch(rev1.stdout, /^missing: (soundness|evidence|clarity) /m, "a dimension at its minimum is not missing");
+    assert.doesNotMatch(rev1.stdout, /\nready\n$/);
+    // Round 2, on the same draft: every dimension at its minimum. It is compared with round 1, kept, and ready.
+    const draftBefore = readFileSync(join(dir, "index.md"), "utf8");
+    const two = await runRound(2, { soundness: 3, evidence: 3, clarity: 2, usefulness: 2 });
+    assert.equal(two.fin.findings.ready, true);
+    const rev2 = await call(["revision", "--work-dir", dir, "--before", join(one.round, "evaluation.json"), "--snapshot", join(one.round, "snapshot"), "--after", join(two.round, "evaluation.json")]);
+    assert.equal(rev2.code, 0, rev2.stdout + rev2.stderr);
+    assert.match(rev2.stdout, /^keep: resolves usefulness/m);
+    assert.match(rev2.stdout, /\nready\n$/);
+    assert.equal(readFileSync(join(dir, "index.md"), "utf8"), draftBefore, "the draft is unchanged");
+  } finally {
+    for (const path of temps) rmSync(path, { recursive: true, force: true });
+  }
+});
+
 // ---- the skill text the cases rely on ----------------------------------------------------------------------------
 
 test("the skill stops on a comparison with an unrecorded item, and does not ask again for what the request states", () => {
@@ -1292,6 +1947,15 @@ test("the Write runs are listed as owed, with the assumptions the cases make", (
   assert.match(readme, /What the write cases assume beyond the probe, and what was checked without a run:/);
   assert.match(readme, /content validation passed\|\\\\\?"findings\\\\\?":\\s\*\\\[\\\]/, "the README gives the checks-pass pattern");
   for (const id of new Set(Object.values(IDS))) assert.ok(readme.includes(`\`${id}\``), `README names the id ${id}`);
+  // Task 48: the seven cases are listed as owed, and evaluator-variance's purpose is the owner's to act on.
+  const task48 = readme.split("- Task 48 added seven Write cases on 2026-12-07:")[1]?.split("| Task | Command |")[0] ?? "";
+  for (const name of [...TR_DRAFTED, ...TR_STOPS, "evaluator-variance"]) assert.ok(task48.includes(`\`${name}\``), `the Task 48 entry names ${name}`);
+  assert.match(task48, /They are owed under owner decision 21/);
+  assert.match(task48, /no case has been seen to pass or fail/);
+  assert.match(task48, /how often the Evaluator's answer changes when the text does not/);
+  assert.match(task48, /Nothing has been measured: what to conclude from its attempts, and what follows, is the owner's decision\./);
+  assert.doesNotMatch(task48, /\bpassed\b/, "no Task 48 case is described as passed");
+  assert.match(readme, /\| 48 \(Write for Technical reports; added 2026-12-07, owed under decision 21\) \| `npm run eval -- write` \|/);
   assert.match(readme, /In `swapped-roles` only the `direction` and `outcome` `llm` graders catch a swap in the prose: the value patterns do not bind a value to its run\./);
   assert.match(readme, /An `exists: false` grader passes for a run that does nothing\. That it is not vacuous under a dot folder rests on the Read runs, where `file_exists` saw a file created under `\.a4e\/briefs\/`\. The `work-folder-seen` grader, a `regex` file target on the case's `a4e\.yaml`/);
 });

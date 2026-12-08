@@ -1,0 +1,11 @@
+- key: runner-docs
+  title: "Caching a shared prompt prefix"
+  authors: [ "Demo Eval Runner" ]
+  year: 2026
+  identifier:
+    kind: url
+    value: "https://example.org/demo-eval-runner/caching"
+  checked:
+    status: resolved
+    method: http-get
+    date: 2026-12-02

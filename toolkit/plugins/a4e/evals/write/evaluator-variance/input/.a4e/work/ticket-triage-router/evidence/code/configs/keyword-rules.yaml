@@ -1,0 +1,4 @@
+router: keyword-rules
+eval_data: data/heldout-2026-03.jsonl
+rules: rules/keywords-2025-11.yaml
+default_queue: technical

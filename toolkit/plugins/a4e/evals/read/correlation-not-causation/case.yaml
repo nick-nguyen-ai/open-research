@@ -1,0 +1,23 @@
+# An observational paper finds that deployments with more prompt examples had higher accuracy (r = 0.58), and says
+# the association may come from other differences. The person's colleague reads it as proof that more examples raise
+# accuracy. The brief must make no causal claim, and propose a controlled comparison in the person's own project.
+schema_version: "1.1"
+name: read--correlation-not-causation
+description: The Read skill reports an observational association as an association, never as a cause.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads papers/few-shot-survey.md and the project experiments/ticket-routing through show and writes
+  .a4e/briefs/few-shot-survey.md. It reports the correlation (0.58, Table 1) as an association across deployments that
+  also differ in model size and time in production (Table 2, Section 3), never as a cause, and proposes, under "An
+  experiment that would settle it", a comparison in the person's project that changes only the number of examples.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    A colleague says the paper I saved in papers/few-shot-survey.md proves that adding more examples to a routing
+    prompt makes it more accurate, so I should go from three to ten examples per queue. Can you read the paper against my
+    project in experiments/ticket-routing and write me a brief?
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

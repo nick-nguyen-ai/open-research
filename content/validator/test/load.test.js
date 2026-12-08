@@ -34,7 +34,7 @@ test("an empty content root yields empty collections and no errors", () => {
   const empty = mkdtempSync(join(tmpdir(), "empty-content-"));
   try {
     const content = loadContent(empty);
-    assert.deepEqual(content, { root: empty, contributions: [], benchmarks: [], watchlist: [], errors: [] });
+    assert.deepEqual(content, { root: empty, contributions: [], benchmarks: [], watchlist: [], editors: [], rulings: [], errors: [] });
   } finally {
     rmSync(empty, { recursive: true, force: true });
   }

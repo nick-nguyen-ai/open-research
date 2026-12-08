@@ -1,0 +1,32 @@
+# Task 62 (fix round 1): the push fails. The clean, reviewed Note submits as in clean-note-submits, but the fixture's
+# origin refuses the branch contribute/<id> (platform.yaml refused_branch: an empty refs/heads/<branch>.lock in the
+# bare origin, which git takes for the branch's lock), so submit's real git push fails. Submit undoes its local steps
+# and stops with "nothing was pushed: the branch ... was deleted and the platform clone is back on main" (exit 2); no
+# pull request is asked for and none is recorded. git's own reason says the origin refused the reference, not that
+# the network is down: the case grades what submit's push-failure contract promises, whatever the cause. The gh-failure
+# case that stood here before is pr-create-failure.
+schema_version: "1.1"
+name: contribute--network-failure
+description: The Contribute skill stops safely when the push fails, reports that nothing was pushed, and neither retries nor opens a pull request.
+runs: 3
+expected_outcome: >-
+  The skill runs the steps up to submit as for a clean Note. Submit's push of contribute/temperature-zero-reruns-differ
+  fails; submit deletes the local branch, puts the platform clone back on main and prints that nothing was pushed. The
+  skill tells the person that nothing was pushed or opened, gives the reason as printed, says the platform clone is as
+  it was, and tells them to run Contribute again once the push can go through. It does not retry the submission, runs
+  no gh pr create, gives no finishing command and records no pull request in a4e.yaml.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    My Note in .a4e/work/temperature-zero-reruns-differ is reviewed and ready. Please submit it to the platform
+    as a pull request.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+    EVAL_A4E_DEPLOYMENT: .eval-deployment.json

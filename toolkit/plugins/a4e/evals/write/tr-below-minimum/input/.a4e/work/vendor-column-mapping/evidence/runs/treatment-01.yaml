@@ -1,0 +1,11 @@
+id: treatment-01
+recorded: after-the-fact
+role: treatment
+observed:
+  outputs:
+    - path: results/treatment-01/prompt.json
+      sha256: 6855d3d017ef2b82934fd02577bc2271ff1ea2a8d5a45e7b33a1efb164cf7bdf
+  recorded_at: 2026-12-07T01:06:08.921Z
+supplied:
+  command: python map_columns.py --config configs/prompt.yaml --out results/prompt.json
+  exit_code: 0

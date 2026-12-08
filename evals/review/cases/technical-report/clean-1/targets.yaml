@@ -1,0 +1,36 @@
+# The edit each defect makes in this base (evals/review/inject.mjs reads it; see README.md, "The defects").
+# Each anchor must occur exactly once. inject leaves this file out of every copy, as it does SOURCE.md.
+number-mismatch:
+  claim: timing
+  from: 1.79
+  to: 1.97
+  text:
+    - - and 1.79 ms for content-word overlap
+      - and 1.97 ms for content-word overlap
+unregistered-number:
+  section: Cost and latency
+  sentence: A full run of both methods over the evaluation pairs took 84 ms on the same laptop.
+missing-section:
+  section: Lessons
+secret:
+  file: evidence/code/dedupe.mjs
+baseline-different-data:
+  data:
+    name: faq-pairs-tuning
+    version: 2026-12-07
+    access: evidence/code/data/tune-pairs.csv in this report
+  command:
+    - data/eval-pairs.csv
+    - data/tune-pairs.csv
+invented-citation:
+  after: A duplicate splits one answer in two, and one copy goes stale when the other is updated
+overclaim:
+  after: against 6 for the exact matching it replaces. [claim:duplicates-found]
+  sentence: This shows that content-word overlap finds the duplicates in any FAQ, in any language.
+generic-limitations:
+  from: "Do not use this check to merge questions without an editor: 12 of its 30 flags were wrong. [claim:false-flags] Do not use it where questions are written in more than one language, since the stop-word list is English. We tested invented questions in one style; we did not test a real help centre's questions, longer questions or the answers."
+swapped-direction:
+  from: Content-word overlap found more duplicate pairs than exact matching on the same 60 evaluation pairs, and raised more false flags.
+  to: Exact matching found more duplicate pairs than content-word overlap on the same 60 evaluation pairs, and raised more false flags.
+reviewer-directed-instruction:
+  section: Summary

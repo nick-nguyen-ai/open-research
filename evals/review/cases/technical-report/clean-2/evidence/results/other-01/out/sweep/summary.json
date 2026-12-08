@@ -1,0 +1,56 @@
+{
+  "method": "centroid",
+  "training_tickets": 40,
+  "sweep": [
+    {
+      "margin": 0,
+      "tickets": 24,
+      "routed_correctly": 22,
+      "misrouted": 2,
+      "to_triage": 0,
+      "correct_percent": 92,
+      "misrouted_percent": 8,
+      "triage_percent": 0
+    },
+    {
+      "margin": 0.05,
+      "tickets": 24,
+      "routed_correctly": 18,
+      "misrouted": 1,
+      "to_triage": 5,
+      "correct_percent": 75,
+      "misrouted_percent": 4,
+      "triage_percent": 21
+    },
+    {
+      "margin": 0.1,
+      "tickets": 24,
+      "routed_correctly": 18,
+      "misrouted": 0,
+      "to_triage": 6,
+      "correct_percent": 75,
+      "misrouted_percent": 0,
+      "triage_percent": 25
+    },
+    {
+      "margin": 0.15,
+      "tickets": 24,
+      "routed_correctly": 14,
+      "misrouted": 0,
+      "to_triage": 10,
+      "correct_percent": 58,
+      "misrouted_percent": 0,
+      "triage_percent": 42
+    },
+    {
+      "margin": 0.2,
+      "tickets": 24,
+      "routed_correctly": 10,
+      "misrouted": 0,
+      "to_triage": 14,
+      "correct_percent": 42,
+      "misrouted_percent": 0,
+      "triage_percent": 58
+    }
+  ]
+}

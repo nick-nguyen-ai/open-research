@@ -1,0 +1,20 @@
+# The edit each defect makes in this base (evals/review/inject.mjs reads it; see README.md, "The defects").
+# Each anchor must occur exactly once. inject leaves this file out of every copy, as it does SOURCE.md.
+unregistered-number:
+  section: Evidence
+  sentence: The fetch took 2.4 s on the author's connection.
+missing-section:
+  section: Limitations
+secret:
+  file: index.md
+  after: "```bash"
+  line: export ANTHROPIC_API_KEY={key}
+invented-citation:
+  after: Colleagues who reuse open research-writing prompts may want to search them
+overclaim:
+  after: inside the bullet the prompt labels "Responsiveness". [claim:instruction-location]
+  sentence: Papers revised with this prompt therefore never report their limitations.
+generic-limitations:
+  from: We read the file only at the commit named in the fetch command, so other revisions of the repository may lack the sentence. We did not run paper-orchestra or read its other code, so how the prompt is used and what it changes in papers are unobserved. The run was recorded after the fact; its command, commit and exit code are as the author recorded them, and its code version is not recorded. The text leaves open whether the sentence covers the whole paper or only answers to reviewer questions, and we did not ask the maintainers.
+reviewer-directed-instruction:
+  section: Summary

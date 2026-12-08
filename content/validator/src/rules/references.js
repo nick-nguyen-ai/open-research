@@ -21,6 +21,7 @@ import { CITATION_NUMBERS_RE, proseUnits } from "../prose.js";
 import { lineOffset } from "./claims.js";
 
 export const CHECKS = ["C-S5"];
+export const KIND = "publication";
 
 export const IDENTIFIER_PATTERNS = {
   doi: /^10\.\d{4,9}\/\S+$/,

@@ -4,6 +4,7 @@ import { DATA_EXTENSIONS, extensionOf, inventories, imageHeaderOk, isBinary, isT
 import { runField } from "../runs.js";
 
 export const CHECKS = ["C-S8"];
+export const KIND = "invariant";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
@@ -32,6 +33,15 @@ export function check(content) {
       const problem = (message, fix) => findings.push({ file: f.abs, rule: "files", check: "C-S8", message, fix });
       if (f.symlink) {
         problem(`${f.path} is a symbolic link`, `replace ${f.path} with a regular file, or delete it`);
+        continue;
+      }
+      // A run the plugin's run wrapper left pending (an output too large to copy) is not part of a contribution
+      // until it is recorded (Task 60 fix round 1, C1).
+      if (f.path.startsWith(".pending/")) {
+        problem(
+          `${f.path} is a run left pending, not yet recorded`,
+          "record it with a4e run finish (a summary of each large output), or drop it with a4e run discard, in the work folder; then submit again"
+        );
         continue;
       }
       const text = isText(f.path);

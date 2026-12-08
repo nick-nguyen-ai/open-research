@@ -2,3 +2,5 @@
 8c2dc3424d9c3805e918e1f57dd8070fdf3615e7:content/validator/test/cli.test.js:aws-access-token:47
 # A deliberately fake Anthropic-shaped key in the a4e run tests (toolkit/plugins/a4e/test/run.test.js), in a commit already pushed on stage-2. Pinned at the owner's choice on 2026-12-07. History is not rewritten; the plugin tests now import the fake key from test/fake-secrets.mjs, which the scanner does not match.
 93669cc5658c5ef1fcb0d59953fbd60b25759905:toolkit/plugins/a4e/test/run.test.js:generic-api-key:23
+# A citation key ("placeholder2025") of the invented reference that the calibration cases plant (evals/review/inject.mjs), matched as a generic API key, in a commit pushed on stage-3. It is a bibliography key, not a secret. Pinned on 2026-12-09 (owner decision 42). History is not rewritten.
+761d0004af5562fec3da0f53caa2bddd8c547a2a:evals/review/inject.mjs:generic-api-key:69

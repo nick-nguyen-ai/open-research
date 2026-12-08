@@ -1,0 +1,12 @@
+{
+  "method": "keywords",
+  "tickets": 48,
+  "routed_correctly": 26,
+  "misrouted": 1,
+  "to_triage": 21,
+  "correct_percent": 54,
+  "misrouted_percent": 2,
+  "triage_percent": 44,
+  "ms_per_thousand_tickets": 0.96,
+  "timing_rounds": 1000
+}

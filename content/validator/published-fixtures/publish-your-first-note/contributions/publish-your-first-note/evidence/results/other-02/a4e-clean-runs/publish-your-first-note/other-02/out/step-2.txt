@@ -1,0 +1,1 @@
+Installing plugin "a4e@a4e"...✔ Successfully installed plugin: a4e@a4e (scope: user)

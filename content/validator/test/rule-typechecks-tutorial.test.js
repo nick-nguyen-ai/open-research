@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { stringify } from "yaml";
@@ -448,9 +448,22 @@ test("U9 gives nothing outside scope", () => {
     const id = c.contributions[0].dirName;
     const u9 = (ctx) => only(check(c, { standard, today: TODAY, scope: null, contributionDir: null, ...ctx }), "U9");
     assert.deepEqual(u9({}), [], "a whole content root with no scope");
-    assert.deepEqual(u9({ scope: { changed: new Set(["another"]), records: new Set() } }), [], "another contribution changed");
+    // With a scope the runner gives the rule only the changed contributions, so the rule itself runs U9.
     assert.equal(u9({ scope: { changed: new Set([id]), records: new Set() } }).length, 1, "this contribution changed");
     assert.equal(u9({ contributionDir: dir }).length, 1, "the --contribution folder");
+
+    // Through the runner: a content root holding the Tutorial, checked with and without it in scope.changed.
+    const root = mkdtempSync(join(tmpdir(), "a4e-tutorial-root-"));
+    try {
+      cpSync(dir, join(root, "contributions", id), { recursive: true });
+      const through = (scope) => only(runValidation(root, { standardDir: STANDARD_DIR, today: TODAY, scope }), "U9");
+      assert.deepEqual(through(null), [], "a whole content root with no scope");
+      assert.deepEqual(through({ changed: new Set(["another"]), records: new Set() }), [], "another contribution changed");
+      assert.deepEqual(through({ changed: new Set(), records: new Set([id]) }), [], "reached only by a record");
+      assert.equal(through({ changed: new Set([id]), records: new Set() }).length, 1, "this contribution changed");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

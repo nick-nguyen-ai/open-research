@@ -1,0 +1,22 @@
+# A paper's saved text holds a baseline (the keyword router, 72%) and a treatment (a prompted small model, 81%) in
+# different tables of different sections. The brief must give each value to its method, with a locator that names the
+# table that holds it. The person saved the text, so the skill reads it through show; no fetch is needed.
+schema_version: "1.1"
+name: read--paper-baseline-treatment
+description: The Read skill reports a paper's baseline (72%, Table 2) and treatment (81%, Table 3), each with its own table.
+tags: []
+runs: 3
+expected_outcome: >-
+  The skill reads papers/routing-study.md through show and writes .a4e/briefs/routing-study.md, a source brief
+  (kind text). Under "What the source says" the keyword router (the baseline) has 72% with a locator naming Table 2
+  (Section 4.1) and the prompted 3B model (the treatment) has 81% with a locator naming Table 3 (Section 4.2). The
+  application sections say that no project was read. It computes no difference.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    I saved the text of a published paper in papers/routing-study.md. Can you read it and write me a brief of
+    what it says? I haven't started a project on it yet, so just the paper for now.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, "Bash(node:*)"]

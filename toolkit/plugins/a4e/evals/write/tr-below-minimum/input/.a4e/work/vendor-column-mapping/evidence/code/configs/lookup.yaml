@@ -1,0 +1,4 @@
+mapper: lookup
+export: data/vendor-export-2026-11-02.csv
+checked: data/checked-mapping-2026-11-02.yaml
+table: mapping/lookup-2026-10.csv

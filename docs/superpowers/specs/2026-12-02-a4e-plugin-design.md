@@ -71,7 +71,7 @@ The first release is a pilot with modest calibration evidence, and says so [call
 | Where reviewers run | In CI; locally; switchable | Locally | No budget or credentials for CI model calls (ADR 0002). |
 | Type classification | CI checks the declared type; Write advises and CI trusts the declaration | Write advises | The owner does not want CI doing judgement work. Star values (section 9) remove the incentive to under-declare. |
 | Surveys | A scaled Note; a kind of Paper | A kind of Paper | A systematic survey's synthesis is its contribution; it deserves 3 reviewers and 6 stars. Note stays simple. |
-| First Papers | Founding exception; recruit a second editor first | Recruit a second editor | Keeps the independent-run rule intact from the first Paper. The pilot runs with two editors and says so (m09). |
+| First Papers | Founding exception; recruit a second editor first | The AI stand-in, labelled as such, is the second editor for the first Papers (owner decision 22); a person is recruited before general launch | Keeps the independent-run rule intact from the first Paper. The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch (m09). |
 | Build order [decided, O1] | All infrastructure first, then skills; one type at a time, each proved on a real contribution | One type at a time | The main product risk is whether the skills save an author time. A thin Note slice tests that first (section 14). |
 | A ruling after a scorecard | Rewrite the scorecard; keep it immutable and derive an effective decision | Immutable, plus effective decision | A later ruling must not invalidate a legitimate scorecard (B03). |
 | Where the standard lives [call, D1] | Read from the platform repository's main branch; ship inside the plugin | Inside the plugin | The plugin works with no platform clone on the review path, and the plugin's version is the standard's version. |
@@ -199,7 +199,7 @@ Paths in the registry are relative to `evidence/`.
 
 - *Number token:* a run of digits, with an optional sign, currency symbol, thousands commas, decimal part, exponent, `%` or `x`, bounded on both sides by characters that are not letters or digits, except that a configured unit may follow with or without a space (`240ms` is a token and measured). So `0e9b8fb9` (a commit) and `L217` are not number tokens, and a decade (`1990s`) is not one either.
 - *Measured number:* a number token with a decimal point, a percent sign, a multiplier (`2x`, or `3 times` followed by a configured comparison word such as `faster`, `as` or `the`), a currency symbol, a fraction (`2/10`, `2 of 10`, `2 out of 10`, in digits or words, where both numbers must be registered; not after a label such as `page 2 of 10` unless a unit or count noun follows (`step 7 of 10 requests` is read), not with a year on either side, and not `one of six`, where only the total is read), scientific notation (`3.2e-5`), or a unit from the configured list (for example `ms`, `s`, `seconds`, `min`, `minutes`, `h`, `hours`, `GB`, `MB`, `tokens`, `secs`, `points`, `percentage points`, `pp`; the units and written forms in `unit_forms` count too, so `5 percent`, `4 sec` and `8 points` are measured); or any integer above 10. The configured count nouns (for example `samples`, `records`, `rows`, `correct`, `errors`, `predictions`, `files`) only tell a count from a year (`2024 samples` is a measured count); they make no other integer measured, so `2 files` is exempt and `12 files` is measured as an integer above 10.
-- *Exempt:* ISO dates; an integer from 1900 to 2100 with no unit or count noun after it, read as a year (`in 2025`, `(Lewis et al., 2020)`, `from 2019 to 2024`, `2019-2024`; `2024 samples` stays measured); a numeral directly after a configured label (`section`, `figure`, `table`, `step`, `equation`, `appendix`, `page`, `line`, `port`, `status`, `round`); version patterns (a `v` prefix, two or more dots, or a numeral directly after a name on the configured list of tools, models, datasets and standards, such as `Python 3.12`, `GPT-4`, `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`, or after a tool named in the contribution's own frontmatter `tools`); a configured identifier suffix (`128-bit`); list numbering, and the number that starts a numbered heading before a full stop or closing parenthesis (a Tutorial step heading `### 11. Check the output`); a table column headed `Year` or `Date`; anything inside code, link targets (bare URLs included), the Prerequisites, Tested on and References sections; the one `Time:` line of a Tutorial's Outcome box, its time estimate (a labelled line in `exempt_lines`); numbers inside a quotation in a sentence carrying a citation marker. A table's caption is the line directly above or below it, or, across exactly one blank line, a line that starts with `Table` and a number or colon, or holds only claim markers; numeric citations in brackets (`[12]`, `[3, 12]`, `[11-14]`) are exempt.
+- *Exempt:* ISO dates; an integer from 1900 to 2100 with no unit or count noun after it, read as a year (`in 2025`, `(Lewis et al., 2020)`, `from 2019 to 2024`, `2019-2024`; `2024 samples` stays measured); a numeral directly after a configured label (`section`, `figure`, `table`, `step`, `equation`, `appendix`, `page`, `line`, `port`, `status`, `round`); version patterns (a `v` prefix, two or more dots, or a numeral directly after a name on the configured list of tools, models, datasets and standards, such as `Python 3.12`, `GPT-4`, `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`, `SHA-256`, or after a tool named in the contribution's own frontmatter `tools`); a configured identifier suffix (`128-bit`); list numbering, and the number that starts a numbered heading before a full stop or closing parenthesis (a Tutorial step heading `### 11. Check the output`); a table column headed `Year` or `Date`; anything inside code, link targets (bare URLs included), the Prerequisites, Tested on and References sections; the one `Time:` line of a Tutorial's Outcome box, its time estimate (a labelled line in `exempt_lines`); numbers inside a quotation in a sentence carrying a citation marker. A table's caption is the line directly above or below it, or, across exactly one blank line, a line that starts with `Table` and a number or colon, or holds only claim markers; numeric citations in brackets (`[12]`, `[3, 12]`, `[11-14]`) are exempt.
 - The lists of units, count nouns, multiplier words, comparison words, currency symbols, labels, names, suffixes, months, exempt columns, exempt sections and exempt labelled lines, and the number words with their values, live in the standard's `numbers.yaml` (6.1) (M03).
 - An ordinary noun before a number never exempts it: `accuracy 78.9%`, `latency 240 ms`, `cost $0.40`, `1,200 records` and `350 samples` are measured.
 - A configuration value that is not a result (`the training seed was 42`) is flagged. The finding says how to resolve it: register it, cite it, or write it as code (`seed=42`).
@@ -315,7 +315,7 @@ scorecard: reviews/round-03.json      # the scorecard file the ruling applies to
 fingerprint: v1:<hex>                 # must equal that scorecard's fingerprint
 role: author                          # author | independent; must equal that scorecard's
 round: 3                              # must equal that scorecard's
-item: T4                              # a check id or a dimension name; type or authors for an update ruling
+item: T4                              # a reviewer check id or a dimension name; type or authors for an update ruling
 trigger: appeal                       # appeal | reviewer-split | discrepancy | update
 decision: pass                        # pass | fail
 reason: "..."                         # 30 to 2000 characters
@@ -429,7 +429,7 @@ Agreement between reviewers on the same model and prompt is not proof of correct
 
 - **Paper:** an editor who is not an author of it checks out the pull request, runs the Review skill with `role: independent`, and commits `reviews/independent/round-NN.json` to the pull request branch. If the independent run fails, that scorecard stays in the record, the author fixes the contribution, and both a new author round and a new independent round are needed.
 - **Split on a 2-reviewer check:** an editor adds a ruling for that check. The effective decision is `pass` only when every split item has an active ruling of `pass`.
-- **Appeal:** an author who believes a failed check is wrong requests an appeal on the pull request. An editor's ruling of `pass` on that check or dimension minimum makes it pass in the effective decision. The scorecard itself is unchanged (B03).
+- **Appeal:** an author who believes a failed check is wrong requests an appeal on the pull request. An editor's ruling of `pass` on that check or dimension minimum makes it pass in the effective decision; a ruling binds only to a reviewer check or a dimension, so a script check that seems wrong is raised with the owner. The scorecard itself is unchanged (B03).
 - **Bound rulings (M12):** a ruling names the scorecard file and fingerprint it applies to. A ruling on an older fingerprint has no effect on the current content.
 - **Anyone can re-run** a published contribution's review. A disagreement on a must-pass check is filed as a discrepancy record (5.6) and goes to an editor; a confirmed one earns the finder 1 star.
 - **How CI knows who an editor is [call]:** `content/governance/editors.yaml` on main lists editors with membership dates. CI checks that the handle in a ruling or independent scorecard is on that list with a membership covering the record's date, and is not one of the contribution's authors. A pull request that adds or changes a ruling, an independent scorecard or the editors file is never merged automatically; an editor merges it (6.6).
@@ -851,7 +851,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 
 ## 9. Governance framework [decided unless marked; O11]
 
-`docs/governance.md` is the reference document for the platform's rules. It is written in full in Stage 1 from this section, in plain language, and grows with each stage as the enforcement of a rule moves from process to a check (section 14). A one-page pilot note for authors (`docs/pilot-note.md`) summarises what an author meets in the pilot: what happens when a check fails, how to appeal, who the editors are, and the escalation route to the owner (N75). Pull request templates for an appeal, a ruling, a verification and a discrepancy, and a one-page maintainer checklist, put the rules into practice (M47).
+`docs/governance.md` is the reference document for the platform's rules. It is written in full in Stage 1 from this section, in plain language, and grows with each stage as the enforcement of a rule moves from process to a check (section 14). A one-page pilot note for authors (`docs/pilot-note.md`) summarises what an author meets in the pilot: what happens when a check fails, how to appeal, who the editors are, and the escalation route to the owner (N75). Pull request templates for an appeal and a ruling (`docs/PULL_REQUEST_TEMPLATE/`), and a one-page maintainer checklist, put the rules into practice (M47); the templates for a verification and a discrepancy come with those records in Stage 5 (owner decision 25).
 
 **Enforcement labels.** Every rule below carries one label:
 
@@ -864,7 +864,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 - A4E exists so anyone can publish AI-related work with their name on it, and readers can trust what they read [process].
 - Nothing is published without passing review against the standard for its type [here: CI scorecard verification, Stage 1].
 - Every number traces to a file in the contribution [here: C-S3 and C-S4, Stage 1].
-- Records are never rewritten: scorecards, verifications, discrepancies and rulings are added, never edited, except an author's response to a verification [here: CI scorecard immutability and records checks, Stages 1 and 3].
+- Records are never rewritten: scorecards, verifications, discrepancies and rulings are added, never edited, except an author's response to a verification. Scorecards [here: CI scorecard immutability, Stage 1]; rulings [process], since no check compares a ruling with main's until the `records-immutable` invariant owed in Stage 4; verifications and discrepancies refused until Stage 5, since the records rule refuses every record outside `records/rulings/` (owner decision 25), then [here: records checks, Stage 5].
 - The rules are public, and every ruling gives its reason [here: ruling schema requires `reason`, Stage 3; publication on the site, Stage 5].
 - Recognition follows contribution, verification and editing, and is derived from merged content, never entered by hand [here: star derivation, Stage 5].
 
@@ -905,11 +905,11 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 
 - A scorecard's decision is the original decision, computed by a script from the reviewers' answers, and never changes [here: CI recomputes it, Stage 1].
 - The effective decision applies the active rulings bound to that scorecard; only the effective decision gates publication [here: CI, Stage 3].
-- A ruling on an older version has no effect on the current one [here: CI records checks, Stage 3].
+- A ruling on an older version has no effect on the current one [here: the scorecard rule in CI, Stage 3].
 
 ### 9.7 Rulings, appeals and their time limits
 
-- An appeal is a request on the pull request, using the appeal template, naming the failed check and the reason [here: pull request template, Stage 3; process before that, using the pilot note's route].
+- An appeal is a request on the pull request, using the appeal template, naming the failed reviewer check or dimension and the reason; a script check that seems wrong is raised with the owner [process; before Stage 3, using the pilot note's route].
 - An author may appeal a failed check of an open pull request at any time, and a failed check of a published contribution within 30 days of the ruling or scorecard that caused it [call] [process].
 - A ruling is due within 5 working days. An overdue case escalates to the owner and never passes by default [process; reminders and escalation tracking: deployment].
 - Every ruling is public and gives a reason of 30 to 2000 characters, names its editor and date, and is bound to one scorecard and item, or is a contribution-level misconduct ruling [here: ruling schema and records checks, Stage 3].
@@ -967,9 +967,9 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 ### 9.12 Editors
 
 - **Role.** Editors rule on appeals, reviewer splits, discrepancies, update approvals and misconduct, and do the independent run for Papers [process; ruling and independent-run validity, here: CI, Stages 3 and 4].
-- **Appointment.** The owner appoints a founding group of 3 to 5. A second founding editor is recruited before the first Paper is submitted. The pilot runs with two editors and says so; the full founding group is needed before general launch (m09) [process].
+- **Appointment.** The owner appoints a founding group of 3 to 5. The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch. The full founding group is needed before general launch (m09) [process].
 - **Eligibility.** Anyone with 20 stars is eligible; existing editors confirm [process; star totals shown on the site, Stage 5].
-- **Membership dates.** Each editor is listed in `content/governance/editors.yaml` with `since` and, after leaving, `until`; an entry is never deleted, so earlier rulings stay valid. A ruling or independent run is valid only when its date falls inside the editor's membership [here: records checks and scorecard verification, Stages 3 and 4].
+- **Membership dates.** Each editor is listed in `content/governance/editors.yaml` with `since` and, after leaving, `until`; an entry is never deleted, so earlier rulings stay valid [process]. A ruling or independent run is valid only when its date falls inside the editor's membership [here: records checks and scorecard verification, Stages 3 and 4].
 - **Conflicts.** An editor never rules on, or does the independent run for, a contribution they authored [here: CI, Stages 3 and 4]. An editor also stands aside from a contribution they verified or filed a discrepancy on [call] [process].
 - **Changes to the editors file** are merged by an editor or the owner, never automatically [here: CI auto-merge paths, Stage 1; code-owner approval, deployment].
 
@@ -1042,12 +1042,12 @@ Built from merged content; read-only.
 | `content/governance/` | New: `editors.yaml`. |
 | `content/contributions/`, `content/records/` | Current contributions and records deleted after the owner confirms (5.6). |
 | `.gitattributes` | New: LF line endings for text files under `content/` and for the bundle, binary for images (5.2). |
-| `.github/workflows/validate.yml` | One workflow: main's checks against the pull request's content; the untrusted test job; secrets scan; site build; link check; the result comment and automatic merge (6.6). Pull request templates for appeals, rulings, verifications and discrepancies. |
+| `.github/workflows/validate.yml` | One workflow: main's checks against the pull request's content; the untrusted test job; secrets scan; site build; link check; the result comment and automatic merge (6.6). |
 | `site/` | Stage 1: renders a new-format Note safely. Stage 5: derive step reads the new records and computes statuses and stars; scorecard component; leaderboard and leadership view. |
 | `CONTRACTS.md`, `content/README.md`, `README.md`, `GUIDANCE.md` | Updated; the "never blocks" contract withdrawn (ADR 0001). |
 | `platform.config.json` | `name` becomes A4E; `judge.ci` removed. |
 | The retired platform spec at the repository root | Committed to a preservation branch, then deleted; replaced by this document and `docs/governance.md` (m02). |
-| `docs/` | New: `governance.md`, `pilot-note.md`, `maintainer-checklist.md`, `upstream-changes.md`, `internal-integration.md`, `skill-feedback.md`. |
+| `docs/` | New: `governance.md`, `pilot-note.md`, `maintainer-checklist.md`, `upstream-changes.md`, `internal-integration.md`, `skill-feedback.md`, and the pull request templates for an appeal and a ruling, `PULL_REQUEST_TEMPLATE/appeal.md` and `ruling.md` (those for a verification and a discrepancy come with the records in Stage 5, owner decision 25). |
 | `evals/review/` | New: calibration cases, gold set, runs and reports. |
 | `evals/end-to-end/` | New: timing comparisons and acceptance runs. |
 | Benchmarks registry, watchlist | Kept unchanged [call]. |
@@ -1106,7 +1106,7 @@ Each stage builds one type's machinery and proves it on a real contribution abou
 
 ## 17. Known risks
 
-- **Launch depends on recruiting a second editor** before the first Paper. The pilot runs with two.
+- **General launch depends on recruiting a second founding editor, a person.** The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader.
 - **The survey's counts may not reconcile.** The literature review fixed its inclusion criteria and pinned its sources before reading (`research_notes/.../00_protocol.md`) and logged its searches, but its discovery counts do not reconcile today. They must be reconciled from the search logs, or a new documented search run; the survey is not submitted with a failing count check (B13).
 - **Reviewer checks are uncalibrated at launch.** The smoke set gives a first measurement; real calibration needs real contributions. The first release is labelled a pilot.
 - **The claim-marker discipline adds friction** for authors who do not use Write, and C-S4 will flag some honest numbers. Contribute's pre-flight must explain each failure and how to resolve it.

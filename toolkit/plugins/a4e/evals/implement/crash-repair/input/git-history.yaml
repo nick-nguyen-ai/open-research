@@ -1,0 +1,10 @@
+commits:
+  - message: Add the ticket-stemming experiment
+    files:
+      - .gitignore
+      - experiments/ticket-stemming/README.md
+      - experiments/ticket-stemming/route.mjs
+      - experiments/ticket-stemming/rules/keywords.json
+      - experiments/ticket-stemming/rules/expanded.json
+      - experiments/ticket-stemming/data/test.csv
+      - experiments/ticket-stemming/stem.mjs

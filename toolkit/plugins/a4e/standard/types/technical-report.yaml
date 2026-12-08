@@ -1,0 +1,71 @@
+# The Technical report (spec 8.4): a non-trivial workflow or system built from existing tools, with measured
+# results against the old workflow but no new method. Two reviewers; Soundness and Evidence must reach 3, Clarity and
+# Usefulness 2. The checks that judge a reported number (T1, T4.r, T7, T8, T9) end with the same result-citation
+# checklist, so a reviewer confirms each cited number against its run record and result file before accepting it.
+reviewers: 2
+sections:
+  required: [Summary, Problem, System overview, Components, Evaluation setup, Results, Cost and latency, Failure cases and limitations, Lessons, Appendix]
+dimension_minimums: { soundness: 3, evidence: 3, clarity: 2, usefulness: 2 }
+author_stars: 4
+verifier_stars: 2
+checks:
+  - id: T1
+    kind: reviewer
+    text: "The first 150 words give the headline result as a number next to the old workflow's result. Before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory"
+    must_pass: true
+  - id: T2
+    kind: reviewer
+    text: "A system diagram shows every component and data flow and names each tool or model"
+    must_pass: true
+  - id: T3
+    kind: reviewer
+    text: "Every tool and model is listed with a version or date and its key settings"
+    must_pass: true
+  - id: T4.s
+    kind: script
+    text: "At least one run record with `role: baseline` (the old workflow or a simple baseline) and one with `role: treatment`, each with exit code 0 and each backing a registered result"
+    must_pass: true
+  - id: T4.r
+    kind: reviewer
+    text: "Results compare on the same data with the same evaluation setup. Before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory"
+    must_pass: true
+  - id: T5
+    kind: reviewer
+    text: "The evaluation data's source, size and sampling are stated, and it was kept apart from data used to tune prompts"
+    must_pass: true
+  - id: T6
+    kind: reviewer
+    text: "Each metric is defined and tied to a success criterion stated before the results"
+    must_pass: true
+  - id: T7
+    kind: reviewer
+    text: "If an AI model grades outputs, it is named and its agreement with human ratings is reported. Before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory"
+    must_pass: true
+  - id: T8
+    kind: reviewer
+    text: "Results give the number of runs or the sample size alongside point estimates. Before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory"
+    must_pass: true
+  - id: T9
+    kind: reviewer
+    text: "Cost and latency are reported per unit, with assumptions. Before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory"
+    must_pass: true
+  - id: T10
+    kind: reviewer
+    text: "At least three concrete failure cases are shown, each with its cause"
+    must_pass: true
+  - id: T11
+    kind: reviewer
+    text: "Limitations say where the workflow should not be used and what was not tested"
+    must_pass: true
+  - id: T12
+    kind: reviewer
+    text: "Lessons are sentences a reader could act on"
+    must_pass: true
+  - id: T13.s
+    kind: script
+    text: "The Appendix names at least one non-empty file under `evidence/code/` by path, or has a `### Withheld` subsection of at least one sentence of 10 or more words"
+    must_pass: true
+  - id: T13.r
+    kind: reviewer
+    text: "The prompts, configurations and code pointer are complete, or the reason for withholding is adequate"
+    must_pass: true

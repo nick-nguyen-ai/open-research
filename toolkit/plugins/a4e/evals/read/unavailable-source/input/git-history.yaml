@@ -1,0 +1,14 @@
+branch: main
+commits:
+  - message: Add the ticket routing script and both prompts
+    files:
+      - experiments/ticket-routing/README.md
+      - experiments/ticket-routing/route_tickets.py
+      - experiments/ticket-routing/prompts/v1.txt
+      - experiments/ticket-routing/prompts/v2.txt
+  - message: Baseline run with prompt v1
+    files:
+      - experiments/ticket-routing/results/baseline.json
+  - message: Treatment run with prompt v2
+    files:
+      - experiments/ticket-routing/results/treatment.json

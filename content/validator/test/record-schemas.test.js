@@ -244,7 +244,7 @@ test("a data entry needs name, version, access and classification", () => {
   }
 });
 
-test("dirty code needs exactly one of patch and unrebuildable", () => {
+test("dirty code needs a patch, untracked files or unrebuildable; unrebuildable keeps no patch and no untracked entry at all", () => {
   const code = { repository: "r", commit: "c", dirty: true };
   assert.equal(runOk(liveWith({ code })), false);
   assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H } })), true);
@@ -253,6 +253,52 @@ test("dirty code needs exactly one of patch and unrebuildable", () => {
   assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch" } })), false);
   const untracked = [{ path: "helper.py", sha256: H }];
   assert.equal(runOk(liveWith({ code: { ...code, patch: "runs/treat-01.patch", patch_sha256: H, untracked } })), true);
+  // A tree dirty only through untracked files has no diff to save (Task 60).
+  assert.equal(runOk(liveWith({ code: { ...code, untracked } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked: [] } })), false);
+  // Code that cannot be rebuilt keeps nothing saved of it (Task 60 fix round 1, D2): no patch, no hash of one, and,
+  // since Task 61 fix round 1, no untracked entry at all.
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "the patch holds a secret", untracked } })), false);
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", patch_sha256: H } })), false);
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "x", untracked: [] } })), false);
+});
+
+test("an untracked entry is a path and a sha256 only: same_as is gone (Task 61 fix round 1, every run copies its own files)", () => {
+  const code = { repository: "r", commit: "c", dirty: true };
+  assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ path: "fresh/a.py", sha256: H }] } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ path: "fresh/a.py", sha256: H, same_as: "code/a.py" }] } })), false);
+});
+
+test("untracked_elsewhere counts the untracked files a run left out of its code (a clean run's outside its fresh folder, other clean runs' folders): a non-negative integer, with dirty: true (Task 61 fix round 3, fix wave F1)", () => {
+  const code = { repository: "r", commit: "c", dirty: true };
+  const untracked = [{ path: "a4e-clean-runs/w/other-01/tutorial.sh", sha256: H }];
+  assert.equal(runOk(liveWith({ code: { ...code, untracked, untracked_elsewhere: 2 } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked, untracked_elsewhere: 0 } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, unrebuildable: "the patch holds a secret", untracked_elsewhere: 1 } })), true, "a count, not a saved file");
+  // The files elsewhere alone make the tree dirty.
+  assert.equal(runOk(liveWith({ code: { ...code, untracked_elsewhere: 1 } })), true);
+  assert.equal(runOk(liveWith({ code: { ...code, untracked_elsewhere: 0 } })), false, "a count of none is no reason to be dirty");
+  for (const bad of [-1, 1.5, "2", null]) {
+    assert.equal(runOk(liveWith({ code: { ...code, untracked, untracked_elsewhere: bad } })), false, String(bad));
+  }
+  assert.equal(runOk(liveWith({ code: { repository: "r", commit: "c", dirty: false, untracked_elsewhere: 1 } })), false, "files elsewhere make the tree dirty");
+  assert.equal(runOk(liveWith({ code: { repository: "r", commit: "c", dirty: false, untracked_elsewhere: 0 } })), true);
+});
+
+test("a live record may name its platform, an environment made without a lock file, and the tools the author gave (Task 60)", () => {
+  assert.equal(runOk(liveWith({ platform: "Linux 6.8.0-49-generic" })), true);
+  assert.equal(runOk(liveWith({ platform: "" })), false);
+  const environment = { setup_command: "claude plugin install a4e@a4e", path: "home", lockfile: "none" };
+  assert.equal(runOk(liveWith({ environment })), true);
+  assert.equal(runOk(liveWith({ environment: { ...environment, lockfile: "missing" } })), false);
+  const { lockfile, ...noLock } = environment;
+  assert.equal(runOk(liveWith({ environment: noLock })), false);
+  const tools = [{ name: "claude-code", version: "2.1.331" }, { name: "gh", version: "2.96.0" }];
+  assert.equal(runOk({ ...liveRecord, supplied: { ...liveRecord.supplied, tools } }), true);
+  assert.equal(runOk({ ...afterRecord, supplied: { ...afterRecord.supplied, tools } }), true);
+  assert.equal(runOk({ ...liveRecord, supplied: { tools: [{ name: "gh" }] } }), false);
+  assert.equal(runOk({ ...liveRecord, supplied: { tools: [{ name: "gh", version: "1", url: "x" }] } }), false);
+  assert.equal(runOk({ ...afterRecord, observed: { ...afterRecord.observed, platform: "Linux 6.8" } }), false, "after the fact, nothing but the outputs is observed");
 });
 
 test("a synthetic declaration needs a generator; a conversion needs all four parts", () => {
@@ -520,6 +566,7 @@ test("a session manifest validates, with null role, round and previous, and with
 
 test("a session with mode judge, or without manifest, standard_sha256, type or dimension_minimums, fails", () => {
   assert.equal(sessionOk({ ...session, mode: "judge" }), false);
+  assert.equal(sessionOk({ ...session, mode: "calibration", role: "author", round: 1, previous: null }), false, "a calibration session without run_dir");
   for (const key of ["manifest", "standard_sha256", "type", "dimension_minimums", "fingerprint", "sandbox_dir", "applicable", "previous", "round"]) {
     assert.equal(sessionOk(sessionWithout(key)), false, key);
   }

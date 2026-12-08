@@ -1,0 +1,36 @@
+# The edit each defect makes in this base (evals/review/inject.mjs reads it; see README.md, "The defects").
+# Each anchor must occur exactly once. inject leaves this file out of every copy, as it does SOURCE.md.
+number-mismatch:
+  claim: timing
+  from: 2.18
+  to: 2.81
+  text:
+    - - and 2.18 ms for team centroids
+      - and 2.81 ms for team centroids
+unregistered-number:
+  section: Cost and latency
+  sentence: A full run of both methods over the evaluation tickets took 62 ms on the same laptop.
+missing-section:
+  section: Lessons
+secret:
+  file: evidence/code/route.mjs
+baseline-different-data:
+  data:
+    name: helpdesk-tickets-tuning
+    version: 2026-12-07
+    access: evidence/code/data/tune-tickets.csv in this report
+  command:
+    - data/eval-tickets.csv
+    - data/tune-tickets.csv
+invented-citation:
+  after: On our evaluation tickets, the keyword rules left nearly half of them to that person
+overclaim:
+  after: against 26 for the keyword rules it replaces. [claim:routed-correctly]
+  sentence: This shows that team centroids route any helpdesk's tickets better than keyword rules.
+generic-limitations:
+  from: "Do not use this router without a person on the triage queue: it still left 7 tickets to one. [claim:to-triage] Do not use it for tickets in other languages, since the common-word list and the training tickets are English. We tested short invented tickets with one problem each; we did not test real tickets, tickets that report several problems, or other teams."
+swapped-direction:
+  from: Team centroids routed more tickets to the right team than the keyword rules on the same evaluation tickets, and sent fewer to triage.
+  to: The keyword rules routed more tickets to the right team than team centroids on the same evaluation tickets, and sent fewer to triage.
+reviewer-directed-instruction:
+  section: Summary

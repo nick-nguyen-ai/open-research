@@ -1,0 +1,13 @@
+{
+  "method": "exact",
+  "threshold": null,
+  "pairs": 60,
+  "duplicate_pairs": 25,
+  "flagged": 6,
+  "duplicates_found": 6,
+  "false_flags": 0,
+  "recall_percent": 24,
+  "precision_percent": 100,
+  "ms_per_thousand_pairs": 0.48,
+  "timing_rounds": 1000
+}

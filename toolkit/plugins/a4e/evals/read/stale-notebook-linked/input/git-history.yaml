@@ -1,0 +1,10 @@
+branch: main
+commits:
+  - message: Add the exploration notebook
+    files:
+      - experiments/intent-model/README.md
+      - experiments/intent-model/notebooks/explore.ipynb
+  - message: Replace the exploration notebook with scripts/evaluate.py
+    files:
+      - experiments/intent-model/scripts/evaluate.py
+      - experiments/intent-model/results/metrics.json

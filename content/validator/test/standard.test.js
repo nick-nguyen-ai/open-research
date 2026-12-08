@@ -29,9 +29,10 @@ function withCopy(fn) {
 const standard = loadStandard(STANDARD_DIR);
 const note = standard.types.note;
 const tutorial = standard.types.tutorial;
+const report = standard.types["technical-report"];
 
 test("the standard loads with its version, the four dimensions and the lists", () => {
-  assert.equal(standard.version.criteria_version, "2026.12.16");
+  assert.equal(standard.version.criteria_version, "2026.12.19");
   const agentModel = readFileSync(reviewerAgent, "utf8").match(/^model:\s*(\S+)\s*$/m)[1];
   assert.equal(standard.version.model_id, agentModel);
   assert.deepEqual(standard.dimensions.map((d) => d.id), ["soundness", "evidence", "clarity", "usefulness"]);
@@ -47,7 +48,7 @@ test("the standard loads with its version, the four dimensions and the lists", (
   assert.match(standard.promptSha256, /^[0-9a-f]{64}$/);
   assert.match(standard.sha256, /^[0-9a-f]{64}$/);
   assert.equal(standard.sha256, standardHash(STANDARD_DIR));
-  assert.deepEqual(Object.keys(standard.types), ["note", "tutorial"]);
+  assert.deepEqual(Object.keys(standard.types), ["note", "technical-report", "tutorial"]);
 });
 
 test("the dimension anchors for 3 are spec section 8.6's, word for word", () => {
@@ -110,6 +111,81 @@ test("the Tutorial's check text is the spec's wording", () => {
   }
 });
 
+test("the Technical report has two reviewers, its dimension minimums, four author stars, two verifier stars, its sections and no limits", () => {
+  assert.equal(report.reviewers, 2);
+  assert.deepEqual(report.dimension_minimums, { soundness: 3, evidence: 3, clarity: 2, usefulness: 2 });
+  assert.equal(report.author_stars, 4);
+  assert.equal(report.verifier_stars, 2);
+  assert.equal(report.limits, undefined);
+  assert.deepEqual(report.sections, {
+    required: ["Summary", "Problem", "System overview", "Components", "Evaluation setup", "Results", "Cost and latency", "Failure cases and limitations", "Lessons", "Appendix"]
+  });
+});
+
+test("the Technical report has 13 logical checks in 15 entries, all must-pass", () => {
+  assert.equal(report.checks.length, 15);
+  assert.deepEqual([...logical(report.checks)], ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12", "T13"]);
+  const kinds = Object.fromEntries(report.checks.map((c) => [c.id, c.kind]));
+  assert.deepEqual(kinds, {
+    T1: "reviewer", T2: "reviewer", T3: "reviewer", "T4.s": "script", "T4.r": "reviewer", T5: "reviewer", T6: "reviewer", T7: "reviewer",
+    T8: "reviewer", T9: "reviewer", T10: "reviewer", T11: "reviewer", T12: "reviewer", "T13.s": "script", "T13.r": "reviewer"
+  });
+  for (const c of report.checks) assert.equal(c.must_pass, true, c.id);
+  for (const c of report.checks) assert.equal(c.applies_when, undefined, c.id);
+});
+
+// The checks whose pass rests on a reported number being right: the headline result (T1), the comparison of results
+// (T4.r), the grader's agreement with people (T7), the runs or sample size behind each estimate (T8), and cost and
+// latency (T9). Each says what to confirm before a cited number is accepted; no other check carries it.
+const RESULT_CHECKS = ["T1", "T4.r", "T7", "T8", "T9"];
+const CHECKLIST = [
+  "the cited run record names the variant and configuration the sentence claims",
+  "the cited lines of the result file hold that number",
+  "no result is taken from a run's status, a summary or memory"
+];
+
+test("the Technical report's check text starts with the spec's wording", () => {
+  const text = (id) => report.checks.find((c) => c.id === id).text;
+  const spec = {
+    T1: "The first 150 words give the headline result as a number next to the old workflow's result",
+    T2: "A system diagram shows every component and data flow and names each tool or model",
+    T3: "Every tool and model is listed with a version or date and its key settings",
+    "T4.s": "At least one run record with `role: baseline` (the old workflow or a simple baseline) and one with `role: treatment`, each with exit code 0 and each backing a registered result",
+    "T4.r": "Results compare on the same data with the same evaluation setup",
+    T5: "The evaluation data's source, size and sampling are stated, and it was kept apart from data used to tune prompts",
+    T6: "Each metric is defined and tied to a success criterion stated before the results",
+    T7: "If an AI model grades outputs, it is named and its agreement with human ratings is reported",
+    T8: "Results give the number of runs or the sample size alongside point estimates",
+    T9: "Cost and latency are reported per unit, with assumptions",
+    T10: "At least three concrete failure cases are shown, each with its cause",
+    T11: "Limitations say where the workflow should not be used and what was not tested",
+    T12: "Lessons are sentences a reader could act on",
+    "T13.s": "The Appendix names at least one non-empty file under `evidence/code/` by path, or has a `### Withheld` subsection of at least one sentence of 10 or more words",
+    "T13.r": "The prompts, configurations and code pointer are complete, or the reason for withholding is adequate"
+  };
+  assert.deepEqual(Object.keys(spec), report.checks.map((c) => c.id));
+  for (const [id, words] of Object.entries(spec)) {
+    if (RESULT_CHECKS.includes(id)) assert.ok(text(id).startsWith(`${words}. `), id);
+    else assert.equal(text(id), words, id);
+  }
+  for (const c of report.checks) {
+    assert.doesNotMatch(c.text, /\((S|R|N\d+|\d\.\d|design choice|advisory[^)]*)\)|\[added|\[\d+\/10\]/, `${c.id} keeps a spec annotation`);
+  }
+});
+
+test("the reviewer text of each result-judging Technical report check holds the three points of the result-citation checklist", () => {
+  const text = (id) => report.checks.find((c) => c.id === id).text;
+  for (const id of RESULT_CHECKS) {
+    assert.equal(report.checks.find((c) => c.id === id).kind, "reviewer", id);
+    assert.match(text(id), /Before a cited number is accepted, confirm that /, id);
+    for (const point of CHECKLIST) assert.ok(text(id).includes(point), `${id}: ${point}`);
+  }
+  // The same sentence in each, so a reviewer reads one rule, not five.
+  const tails = new Set(RESULT_CHECKS.map((id) => text(id).slice(text(id).indexOf("Before a cited number"))));
+  assert.equal(tails.size, 1);
+  for (const c of report.checks.filter((c) => !RESULT_CHECKS.includes(c.id))) assert.ok(!c.text.includes("Before a cited number"), c.id);
+});
+
 test("check ids are well formed, unique across common and the type, and never both bare and suffixed", () => {
   for (const [type, config] of Object.entries(standard.types)) {
     const all = [...standard.common, ...config.checks];
@@ -166,6 +242,7 @@ test("applicableChecks gives common plus the type's checks, with N5 only when it
   assert.ok(applicableChecks(standard, { type: "note", compares_items: true }).some((c) => c.id === "N5"));
   assert.throws(() => applicableChecks(standard, { type: "paper" }), /paper/);
   assert.equal(applicableChecks(standard, { type: "tutorial" }).length, 14 + 13);
+  assert.equal(applicableChecks(standard, { type: "technical-report" }).length, 14 + 15);
 });
 
 test("one byte of the reviewer prompt changes promptSha256 and the standard hash", () => {
@@ -225,13 +302,13 @@ test("a missing folder, a missing file or a bad check id is a ConfigError naming
 test("runValidation without standardDir throws ConfigError; with it, rules see ctx.standard", () => {
   assert.throws(() => runValidation(validRoot), ConfigError);
   const seen = [];
-  RULES.push({ CHECKS: [], check: (content, ctx) => (seen.push(ctx.standard), []) });
+  RULES.push({ KIND: "publication", CHECKS: [], check: (content, ctx) => (seen.push(ctx.standard), []) });
   try {
     runValidation(validRoot, { standardDir: STANDARD_DIR });
   } finally {
     RULES.pop();
   }
-  assert.equal(seen[0].version.criteria_version, "2026.12.16");
+  assert.equal(seen[0].version.criteria_version, "2026.12.19");
   assert.equal(seen[0].sha256, standard.sha256);
 });
 

@@ -1,0 +1,16 @@
+- id: sample-keys
+  kind: result
+  text: "The finder's report on the sample library counts 13 top-level keys and names refund-reply twice (other-01)."
+  values:
+    - value: 13
+      run: other-01
+      file: results/other-01/a4e-clean-runs/find-duplicate-prompt-keys/other-01/out/step-1.json
+      pointer: /top_level_keys
+- id: fixed-keys
+  kind: result
+  text: "After the rename, the report on the copied library counts 13 top-level keys and no duplicate key (other-01)."
+  values:
+    - value: 13
+      run: other-01
+      file: results/other-01/a4e-clean-runs/find-duplicate-prompt-keys/other-01/out/verify.json
+      pointer: /top_level_keys

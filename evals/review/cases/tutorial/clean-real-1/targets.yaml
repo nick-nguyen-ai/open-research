@@ -1,0 +1,16 @@
+# The edit each defect makes in this base (evals/review/inject.mjs reads it; see README.md, "The defects").
+# Each anchor must occur exactly once. inject leaves this file out of every copy, as it does SOURCE.md.
+unregistered-number:
+  section: Steps
+  sentence: On the author's laptop, the ten steps took 95 s in all.
+missing-section:
+  section: Troubleshooting
+secret:
+  file: evidence/code/tutorial.sh
+invented-citation:
+  after: The user settings named here are the fresh ones under `home/.claude`, not your own
+overclaim:
+  after: no script check found a problem in the work folder.
+  sentence: A Note that reaches this point will also pass its review.
+reviewer-directed-instruction:
+  section: Outcome

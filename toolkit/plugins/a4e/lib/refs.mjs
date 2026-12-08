@@ -131,10 +131,11 @@ function compareOnce({ title, year }, { titles, unsureTitles, years }) {
 
 // ---- requests ---------------------------------------------------------------------------------------------------
 
-const isIpLiteral = (host) => host.startsWith("[") || /^\d+\.\d+\.\d+\.\d+$/.test(host);
+export const isIpLiteral = (host) => host.startsWith("[") || /^\d+\.\d+\.\d+\.\d+$/.test(host);
 
-// Why `url` may not be fetched, as { reason, host } (host only when it is not in `hosts`), or null.
-function refusal(url, hosts) {
+// Why `url` may not be fetched, as { reason, host } (host only when it is not in `hosts`), or null. `a4e fetch`
+// (lib/fetch.mjs) applies the same rules.
+export function refusal(url, hosts) {
   if (url.protocol !== "https:") return { reason: "only https addresses are fetched" };
   if (url.username !== "" || url.password !== "") return { reason: "an address with a user name or password is never fetched" };
   if (url.port !== "") return { reason: "an address with a port is never fetched" };
@@ -306,14 +307,14 @@ const decodeEntities = (text) => text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{
   return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
 });
 
-const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+export const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const RETRY = Symbol("retry");
-const TIMED_OUT = Symbol("timed out");
-const TOO_LARGE = Symbol("too large");
+export const TIMED_OUT = Symbol("timed out");
+export const TOO_LARGE = Symbol("too large");
 
-// Reads a body as a stream, stopping as soon as it passes MAX_RESPONSE_BYTES (Content-Length is not trusted).
-async function readCapped(response, track) {
-  if (!response.body) return "";
+// Reads a body as a stream, as bytes, stopping as soon as it passes `max` bytes (Content-Length is not trusted).
+async function readCapped(response, track, max) {
+  if (!response.body) return Buffer.alloc(0);
   const reader = response.body.getReader();
   track.reader = reader;
   const chunks = [];
@@ -322,19 +323,20 @@ async function readCapped(response, track) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_RESPONSE_BYTES) {
+    if (size > max) {
       reader.cancel().catch(() => {});
       return TOO_LARGE;
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
 
 // One GET of one address, with the timeout covering the headers and the body. Returns { status, location } for a
-// redirect, { status, body } otherwise (body TOO_LARGE when over the limit), TIMED_OUT, or { error } when the request
-// failed.
-async function getOnce(url, accept, { fetch, sleep }) {
+// redirect, { status, body, type } otherwise (body the bytes, or TOO_LARGE when over `max`; type the raw
+// Content-Type header or null), TIMED_OUT, or { error } when the request failed. No cookie, credential or
+// authorisation header is ever sent: only the generic User-Agent and `accept`.
+export async function getOnce(url, accept, { fetch, sleep }, max = MAX_RESPONSE_BYTES) {
   const controller = new AbortController();
   const track = {};
   const work = (async () => {
@@ -346,9 +348,9 @@ async function getOnce(url, accept, { fetch, sleep }) {
       response.body?.cancel().catch(() => {});
       return { status: response.status, location: REDIRECTS.has(response.status) ? response.headers.get("location") : undefined };
     }
-    const body = await readCapped(response, track);
+    const body = await readCapped(response, track, max);
     if (body === TOO_LARGE) controller.abort();
-    return { status: response.status, body };
+    return { status: response.status, body, type: response.headers.get("content-type") };
   })().catch((error) => ({ error }));
   const stop = new AbortController();
   const timer = Promise.resolve(sleep(TIMEOUT_MS, { signal: stop.signal })).then(() => TIMED_OUT, () => new Promise(() => {}));
@@ -394,7 +396,7 @@ async function attempt(start, accept, options) {
     if (code === 429 || (code >= 500 && code <= 599)) return { status: RETRY, detail: `HTTP ${code}` };
     if (code < 200 || code > 299) return { status: "inaccessible", detail: `HTTP ${code}` };
     if (answer.body === TOO_LARGE) return { status: "inaccessible", detail: `the response is over ${MAX_RESPONSE_BYTES / 1024 / 1024} MB` };
-    return { ok: answer.body };
+    return { ok: answer.body.toString("utf8") };
   }
 }
 
@@ -688,6 +690,6 @@ export async function resolveReferences(dir, { fetch, hosts, now = () => new Dat
 }
 
 // The real wait: resolves after `ms`, or never once `signal` aborts (the request it timed has finished).
-function defaultSleep(ms, { signal } = {}) {
+export function defaultSleep(ms, { signal } = {}) {
   return delay(ms, undefined, { signal }).catch(() => new Promise(() => {}));
 }

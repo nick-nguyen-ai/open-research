@@ -5,7 +5,7 @@ site data by hand.
 
 - `npm run site:dev` (repo root) - derive + dev server on :4321. Search needs a
   full build; the overlay says so in dev.
-- `npm run site:build` - derive → astro build → pagefind. Output in `site/dist/`.
+- `npm run site:build` - derive → Note PDFs (`scripts/build-pdf.mjs`, LuaLaTeX; without it, one warning and no PDF links) → astro build → pagefind. Output in `site/dist/`.
 - `node site/scripts/check-links.mjs site/dist` - route/link/index checks (CI-blocking).
 - Tests: `npm test` (workspace runs bare `node --test` - do not pass a directory).
 

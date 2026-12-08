@@ -1,0 +1,10 @@
+commits:
+  - message: Add the ticket-synonyms experiment
+    files:
+      - .gitignore
+      - experiments/ticket-synonyms/README.md
+      - experiments/ticket-synonyms/route.mjs
+      - experiments/ticket-synonyms/rules/keywords.json
+      - experiments/ticket-synonyms/data/test.csv
+      - experiments/ticket-synonyms/synonyms.json
+      - experiments/ticket-synonyms/synonyms.mjs

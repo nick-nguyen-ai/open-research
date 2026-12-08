@@ -28,11 +28,13 @@ When the person names a type, answer the boundary question for that type against
 - If it holds, agree in one sentence and name the evidence: "I agree: this is a Technical report. You measured the old and the new pipeline on the same 500 tickets."
 - If it does not hold, say so plainly and why, name the type you would choose instead, and leave the choice to them: "I would not call this a Paper yet: there is no baseline run under the same conditions and no ablation. As it stands it fits a Technical report. You decide."
 
+- If it holds, but a type above it fits better (a Technical report whose work also has a new method, a baseline and an ablation), agree that their type holds, say once what the better type would also need, as an upgrade path below, and go on with their type. Whether the better type is available does not change this; say so if it is not.
+
 Never agree to a type to please the person, and never refuse to draft because they chose differently.
 
 ## When the type is not available
 
-When the type that fits best is not available in this version, check before you stop whether the evidence also supports an available type, by the same boundary questions. If it does, say so once and offer it: "Your before and after measurement also supports a Note on its main finding, which this version offers, and a Note can be upgraded later." The person decides. When their request already declined that type, do not offer it again and ask nothing: go on to `work init`. If they keep the type that is not available, `work init` prints the standard's message (SKILL.md step 2): show that line, do not write your own wording of it, and stop.
+When the type that fits best is not available in this version, check before you stop whether the evidence also supports an available type, by the same boundary questions. If it does, say so once and offer it: "A Paper would also need an ablation and a statement of what is new. Your comparison of the new pipeline with the old one on the same data already supports a Technical report, which this version offers, and a Technical report can be upgraded later." The person decides. When their request already declined that type, do not offer it again and ask nothing: go on to `work init`. If they keep the type that is not available, `work init` prints the standard's message (SKILL.md step 2): show that line, do not write your own wording of it, and stop.
 
 ## Upgrade paths
 

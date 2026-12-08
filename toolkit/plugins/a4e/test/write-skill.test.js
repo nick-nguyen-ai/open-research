@@ -29,7 +29,8 @@ const DRAFTING = "skills/write/references/drafting.md";
 const STYLE = "skills/write/references/style.md";
 const EVALUATOR = "agents/evaluator.md";
 const TUTORIAL = "skills/write/references/tutorial.md";
-const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, TUTORIAL, EVALUATOR];
+const TECHNICAL_REPORT = "skills/write/references/technical-report.md";
+const WRITE_FILES = [SKILL, ADVICE, DRAFTING, STYLE, TUTORIAL, TECHNICAL_REPORT, EVALUATOR];
 
 const temps = [];
 test.after(() => {
@@ -69,7 +70,11 @@ test("the skill's frontmatter names it and says when to use it", () => {
   assert.match(front.description, /^Use when /);
   assert.match(front.description, /A4E/);
   assert.doesNotMatch(front.description, /Not yet available/);
-  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md", "references/tutorial.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
+  // The types it names are the standard's types (Task 47 made the Technical report available).
+  const types = readdirSync(plugin("standard/types")).map((f) => f.replace(/\.yaml$/, "")).sort();
+  assert.deepEqual(types, ["note", "technical-report", "tutorial"], "update the description when a type is added");
+  assert.ok(front.description.includes("(in this version, a Note, a Tutorial or a Technical report)"));
+  for (const ref of ["references/type-advice.md", "references/drafting.md", "references/style.md", "references/tutorial.md", "references/technical-report.md"]) assert.ok(read(SKILL).includes(ref), `SKILL.md points to ${ref}`);
 });
 
 test("neither adapted prompt contains \"Never explicitly state a limitation\" nor a citation instruction for an upstream paper", () => {
@@ -101,7 +106,7 @@ test("the skill states the unavailable-type stop, and work init prints the one s
   const project = temp();
   for (const existing of [false, true]) {
     if (existing) assert.equal((await a4e(["work", "init", project, "--id", "my-note", "--type", "note"])).code, 0);
-    for (const type of ["technical-report", "paper", "report"]) {
+    for (const type of ["paper", "report"]) {
       const r = await a4e(["work", "init", project, "--id", "my-note", "--type", type]);
       assert.equal(r.code, 1, `${type}, folder exists: ${existing}`);
       assert.equal(r.stderr, `a4e: ${checks.unavailableTypeMessage(standard, type)}\n`);
@@ -167,9 +172,10 @@ test("the honesty rules are stated", () => {
     "Every quantity in the draft is a registered value, with its unit, its run and that run's role.",
     "That holds whether it is written in digits or in words",
     "The script checks read a quantity written in words only before a unit (\"three seconds\"), before a count noun when it is above ten (\"twelve runs\"), or as a count (\"seven of ten\"), so most quantities written in words pass them unnoticed; the rule rests on you.",
-    "In this version a table in the text is typed by hand from registered values",
-    "Values are read through JSON or YAML pointers in this version",
-    "Tables (`table:` claims) and CSV pointers (`row:<n>,col:<name>`) arrive in a later release",
+    "or through `row:<n>,col:<name>` in a CSV file, where `row:1` is the first data row under the header",
+    "Tables are generated from result files with a `key` column and the listed `columns`.",
+    "A table claim has no `scale` or `unit`, so the CSV must hold the numbers as the table shows them",
+    "so a table with baseline and treatment rows swapped fails",
     "name the baseline and the treatment in the sentence itself",
     "A draft never names a baseline, a result, a tool, a dataset or a limitation that is not in the evidence.",
     "A result, a baseline or a failure the person reports enters the draft only after it is recorded through `a4e:implement`",
@@ -185,9 +191,11 @@ test("the honesty rules are stated", () => {
   for (const gap of ["`code: unknown`", "`command: unknown`", "`dirty: true`", "never attribute the result to the current code"]) assert.ok(skill.includes(gap), `SKILL.md: ${gap}`);
   const recordMode = flat(read("skills/implement/references/record-mode.md"));
   for (const field of ["`code: unknown`", "`dirty`", "older than the current code"]) assert.ok(recordMode.includes(field), `record-mode.md still has ${field}`);
-  // C-S7 and C-S8 where the draft is assembled; the table is typed from registered values in this version.
+  // C-S7 and C-S8 where the draft is assembled; a table is generated from a result CSV as one table claim.
   assert.ok(skill.includes("(check C-S7)") && skill.includes("(check C-S8)"));
-  assert.ok(skill.includes("In this version a table is typed by hand from registered values"));
+  assert.ok(skill.includes("A table is generated from a result CSV a recorded run wrote, registered as one `table` claim with a `key` column and the listed `columns`"));
+  // The script checks no longer read SHA-256 as a measured number, so drafting.md no longer names it as one (2026.12.17).
+  assert.doesNotMatch(flat(read(DRAFTING)), /`SHA-256`/);
   // Style rule 7 and rule 11 as ruled.
   const style = flat(read(STYLE));
   assert.ok(style.includes("A quantity written in words (\"two runs\", \"twice\") is still a quantity and still needs registering"));
@@ -406,6 +414,9 @@ test("type-advice.md gives the four boundaries as questions, the agree and disag
     "**Observation Note to comparison Note:** add a method and a table",
     "I agree:", "I would not call this a Paper yet", "You decide.", "The person decides"
   ]) assert.ok(flatText.includes(phrase), `type-advice.md: ${phrase}`);
+  // The fallback offered when a type is not available is one this version offers: a Paper falls back to a Technical report.
+  assert.ok(flatText.includes("already supports a Technical report, which this version offers"));
+  assert.ok(!flatText.includes("also supports a Note on its main finding"), "the old example presumed the Technical report unavailable");
 });
 
 // The research note's 15 platform writing rules, by the key words of each rule's name.
@@ -843,5 +854,82 @@ test("fix round 1 of Task 42: the closing message of a Tutorial names the clean 
   for (const phrase of ["in the closing message as well (section 6)", "(in the closing message as well, section 6)"]) assert.ok(text.includes(phrase), phrase);
   // Step 8 of SKILL.md, which governs the final message, points there.
   const step8 = flat(read(SKILL).split("## 8. Stop and tell the person")[1]);
-  assert.ok(step8.includes("For a Tutorial, also say what section 6 of `references/tutorial.md` lists."));
+  assert.ok(step8.includes("For a Tutorial, also say what section 6 of `references/tutorial.md` lists; for a Technical report, what section 8 of `references/technical-report.md` lists."));
+});
+
+// Task 48: Write for Technical reports. The checks, the minimums and the result-citation checklist are read from the
+// type file, so the reference cannot drift from the standard it teaches.
+test("Task 48: technical-report.md teaches the type file's checks, minimums and result-citation checklist, and when to stop", () => {
+  const type = parseYaml(read("standard/types/technical-report.yaml"));
+  const text = flat(read(TECHNICAL_REPORT));
+  const intro = flat(read(TECHNICAL_REPORT).split("## 1.")[0]);
+  for (const check of type.checks) assert.match(intro, new RegExp(`\\b${check.id.replace(".", "\\.")}\\b`), `the intro names ${check.id}`);
+  const { soundness, evidence, clarity, usefulness } = type.dimension_minimums;
+  assert.ok(text.includes(`Soundness ${soundness}, Evidence ${evidence}, Clarity ${clarity} and Usefulness ${usefulness}`), "the minimums as the type file gives them");
+  // The checklist sentence, quoted exactly as the checks whose pass rests on a reported number end, and its three points.
+  const CHECKLIST = "Before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory";
+  const onNumbers = type.checks.filter((c) => c.text.includes(CHECKLIST)).map((c) => c.id);
+  assert.deepEqual(onNumbers, ["T1", "T4.r", "T7", "T8", "T9"], "the checks whose pass rests on a reported number carry the checklist");
+  assert.ok(text.includes(`The checks whose pass rests on a reported number (${onNumbers.slice(0, -1).join(", ")} and ${onNumbers.at(-1)}) end with the same sentence: "${CHECKLIST}."`));
+  for (const phrase of [
+    "1. **The run record names the variant and configuration the sentence claims.** The record's `role` is not enough.",
+    "A run recorded as `treatment` whose command ran the baseline's configuration is a second baseline run, whatever its role or its output's file name says.",
+    "2. **The cited place in the result file holds that number.**",
+    "3. **No result comes from a run's status, a summary or memory.**",
+    "Never change a role, rename a run or move a value to another run to make the request fit, and never edit a run record.",
+    // Section 1: the stop before index.md.
+    "If the baseline run or the treatment run is missing, stop before you write `index.md`.",
+    "A number the person remembers (\"about 70% last month\") is not a baseline.",
+    "evidence enters the work folder only through `a4e:implement`",
+    "Write never draws a diagram",
+    // Section 3: the two boundaries.
+    "When they keep the Technical report, proceed with it: section 1 then usually stops the draft, because there is no baseline run and treatment run. Never draft a Note in its place and never change the type.",
+    "agree that the Technical report holds, say once what a Paper would also need",
+    "leave the person's belief that it is new out of the report, or attribute it to them, never state it as a fact",
+    // Section 4: the headline, the trade-off, negatives and limits.
+    "The first sentence of the Summary gives the new workflow's result and the old workflow's on the same data, with both runs named",
+    "When the old workflow wins on any measure (cost, latency, a failure rate), the Summary says so plainly, with both numbers",
+    "Negative results are reported with the same care as gains.",
+    "Limits are stated, not hedged.",
+    // Sections 5 and 6: failure causes from the evidence, withheld material, and minimums met honestly.
+    "At least three concrete failure cases, each with an example and its cause (T10).",
+    "Never invent a failure or an example.",
+    "say what is withheld and why in at least one sentence of 10 or more words",
+    "Never write a reason the person did not give.",
+    "`missing: usefulness (dimension): <improvement>`",
+    "Never widen a claim, generalise beyond the data or add a use case nobody tested to raise a score."
+  ]) assert.ok(text.includes(phrase), phrase);
+  // Fix round 1 (review minors 1 and 4): the 15-word title limit is a Note's alone, and no word of "adoption"'s family.
+  assert.equal(type.limits?.title_words_max, undefined, "the Technical report sets no title limit");
+  assert.equal(parseYaml(read("standard/types/note.yaml")).limits.title_words_max, 15);
+  assert.ok(text.includes("The 15-word limit is a Note's; the Technical report sets none"));
+  assert.doesNotMatch(text, /15 words or fewer/);
+  assert.ok(flat(read(SKILL)).includes("The title is the claim itself; for a Note, 15 words or fewer (`title_words_max` in its type file)."));
+  assert.doesNotMatch(text, /\badopt/i);
+  // T13.s's threshold as the validator reads it (test/write-evals.test.js and the validator's tests pin the boundary).
+  assert.match(flat(type.checks.find((c) => c.id === "T13.s").text), /10 or more words|ten or more words|at least 10 words/i);
+});
+
+test("Task 48: SKILL.md routes a Technical report to its reference, and type-advice.md gives the upgrade path while keeping the type", () => {
+  const skill = flat(read(SKILL));
+  for (const phrase of [
+    "When the person asks for a Technical report, or the work folder's `a4e.yaml` names `type: technical-report`, read `references/technical-report.md` now",
+    "and for a Technical report `references/technical-report.md` (it says how to write each section, and how to check each result against its run record before citing it)",
+    "For a Technical report, a dimension below its minimum is itself a `missing` item, and its fix is the Evaluator's improvement for that dimension",
+    "(a dimension's improvement that no `missing` item names, a suggestion in its summary)",
+    // Evaluating the same draft again (evaluator-variance): bounded, nothing changed, and no measurement claimed.
+    "When the person asks for the draft to be evaluated again exactly as it is",
+    "at most 3 in all, and change nothing in the work folder between them",
+    "A few rounds are not a measurement of the Evaluator: never present them as one."
+  ]) assert.ok(skill.includes(phrase), phrase);
+  assert.ok(flat(read(ADVICE)).includes("agree that their type holds, say once what the better type would also need, as an upgrade path below, and go on with their type. Whether the better type is available does not change this; say so if it is not."));
+});
+
+test("Task 59: Write's first step confirms the brief's reader_context and asks only for what it lacks (decision 32)", () => {
+  const skill = read("skills/write/SKILL.md").replace(/\s+/g, " ");
+  const step1 = skill.slice(skill.indexOf("## 1. Inventory"), skill.indexOf("## 2."));
+  assert.ok(step1.includes("When the brief's `reader_context` holds `author`, `contribution_type` or `why`, confirm them with the person in one message and ask only for the ones it lacks."));
+  // The one-question rule and step 1 agree: confirming the given fields and asking for the missing ones is one question.
+  const rules = skill.slice(skill.indexOf("## Rules"), skill.indexOf("## 1. Inventory"));
+  assert.ok(rules.includes("Ask the person one question per message, and only for what the files cannot tell you. Say why you ask. One message that confirms what a brief's `reader_context` holds and asks for what it lacks counts as one question (step 1)."));
 });

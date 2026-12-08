@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Editors (content/governance/editors.yaml)",
+  "description": "Every editor, with membership dates. An entry is never deleted: a member who leaves gets an until date, so rulings dated inside the membership stay valid. kind has no default, so no entry reads as a person by omission (owner decision 26).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["handle", "name", "kind", "since"],
+    "properties": {
+      "handle": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}$" },
+      "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "kind": { "enum": ["person", "ai-stand-in"] },
+      "since": { "type": "string", "format": "date" },
+      "until": { "type": "string", "format": "date" }
+    }
+  }
+}

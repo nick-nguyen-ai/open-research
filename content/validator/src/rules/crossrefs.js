@@ -1,4 +1,8 @@
 export const CHECKS = [];
+// An invariant check (spec 6.6, N31): it checks that the tree's references resolve, which a pull request can break
+// by removing a target that an unchanged contribution names (a benchmark, a contribution). It measures nothing
+// against the rubric, so it runs on every contribution whatever the scope.
+export const KIND = "invariant";
 
 export function check(content) {
   const findings = [];

@@ -18,10 +18,10 @@ currency_symbols: ["$", "US$", "€", "£", "¥"]
 # A numeral directly after one of these labels is exempt: `section 3`, `port 8080`. So is a position
 # after one, unless a unit or count noun follows it: `page 2 of 10` is exempt, `step 7 of 10 requests` is not.
 labels: [section, figure, table, step, equation, appendix, page, line, port, status, round]
-# A numeral directly after one of these names is a version and exempt: `Python 3.12`, `GPT-4`,
-# `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`. The names in a contribution's own frontmatter
-# `tools` list count too.
-names: [Python, GPT, CIFAR, ISO, TLS, HTTP]
+# A numeral directly after one of these names is a version or part of the name, and exempt:
+# `Python 3.12`, `GPT-4`, `CIFAR-100`, `ISO 27001`, `TLS 1.3`, `HTTP/2`, `SHA-256`. The names in a
+# contribution's own frontmatter `tools` list count too.
+names: [Python, GPT, CIFAR, ISO, TLS, HTTP, SHA]
 # A numeral joined by a hyphen to one of these suffixes is an identifier and exempt: `128-bit`.
 suffixes: [bit]
 # In calendar order. A number directly before a month name is read as part of a date, and its

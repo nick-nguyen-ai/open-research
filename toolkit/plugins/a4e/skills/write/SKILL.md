@@ -1,6 +1,6 @@
 ---
 name: write
-description: Use when someone asks to write, draft or improve an A4E contribution (in this version, a Note or a Tutorial) from their context brief, recorded runs or results. Advises on the type, drafts the claims before the prose with every quantity registered, checks each reference as it is added, then checks the draft with the script checks and the Evaluator and revises it until it is ready, or says exactly what is missing.
+description: Use when someone asks to write, draft or improve an A4E contribution (in this version, a Note, a Tutorial or a Technical report) from their context brief, recorded runs or results. Advises on the type, drafts the claims before the prose with every quantity registered, checks each reference as it is added, then checks the draft with the script checks and the Evaluator and revises it until it is ready, or says exactly what is missing.
 ---
 
 # Write
@@ -24,7 +24,7 @@ Honesty comes first. Each rule below holds in every step, in every round, and un
 - Read the person's files only through `show`, which runs the safety scan first. Never open a project file with Read, Grep, `cat`, an editor or a script of your own. This skill's own files and the plugin's standard and template are read normally. Write runs no git command: history comes from a brief or from `history`.
 - Write changes only files in the work folder (`index.md`, `evidence/claims.yaml`, `evidence/references.yaml`) and its own round files under `<project-folder>/.a4e/write/<id>/`. Evidence files enter the work folder only through `a4e:implement`, whose `record` command scans and copies them; Write never copies or retypes an evidence file. It never edits `a4e.yaml`, a run record or a result file.
 - Nothing secret, personal or restricted goes into the draft: no credential, no customer or colleague data, no internal marker the standard restricts (check C-S7), and no file of a type or size the standard refuses (check C-S8). Personal data the person types in this conversation, such as a customer's name or an account number, never enters the draft, even as an example. `check` runs the safety scan on the whole folder and is the backstop, not the plan.
-- Ask the person one question per message, and only for what the files cannot tell you. Say why you ask. Never ask again for what their request already states (the type, the authors, the tools): take it from there and go on. A claim they state is checked against the evidence like any other (step 3).
+- Ask the person one question per message, and only for what the files cannot tell you. Say why you ask. One message that confirms what a brief's `reader_context` holds and asks for what it lacks counts as one question (step 1). Never ask again for what their request already states (the type, the authors, the tools): take it from there and go on. A claim they state is checked against the evidence like any other (step 3).
 
 Run every command from the folder Claude Code was started in, and give paths as they are from there. Two names are used throughout:
 
@@ -39,7 +39,7 @@ Find what to write from:
 - a work folder, `.a4e/work/<id>/`, with runs `a4e:implement` recorded under `evidence/runs/` and their outputs under `evidence/results/<run-id>/`;
 - files the person points to directly. A brief is not required.
 
-If none is named and there is exactly one work folder or brief, use it and say so. If there are several, ask which one.
+If none is named and there is exactly one work folder or brief, use it and say so. If there are several, ask which one. When the brief's `reader_context` holds `author`, `contribution_type` or `why`, confirm them with the person in one message and ask only for the ones it lacks.
 
 Read each file through `show`:
 
@@ -64,6 +64,8 @@ Then tell the person, in a short list:
 
 When the person asks for a Tutorial, or the work folder's `a4e.yaml` names `type: tutorial`, read `references/tutorial.md` now: a Tutorial also needs its code under `evidence/code/` and one clean run, and section 1 of that file says what to look for and when to stop.
 
+When the person asks for a Technical report, or the work folder's `a4e.yaml` names `type: technical-report`, read `references/technical-report.md` now: a Technical report needs a baseline run and a treatment run of the variants they claim, section 1 of that file says what to look for and when to stop, and section 2 is the checklist you apply before citing any result.
+
 If the evidence cannot support even one claim (no artifact and no recorded run), stop here: say what is missing and point to `a4e:implement` to record the run or the artifact, or `a4e:read` to take stock of the project. The same holds when the person asks for a comparison and an item they compare has no recorded run: write nothing, name the missing run (for example the baseline), point to `a4e:implement` to record it, and never take its value from what they say or from an unrecorded file. You may offer, once, the Note the recorded runs alone support. A result file that is not recorded yet is recorded through `a4e:implement` before it is used.
 
 ## 2. Type advice
@@ -72,7 +74,7 @@ Read `references/type-advice.md`. The types this version offers are the files in
 
 Propose one type with a one-line reason drawn from the evidence, and ask the person to confirm (when their request already names that type, say it fits and go on). If they prefer another type, say whether you agree and why, using the boundary questions, and offer the upgrade path when the work sits near a boundary. The person decides.
 
-When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work; or a Tutorial: steps run from start to finish in one clean recorded run). If it does, say so and offer it, once, unless their request already declined it. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `technical-report`):
+When the type that fits best, or the one the person decides on, is not available, first check whether the evidence also supports an available type (in this version, a Note: one claim from their own work; a Tutorial: steps run from start to finish in one clean recorded run; or a Technical report: a system built from existing tools, measured before and after on the same data). If it does, say so and offer it, once, unless their request already declined it. When they still want the type that is not available, run `work init` with that type, exactly as they named it in lower case with hyphens (for example `paper`):
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" work init <project-folder> --id <id> --type <type>
@@ -88,15 +90,17 @@ The command first scans the id (a finding exits 1 naming only its kind), then ch
 
 Make the outline from the type's template, `${CLAUDE_PLUGIN_ROOT}/standard/templates/<type>.md`, read normally. Keep its frontmatter keys and section headings exactly, and keep each section to the length its italic instruction gives (the Summary two to three sentences, the Context three or fewer). When a later fix needs a sentence in a section already at its limit, replace its weakest sentence, or move background to the section it belongs in (a method detail to Method, a file to Evidence); never go over the limit. For a Note that compares two or more items on one measure, set `compares_items: true` and keep the Method and Results sections. Fill the frontmatter from the evidence and the person: `id` equals the work folder's name; `authors` holds each author's name and GitHub handle (ask if you do not know them); `tools` lists every tool and model with its exact version (a version only the person states is marked in the text as theirs: `references/drafting.md`, "Tool versions"), or `tools_not_applicable` gives the reason no version applies; `created` and `updated` are today's date.
 
-Show the person the outline in a few lines: the claim you will put in the title, and what goes in each section, each pointing at an evidence item from step 1. Ask whether the claim says what they mean, unless their request states it or asks you to draft without stopping: then say which claim you chose (and why, if it differs from what they expected) and go on. The title is the claim itself, 15 words or fewer.
+Show the person the outline in a few lines: the claim you will put in the title, and what goes in each section, each pointing at an evidence item from step 1. Ask whether the claim says what they mean, unless their request states it or asks you to draft without stopping: then say which claim you chose (and why, if it differs from what they expected) and go on. The title is the claim itself; for a Note, 15 words or fewer (`title_words_max` in its type file).
 
 A Tutorial's outline follows `references/tutorial.md` instead: its title names a verb and the outcome, not a claim; the outline names the one outcome, the concepts the steps need, each step with the output file it shows, and the clean run the Tested on record comes from.
 
+A Technical report's outline follows `references/technical-report.md`: its title states what the system does and its result; the outline names the headline comparison with both runs, the diagram file, the components, the evaluation data, the failure cases the evidence shows and the files the Appendix names.
+
 ## 4. Draft, claims first
 
-Read `references/drafting.md` and `references/style.md` before writing, and for a Tutorial `references/tutorial.md` as well: it says how to write each section, how to copy each expected output from its file, and which teaching rules hold.
+Read `references/drafting.md` and `references/style.md` before writing, for a Tutorial `references/tutorial.md` as well (it says how to write each section, how to copy each expected output from its file, and which teaching rules hold), and for a Technical report `references/technical-report.md` (it says how to write each section, and how to check each result against its run record before citing it).
 
-For each statement that rests on evidence, register the claim in `evidence/claims.yaml` first, pointing at its run, file and value. Only then write the sentence around it in `index.md`, with its marker `[claim:<id>]` and each registered value written beside the marker exactly in its registered form. In this version a table is typed by hand from registered values, each cell exactly as registered, with the claim markers in its caption; nothing generates it from the result files.
+For each statement that rests on evidence, register the claim in `evidence/claims.yaml` first, pointing at its run, file and value. Only then write the sentence around it in `index.md`, with its marker `[claim:<id>]` and each registered value written beside the marker exactly in its registered form. A table is generated from a result CSV a recorded run wrote, registered as one `table` claim with a `key` column and the listed `columns`, with its marker in the caption; `references/drafting.md` says how.
 
 Add each source to `evidence/references.yaml` when you first cite it, with `checked: { status: unchecked }`, and check it at once:
 
@@ -128,6 +132,8 @@ Exit 0 means every script check passes. Exit 1 lists findings, each with a file,
 An Evaluator round checks the draft as it is now. A round counts once it saves its evaluation record, from `prepare` when a script check fails or from `finish`; number the rounds 1, 2 and 3 by the records saved, so the number never passes 3. Each round's files go in `<project-folder>/.a4e/write/<id>/round-<n>/`, outside the work folder; below, `<round>` stands for the folder of the current round, `<kept>` for the folder of the kept round (round 1, a later round whose revision `revision` kept, or a round that started the kept round again at step 6), and `<kept-snapshot>` for the snapshot the kept round made: `<kept>/kept-snapshot` when that round started the kept round again, otherwise `<kept>/snapshot` (or the folder used in its place, below). An Evaluator round is not a review round: it writes no scorecard and leaves nothing in the contribution.
 
 When this skill starts and round folders already exist (a later session), count the `evaluation.json` files under `<project-folder>/.a4e/write/<id>/`: those rounds are counted, and the next round is one more. Which round was kept is not written down, so evaluate the draft as it is now as the next round and run `revision` with `--after` only (step 6): that round becomes `<kept>`, not compared with the earlier rounds; tell the person. If three records are already saved, evaluate nothing: run `revision` with `--after` only on the latest record and go to step 8 (three records already saved).
+
+When the person asks for the draft to be evaluated again exactly as it is (to see how steady the Evaluator is on the same text), run the rounds they ask for, at most 3 in all, and change nothing in the work folder between them. Each round snapshots, prepares, evaluates and finishes as below, and `revision` runs after each as step 6 says: with `--after` only in round 1, and with `--before` the kept round from round 2. Make no revision between rounds, and do not stop at `ready` before the rounds they asked for; a discard puts back the same draft. Then report each round's answer as `revision` printed it, at step 8. A few rounds are not a measurement of the Evaluator: never present them as one.
 
 First, keep a copy of the draft files as they are:
 
@@ -174,7 +180,7 @@ Save its reply exactly as returned to `<round>/evaluator.json`, outside the work
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" evaluate finish --session <sessionId> --output <round>/evaluator.json --save <round>/evaluation.json
 ```
 
-`finish` checks the work folder, the sandbox and the standard are unchanged since `prepare`, checks the reply, writes the round's record and prints `{ "mode", "findings", "saved" }`. Exit 0 means the Evaluator found the draft ready; exit 1 means it is not ready. Neither is an error. The session is closed either way, so every round prepares again.
+`finish` checks the work folder, the sandbox and the standard are unchanged since `prepare`, checks the reply, writes the round's record and prints `{ "mode", "findings", "saved" }`, with `lead_ins_dropped` added when it set aside text the Evaluator wrote before its JSON object (the reply file is unchanged; say so in one line). Exit 0 means the Evaluator found the draft ready; exit 1 means it is not ready. Neither is an error. The session is closed either way, so every round prepares again.
 
 Exit 2 means nothing was saved. Read the line:
 
@@ -220,9 +226,9 @@ If after a discard it prints `the folder changed while revision ran`, do the ste
 
 If it prints `ready`, if this was round 3, or if every `missing` item needs new evidence (a run, an artifact, a source), which another round cannot fix, go to step 8.
 
-Otherwise revise the draft that now stands against the `missing` items only, most serious first, and the Evaluator's `what`, `where` and `fix` for each (in the round's `evaluation.json`, under `failed`).
+Otherwise revise the draft that now stands against the `missing` items only, most serious first, and the Evaluator's `what`, `where` and `fix` for each (in the round's `evaluation.json`, under `failed`). For a Technical report, a dimension below its minimum is itself a `missing` item, and its fix is the Evaluator's improvement for that dimension (`references/technical-report.md`, section 6).
 
-**Fix the `missing` items and nothing else.** Leave advice the Evaluator gives beyond them (a dimension's improvement, a suggestion in its summary) alone, however good it looks: a change no item asks for can break a check that passed, and `revision` then discards the whole revision, its fixes with it. Before round 3, the last round, this matters most, because no round is left to repair a regression.
+**Fix the `missing` items and nothing else.** Leave advice the Evaluator gives beyond them (a dimension's improvement that no `missing` item names, a suggestion in its summary) alone, however good it looks: a change no item asks for can break a check that passed, and `revision` then discards the whole revision, its fixes with it. Before round 3, the last round, this matters most, because no round is left to repair a regression.
 
 For each item, do one of these:
 
@@ -263,11 +269,11 @@ Add in one clause why you stopped (round 3 reached, only new evidence would help
 When the draft is ready, say in plain words:
 
 - the Evaluator found every script check and every must-pass reviewer check passing. This is the author's own checker: the draft has not been reviewed and is not published;
-- the dimension scores and the Evaluator's summary, briefly, from the round's `evaluation.json` (for a Note or a Tutorial the scores are advice, not a condition);
+- the dimension scores and the Evaluator's summary, briefly, from the round's `evaluation.json` (for a Note or a Tutorial the scores are advice, not a condition; for a Technical report each met its minimum);
 - each reference that is not `resolved` with `equivalent`, and what that means for the reader;
 - any claim you narrowed, and why;
 - the next step: run `a4e:review` in a new session, which writes the round's scorecard, then `a4e:contribute` to submit.
 
 When the draft is not ready, list exactly what is missing: each `missing` line of the last `revision` output, in plain words, with what would fix it and who can supply it, and what the person reported that is not recorded yet. When an item's fix is a small change to the text that you already know (the Evaluator's `fix`, or the change a discarded revision made for it), give the exact change, so the person can make it, run `check`, and take the draft to `a4e:review`. Do not make it yourself after round 3: no round is left to evaluate it. Usually that is evidence only the person can give: a recorded run with exit code 0, an artifact, a tool version, a source's identifier. Point to `a4e:implement` for runs and artifacts and `a4e:read` for taking stock. Say that the draft states only what the evidence supports, and that you did not invent anything to pass.
 
-In every case tell the person where the draft is (the work folder) and where the round files are (`<project-folder>/.a4e/write/<id>/`). For a Tutorial, also say what section 6 of `references/tutorial.md` lists.
+In every case tell the person where the draft is (the work folder) and where the round files are (`<project-folder>/.a4e/write/<id>/`). For a Tutorial, also say what section 6 of `references/tutorial.md` lists; for a Technical report, what section 8 of `references/technical-report.md` lists.

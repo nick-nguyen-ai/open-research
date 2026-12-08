@@ -1,0 +1,21 @@
+id: other-01
+recorded: live
+role: other
+observed:
+  command: bash tutorial.sh
+  code:
+    repository: https://github.com/nick-nguyen-ai/open-research.git
+    commit: 7f43ffa71ddcc544846a20f1ddf5e403068e9558
+    dirty: true
+    unrebuildable: dirty-tree capture is not available in this version
+  runtime: GNU bash, version 5.2.37(1)-release (x86_64-pc-msys)
+  started: 2026-12-06T20:51:09.049Z
+  ended: 2026-12-06T20:51:12.154Z
+  exit_code: 0
+  outputs:
+    - path: results/other-01/a4e-clean-runs/publish-your-first-note/other-01/out/step-8.txt
+      sha256: a0e7ab74139cf15b1f754f5b60e504d74635b67f5f73bac6322fbd08a1de6a8e
+    - path: results/other-01/a4e-clean-runs/publish-your-first-note/other-01/out/verify.txt
+      sha256: 2d14858d7d51804db6ca6fae98c59a4306d6b5f7eebb28bad171ee75677127ea
+supplied:
+  environment_clean: true

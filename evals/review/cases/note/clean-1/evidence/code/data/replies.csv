@@ -1,0 +1,41 @@
+id,text,sentences
+R01,Thanks for getting in touch. Your refund is on its way.,2
+R02,We have sent a new code. It should arrive within a few minutes.,2
+R03,Your order left our warehouse today! You can track it from your account.,2
+R04,Did the parcel arrive damaged? Please send us a photo and we will help.,2
+R05,Sorry for the wait. We have now fixed the address on your order. Thanks for your patience.,3
+R06,"Please use a card that is registered in your name, e.g. a debit card. Prepaid cards are not accepted.",2
+R07,Our opening hours are 9 a.m. to 5 p.m. on weekdays. We are closed on public holidays.,2
+R08,The item ships from our U.K. warehouse. Delivery takes three working days.,2
+R09,Please quote your order No. 4471 when you call. It helps us find you quickly.,2
+R10,Update the app to v2.1 or later. The sign-in problem was fixed in that release.,2
+R11,The download is approx. 3 GB in size. Use a Wi-Fi connection if you can.,2
+R12,You can return it to our shop on High St. in the city centre. Bring the receipt with you.,2
+R13,The parcel is with Example Couriers Ltd. They will deliver it tomorrow.,2
+R14,"Your plan costs $4.99 a month. You can cancel at any time.",2
+R15,"We read your message... and we agree. The charge was a mistake.",2
+R16,Visit example.com/help for the full guide. It covers every payment method.,2
+R17,"You asked ""can I change the size?"" and the answer is yes. Reply with the size you want.",2
+R18,Thanks! We will look into it. Expect an answer by Friday.,3
+R19,The sale ends at midnight. Prices go back to normal on Monday.,2
+R20,Please restart the router. Then try the app again. Let us know if it still fails.,3
+R21,"Your voucher is valid until 31 Jan. and can be used once.",1
+R22,We cannot see an order under that email address. Could you check it for typos?,2
+R23,"Go to Settings > Account > Security. Turn on two-step sign-in there.",2
+R24,The warranty covers parts and labour for two years. It does not cover accidental damage.,2
+R25,Your account is now closed. We have deleted your saved cards as well.,2
+R26,"Hi, thanks for the photos. The replacement is on its way and you can keep the damaged one.",2
+R27,Please allow 5-7 days for the refund to show. Banks can take longer at busy times.,2
+R28,We have upgraded you to express delivery at no cost. Sorry again for the trouble.,2
+R29,The courier tried to deliver at 2 p.m. but nobody was in. They will try again tomorrow.,2
+R30,Your new password must have at least 12 characters. It cannot match your last three passwords.,2
+R31,Is the problem still there? Try clearing the cache. If that does not help please reply to this email.,3
+R32,"We offer free returns within 30 days, i.e. one month from delivery. The item must be unused.",2
+R33,That size is out of stock. We expect more next week.,2
+R34,Your gift card balance is shown at checkout. It never expires.,2
+R35,The fee was 2.5% of the order value. We have refunded it in full.,2
+R36,"Our app works on iOS 17 and later. On older phones, use the website instead.",2
+R37,Please do not share your sign-in code with anyone. Our staff will never ask for it.,2
+R38,"We found the order. It was sent to your old address, so we have stopped it.",2
+R39,Thank you. Your feedback has been passed to the product team.,2
+R40,Reply STOP to end these messages. You can sign up again at any time.,2

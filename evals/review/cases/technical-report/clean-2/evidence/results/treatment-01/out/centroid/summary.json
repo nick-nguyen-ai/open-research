@@ -1,0 +1,14 @@
+{
+  "method": "centroid",
+  "margin": 0.1,
+  "training_tickets": 40,
+  "tickets": 48,
+  "routed_correctly": 41,
+  "misrouted": 0,
+  "to_triage": 7,
+  "correct_percent": 85,
+  "misrouted_percent": 0,
+  "triage_percent": 15,
+  "ms_per_thousand_tickets": 2.18,
+  "timing_rounds": 1000
+}

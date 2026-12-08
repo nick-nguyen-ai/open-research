@@ -188,6 +188,26 @@
         }
       }
     },
+    "codeFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/relativePath"
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash"
+        }
+      }
+    },
+    "relativePath": {
+      "type": "string",
+      "pattern": "^(?![A-Za-z]:)(?!\\.\\.?(/|$))[^/\\\\]+(/(?!\\.\\.?(/|$))[^/\\\\]+)*$"
+    },
     "unknown": {
       "const": "unknown"
     },
@@ -265,8 +285,13 @@
         "untracked": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/fileHash"
-          }
+            "$ref": "#/definitions/codeFile"
+          },
+          "minItems": 1
+        },
+        "untracked_elsewhere": {
+          "type": "integer",
+          "minimum": 0
         },
         "unrebuildable": {
           "$ref": "#/definitions/text"
@@ -291,7 +316,7 @@
         ]
       },
       "then": {
-        "oneOf": [
+        "anyOf": [
           {
             "properties": {
               "patch": true
@@ -302,14 +327,89 @@
           },
           {
             "properties": {
+              "untracked": true
+            },
+            "required": [
+              "untracked"
+            ]
+          },
+          {
+            "properties": {
               "unrebuildable": true
             },
             "required": [
               "unrebuildable"
             ]
+          },
+          {
+            "properties": {
+              "untracked_elsewhere": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "untracked_elsewhere"
+            ]
           }
         ]
-      }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "properties": {
+              "unrebuildable": true,
+              "patch": true
+            },
+            "required": [
+              "unrebuildable",
+              "patch"
+            ]
+          },
+          {
+            "properties": {
+              "unrebuildable": true,
+              "patch_sha256": true
+            },
+            "required": [
+              "unrebuildable",
+              "patch_sha256"
+            ]
+          },
+          {
+            "properties": {
+              "unrebuildable": true,
+              "untracked": true
+            },
+            "required": [
+              "unrebuildable",
+              "untracked"
+            ]
+          }
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "untracked_elsewhere": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "untracked_elsewhere"
+            ]
+          },
+          "then": {
+            "properties": {
+              "dirty": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
     },
     "environment": {
       "type": "object",
@@ -327,7 +427,14 @@
           "$ref": "#/definitions/text"
         },
         "lockfile": {
-          "$ref": "#/definitions/fileHash"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/fileHash"
+            },
+            {
+              "const": "none"
+            }
+          ]
         }
       }
     },
@@ -351,6 +458,9 @@
           "$ref": "#/definitions/code"
         },
         "runtime": {
+          "$ref": "#/definitions/text"
+        },
+        "platform": {
           "$ref": "#/definitions/text"
         },
         "environment": {
@@ -419,6 +529,9 @@
         },
         "conversion": {
           "$ref": "#/definitions/conversion"
+        },
+        "tools": {
+          "$ref": "#/definitions/tools"
         }
       }
     },
@@ -499,6 +612,9 @@
         },
         "conversion": {
           "$ref": "#/definitions/conversion"
+        },
+        "tools": {
+          "$ref": "#/definitions/tools"
         }
       }
     },
@@ -506,6 +622,25 @@
       "type": "array",
       "items": {
         "$ref": "#/definitions/text"
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/definitions/text"
+          },
+          "version": {
+            "$ref": "#/definitions/text"
+          }
+        }
       }
     },
     "settings": {

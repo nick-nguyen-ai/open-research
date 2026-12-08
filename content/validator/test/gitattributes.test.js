@@ -24,6 +24,10 @@ test("the a4e command script stays pinned to LF so its shebang works", () => {
   assert.ok(lines.includes("toolkit/plugins/a4e/bin/a4e.mjs text eol=lf"));
 });
 
+test("the installer script stays pinned to LF so its shebang works", () => {
+  assert.ok(lines.includes("toolkit/installer/bin/openresearch.mjs text eol=lf"));
+});
+
 // Evaluation fixtures are embedded byte for byte in the generated setup.sh, so a line-ending conversion on
 // checkout would make build-scaffold.mjs --check fail; the generated script and the attempt log stay LF.
 const EVAL_LINES = [
@@ -37,5 +41,5 @@ test("evaluation fixtures stay byte for byte, and setup.sh and attempts.csv stay
 });
 
 test("there are no other lines", () => {
-  assert.equal(lines.length, TEXT_EXTENSIONS.length + TEXT_FILENAMES.length + BINARY_EXTENSIONS.length + 2 + EVAL_LINES.length);
+  assert.equal(lines.length, TEXT_EXTENSIONS.length + TEXT_FILENAMES.length + BINARY_EXTENSIONS.length + 3 + EVAL_LINES.length);
 });

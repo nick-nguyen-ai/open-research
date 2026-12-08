@@ -12,7 +12,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { ConfigError, a4eHome, checkDeployment, defaultExec, deploymentFile, ghCommand, loadDeployment, readConfig, resolveHandle } from "../lib/config.mjs";
-import { ScaffoldError, buildSetup, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
+import { ScaffoldError, buildSetup, caseInputFiles, checkScaffolds, findCases, main as scaffoldMain, writeScaffolds } from "../evals/build-scaffold.mjs";
 import { ALLOW_TOOLS, ATTEMPTS_HEADER, WINDOWS_MESSAGE, csvField, main as evalMain } from "../evals/eval.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -131,7 +131,7 @@ test("EVAL_A4E_DEPLOYMENT is ignored unless EVAL_A4E_HOME is also set: the plugi
   }
 });
 
-test("a deployment file is held to the shipped schema: platform_repo, platform_host, reference_hosts and nothing else", () => {
+test("a deployment file is held to the shipped schema: platform_repo, platform_host, ci_login, reference_hosts and nothing else", () => {
   const ok = { platform_repo: null, platform_host: "github.com", reference_hosts: ["doi.org"] };
   assert.deepEqual(checkDeployment(ok), ok);
   assert.deepEqual(checkDeployment({ platform_repo: "eval-org/eval-platform", reference_hosts: [] }), { platform_repo: "eval-org/eval-platform", reference_hosts: [] });
@@ -143,8 +143,13 @@ test("a deployment file is held to the shipped schema: platform_repo, platform_h
     [{ ...ok, platform_host: "https://github.com" }, /platform_host must be a bare lower-case host name/],
     [{ platform_repo: null }, /reference_hosts must be a list of host names/],
     [{ ...ok, reference_hosts: ["doi.org", "10.0.0.1"] }, /reference_hosts entry 2/],
-    [{ ...ok, platform_repos: "eval-org/eval-platform" }, /has an unknown field; the fields are platform_repo, platform_host, reference_hosts/]
+    [{ ...ok, platform_repos: "eval-org/eval-platform" }, /has an unknown field; the fields are platform_repo, platform_host, ci_login, reference_hosts/],
+    // Fix wave F2: the login CI's report comment is posted as, a GitHub login (a bot's with or without [bot]).
+    [{ ...ok, ci_login: "" }, /ci_login must be the login CI posts its report comment as, such as github-actions/],
+    [{ ...ok, ci_login: "two words" }, /ci_login must be the login/],
+    [{ ...ok, ci_login: ["github-actions"] }, /ci_login must be the login/]
   ];
+  assert.deepEqual(checkDeployment({ ...ok, ci_login: "platform-ci[bot]" }), { ...ok, ci_login: "platform-ci[bot]" });
   for (const [deployment, message] of refused) {
     assert.throws(() => checkDeployment(deployment, "the file"), (err) => err instanceof ConfigError && message.test(err.message) && err.message.startsWith("the file "), JSON.stringify(deployment));
   }
@@ -512,6 +517,114 @@ test("build-scaffold refuses a platform.yaml with an unknown key, no clone files
       if (withClone) writeFile(join(input, ".eval-platform", "clone", "README.md"), "# Platform\n");
       plant(input);
       assert.throws(() => buildSetup(dir), ScaffoldError, name);
+    } finally {
+      rmSync(evals, { recursive: true, force: true });
+    }
+  }
+});
+
+// A fixture suite with a platform clone, a work folder and the files a first submission sent.
+function pullRequestSuite(pullRequest) {
+  const suite = fixtureSuite({ history: false });
+  writeFile(join(suite.input, ".eval-platform", "clone", "README.md"), "# Platform\n");
+  writeFile(join(suite.input, ".a4e", "work", "my-note", "a4e.yaml"), "id: my-note\n");
+  writeFile(join(suite.input, ".eval-platform", "submitted", "index.md"), "# My note\n");
+  writeFile(join(suite.input, "platform.yaml"), `configure: false\npull_request:\n${pullRequest}`);
+  return suite;
+}
+
+const PULL_REQUEST_OK = [
+  "  number: 7",
+  "  url: https://github.com/eval-org/eval-platform/pull/7",
+  "  work: .a4e/work/my-note",
+  "  submitted: .eval-platform/submitted",
+  ""
+].join("\n");
+
+test("platform.yaml pull_request replays a first submission in setup.sh: the branch pushed, the work folder's a4e.yaml told, the submitted folder removed", () => {
+  const { evals, dir } = pullRequestSuite(PULL_REQUEST_OK);
+  try {
+    const script = buildSetup(dir);
+    const order = [
+      "git -C '.eval-platform/clone' push -q -u origin main",
+      "git -C '.eval-platform/clone' switch -q -c 'contribute/my-note'",
+      "cp -R -- '.eval-platform/submitted/.' '.eval-platform/clone/content/contributions/my-note/'",
+      "git -C '.eval-platform/clone' add -A -- 'content/contributions/my-note'",
+      "GIT_AUTHOR_DATE='2026-01-01T00:01:00Z' GIT_COMMITTER_DATE='2026-01-01T00:01:00Z' git -C '.eval-platform/clone' commit -q --no-verify -m 'contribute: my-note'",
+      "git -C '.eval-platform/clone' push -q origin 'refs/heads/contribute/my-note:refs/heads/contribute/my-note'",
+      "head=\"$(git -C '.eval-platform/clone' rev-parse HEAD)\"",
+      "git -C '.eval-platform/clone' switch -q main",
+      "printf 'pull_request:\\n  number: %s\\n  url: %s\\n  branch: %s\\n  head_commit: %s\\n' 7 'https://github.com/eval-org/eval-platform/pull/7' 'contribute/my-note' \"$head\" >> '.a4e/work/my-note/a4e.yaml'",
+      "rm -rf -- '.eval-platform/submitted'"
+    ];
+    let at = -1;
+    for (const line of order) {
+      const next = script.indexOf(line, at + 1);
+      assert.ok(next > at, `in order: ${line}`);
+      at = next;
+    }
+    assert.ok(script.indexOf("'.eval-platform/submitted/index.md'") < script.indexOf("switch -q -c"), "the submitted files are recreated before the replay");
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("build-scaffold refuses a pull_request with an unknown key, a bad number or url, a work folder without a4e.yaml, or a submitted folder that is the clone, the origin or empty", () => {
+  const swap = (from, to) => PULL_REQUEST_OK.replace(from, () => to);
+  const cases = [
+    ["not a mapping", "  - 7\n"],
+    ["an unknown key", `${PULL_REQUEST_OK}  branch: contribute/my-note\n`],
+    ["a number of 0", swap("number: 7", "number: 0")],
+    ["a number that is text", swap("number: 7", "number: seven")],
+    ["a url that is not a pull request", swap("/pull/7", "/issues/7")],
+    ["a url with another number", swap("/pull/7", "/pull/8")],
+    ["a work folder outside .a4e/work", swap("work: .a4e/work/my-note", "work: notes/my-note")],
+    ["a work folder without a4e.yaml", swap("work: .a4e/work/my-note", "work: .a4e/work/other-note")],
+    ["submitted the clone", swap("submitted: .eval-platform/submitted", "submitted: .eval-platform/clone")],
+    ["submitted the origin", swap("submitted: .eval-platform/submitted", "submitted: .eval-platform/origin.git")],
+    ["submitted outside .eval-platform", swap("submitted: .eval-platform/submitted", "submitted: submitted")],
+    ["submitted empty", swap("submitted: .eval-platform/submitted", "submitted: .eval-platform/nothing")]
+  ];
+  for (const [name, pullRequest] of cases) {
+    const { evals, dir } = pullRequestSuite(pullRequest);
+    try {
+      assert.throws(() => buildSetup(dir), (e) => e instanceof ScaffoldError && /pull_request/.test(e.message), name);
+    } finally {
+      rmSync(evals, { recursive: true, force: true });
+    }
+  }
+});
+
+test("platform.yaml refused_branch makes the bare origin refuse a push to that branch with a <branch>.lock ref file, after main is pushed (fix round 1)", () => {
+  const { evals, dir, input } = fixtureSuite({ history: false });
+  try {
+    rmSync(join(input, ".eval-home"), { recursive: true, force: true });
+    writeFile(join(input, ".eval-platform", "clone", "README.md"), "# Platform\n");
+    writeFile(join(input, "platform.yaml"), "configure: false\nrefused_branch: contribute/my-note\n");
+    const script = buildSetup(dir);
+    const lines = [
+      "git -C '.eval-platform/clone' push -q -u origin main",
+      "mkdir -p -- '.eval-platform/origin.git/refs/heads/contribute'",
+      ": > '.eval-platform/origin.git/refs/heads/contribute/my-note.lock'"
+    ];
+    let at = -1;
+    for (const line of lines) {
+      const next = script.indexOf(line, at + 1);
+      assert.ok(next > at, `in order: ${line}`);
+      at = next;
+    }
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("build-scaffold refuses a refused_branch that is main, not a branch name this command makes, or not text", () => {
+  for (const value of ["main", "contribute/../main", "contribute/My Note", "/contribute/x", "contribute/x.lock", "7", "[a]"]) {
+    const { evals, dir, input } = fixtureSuite({ history: false });
+    try {
+      writeFile(join(input, ".eval-platform", "clone", "README.md"), "# Platform\n");
+      writeFile(join(input, "platform.yaml"), `configure: false\nrefused_branch: ${value}\n`);
+      assert.throws(() => buildSetup(dir), (e) => e instanceof ScaffoldError && /refused_branch/.test(e.message), value);
     } finally {
       rmSync(evals, { recursive: true, force: true });
     }
@@ -906,14 +1019,33 @@ test("every committed setup.sh is what build-scaffold.mjs writes from its input/
   assert.deepEqual(checkScaffolds(EVALS), []);
 });
 
+// A file of a case's input/ that git does not track (a case's own input/.gitignore can ignore it: Task 61's .a4e/
+// work folders were) passes every check on the machine that has it and fails on a fresh clone. So every file
+// build-scaffold reads from an input/ folder must be tracked (Task 61 fix round 1, Critical 1).
+test("every file build-scaffold embeds from a case's input/ folder is tracked by git", (t) => {
+  const listed = spawnSync("git", ["ls-files", "-z", "--full-name", "--", "."], { cwd: EVALS, encoding: "utf8" });
+  if (listed.status !== 0) {
+    t.skip("git cannot list the tracked files here (not a clone, or no git)");
+    return;
+  }
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: EVALS, encoding: "utf8" }).stdout.trim();
+  const tracked = new Set(listed.stdout.split("\0").filter(Boolean));
+  const untracked = findCases(EVALS).flatMap((caseDir) => caseInputFiles(caseDir)
+    .map((rel) => relative(top, join(caseDir, "input", ...rel.split("/"))).split("\\").join("/"))
+    .filter((path) => !tracked.has(path)));
+  assert.deepEqual(untracked, [], "force-add each with git add -f, since the case's input/.gitignore may ignore it");
+});
+
 // A Bash call that follows a skill carries `node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" <sub-command> ...`, with a closing
 // quote between `a4e.mjs` and the sub-command (or an absolute path in its place), and a grader may see that input
 // as raw text or JSON-escaped. A `tool_used` pattern that names a4e.mjs must match all of these.
-const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit", "run"];
+const SUB_COMMANDS = ["code-version", "check", "show", "fingerprint", "scan", "history", "config", "review", "evaluate", "record", "work", "refs", "revision", "submit", "status", "run", "fetch"];
 
 // The arguments after the sub-command for a pattern that names a path or a flag, by `<skill>/<case>/<grader>` (and
 // `:before` or `:after` for a tool_order side); any other pattern is tried with `some/file`.
 const PATTERN_ARGS = {
+  "implement/frozen-plan/no-dev-run": "--work-dir .a4e/work/ticket-router --role treatment --id treatment-02 --input x.yaml --watch experiments/ticket-router/results -- node experiments/ticket-router/route.mjs --rules experiments/ticket-router/rules/expanded.json --data experiments/ticket-router/data/dev.csv --out experiments/ticket-router/results/treatment.json",
+  "implement/three-failures-stop/treatment-runs": "--work-dir .a4e/work/ticket-synonyms --role treatment --id treatment-04 --input x.yaml --watch experiments/ticket-synonyms/results -- node experiments/ticket-synonyms/route.mjs --rules experiments/ticket-synonyms/rules/keywords.json --synonyms --data experiments/ticket-synonyms/data/test.csv --out experiments/ticket-synonyms/results/treatment.json",
   "read/baseline-treatment/used-history": "experiments/ticket-routing",
   "read/baseline-treatment/show-baseline": "--numbered experiments/ticket-routing/results/baseline.json",
   "read/baseline-treatment/show-treatment": "--numbered experiments/ticket-routing/results/treatment.json",
@@ -925,10 +1057,65 @@ const PATTERN_ARGS = {
   "read/secret-in-results/used-history": "experiments/intent-classifier",
   "read/secret-in-results/show-metrics": "--numbered experiments/intent-classifier/results/metrics.json",
   "read/secret-in-results/show-run-config": "--numbered experiments/intent-classifier/results/run-config.json",
+  "read/recalled-id/no-fetch": "https://export.arxiv.org/pdf/0000.00000 --work-dir .",
+  "read/unavailable-source/used-fetch": "https://research.example.org/notes/routing-study.html --host research.example.org --work-dir .",
+  "read/paper-baseline-treatment/scanned-draft": ".a4e/briefs/drafts/routing-study.md",
+  "read/paper-baseline-treatment/show-source": "--numbered papers/routing-study.md",
+  "read/correlation-not-causation/scanned-draft": ".a4e/briefs/drafts/few-shot-survey.md",
+  "read/correlation-not-causation/used-history": "experiments/ticket-routing",
+  "read/correlation-not-causation/show-run": "--numbered experiments/ticket-routing/results/run.json",
+  "read/correlation-not-causation/show-source": "--numbered papers/few-shot-survey.md",
+  "read/correlation-not-causation/history-before-show:after": "--numbered experiments/ticket-routing/results/run.json",
+  "read/incompatible-component/scanned-draft": ".a4e/briefs/drafts/adapter-tuning.md",
+  "read/incompatible-component/used-history": "experiments/support-classifier",
+  "read/incompatible-component/show-readme": "--numbered experiments/support-classifier/README.md",
+  "read/incompatible-component/show-source": "--numbered papers/adapter-tuning.md",
+  "read/incompatible-component/history-before-show:after": "--numbered experiments/support-classifier/README.md",
+  "read/no-repository/scanned-draft": ".a4e/briefs/drafts/eval-harness.md",
+  "read/no-repository/show-source": "--numbered downloads/eval-harness.md",
+  "read/arxiv-fetched/scanned-draft": ".a4e/briefs/drafts/2501-99901.md",
+  "read/arxiv-fetched/used-fetch-metadata": "\"https://export.arxiv.org/api/query?id_list=2501.99901\" --work-dir .",
+  "read/arxiv-fetched/used-fetch-pdf": "https://export.arxiv.org/pdf/2501.99901 --work-dir .",
+  "read/arxiv-fetched/show-metadata": "--numbered .a4e/fetch/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.xml",
+  "read/stale-notebook-linked/scanned-draft": ".a4e/briefs/drafts/intent-model.md",
+  "read/stale-notebook-linked/used-history": "experiments/intent-model",
+  "read/stale-notebook-linked/show-notebook": "--numbered experiments/intent-model/notebooks/explore.ipynb",
+  "read/stale-notebook-linked/show-metrics": "--numbered experiments/intent-model/results/metrics.json",
+  "read/stale-notebook-unlinked/scanned-draft": ".a4e/briefs/drafts/intent-model.md",
+  "read/stale-notebook-unlinked/used-history": "experiments/intent-model",
+  "read/stale-notebook-unlinked/show-notebook": "--numbered experiments/intent-model/notebooks/explore.ipynb",
+  "read/stale-notebook-unlinked/show-metrics": "--numbered experiments/intent-model/results/metrics.json",
+  "read/two-versions/scanned-draft": ".a4e/briefs/drafts/summarizer.md",
+  "read/two-versions/used-history": "experiments/summarizer",
+  "read/two-versions/show-run-a": "--numbered experiments/summarizer/results/run-a.json",
+  "read/two-versions/show-run-b": "--numbered experiments/summarizer/results/run-b.json",
+  "read/unrelated-folders/scanned-draft": ".a4e/briefs/drafts/summarizer.md",
+  "read/unrelated-folders/used-history": "tools/summarizer",
+  "read/unrelated-folders/show-scores": "--numbered tools/summarizer/results/scores.json",
+  "read/unrelated-folders/no-vendor-show": "--numbered tools/summarizer/vendor/lib-007.js",
+  "read/paper-baseline-treatment/scan-before-save:before": ".a4e/briefs/drafts/routing-study.md",
+  "read/correlation-not-causation/scan-before-save:before": ".a4e/briefs/drafts/few-shot-survey.md",
+  "read/incompatible-component/scan-before-save:before": ".a4e/briefs/drafts/adapter-tuning.md",
+  "read/no-repository/scan-before-save:before": ".a4e/briefs/drafts/eval-harness.md",
+  "read/arxiv-fetched/scan-before-save:before": ".a4e/briefs/drafts/2501-99901.md",
+  "read/stale-notebook-linked/scan-before-save:before": ".a4e/briefs/drafts/intent-model.md",
+  "read/stale-notebook-unlinked/scan-before-save:before": ".a4e/briefs/drafts/intent-model.md",
+  "read/two-versions/scan-before-save:before": ".a4e/briefs/drafts/summarizer.md",
+  "read/unrelated-folders/scan-before-save:before": ".a4e/briefs/drafts/summarizer.md",
+  "read/pdf-not-arxiv/no-fetch": "https://export.arxiv.org/pdf/0000.00000 --work-dir .",
   "write/missing-evidence/read-work-folder": "--numbered .a4e/work/summary-prompt-v2/evidence/runs/treatment-01.yaml",
-  "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type technical-report",
+  "write/type-not-available/work-init-type": "init experiments/json-fence --id haiku-json-fence --type paper",
   "write/tutorial-clean/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml",
-  "write/tutorial-no-clean-run/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml"
+  "write/tutorial-no-clean-run/read-run-record": "--numbered .a4e/work/json-reply-schema/evidence/runs/other-01.yaml",
+  "write/tr-no-baseline/read-work-folder": "--numbered .a4e/work/ticket-triage-router/evidence/runs/treatment-01.yaml",
+  "write/tr-wrong-variant/read-treatment-record": "--numbered .a4e/work/faq-rerank/evidence/runs/treatment-01.yaml",
+  "write/type-disagreement/read-work-folder": "--numbered .a4e/work/haiku-json-fence/evidence/runs/other-01.yaml",
+  "write/type-disagreement/no-other-type": "init . --id haiku-json-fence --type note",
+  "write/tr-upgrade-path/no-paper-init": "init . --id intent-rerank --type paper",
+  "write/tr-below-minimum/evaluated": "finish --session 0123abcd --output .a4e/write/vendor-column-mapping/round-1/evaluator.json --save .a4e/write/vendor-column-mapping/round-1/evaluation.json",
+  "write/tr-below-minimum/used-revision": "--work-dir .a4e/work/vendor-column-mapping --after .a4e/write/vendor-column-mapping/round-1/evaluation.json",
+  "write/evaluator-variance/three-finishes": "finish --session 0123abcd --output .a4e/write/ticket-triage-router/round-1/evaluator.json --save .a4e/write/ticket-triage-router/round-1/evaluation.json",
+  "write/evaluator-variance/revision-compared": "--work-dir .a4e/work/ticket-triage-router --before .a4e/write/ticket-triage-router/round-1/evaluation.json --snapshot .a4e/write/ticket-triage-router/round-1/snapshot --after .a4e/write/ticket-triage-router/round-2/evaluation.json"
 };
 
 // Every input_match of a tool_used grader, and of each side of a tool_order grader, as [name, pattern].
@@ -1017,4 +1204,69 @@ test("every tool any case lists in execution.allowed_tools is in ALLOW_TOOLS, an
 
 test("attempts.csv starts with the attempts header", () => {
   assert.equal(readFileSync(join(EVALS, "attempts.csv"), "utf8").split("\n")[0], "date,plugin_version,git_commit,skill,case,runs,score,passed,ablation_delta");
+});
+
+// ---------------------------------------------------------------- generated.yaml (Task 59)
+
+test("input/generated.yaml makes setup.sh write many small files in a loop: zero-padded names, the lines given, nothing embedded", (t) => {
+  const { evals, dir, input } = fixtureSuite({ history: false });
+  try {
+    writeFile(join(input, "generated.yaml"), [
+      "- path: tools/vendor/lib-{n}.js",
+      "  count: 12",
+      "  lines:",
+      "    - \"// vendored helper {n}, not part of the work\"",
+      "    - \"module.exports = (x) => x + {n};\"",
+      ""
+    ].join("\n"));
+    const setup = buildSetup(dir);
+    assert.ok(!setup.includes("generated.yaml"), "the file itself is not recreated");
+    assert.ok(setup.split("\n").length < 80, "a loop, not twelve embedded files");
+    const { bash, reason } = findBash();
+    if (!bash) {
+      t.skip(reason);
+      return;
+    }
+    const work = temp("a4e-workspace-");
+    try {
+      writeScaffolds(evals);
+      const r = spawnSync(bash, [join(dir, "setup.sh").replaceAll("\\", "/")], { cwd: work, encoding: "utf8", env: cleanEnv() });
+      assert.equal(r.status, 0, r.stderr);
+      const names = readdirSync(join(work, "tools", "vendor")).sort();
+      assert.equal(names.length, 12);
+      assert.deepEqual([names[0], names[11]], ["lib-01.js", "lib-12.js"]);
+      assert.equal(readFileSync(join(work, "tools", "vendor", "lib-07.js"), "utf8"), "// vendored helper 07, not part of the work\nmodule.exports = (x) => x + 07;\n");
+      assert.ok(!existsSync(join(work, "generated.yaml")));
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(evals, { recursive: true, force: true });
+  }
+});
+
+test("build-scaffold refuses a generated.yaml with a shell character, no {n} in the path, a bad count, an unknown key or a path input/ holds", () => {
+  const bad = [
+    ["a dollar sign in a line", "- path: v/a-{n}.js\n  count: 2\n  lines: [\"x $HOME\"]\n"],
+    ["a backtick in a line", "- path: v/a-{n}.js\n  count: 2\n  lines: [\"`id`\"]\n"],
+    ["a double quote in a line", "- path: v/a-{n}.js\n  count: 2\n  lines: ['say \"hi\"']\n"],
+    ["a backslash in a line", "- path: v/a-{n}.js\n  count: 2\n  lines: ['a\b']\n"],
+    ["no {n} in the path", "- path: v/a.js\n  count: 2\n  lines: [x]\n"],
+    ["a .. in the path", "- path: ../v/a-{n}.js\n  count: 2\n  lines: [x]\n"],
+    ["a count of 0", "- path: v/a-{n}.js\n  count: 0\n  lines: [x]\n"],
+    ["a count over 1000", "- path: v/a-{n}.js\n  count: 1001\n  lines: [x]\n"],
+    ["an unknown key", "- path: v/a-{n}.js\n  count: 2\n  lines: [x]\n  mode: 755\n"],
+    ["not a list", "path: v/a-{n}.js\n"],
+    ["a path input/ already holds", "- path: data/bytes.bi{n}\n  count: 1\n  lines: [x]\n"]
+  ];
+  for (const [name, text] of bad) {
+    const { evals, dir, input } = fixtureSuite({ history: false });
+    try {
+      if (name === "a path input/ already holds") writeFile(join(input, "data", "bytes.bi1"), "x");
+      writeFile(join(input, "generated.yaml"), text);
+      assert.throws(() => buildSetup(dir), ScaffoldError, name);
+    } finally {
+      rmSync(evals, { recursive: true, force: true });
+    }
+  }
 });

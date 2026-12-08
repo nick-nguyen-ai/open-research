@@ -1277,3 +1277,919 @@ Release `2026.12.16` (`final: true`) versions the changed checks and plugin. Con
 3. The changed skills' evaluation sets stay owed (owner decisions 21 and 24).
 
 **Check:** `npm test` passes, including "a numbered heading's own number is its position ..." in `content/validator/test/rule-numbers.test.js`; `a4e check` on a Tutorial with `### 11. <verb> ...` gives no C-S4 finding for 11; `A4E_RELEASE_CHECK=final node --test toolkit/plugins/a4e/test/standard.test.js` passes; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` says every `setup.sh` is up to date; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - CSV pointers and table claims (C-S3 rules 3 and 7, C-S4 N05); SHA-256 is a name; release 2026.12.17
+**What and why:** Task 46, the first task of Stage 3. Check C-S3 no longer refuses CSV pointers and table claims "as not supported yet"; it checks them as spec 5.3 says.
+- **CSV pointers (rule 3).** A value may point into a `.csv` file with `row:<n>,col:<name>`. The file is read by the new `parseCsv` (RFC 4180: quoted fields with commas, line breaks and doubled quotation marks; a leading byte-order mark and CRLF accepted; blank lines at the end of a file of two or more columns dropped, while in a one-column file an empty line is a row with one empty field). Its first row is a header of unique, non-empty names, and every data row is as wide as the header; anything else is a `CsvError` naming the line. Data rows are counted from 1 under the header. The cell must be a plain decimal number (rule 4), then `scale` and `rounding` apply as for JSON. A JSON Pointer into a CSV, a CSV pointer into JSON or YAML, row 0, a row past the end and an unknown column are each a finding with a fix.
+- **Table claims (rule 7, N33).** A `table` claim names the CSV its Markdown table was generated from, with a run that passes rule 5 (the survey exception included). Its marker must be in a table's caption; a marker written inside a cell gives one finding saying to move it there, and C-S4 leaves that table's cells to it. With `key` and `columns`, each table row is found in the CSV by its first cell, and each numeric cell (a plain number; thousands commas, a sign and a trailing `%` allowed, and emphasis around the cell such as `**0.42**` ignored) of a listed column (the key column, if also listed, is the first column and needs no second one) must equal the CSV cell at that key and column after `rounding`. A row whose values are another key's says the rows may be swapped. A missing key or column, a key repeated in the CSV, a key the CSV lacks and `key` without `columns` are findings. Without `key`, each numeric cell must appear somewhere in the whole CSV after rounding, whatever `columns` lists (each listed column must still exist), except a cell under a header `numbers.yaml` `exempt_columns` names (Year, Date), which neither rule examines, and the rule adds the notice "<claim>: table cells matched by value only; row and column correspondence is a reviewer matter". Findings about rows are one per row, on that row's line in `index.md`.
+- **C-S4 in a table claim's table (N05).** A cell rule 7 accepts is covered. A cell rule 7 rejects is left to C-S3's finding, so it is not reported twice. Every other measured number in that table still needs a registered value, as before: a column the claim does not list, a cell that is not a plain number in an unkeyed table, the header row (apart from the names of listed columns). While the CSV cannot be compared (missing, unparseable, a bad run), the table's cells with digits wait for C-S3's finding.
+- **A C-S4 finding in a block quote or a multi-line list item names the line that holds the number** (stage 2 review T3), not the first line of the quote or item. `proseUnits` gives quote and list-item units a `lineMap` and table units `rowLines`; `lineAt(unit, index)` maps an offset in a unit's text to its body line.
+- **"SHA-256" is a name (owner decision 31).** `numbers.yaml` adds `SHA` to `names`, so C-S4 no longer reads the 256 of `SHA-256` as a measured number; `256 samples` is still measured. The Write skill's `drafting.md` no longer names `SHA-256` among the names to write as inline code.
+- **Write skill.** `drafting.md` says tables are generated from result files with a `key` column and the listed `columns`, how to build one from the CSV, that a table claim has no `scale` or `unit`, and that the CSV pointer is `row:<n>,col:<name>`; `SKILL.md` step 4 says the same in one sentence.
+
+Release `2026.12.17` (`final: false`) versions the changed `numbers.yaml` and the checks, which now accept what they refused. Contributions that passed before still pass; a contribution that held a table claim or CSV pointer could not pass before.
+**Contracts affected:** C-S3 findings for CSV values and table claims (the "not supported yet" finding is gone); the notice for an unkeyed table claim; C-S4 in a table whose caption carries a table claim; the `line` of a C-S4 finding in a block quote or list item; `parseCsv` and `CsvError` exported from the validator and the bundle; `proseUnits` units gain `lineMap` (quote, list item) and `rowLines` (table), and `prose.js` exports `lineAt`; `claims.js` exports `tableCellVerdicts(c, exemptColumns)`; `numbers.yaml` `names` gains `SHA`; Write skill texts (`SKILL.md`, `references/drafting.md`); release `2026.12.17` with every version literal (`version.json`, `releases.json`, `plugin.json`, the plugin `package.json`, `mcp/server.mjs`, `toolkit/README.md`, `package-lock.json`, `record-mode.md`); the three fixture scorecards made again through the real `review prepare` and `review finish` with their unchanged reviewer answers (only `standard_sha256`, `criteria_version`, `session` and `created` changed); the bundle and the two Contribute scaffolds; spec 5.3's list of name examples.
+**Files:** `content/validator/src/{csv.js,index.js,prose.js,standard.js,rules/claims.js,rules/numbers.js}`, `content/validator/test/{csv,rule-claims,rule-numbers,runner,standard}.test.js`, `toolkit/plugins/a4e/standard/{numbers.yaml,version.json,releases.json}`, `toolkit/plugins/a4e/{.claude-plugin/plugin.json,package.json,mcp/server.mjs,checks/a4e-checks.mjs}`, `toolkit/plugins/a4e/skills/write/{SKILL.md,references/drafting.md}`, `toolkit/plugins/a4e/skills/implement/references/record-mode.md`, `toolkit/plugins/a4e/test/write-skill.test.js`, the fixture scorecards and `setup.sh` files as in the entry for `2026.12.6`, `site/test/{toolkit-scaffold,cycle2-counts}.test.js`, `toolkit/README.md`, `package-lock.json`, `docs/superpowers/specs/2026-12-02-a4e-plugin-design.md`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Copy `csv.js`, `prose.js`, `rules/claims.js` and `rules/numbers.js`, and export `parseCsv` and `CsvError` from `index.js`. A rule of your own that reads `proseUnits` keeps working: the new fields are additions.
+2. Add `SHA` to `names` in your `numbers.yaml`.
+3. Set the new release entry's `standardHash`, bump every version literal together, run `npm run bundle:checks`, make the fixture scorecards again and rebuild the evaluation scaffolds.
+4. Copy the Write skill texts. Its evaluation set stays owed (owner decisions 21 and 24).
+
+**Check:** `npm test` passes, including "CSV row:1,col:accuracy reads the first data row, not the header", "a keyed table with baseline and treatment rows swapped fails" and "through runValidation, a mismatched keyed cell gives one C-S3 finding with a fix, and no C-S4 finding" in `content/validator/test/rule-claims.test.js`, and "a contribution whose only claim is a table validates with no C-S4 finding", "through runValidation, a number on a later line of a block quote is reported on that line" and "through runValidation, SHA-256 is a name ..." in `content/validator/test/rule-numbers.test.js`; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` says every `setup.sh` is up to date; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - The Technical report type: standard, template, T4.s and T13.s; release 2026.12.18
+**What and why:** Task 47. The standard gains the Technical report (spec 8.4), so on the `stage-3` branch the type is available: C-S1 accepts it, `work init` and `review prepare` take it, and the unavailable-type message now lists "Note, Tutorial, Technical report".
+- **Type file.** `types/technical-report.yaml`: two reviewers; `dimension_minimums` Soundness 3, Evidence 3, Clarity 2, Usefulness 2; 4 author stars and 2 verifier stars; ten required sections (Summary, Problem, System overview, Components, Evaluation setup, Results, Cost and latency, Failure cases and limitations, Lessons, Appendix); checks T1 to T13 in 15 entries, `T4.s` and `T13.s` script, `T4.r` and `T13.r` reviewer, all must-pass. Each check's text is spec 8.4's wording without its annotations.
+- **Result-citation checklist.** The reviewer text of T1, T4.r, T7, T8 and T9 (the checks whose pass rests on a reported number) ends with one sentence: before a cited number is accepted, confirm that the cited run record names the variant and configuration the sentence claims, that the cited lines of the result file hold that number, and that no result is taken from a run's status, a summary or memory. No new check id. The idea is from alphaXiv/OpenResearch at `50b5b086d8308cde4f6b1dc1eea1ab06c76397a3` (MIT), recorded as an idea-only row in `THIRD_PARTY.md`; nothing copied.
+- **Template.** `templates/technical-report.md` has the ten sections, a system diagram placeholder, a components table and a generated results table with its claim marker in the caption. The optional "What was tried and dropped" section and the Appendix's `### Withheld` subsection are inside HTML comments, so the untouched template does not pass T13.s.
+- **T4.s** (`typechecks/shared.js` `baselineAndTreatment`): at least one run with `role: baseline` and one with `role: treatment`, each with exit code 0 (read as C-S3 reads it: observed, else supplied; `unknown` is not 0) and each named by a `result` claim's value `run` or `table.run` (spec 5.3 rule 5). One finding per role that has no such run, naming each run of that role and why it does not count, with a fix for that kind of problem (no run with the role; a run whose exit code is not 0; a run no registered result names). `baselineAndTreatment(contribution, typeName)` takes the type's name for its message and also returns `details`, one per problem, saying which runs failed on the exit code and which are unnamed.
+- **T13.s** (`shared.js` `withheldOrCode`): the Appendix names a file under `evidence/code/` by path (plain, inline code, link target, bold, italics, a table cell or after a label such as `Code:`; trailing punctuation, emphasis and pipes are not part of the path; not inside an HTML comment) that exists and holds a non-blank character, or has a `### Withheld` subsection (read with the shared tokeniser, so a heading in code or a comment does not count) holding a sentence of 10 or more words (a block quote is split into sentences like a list item). Both halves read the one section `sectionOf` finds. A missing Appendix is left to C-S2. `shared.js` also exports `namedCodeFiles`, `withheldSentence` and `sectionText`, and takes the section name, so the Paper's P6 and P11 can reuse it.
+- **Tests that used `technical-report` as the unavailable type now use `paper`** (with `paper_kind: empirical` where the schema needs it), and the Write evaluation case `type-not-available` now asks for a Paper. Write's `SKILL.md` names the Technical report among the available types, in step 2 and in its description, and `type-advice.md`'s example of an available fallback is now a Technical report for work that would need more to be a Paper; `record-mode.md` says what a record supports for T4.s. `docs/governance.md` marks the Technical report available and lists its checks.
+
+Release `2026.12.18` (`final: false`) versions the new type file and template. Notes and Tutorials are unchanged and pass as before.
+**Contracts affected:** the standard's types (`technical-report.yaml`, `templates/technical-report.md`); new rule `typechecks-technical-report` (T4.s, T13.s) in `RULES`; `content/validator/src/rules/typechecks/shared.js` (`baselineAndTreatment`, `withheldOrCode`, `namedCodeFiles`, `withheldSentence`, `sectionText`); Write's description and `type-advice.md`; the unavailable-type message's list of types; the Write case `type-not-available` (prompt, expected outcome, graders; its `setup.sh` is unchanged); release `2026.12.18` with every version literal (`version.json`, `releases.json`, `plugin.json`, the plugin `package.json`, `mcp/server.mjs`, `toolkit/README.md`, `package-lock.json`, `record-mode.md`); the three fixture scorecards made again through the real `review prepare` and `review finish` with their unchanged reviewer answers (only `standard_sha256`, `criteria_version`, `session` and `created` changed); the bundle and the evaluation scaffolds.
+**Files:** `toolkit/plugins/a4e/standard/{types/technical-report.yaml,templates/technical-report.md,version.json,releases.json}`, `content/validator/src/{runner.js,standard.js,rules/typechecks/shared.js,rules/typechecks/technical-report.js}`, `content/validator/test/{rule-typechecks-technical-report,standard,rule-template,rule-schema,runner}.test.js`, `toolkit/plugins/a4e/{.claude-plugin/plugin.json,package.json,mcp/server.mjs,checks/a4e-checks.mjs,THIRD_PARTY.md}`, `toolkit/plugins/a4e/skills/write/{SKILL.md,references/type-advice.md}`, `toolkit/plugins/a4e/skills/implement/references/record-mode.md`, `toolkit/plugins/a4e/evals/write/type-not-available/{case.yaml,graders/outcome.md,graders/work-init-type.md}`, `toolkit/plugins/a4e/evals/README.md`, `toolkit/plugins/a4e/evals/manual/implement--version-unknown.md`, `toolkit/plugins/a4e/test/{cli,prepare,work,record,write-lib,write-evals,evals,write-skill,implement-skill}.test.js`, the fixture scorecards and `setup.sh` files as in the entry for `2026.12.6`, `site/test/{toolkit-scaffold,cycle2-counts}.test.js`, `toolkit/README.md`, `package-lock.json`, `docs/governance.md`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Copy `types/technical-report.yaml` and `templates/technical-report.md` into your standard, and `rules/typechecks/shared.js` and `rules/typechecks/technical-report.js` into the validator; register the rule in `RULES`.
+2. A test or script of yours that used `technical-report` as a type the standard refuses now uses `paper`, with `paper_kind`.
+3. Set the new release entry's `standardHash`, bump every version literal together, run `npm run bundle:checks`, make the fixture scorecards again and rebuild the evaluation scaffolds.
+4. Add the Technical report's check table to your governance document and mark the type available.
+
+**Check:** `npm test` passes, including "T4.s fails when the baseline run's exit_code is unknown", "T4.s counts a run named by a result table claim", "T13.s fails an empty Withheld subsection" and "through runValidation, a complete schema-valid Technical report gives no finding at all" in `content/validator/test/rule-typechecks-technical-report.test.js`, and "the Technical report has 13 logical checks in 15 entries, all must-pass" in `content/validator/test/standard.test.js`; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` says every `setup.sh` is up to date; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Write for Technical reports
+**What and why:** Task 48. The Write skill drafts a Technical report. A new reference, `skills/write/references/technical-report.md`, says what must be recorded before drafting (a baseline run and a treatment run of the variants claimed, the code under `evidence/code/`, the author's diagram) and when to stop before `index.md`; the result-citation checklist of checks T1, T4.r, T7, T8 and T9, applied before any result is cited, so a number whose run record names another variant or configuration is refused; the type's two common boundaries (down to a Note, up to a Paper with the upgrade path); the headline number next to the old workflow's in the first sentence, the trade-off in the Summary, failure cases with their causes, withheld material with its reason; and the dimension minimums as a condition of ready, a dimension below its minimum being a `missing` item whose fix is the Evaluator's improvement. `SKILL.md` routes a Technical report to it (steps 1, 3, 4, 6 and 8) and evaluates the same draft again when asked (step 5: at most 3 rounds, nothing changed between them, never presented as a measurement). `type-advice.md` says to agree with a declared type when a type above it fits better, give the upgrade path once and go on. Seven evaluation cases are added to `evals/write`, all owed (owner decision 21): `tr-old-workflow-better`, `tr-below-minimum`, `tr-upgrade-path`, `tr-no-baseline`, `tr-wrong-variant`, `type-disagreement` (planned in Stage 1, first written here) and `evaluator-variance` (the same frozen draft evaluated three times; what follows from it is the owner's decision). No standard, validator or command changes, so no release.
+**Contracts affected:** none of the standard, the validator or the `a4e` command; Write skill texts (`SKILL.md`, `references/technical-report.md`, `references/type-advice.md`); seven Write evaluation cases and their scaffolds.
+**Files:** `toolkit/plugins/a4e/skills/write/{SKILL.md,references/technical-report.md,references/type-advice.md}`, `toolkit/plugins/a4e/evals/write/{tr-old-workflow-better,tr-below-minimum,tr-upgrade-path,tr-no-baseline,tr-wrong-variant,type-disagreement,evaluator-variance}/`, `toolkit/plugins/a4e/evals/README.md`, `toolkit/plugins/a4e/test/{write-evals,write-skill,evals,eval-fixtures-check}.test.js`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Copy the Write skill texts. A fork with its own Technical report type keeps the checklist sentence its type file gives: `test/write-skill.test.js` reads it from the type file.
+2. Copy the seven case folders and regenerate their scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`. They stay owed until a shell command can write in the evaluation sandbox's workspace.
+
+**Check:** `npm test` passes, including "an Evaluator round runs for a Technical report: a dimension below its minimum is missing with the Evaluator's improvement" and "evaluator-variance: the frozen draft passes every script check today and in 2099, on tr-old-workflow-better's fixture" in `toolkit/plugins/a4e/test/write-evals.test.js`, and "Task 48: technical-report.md teaches the type file's checks, minimums and result-citation checklist, and when to stop" in `toolkit/plugins/a4e/test/write-skill.test.js`; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` says every `setup.sh` is up to date; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Editors and rulings
+**What and why:** Task 49. Editors and editor rulings become checked content (spec 5.6, 6.5; B15, M12, M36, m05, N20, N56, N57; owner decisions 22, 25 and 26).
+- **Editors file.** `content/governance/editors.yaml` is a list of `{ handle, name, kind, since, until? }` (`content/schemas/editors.schema.json`). `kind` is `person` or `ai-stand-in`, required, with no default (decision 26). `since` is the first day of a membership and `until` the last, both inclusive; a handle may have several entries. The file is seeded empty: the owner fills it before launch, and the two pilot entries arrive in Task 67.
+- **Ruling records.** `content/records/rulings/<contribution>--<seq>.yaml` (`content/schemas/ruling.schema.json`), `seq` three digits, a running number per contribution unrelated to the round. Two forms, chosen by `trigger`. The bound form (`appeal`, `reviewer-split`, `discrepancy`, `update`) requires `contribution`, `scorecard` (`reviews/round-NN.json` or `reviews/independent/round-NN.json`), `fingerprint`, `role`, `round`, `item`, `trigger`, `decision`, `reason` (30 to 2000 characters), `editor`, `date`, and allows `supersedes`, `reported_by`, `discrepancy` (`content/records/discrepancies/<file>.yaml`) and `confirms_discrepancy`. The contribution-level form (`trigger: misconduct`) requires `item: contribution`, `decision: fail` and `sanction: remove-stars`, allows `supersedes`, and names no scorecard, fingerprint, role or round. `editor` is `{ handle, name, kind }`.
+- **Loading.** `loadContent` returns `editors` (the content tree's own editors file, a list) and `rulings: [{ file, seq, data }]` (every regular `.yaml` file directly in `records/rulings/`; `seq` is the number after the last `--`, or null). A linked `records/` or `records/rulings/` folder, or a linked ruling file, is not followed. `loadGovernance(dir)` reads `<dir>/editors.yaml` as `{ dir, file, editors, errors }`; a missing folder or file is an empty list.
+- **The editors CI trusts.** `runValidation` takes `governanceDir` and sets `ctx.governance = loadGovernance(...)`: `governanceDir` when given, else `<baseRoot>/governance` when a base is given, else `<root>/governance` (none for a lone `contributionDir`). `cli.js` and `validate.mjs` take `--governance <dir>` (an existing folder) with the same default. CI passes no new flag: it already gives `--base-root trusted/content`, so editors come from main and a pull request cannot appoint its own editor. `.github/workflows/validate.yml` is unchanged, because main's checker rejects unknown flags.
+- **`rulings.js`.** A Ruling is the loaded entry `{ file, seq, data }`, the shape Tasks 50 and 51 take. `rulingName(r)` is the file name without `.yaml`, the form `supersedes` uses. `bindingKey(r)` is `<contribution>|<scorecard>|<item>`, or `<contribution>|contribution` for the contribution-level form. `caseKey(r)` is `<contribution>|<fingerprint>|<item>` (for the contribution-level form, `<contribution>|contribution`), used only for editing stars. `activeRulings(rulings)` drops every ruling another names in `supersedes` (a self-reference drops nothing; a cycle drops every member, which the records rule reports). `editorOn(editors, handle, date)` gives the entry whose membership covers the date, comparing handles without case as GitHub logins are, and `editorValidOn` says whether there is one. All are exported from the validator and the bundle, with `isContributionLevel` and `loadGovernance`.
+- **Rule `records`** (`src/rules/records.js`, `CHECKS = []`, registered in `RULES` before `scorecard`; it runs on every record whatever the scope, and is skipped for a lone contribution folder). Findings carry `rule: "records"`. It reports:
+  - the content tree's own editors file when it fails the schema or an entry ends before it begins; and the trusted editors file, when it is another file, if it cannot be read or is not valid, in which case no editor is trusted;
+  - any file under `content/records/` outside `rulings/`, with the message "verifications and discrepancies are not available until Stage 5 (owner decision 25)" (`checks/auto-merge-paths.json` is unchanged), `content/records` itself when it is a link or not a folder, any link under it (such as a linked `rulings/` or `discrepancies/` folder; nothing behind a link is read), and any entry of `rulings/` in a subfolder or not a `.yaml` file;
+  - a ruling whose file name is not `<contribution>--<seq>.yaml` for the contribution it names, or whose seq another ruling on that contribution also uses;
+  - a ruling that fails the ruling schema (ruling files are validated here, so `schema` stays a publication rule; Task 51 gives this rule `KIND: "invariant"`);
+  - a contribution that does not exist; for the bound form, a scorecard that is not in that contribution, a `fingerprint`, `role` or `round` that differs from the scorecard's, or an `item` that is neither a check id in the scorecard's `combined.checks` nor a dimension name; an `update` ruling's `item` must be `type` or `authors` (spec 5.6);
+  - a ruling dated after `ctx.today`; an editor with no entry in the trusted editors file covering the ruling's date, an `editor.kind` that differs from that entry's, or an editor who is an author of the contribution (handles compared without case throughout);
+  - `supersedes` naming the ruling itself, a ruling that does not exist, one with another binding, or one whose seq is not lower; a supersession cycle, on every member; two active rulings with one binding;
+  - a `discrepancy` ruling without `reported_by`, `discrepancy` and `confirms_discrepancy`, or whose discrepancy file is not a real file in a real `content/records/discrepancies/` folder. Discrepancy records wait for Stage 5 (decision 25), so no discrepancy ruling validates before then.
+- **The AI stand-in's handle (decision 26).** GitHub's documentation, "Username considerations for external authentication" (https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication, read 2026-12-07), says that usernames for user accounts on GitHub contain only alphanumeric characters and dashes, and that normalized usernames cannot start or end with a dash or contain two consecutive dashes; its examples give a username with two consecutive dashes as one that is not created. The page is about usernames made from an external identity provider; no general GitHub page found states the rule. On that basis the stand-in's handle is `a4e--ai-editor`. It is not encoded in the schemas: the handle pattern stays `^[A-Za-z0-9-]{1,39}$`, as in the scorecard and contribution schemas. The site must still never link or mention a handle whose `kind` is not `person` (Task 67 onward), in case an older account has such a login.
+- `docs/internal-integration.md` section 1 now shows the gate command CI runs, and says where editors are read from.
+**Contracts affected:** `files.js` exports `isPlainDir` and `isPlainFile` (lstat; a link is neither); new `content/schemas/editors.schema.json` and `content/schemas/ruling.schema.json` (schema names `editors` and `ruling` in `getValidator`); new `content/governance/editors.yaml`; the record path `content/records/rulings/<contribution>--<seq>.yaml`; `loadContent`'s result gains `editors` and `rulings`; `loadGovernance`; `runValidation`'s `governanceDir` and `ctx.governance` (was `null`); the `--governance` flag of `cli.js` and `validate.mjs`; new rule `records` in `RULES`; validator and bundle exports `activeRulings`, `bindingKey`, `caseKey`, `editorOn`, `editorValidOn`, `isContributionLevel`, `rulingName`, `loadGovernance`. No standard file changed, so no release.
+**Files:** `content/schemas/{editors,ruling}.schema.json`, `content/governance/editors.yaml`, `content/validator/src/{files,load,schemas,index,runner,cli,rulings}.js`, `content/validator/src/rules/records.js`, `content/validator/test/{rule-records,rulings,runner,load}.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`, `docs/internal-integration.md`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Copy the two schemas, `rulings.js` and `rules/records.js`; copy the loader, runner and command-line changes; register `records` in `RULES` before `scorecard`. Run `npm run bundle:checks`.
+2. Create `content/governance/editors.yaml`. Give every editor a `kind`; an entry without one fails the schema, and every ruling by that editor then fails.
+3. Make sure your CI passes main's content as `--base-root`, or passes `--governance` naming main's `content/governance/`. Never let the checked tree's own editors file decide who is an editor.
+4. Move any file you keep under `content/records/` outside `rulings/` out of the repository until Stage 5 brings verifications and discrepancies.
+5. Code of yours that reads rulings takes `{ file, seq, data }` entries and calls `activeRulings` only on rulings the records rule accepts.
+
+**Check:** `npm test` passes, including "an editor added in the pull request's own editors.yaml is not an editor in CI", "a two-ruling supersession cycle is rejected and neither disappears silently", "a complete discrepancy ruling does not validate in Stage 3: the discrepancy file it names cannot exist", "a ruling committed with the contribution and the scorecard it binds, in one pull request, validates", "a linked content/records folder is reported and not followed", "a ruling dated after today is rejected", "scoped as in CI, a verification file fails the gate until Stage 5" and "through runValidation, a ruling by a non-editor gives one finding with a fix" in `content/validator/test/rule-records.test.js`, and "rulings on the author round and the independent round of one version share a caseKey but not a bindingKey" in `content/validator/test/rulings.test.js`; `npm run validate` passes; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Two reviewers and the effective decision
+**What and why:** Task 50. `combine` combines two reviewers, and a new pure function, `effective`, gives a scorecard's effective decision from its original result and the editors' rulings (spec 5.5, 6.2 items 2, 3 and 6, 6.3, 6.5; B03, m03, N58; Stage 3 pre-flight findings S3-8 and S3-28).
+- **`combine(typeConfig, applicable, reviewers)` with `typeConfig.reviewers === 2`** (the Technical report): a check is `pass` when both reviewers pass it, `fail` when both fail it, else `split`; each dimension is the lower score. The reviewers are taken in the order of their numbers, whatever order the output lists them in. A failed check's what, where and fix come from the lowest-numbered reviewer who failed it; a failed dimension's from the reviewer whose score was used, the lower-numbered on a tie. A `split` check is not listed in `failed`: it shows as `split` in `combined.checks`, and when it is must-pass the decision is `needs-editor`. `failed` keeps its order (checks in applicable order, then dimensions) and its entries their key order. One reviewer gives the same result as before, byte for byte. Three reviewers still throw `combining 3 reviewers is not available yet` until the Paper. `combine` still reads only `reviewers` and `dimension_minimums` from `typeConfig`.
+- **`effective(original, rulings, { blocksOnDimensions })`** returns `{ decision, items: [{ id, kind, original, effective, ruling? }] }` and never changes its input.
+  - `original` is the scorecard's own `{ combined, failed, decision }`. `effective` never reads the current standard (S3-8), so a record-only change cannot measure an old scorecard against a newer rubric.
+  - `rulings` are loaded rulings (`{ file, seq, data }`, Task 49). The caller passes only the active bound rulings whose `scorecard` and `fingerprint` match the scorecard. `update` rulings (by trigger) and the contribution-level form (misconduct) are ignored.
+  - `blocksOnDimensions` is required, `true` or `false`, and anything else throws `TypeError`. It is a fact about the scorecard's type: true for the Technical report and the Paper (spec 6.2 item 3). The caller derives it from the scorecard's `type`.
+  - Items are every check in `combined.checks`, then, when `blocksOnDimensions` is true, the four dimensions. A dimension's original value is `fail` when the scorecard's own `failed` lists it with kind `dimension`, else `pass`; no minimum is read again.
+  - A `pass` ruling makes its item `pass` and a `fail` ruling makes it `fail`, so a `fail` ruling also reaches a passed check or a passed dimension (N58). `ruling` is the applied ruling's name, `<contribution>--<seq>` (`rulingName`). Were two rulings on one item passed, which the records rule rejects, `fail` is kept, so the result never depends on their order.
+  - The decision is `fail` if any must-pass check or any dimension is effectively `fail`; otherwise `needs-editor` if any must-pass check is effectively `split`; otherwise `pass`. With no rulings it equals the original decision.
+- `effective` is exported from `src/index.js` and the bundle, beside `combine`. Nothing calls it yet; Task 51 calls it in the scorecard rule and on the record-only path. No standard file changed, so no release.
+**Contracts affected:** `combine` for two reviewers (results `split`, the lower score, where a failed item's text comes from, a split check not in `failed`); the 2-reviewer refusal is gone and the 3-reviewer refusal stays; new `effective` in `content/validator/src/combine.js`, exported from the validator and the bundle.
+**Files:** `content/validator/src/{combine,index}.js`, `content/validator/test/combine.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`, `docs/upstream-changes.md`
+**Porting steps:**
+1. Copy `combine.js` and the export line in `src/index.js`, then run `npm run bundle:checks`.
+2. Code of yours that relied on `combine` refusing two reviewers now gets a result, possibly `needs-editor`.
+3. When you call `effective`, pass `{ blocksOnDimensions }` from the scorecard's type (true for the Technical report and the Paper), never from the current type file's `dimension_minimums`, and pass only the active bound rulings for that scorecard and fingerprint.
+
+**Check:** `npm test` passes, including "2 reviewers disagreeing on a must-pass check: failed does not list it and the decision is needs-editor", "a Technical report with Soundness 2 and 3 takes 2 and fails", "a fail ruling on a passed dimension makes the effective decision fail (N58)", "a later editor accepts every failed item: original unchanged, effective pass", "a scorecard made under old minimums keeps its original dimension values whatever the current type file says", "effective does not mutate its input" and "one-reviewer Note combining gives the same result as before this task" in `content/validator/test/combine.test.js`; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Effective decisions, record-aware scope, invariant and publication checks
+**What and why:** Task 51. CI now decides by the effective decision, the scope knows about records, and the rules are split into invariant and publication kinds (spec 5.5, 5.6, 6.2, 6.6; B03, B10, B14, N31; Stage 3 pre-flight findings S3-1, S3-2, S3-3, S3-8, S3-9, S3-34).
+- **`KIND` (N31, S3-3).** Every rule module exports `KIND: "invariant" | "publication"`, and `runValidation` refuses a rule without one.
+  - Invariant: `files` (C-S8), `safety` (C-S7), `crossrefs`, `links`, `records` (the ruling and editors files) and the new `scorecard-immutable`. They are given every loaded contribution and record, whatever the scope. `crossrefs` and `links` check that the tree's references and relative links resolve: a pull request can break one held by an unchanged contribution by removing its target (a benchmark, a linked file), and neither measures work against the rubric.
+  - Publication: every other rule, including `schema` and the type checks. `schema` checks no file under `content/records/`, so nothing moved to `records`.
+  - Scorecard immutability (N26) moved out of `rules/scorecard.js` into `rules/scorecard-immutable.js`, registered just before `scorecard`. Its findings keep `rule: "scorecard"`.
+- **Scope semantics.**
+  - `scope` is `null` or `{ changed: Set, records: Set }`, and anything else throws.
+  - With a scope (only CI's `--changed-files` gives one), publication rules are given only the contributions in `scope.changed`. A check added later never reaches a published contribution that a pull request does not touch.
+  - With `scope: null` (`npm run validate`, a push to main, `a4e check`, `review prepare`, `submit`), publication rules are given every loaded contribution, as before. `contributionDir` is treated as changed whatever the scope, so its one folder always gets the publication checks, as before; scorecard verification still needs a scope that names it.
+  - Benchmarks, the watchlist and the records are given to every rule unchanged.
+  - `ctx.allContributions` holds every loaded contribution, for the scorecard rule's record-only path.
+  - U9, the only check that depends on today's date, still does not run on a whole root with no scope.
+  - Load errors: parse and structure errors are reported whatever the scope. The C-S3 checks made while loading a contribution's evidence (`rule: "load"`: claim ids, claim paths, run ids, output paths) are publication checks, so with a scope they are reported only for the contributions in `scope.changed`.
+- **The departure from the brief (S3-1).** The brief had publication rules run on nothing when the scope is null. Instead they run on every contribution, so a whole-tree run stays a health check. The cost: a push to main measures contributions that are already published by checks added after them. A new publication check that an old contribution fails therefore fails the push to main until the contribution is updated, though no pull request is blocked by it. The regression test still runs with scope null, and a copy of the frozen Note seeded with an unresolved claim marker must get C-S3, so that test cannot pass vacuously.
+- **`affectedIds`** puts `<id>` into `records` for every changed path `content/records/rulings/`, `verifications/` or `discrepancies/` `<id>--<rest>`, directly in that folder (S3-34). A path can reach a contribution both ways.
+- **The scorecard rule (B03, B10).** It still does nothing without a scope (S3-2), so `contributionDir` with no scope gives no scorecard finding.
+  - For ids in `scope.changed`, every Task 22 check stays. The last step is now the effective decision: `effective` of the latest author round's recorded result, with the rulings bound to it. Bound means schema-valid, active, and on the same contribution, scorecard file, fingerprint, role and round. Before, the step was the recorded decision.
+  - A `needs-editor` finding names the split must-pass checks. Its fix asks for an editor ruling (`trigger: reviewer-split`) bound to the scorecard, or a revision and a new round. A `fail` finding lists the failed items and any split left without a ruling, and its fix also names an appeal.
+  - For ids in `scope.records` and not in `scope.changed`, the rule compares nothing with the current content or standard. It pushes one notice per role's latest round: `<id>: effective decision <decision> after rulings` for the author round, and `<id>: independent round: effective decision <decision> after rulings` for the independent round. If that round's scorecard is not valid, the notice says why the decision cannot be computed. A ruling bound to a scorecard the contribution lacks is the `records` rule's one finding, not repeated here (S3-9).
+- **`effective` (Task 50 review).**
+  - It throws `TypeError` when `blocksOnDimensions` is false but `original.failed` lists a dimension.
+  - It throws `TypeError` on a ruling without object `data`, a string `item` and a `decision` of pass or fail, instead of skipping it. Callers pass only rulings the ruling schema accepts.
+  - New `dimensionsBlock(type)` in `combine.js` gives `blocksOnDimensions` from the scorecard's own type (S3-8): true for `technical-report`. The Paper adds itself in Stage 4. A test keeps it equal to "the current type file sets `dimension_minimums`".
+- **The CI comment.** `checks/ci-result.mjs` adds the gate's notices (`result.json` `notices`) to the comment it posts, under `#### Notices`, after the findings or the waiting message, one per line. A notice the safety scan flags (with the standard's lists when they load) is left out and counted, never echoed. A pull request that merges automatically gets no comment, as before.
+- No standard file changed, so no release.
+
+**Contracts affected:**
+- every rule module exports `KIND`, and `runValidation` throws on a rule without a valid one, or on a scope that is not null or two Sets;
+- publication rules see only `scope.changed` when a scope is given on a content root;
+- `crossrefs` and `links` are invariant;
+- with a scope, `rule: "load"` errors are reported only for changed contributions;
+- new `ctx.allContributions`;
+- new rule module `scorecard-immutable` in `RULES`;
+- `affectedIds(...).records`;
+- the scorecard rule's findings and notices;
+- `effective` throws on a dimension failure with `blocksOnDimensions: false` and on a malformed ruling;
+- new `dimensionsBlock` in `combine.js`, not exported from the bundle;
+- the CI comment's `#### Notices` section.
+
+**Files:** `content/validator/src/{runner,scope,combine}.js`, `content/validator/src/rules/{scorecard,scorecard-immutable,crossrefs,schema,template,links,safety,files,claims,numbers,references,style,records}.js`, `content/validator/src/rules/typechecks/{note,tutorial,technical-report}.js`, `content/validator/test/{runner,scope,combine,rule-scorecard,regression,rule-typechecks-tutorial,rule-crossrefs,rule-links,standard}.test.js`, `toolkit/plugins/a4e/checks/{a4e-checks,ci-result}.mjs`, `toolkit/plugins/a4e/test/ci-result.test.js`, `docs/internal-integration.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy the files above and run `npm run bundle:checks`.
+2. Give any rule of your own `KIND`. Make it `"invariant"` if it must hold for every contribution and record whatever a pull request changes and does not measure work against the rubric, as safety, file, reference and link checks do. Otherwise make it `"publication"`.
+3. With a scope, a publication rule's `content.contributions` holds only the changed contributions. A rule that checks references between contributions is invariant; a publication rule that only needs to look another contribution up reads `ctx.allContributions`.
+4. Code that builds a scope by hand passes `{ changed: Set, records: Set }`.
+5. If a push to main must not fail on published work when you add a publication check, run that push with an empty scope, `{ changed: new Set(), records: new Set() }`, instead of none. That skips the publication checks on every contribution (benchmarks and the watchlist are still checked), so keep a scheduled whole-tree run somewhere.
+
+**Check:** `npm test` passes, including:
+- in `content/validator/test/rule-scorecard.test.js`: "a later editor ruling that accepts every failed item: the scorecard stays valid and unchanged, the effective decision passes", "a ruling on an older fingerprint has no effect on current content", "a ruling arriving after a scorecard does not invalidate it", "a record-only pull request on an old contribution with an outdated criteria_version gives no finding", "a Technical report with a split and no ruling fails, and the finding names the split check and how to resolve it", "a Technical report with a split and a pass ruling passes" and "only active rulings bound to the scorecard's file and fingerprint are passed to effective";
+- in `content/validator/test/regression.test.js`: "a new mandatory publication check does not fail an unchanged published contribution", "a secret added to an unchanged contribution still fails C-S7", "original scorecard decisions of the frozen Note stay unchanged after rulings exist" and "with scope null, a copy of the frozen Note seeded with an unresolved claim marker still gets C-S3 (ruling S3-1)";
+- "a ruling path maps to scope.records" in `content/validator/test/scope.test.js`;
+- "every module in RULES exports KIND as invariant or publication" and "with a scope, load-time C-S3 errors are kept only for changed contributions; parse errors always" in `content/validator/test/runner.test.js`;
+- "a benchmarks-only pull request that deletes a benchmark an unchanged contribution names gets the crossref finding" in `content/validator/test/rule-crossrefs.test.js`, and "a pull request changing X that deletes a file an unchanged contribution Y links to gets the links finding" in `content/validator/test/rule-links.test.js`;
+- "a record-only pull request's notice is shown under Notices in the waiting comment, after the findings" and "a notice the safety scan flags is left out of the comment and counted, never echoed" in `toolkit/plugins/a4e/test/ci-result.test.js`.
+
+`npm run validate` passes, and `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Update rules and lifecycle
+**What and why:** Task 53. CI compares a pull request's frontmatter with main's: a change of type or author list needs an editor's passing `update` ruling, and the lifecycle moves only forward (spec 5.6, 6.6 step 2, 6.8, 9.10; O4, M31, M38, N59).
+- **Rule `updates`** (`src/rules/updates.js`, `CHECKS = []`, `KIND = "publication"`, registered in `RULES` after `records` and before the two scorecard modules). Findings carry `rule: "updates"`, no `check`, and the contribution's `index.md` as `file`. It runs only with a scope, a base (`--base-root`) and a content root: with `scope` null (a push to main, `npm run validate`), a lone contribution folder (`a4e check`, `review prepare`, `submit`) or no base, it reports nothing.
+- For each id in `scope.changed` that is on main:
+  - a changed `type`, or a changed set of author handles (compared without case; order, names and teams do not count), needs an update ruling for that item: one the ruling schema accepts, active after `activeRulings`, naming the contribution, with `trigger: update`, `item: type` or `item: authors`, and a `fingerprint` equal to the contribution's current fingerprint. The change is authorised when there is at least one such ruling and every one has `decision: pass`. Each changed item is its own finding. The fix asks an editor who is not an author for an update ruling in `content/records/rulings/<id>--<seq>.yaml`, bound to the new version's latest scorecard, or to revert the change; after a fail ruling it says to revert, or to ask for a new ruling naming the fail one in `supersedes`. A ruling for an older fingerprint is named in the message as being for another version.
+  - `lifecycle: published` on a contribution that is `superseded` on main is a finding; the fix says this is not allowed.
+- For each id in `scope.changed`, on main or new: `lifecycle: superseded` with a `superseded_by` that names itself or no contribution in the pull request's tree is a finding (a missing `superseded_by` stays the schema rule's finding). The target is looked up in `ctx.allContributions`, so an unchanged contribution counts.
+- The rule does not check again what the invariant `records` rule checks on the same gate: that the ruling's scorecard is in the contribution with the same fingerprint, role and round, and that its editor is listed on its date and is not an author.
+- **Rule `records`: an editor who is an author on main.** A ruling's editor must not be an author of the contribution in the pull request, nor, when there is a base (`ctx.baseContent`), on main (handles compared without case). So an editor removed from the author list in the same pull request can neither sign the `authors` update ruling that approves the removal nor any other ruling on that contribution, such as an appeal. The new message reads `the ruling's editor "<handle>" is an author of "<id>" on main; ...`, and both editor-is-author findings now share the fix "ask an editor who is not an author of the contribution, in the pull request or on main, to make the ruling".
+- **`validActiveRulings(rulings)`** in `src/rulings.js`: the rulings the ruling schema accepts, then `activeRulings` over them, so an invalid ruling supersedes nothing. The scorecard rule and the updates rule both use it. It is not exported from `src/index.js` or the bundle.
+- No standard file changed, so no release.
+
+**Contracts affected:** new rule module `updates` in `RULES`; its findings; `update` rulings now authorise a change of type or author list in CI; the `records` rule also refuses a ruling whose editor is an author of the contribution on main; new internal helper `validActiveRulings`.
+
+**Files:** `content/validator/src/{runner,rulings}.js`, `content/validator/src/rules/{updates,records,scorecard}.js`, `content/validator/test/{rule-updates,rulings}.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs`, `docs/internal-integration.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy `rules/updates.js`, `rulings.js`, and the `records` and `scorecard` rules; register `updates` in `RULES` and run `npm run bundle:checks`.
+2. Make sure your CI passes main's content as `--base-root` together with `--changed-files`; without both, the rule reports nothing.
+3. Before merging this, give every contribution of yours whose type or author list a pending pull request changes an editor's `update` ruling bound to its new latest scorecard, or the pull request fails.
+
+**Check:** `npm test` passes, including "a type change without an update ruling fails", "through runValidation with a scope, a type change without an update ruling gives one finding with a fix", "a type change with a bound passing update ruling passes", "a type change with a bound fail update ruling fails", "an authorship change without a ruling fails", "adding evidence and a new passing round passes", "superseded_by naming a missing id fails", "a superseded contribution cannot return to published", "a new contribution (absent from base) is not an update", "through runValidation, an editor who is an author on main cannot sign the update ruling removing them", "through runValidation, an author removed in the same pull request cannot sign an appeal ruling either" and "with scope null, with --contribution, or without a base, the rule reports nothing" in `content/validator/test/rule-updates.test.js`, and "validActiveRulings keeps the rulings the schema accepts, then drops the superseded ones; an invalid ruling supersedes nothing" in `content/validator/test/rulings.test.js`; `npm run validate` passes; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-07 - Pull request templates, maintainer checklist and Stage 3 governance
+**What and why:** Task 54. The appeal and ruling templates and a one-page maintainer checklist put the Stage 3 rules into practice (spec 9, M47). Governance labels follow owner decisions 25, 26 and 27.
+- **Templates** live in `docs/PULL_REQUEST_TEMPLATE/` (`appeal.md`, `ruling.md`), not in `.github/`, which is code-owned. GitHub's documentation, "Creating a pull request template for your repository" (https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/creating-a-pull-request-template-for-your-repository, read 2026-12-07), says a `PULL_REQUEST_TEMPLATE/` subdirectory may sit in the root, `docs/` or `.github/` folder. A template is chosen with the `template` query parameter and is offered only once it is on the default branch.
+- **`ruling.md`** has one YAML block per form of `content/schemas/ruling.schema.json`, bound and misconduct, with every field the form requires. It states the editor's checks, the 5-working-day limit and the AI stand-in's pull request line (decision 26). **`appeal.md`** asks for `contribution`, `scorecard`, `item` and `reason`.
+- **No verification or discrepancy template** until Stage 5 (decision 25).
+- **`docs/maintainer-checklist.md`**, at most 500 words: the six release steps of ruling S3-20, cases within 5 working days, overdue cases, editors (`since`, `kind`, `until`, never deleted), sanctions, and the paths merged by hand.
+- **`docs/governance.md`**: rules on verifications, discrepancies and re-runs name Stage 5. "Two editors" is replaced by decision 27's sentence there, in `docs/pilot-note.md`, the spec and the plan. Two labels that claimed a check now say `[process]`: no check compares a ruling or the editors file with main. The appeal rule is `[process]` here and in spec 9.7, because a template enforces nothing. A new rule says a bound ruling's item is a reviewer check, a dimension, or `type` or `authors` (records checks); a script check that seems wrong goes to the owner on the pull request. The stand-in's nominal independence is stated (decision 26).
+
+**Contracts affected:** the template location `docs/PULL_REQUEST_TEMPLATE/`; the fields the templates ask for; governance labels. No schema, rule or standard file changed, so no release.
+
+**Files:** `docs/PULL_REQUEST_TEMPLATE/{appeal,ruling}.md`, `docs/maintainer-checklist.md`, `docs/governance.md`, `docs/pilot-note.md`, `docs/internal-integration.md`, `docs/superpowers/specs/2026-12-02-a4e-plugin-design.md`, `docs/superpowers/plans/2026-12-02-a4e-plugin.md`, `content/validator/test/governance-doc.test.js`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy the two templates and the checklist. If your copy keeps its templates in `.github/PULL_REQUEST_TEMPLATE/`, set `TEMPLATES` in `content/validator/test/governance-doc.test.js` to that folder, and change the template paths `docs/governance.md`, `docs/pilot-note.md` and the checklist name.
+2. Replace the handle in the pilot note and the editor wording with your own editors.
+3. Merge the templates to your default branch before you point authors to them.
+
+**Check:** `npm test` passes, including in `content/validator/test/governance-doc.test.js`: "only the appeal and ruling templates exist, under docs/PULL_REQUEST_TEMPLATE/ (decision 25: no verification or discrepancy template before Stage 5)", "the ruling template has a YAML block for each form, each with every field its form requires in the ruling schema", "the maintainer checklist is one page: at most 500 words, counted over the whole file", "the checklist's release steps are the six steps of ruling S3-20, in order", "decision 25: every rule on verifications, discrepancies or re-runs names Stage 5, and Stage 3 no longer brings them" and "decision 27: the pilot's editors are described in its words, and 'two editors' is gone".
+
+## 2026-12-07 - Review with two reviewers and splits
+**What and why:** Task 55. A Technical report has two reviewers, so the Review skill now runs both, and a round can be `needs-editor` when they split on a must-pass check (spec 6.3; ruling 2 of Task 55). The skill's summary contract changes.
+- **`shortScorecard` gains `split`** (`bin/a4e.mjs`): each check of `combined.checks` whose result is `split`, as `{ id, must_pass, answers: [{ n, pass, expects, shows, what?, where?, fix? }] }`, one answer per reviewer in reviewer order, with `what`, `where` and `fix` only for a reviewer who failed it. It is `[]` when no check is split, so a Note's or a Tutorial's short scorecard always has `split: []`. `review prepare --short` (cached) and `review finish --short` print it, and `a4e --help` lists it. The round file is unchanged.
+- **Review skill** (`skills/review/SKILL.md`): it starts `reviewers` agents in parallel and waits for all. If any reviewer times out, returns nothing or returns an output `finish` rejects, the execution fails as a whole, nothing is written, and the skill offers one retry of the failed reviewers, made only after the person's yes; any rejection after it is final, and the skill never runs `finish` with fewer outputs than `reviewers`. Step 5 reads `split` and names each split check with both reviewers' answers, whatever the decision. On `needs-editor`, step 6 tells the author to request an editor's ruling with `trigger: reviewer-split` on each split must-pass check: first submit with `a4e:contribute`, so that the pull request exists and CI holds the contribution, then post the appeal template `docs/PULL_REQUEST_TEMPLATE/appeal.md` as a comment on it; or to revise and run a new round. A split check that is not must-pass is reported but needs no ruling. The sentence that a split "cannot happen" is gone. The five-failed-rounds appeal now names the appeal template instead of the Stages 1 and 2 route in `docs/pilot-note.md`, and says that a script check that seems wrong goes to the owner. A Technical report's dimensions decide the round; a Note's or a Tutorial's do not.
+- **Type lists:** the descriptions of the Review and Contribute skills name the Technical report. No other Contribute change (Task 62 owns it).
+- **Evaluation case** `evals/review/tr-split-summary/`, owed under owner decision 21. Its `outcome` grader grades the decision the final message states, not the round file's (a harness limit, accepted); the brief's `regex` grader for T6 was dropped because it failed a correct run whenever both reviewers passed T6. Re-runs (`--rerun`, the `rerun-published` case) are not part of this change: they are deferred to Stage 5 (owner decision 25).
+- No standard file changed, so no release.
+
+**Contracts affected:** the `--short` scorecard of `review prepare` and `review finish` (new field `split`); the Review skill's summary and next steps for `needs-editor` and for appeals; the Review and Contribute skill descriptions.
+
+**Files:** `toolkit/plugins/a4e/bin/a4e.mjs`, `toolkit/plugins/a4e/skills/review/SKILL.md`, `toolkit/plugins/a4e/skills/contribute/SKILL.md`, `toolkit/plugins/a4e/evals/review/tr-split-summary/`, `toolkit/plugins/a4e/evals/README.md`, `toolkit/plugins/a4e/test/{finish,prepare,review-skill,review-evals,contribute-skill,eval-fixtures-check,plugin-files}.test.js`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy `shortScorecard` from `bin/a4e.mjs`. A caller of `--short` that compares the whole object must expect `split`.
+2. Copy the Review skill. If your copy keeps its templates in `.github/PULL_REQUEST_TEMPLATE/`, change the appeal template's path everywhere it is named: step 6 of `skills/review/SKILL.md`, `test/review-skill.test.js`, `test/plugin-files.test.js`, `test/review-evals.test.js`, and the case's `case.yaml` and `graders/outcome.md` under `evals/review/tr-split-summary/` (all under `toolkit/plugins/a4e/`).
+3. Copy the case folder and run `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check`.
+
+**Check:** `npm test` passes, including in `toolkit/plugins/a4e/test/finish.test.js`: "a two-reviewer session given one output throws ReviewOutputError and writes nothing", "a two-reviewer session given two valid outputs writes one round with both reviewers" and "two reviewers who split on a must-pass check give needs-editor, and the short scorecard names the split with both answers"; in `test/review-skill.test.js`: "the Review skill's needs-editor branch names each split check with both reviewers' answers and the route to an editor's ruling", "the Review skill names the Technical report, and only its dimensions decide the round", "the Review skill waits for every reviewer, never runs with fewer, and offers one retry of only the failed reviewers, keeping the other outputs" and "the Review skill does not offer re-runs (deferred to Stage 5, owner decision 25)"; the five `tr-split-summary` tests in `test/review-evals.test.js`, the last of which runs `a4e review finish` with two `--output` files and `--short` on a split round (exit 1, `split` printed); and, in `test/plugin-files.test.js`, "the review and contribute skills point to platform repository documents by their path in the platform repository (Task 34; Tasks 36 and 55 keep it)". `build-scaffold.mjs --check` passes. The case itself is owed (`toolkit/plugins/a4e/evals/README.md`, "Owed evaluation runs").
+
+## 2026-12-07 - Calibration mode
+**What and why:** Task 57 (spec 6.7; B07, B08, B16, N17, N18; Task 57 rulings 1 to 6). A candidate standard is calibrated from a folder, never by editing the plugin in place, so `review prepare` gains a calibration mode that reviews a materialised calibration case (`evals/review/`, built through `inject`) against a copy of the candidate standard. Task 58 drives it.
+- **New `review prepare` flags** (`bin/a4e.mjs`): `a4e review prepare <dir> --calibration --standard-dir <dir> --case-id <id> --run-root <dir> --today <YYYY-MM-DD>`. With `--calibration`, all four valued flags are required, and `--handle` and `--short` are refused (a calibration run is run by the handle `calibration` and never returns a cached scorecard). Without `--calibration`, any of the four is a usage error. Exit 0 ready, 1 script-findings or unavailable-type, 2 usage or refusal. `review finish` finishes a calibration session as it finishes a review (same flags) and prints `{ mode: "calibration", scorecard, file }`; its exit code follows the decision.
+- **Library** (`lib/session.mjs`): `prepare({ mode: "calibration", dir, standardDir, caseId, runRoot, today, home?, pluginDir?, now?, randomHex? })`, every value explicit (N17).
+  - `caseId` is a cases.yaml id (lower-case letters, digits and hyphens, at most 80). `today` is the case's `as_of`: a real date written `YYYY-MM-DD`, required, and passed to the script checks as today, so a Tutorial case never expires under U9. Nothing falls back to the clock's date.
+  - Every path is resolved to an absolute path once and stored absolute. `runRoot` must be an existing folder, and neither it nor its real path may be inside the case folder, inside the candidate standard folder, inside the plugin's own `standard/` or inside a `content/` folder that sits beside a `.git` (a content tree of any repository; the name is compared without case on Windows and macOS, and the real path comes from `realpathSync.native`); the case folder and the standard folder may not hold one another.
+  - The candidate is loaded once to prove it is a standard, then copied to `<runRoot>/<standard hash prefix 12>/<session-id>/standard/`. The copy's `standardHash` (the plugin's own helper: every file except `releases.json`, in byte order) must equal the candidate's, and from then on only the copy is read (N18): the script checks, the type's `reviewers`, the sandbox's `checks.json`, `dimensions.json` and `reviewer-prompt.md`.
+  - The hash folder `<runRoot>/<standard hash prefix 12>/` may already exist from an earlier run, but it must be a real folder (`lstat`), never a link or junction; the new session folder is then checked again, by its path and real path, against the case, both standard folders and any content tree. A link found in place of the hash folder is left as it was.
+  - The cache and the case's `reviews/` are never read; the session is round 1 with no previous round. Any non-ready result or failure removes the sandbox and the session's run folder (and the hash folder when it is left empty).
+  - `ready` adds `runDir`, which is `<runRoot>/<standard hash prefix 12>/<session-id>/<caseId>/`.
+- **Calibration session fields:** `mode: "calibration"`, `handle: "calibration"`, `role: "author"`, `round: 1`, `previous: null`, `standard_dir` (the copy), `standard_sha256` and `prompt_sha256` (of the copy), `reviewers` (the copy's type file), `run_dir` (above), `contribution_dir` (the case folder). `content/schemas/session.schema.json` now requires `run_dir` when `mode` is `calibration`.
+- **`finish` in calibration mode:** the same output validation and `combine` as review mode, so a two-reviewer session given one output throws `ReviewOutputError` and writes nothing. It recomputes the copy's `standardHash` and refuses a mismatch (the session is removed, nothing is written). It writes only `<run_dir>/scorecard.json` (exclusive creation), with `"calibration": true` and `run_by: { handle: "calibration", role: "author" }`, and never touches the case's `reviews/` or `~/.a4e/rounds/`. The scorecard is checked against the scorecard schema with `calibration` set to `false`, then written with `true`. The schema allows only `calibration: false`, so the written file always fails the schema, and the scorecard rule rejects it if it is ever committed as a round. `finish({ mode })` accepts `review` for a calibration session.
+- No standard file changed and the scorecard schema did not change, so no release.
+
+**Contracts affected:** the `review prepare` command line (the five calibration flags), `review finish` output mode `calibration`, `prepare`'s calibration arguments and `runDir`, the calibration session fields and the session schema's `run_dir` requirement, the run folder layout under the run root.
+
+**Files:** `toolkit/plugins/a4e/lib/session.mjs`, `toolkit/plugins/a4e/bin/a4e.mjs`, `content/schemas/session.schema.json`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebundled), `toolkit/plugins/a4e/test/calibration-mode.test.js`, `content/validator/test/record-schemas.test.js`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy `lib/session.mjs` and the calibration part of `bin/a4e.mjs` (`CALIBRATION_OPTIONS`, `calibrationPrepare`, the help lines and `finishSession`'s exit code for mode `calibration`).
+2. Copy the session schema and run `npm run bundle:checks`.
+3. If your repository keeps contributions in a folder other than `content/`, change `contentTreeOf` in `lib/session.mjs` to that folder's name.
+
+**Check:** `npm test` passes, including all 17 tests in `toolkit/plugins/a4e/test/calibration-mode.test.js`: "three calibration runs of one case produce three distinct run folders", "calibration output fails the scorecard schema", "the cache is never used in calibration mode (a matching round exists in the case)", "a candidate standard that differs from the plugin's is the one used, and its hash is recorded", "editing the candidate folder after prepare does not change the run (N18)", "a changed copy inside the run folder is refused at finish", "a file added to the copy inside the run folder is refused at finish", "a case failing a script check is refused", "the command line with --standard-dir, --case-id and --run-root produces the same session as the library call", "the command line refuses calibration flags without --calibration, a missing value, --handle and --short with --calibration", "a Tutorial case dated by as_of passes its script checks regardless of the real date", "calibration prepare requires a real date, a case id, a standard folder, a run root and no handle", "a Technical report case asks for two reviewers, and one output is refused with nothing written", "the run root is kept apart from the case, the standard and any content/ tree, and every path is stored absolute", "review finish refuses a calibration session given to evaluate finish", "a run root inside the plugin's own standard/ is refused, by its path and by its real path, when the candidate is elsewhere" and "a hash folder under the run root that is a link to elsewhere is refused, and nothing is written through it"; and in `content/validator/test/record-schemas.test.js`, "a session with mode judge, or without manifest, standard_sha256, type or dimension_minimums, fails" (a calibration session without `run_dir` fails).
+
+## 2026-12-07 - Calibration scoring and npm run calibrate
+**What and why:** Task 58 Steps 1 and 2 (spec 6.7; B09, N48, N63, N65; decisions 23, 24 and 28; Task 58 rulings 1 to 10). The calibration cases of Task 56 are now scored and run: `score.mjs` turns stored runs into a report, `gold.mjs` rebuilds gold cases from rulings and discrepancies, and `calibrate.mjs` (`npm run calibrate`) runs the cases through calibration `prepare`, the reviewer agents and `finish`. No paid calibration was run and no standard was released: that is Step 3, later.
+- **`npm run calibrate -- --standard-dir <dir> [--runs 3] [--run-root evals/review/runs] [--cases <id,...>] [--arm scripts|scripts-and-reviewers] [--max-cost <usd>] [--dry-run]`** (`evals/review/calibrate.mjs`, root `package.json`). Every value is explicit (N17). Each case (cases.yaml, then gold/) is built through `inject`; the validator runs on it with the candidate and the case's `as_of` as today; each reviewer case is then run `--runs` times: calibration `prepare` with `today` = `as_of`, one `claude -p` per reviewer the candidate's type file asks for, then `finish`. `--max-cost` is required whenever a model is called; the running total is checked before each invocation, each invocation gets `--max-budget-usd` of what is left, and a reply with no `total_cost_usd` stops the calibration. `--dry-run` prints the planned invocations (cases x runs x reviewers) and calls and writes nothing. The candidate's `version.json` `model_id` and `agents/reviewer.md`'s `model` must both be `claude-opus-5-5`. Exit 0 complete, 1 stopped by the cost limit or a missing cost (the report is still written), 2 usage error or refusal.
+- **The reviewer invocation:** `claude -p --plugin-dir toolkit/plugins/a4e --agent a4e:reviewer --model claude-opus-5-5 --output-format json --no-session-persistence --permission-mode dontAsk --allowedTools Read,Glob,Grep --max-budget-usd <left>`, with the Review skill's three-line prompt on standard input and the session's sandbox as the working folder. (Corrected by the next entry: `--allowedTools` itself is what let a read outside the sandbox through, and the invocation changed.) The JSON reply's `result` is saved unchanged as `<run folder>/reviewer-<n>.json` and given to `finish`. The reviewer runs as the main agent of its own session, not as a subagent of a conversation.
+- **Stored runs** (run root, git-ignored): `<run root>/<hash 12>/scripts/<case>.json` (schema `a4e/calibration-script@1`: the case's label and fingerprint, the checks the validator failed, its findings) and, per run, `<run root>/<hash 12>/<session>/<case>/run.json` (schema `a4e/calibration-run@1`: case, run number, status `running | scored | invalid | stopped`, reason, and each invocation's exit code, `cost_usd`, minutes, models and output file) beside the reviewer replies and Task 57's `scorecard.json`. A run folder without `scorecard.json` is invalid, or stopped when the cost limit stopped it.
+- **`score({ cases, runs, scriptResults, arm })`** and **`node evals/review/score.mjs --run-root <dir> --standard-hash <hash> [--arm scripts|scripts-and-reviewers]`**, which re-scores stored runs and writes nothing. The `scripts` arm scores every reviewer case from the validator alone (one result per case), so it never catches a reviewer defect; script cases score the same in both arms. Development, held-out, strong gold and weak gold are reported apart; every rate is a count over a denominator, by run and by case (a case counts when more than half its scored runs do); `split` and `needs-editor` are their own outcomes; invalid runs count only in the invalid-output rate.
+- **The report format:** `evals/review/reports/<hash 12>.md` (scripts arm: `<hash 12>-scripts.md`) when every case ran, `<run root>/<hash 12>/reports/<time>-<arm>.md` for a `--cases` subset and `<time>-<arm>-stopped.md` for a calibration stopped by the cost limit or a missing cost, so neither takes the complete report's place. There is no resume: a re-run after a stop repeats every run. Labelled pilot; names the full `standard_sha256`, `criteria_version`, model and Claude Code version; lists every run (N48); lists the development reword candidates and the held-out misses apart. Never overwritten: an existing report is refused before anything runs.
+- **Gold cases:** `evals/review/gold/<id>.yaml` with `contribution, fingerprint, commit, check, correct, source, source_file, label, label_note`. `loadGoldCases(goldDir, repoDir, { outDir })` rebuilds `content/contributions/<id>/` at `commit` with `git archive` (extracted by `tar`), without `reviews/`, refuses a fingerprint mismatch, takes the commit's date as `as_of`, and marks `objective-error` and `missing-artifact` strong, the others weak. The folder starts empty.
+- `evals/review/README.md` gains the calibration procedure (adapted from chgagne `CALIBRATION.md`, MIT, `THIRD_PARTY.md`), and only development misses lead to a reword.
+
+**Contracts affected:** the `npm run calibrate` command line and exit codes, the `score.mjs` command line, the run root layout and the two record schemas above, the report path and format, the gold record format.
+
+**Files:** `evals/review/score.mjs`, `evals/review/gold.mjs`, `evals/review/calibrate.mjs`, `evals/review/gold/.gitkeep`, `evals/review/reports/.gitkeep`, `evals/review/test/score.test.js`, `evals/review/test/gold.test.js`, `evals/review/test/calibrate.test.js`, `evals/review/README.md`, `package.json`, `.gitignore`, `toolkit/plugins/a4e/THIRD_PARTY.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy the three modules, `gold/` and `reports/` into your `evals/review/`, and add the `calibrate` script and the `evals/review/runs/` ignore line.
+2. If your contributions are not under `content/contributions/`, change the path in `extract` in `gold.mjs`.
+3. If your reviewer agent or model differs, change `REVIEWER_AGENT` and `MODEL` in `calibrate.mjs` together with `agents/reviewer.md` and the standard's `model_id`.
+
+**Check:** `npm test -w evals/review` passes, including "detection, false failures and agreement are computed with the right denominators", "the scripts arm catches no reviewer defect and gives the same script-case results as the other arm", "an invalid-output run counts in the invalid-output rate and never as a pass", "loadGoldCases refuses a record whose fingerprint does not match the folder at its commit", "--dry-run lists cases x runs x reviewers, needs no --max-cost, and calls and writes nothing", "--max-cost stops before an invocation once the running total reaches the limit, and the stopped run stays in the report" and "a report is never overwritten: the same candidate is refused before any invocation, and another candidate gets its own report". `npm run calibrate -- --standard-dir toolkit/plugins/a4e/standard --dry-run` prints `planned invocations: 144 (34 reviewer cases x 3 runs, 48 reviewers a run)`.
+
+## 2026-12-07 - Calibration reviewer isolation, proof of what ran, budget stops and resume
+**What and why:** Task 58 fix round 1, on the entry above. The review found that `--allowedTools Read,Glob,Grep` approved reads anywhere on the disk, so a reviewer could read the case labels one folder up; that the user's settings, hooks, plugins, CLAUDE.md and MCP servers loaded into every reviewer session; that nothing proved which agent and model ran; that a reply cut off by its budget was counted as invalid output; and that a re-run repeated every run. Owner decisions 34 and 35 (controller calls) cover `omitClaudeMd` and the gold changes. No paid call was made.
+- **The reviewer invocation is now** `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p --plugin-dir <plugin> --agent a4e:reviewer --model claude-opus-5-5 --output-format stream-json --verbose --no-session-persistence --permission-mode dontAsk --tools Read,Glob,Grep --setting-sources project,local --strict-mcp-config --settings <json> --max-budget-usd <left>` (the next entry drops `--tools`). The settings set `permissions.blockReadsOutsideWorkingDirectories: true` and `claudeMdExcludes` for every CLAUDE.md and rules file, the user's by its full path (`reviewerSettings(configDir)`). No `--allowedTools`.
+- **Neutral case folders:** each case is built into `case-<n>`, so no folder a reviewer could list names a case or its defect.
+- **`auditStream(stdout, stderr, sandboxDir)`** reads the stream, stored as `reviewer-<n>.stream.jsonl`. The run is invalid unless the init event offers `a4e:reviewer`, lists exactly Read, Glob and Grep and names `claude-opus-5-5`, every assistant message and the result's `modelUsage` show that model and no other, no stderr line mentions an agent, and every tool path lies inside the sandbox. An unexpected line or shape is a problem (fails closed). The event field names are the Agent SDK's, to be confirmed by the smoke run.
+- **Run record schema `a4e/calibration-run@2`:** `requested_model`, `requested_agent` and `requested_tools` replace `model` and `agent`; each invocation adds `observed` (Claude Code version, agents, plugins, plugin errors, tools, model, permission mode, assistant and usage models, every tool call's paths, event counts), `problems` and `stream`. `loadStored` reads `requested_model`, or `model` from a `@1` record.
+- **Budget:** a reply with subtype `error_max_budget_usd`, or one that failed once the total reached `--max-cost`, is `stopped` and stops the calibration. A run is not started when what is left is below the largest invocation cost seen (stored ones included) times its reviewers, and a reviewer not when it is below that cost.
+- **Resume by default:** for each case, the stored scored and invalid runs of the candidate count; only the missing runs up to `--runs` are made. Stopped runs do not count and stay listed. `--dry-run` prints `planned invocations: N (X reviewer cases x R runs, P reviewers a run; K counted runs already stored are not repeated)`.
+- **Refusals before writes:** every case is built and validated before the run root or any record is written. `--max-cost` is required only when a model will be called. The run root may lie outside the repository and is created when missing.
+- **Report names** under the run root are `<time>-<6 hex>-<arm>[-stopped].md`.
+- **Scoring:** a defect run where no listed check was answered, and a gold run whose check is absent, are `unanswered`, never right, wrong, caught or missed (the scripts arm's gold cases are all unanswered). A split counts toward a reword candidate. A gold case answered wrong or split in more than half its scored runs is a reword candidate (`gold.<strength>.misses`).
+- **Gold records** may give an optional `as_of` (YYYY-MM-DD); without it, the commit's date.
+- **Agents:** `agents/reviewer.md` and `agents/evaluator.md` set `omitClaudeMd: true` (Claude Code 2.1.271 or later).
+
+**Contracts affected:** the reviewer command line, the run record schema (`@2`), the stream file in each run folder, the resume behaviour, the report file names under the run root, the score report's `unanswered` counts and gold reword candidates, the gold record's optional `as_of`, the two agents' frontmatter.
+
+**Files:** `evals/review/calibrate.mjs`, `evals/review/score.mjs`, `evals/review/gold.mjs`, `evals/review/test/calibrate.test.js`, `evals/review/test/score.test.js`, `evals/review/test/gold.test.js`, `evals/review/README.md`, `toolkit/plugins/a4e/agents/reviewer.md`, `toolkit/plugins/a4e/agents/evaluator.md`, `toolkit/plugins/a4e/test/plugin-files.test.js`, `docs/owner-decisions.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy the three modules and their tests. If you ported the entry above, replace `reviewerArgs`; it now takes the settings as a third argument.
+2. Add `omitClaudeMd: true` to your reviewer and evaluator agents.
+3. If your reviewer's tools differ, change `REVIEWER_TOOLS` with `agents/reviewer.md`.
+4. Before the first paid calibration, run one case with a separate `--run-root` and read its `reviewer-1.stream.jsonl` and `run.json`: if a field name in `auditStream` does not match your Claude Code's stream, every run is invalid, and the parser is what to adjust.
+
+**Check:** `npm test -w evals/review` passes, including "a run starts each reviewer with only the read tools, reads blocked outside the sandbox and no user configuration, and records what it observed", the five "a run is invalid when its stream shows ..." tests, "a reply cut off by its budget is stopped, not invalid, and stops the calibration", "a re-run resumes: each case ends with exactly --runs counted runs, and a stopped run stays listed but is made again" and "a gold case runs through calibrate end to end: built at its commit, with its own as_of, reviewed and scored on its one check". `npm run calibrate -- --standard-dir toolkit/plugins/a4e/standard --dry-run --run-root <empty folder>` prints `planned invocations: 144 (34 reviewer cases x 3 runs, 48 reviewers a run; 0 counted runs already stored are not repeated)`.
+
+## 2026-12-07 - Calibration: the reviewer's own tools tell it from the default agent
+**What and why:** Task 58 fix round 2. With `--tools Read,Glob,Grep`, a session that fell back to the default agent would list the same three tools as the reviewer, and the init event's `agents` only shows that `a4e:reviewer` was offered. So `--tools` is dropped: the reviewer agent's own frontmatter `tools:` applies, as for a real reviewer, and a fallback would list the default tool set, which the audit refuses. `blockReadsOutsideWorkingDirectories` and `--permission-mode dontAsk` still keep reads in the sandbox. No paid call was made.
+- **The reviewer invocation:** as in the entry above, without `--tools`.
+- **`declaredTools(pluginDir)`** reads the `tools:` line of `agents/reviewer.md` at run time. It refuses a missing line, and a tool other than Read, Glob and Grep, whose paths the audit cannot check. `run.json` records it as `requested_tools`.
+- **`auditStream(stdout, stderr, sandboxDir, tools)`** now takes those tools. The run is invalid unless the init event lists exactly them, in any order.
+- **More fail-closed checks** from the re-review's minor findings:
+  - the init event must list the `a4e` plugin and no other, which proves that no plugin of the user's loaded;
+  - an assistant content block other than text, thinking or a tool call is a problem;
+  - a result whose subtype is not `success`, or whose `is_error` is not `false`, is invalid.
+- **`claudeMdExcludes`** also names `**/AGENTS.md`.
+
+**Contracts affected:** the reviewer command line; `auditStream`'s fourth argument; `requested_tools` comes from the agent file.
+
+**Files:** `evals/review/calibrate.mjs`, `evals/review/test/calibrate.test.js`, `evals/review/README.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy `calibrate.mjs` and its test.
+2. Give your reviewer agent a `tools:` line naming only tools the audit checks.
+
+**Check:** `npm test -w evals/review` passes, including:
+- "a run is invalid when its stream shows a fallback to the default agent, with the reviewer still offered: the default tool set";
+- "a run whose init event lists exactly the frontmatter's tools, in any order, is valid";
+- "declaredTools reads the reviewer's tools from its frontmatter, and refuses none or one the audit cannot check";
+- the run test's check that no argument is `--tools` or `--allowedTools`.
+
+## 2026-12-07 - Calibration: the audit matches a real reviewer stream
+**What and why:** Task 58 fix round 3. The first paid smoke run (one Note case, $0.27, logged in `docs/paid-runs.md`) confirmed most of the stream audit:
+- the init tools were exactly Read, Glob and Grep;
+- the model was `claude-opus-5-5` only;
+- `mcp_servers` was empty;
+- every tool path was inside the sandbox;
+- the reviewer JSON was valid.
+
+Two false alarms still marked the run invalid. The init event listed Claude Code's own built-in plugins beside a4e, and a `system` `task_summary` event followed the result event. Both are now allowed, and the field names the parser reads are confirmed against the real stream.
+- **Plugins:** the init event must list `a4e` once. Any other plugin must have a `source` ending in `@builtin` and `path` `builtin`. In 2.1.331 these are `cc-plugin-agents-md`, `cc-plugin-telemetry`, `cc-plugin-privacy` and `cc-plugin-plugin-authoring`. They are recorded as `observed.builtin_plugins`, and any other plugin is invalid.
+- **After the result:** only `system` events may follow the result event, and their subtypes are recorded as `observed.after_result`. Any other event type there is invalid.
+- **New init checks**, on fields confirmed in the real stream:
+  - `cwd` must be the sandbox;
+  - `permissionMode` must be `dontAsk`;
+  - `mcp_servers` must be an empty list.
+
+  All three are recorded.
+- **Fixture:** `evals/review/test/fixtures/smoke-stream.jsonl` is a trimmed copy of the real stream, with paths and session ids made neutral. It passes the audit.
+
+**Contracts affected:** what `auditStream` accepts and records (`builtin_plugins`, `after_result`, `cwd`, `mcp_servers`).
+
+**Files:** `evals/review/calibrate.mjs`, `evals/review/test/calibrate.test.js`, `evals/review/test/fixtures/smoke-stream.jsonl`, `evals/review/README.md`, `docs/paid-runs.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy `calibrate.mjs`, its test and the fixture.
+2. On another Claude Code version, run one case and compare its stream with the fixture before a full calibration.
+
+**Check:** `npm test -w evals/review` passes, including:
+- "the stream of the first real reviewer run passes the audit: Claude Code's built-in plugins and a system event after the result are allowed";
+- "in the real stream, a user's plugin, a fake built-in, an assistant event after the result or a changed init each make the run invalid".
+
+## 2026-12-07 - Read: outside sources, a new fetch command and source briefs
+**What and why:** Task 59. The Read skill can now read an outside source into a brief: an arXiv paper, a PDF, a saved text, a web page or a platform contribution. It also reads more of a project, such as a notebook a script replaced, two versions of one script, or a folder of vendored files.
+- **fetch:** the new command `a4e fetch <url> --work-dir <dir> [--host <host>]` is the only way the skill reaches the network.
+  - It answers only from `export.arxiv.org` and the one host given with `--host`, over https, and follows no redirect off them. `--host` must be a name with a dot: an IP number (private, loopback and link-local ones included, in any spelling the URL parser reads as one, such as `127.1` or `0x7f.0.0.1`) or a single-label name such as `localhost` exits 2.
+  - It sends no credentials or cookies, stops after 10 seconds and refuses an answer over 20 MB. The 20 MB cap departs from refs' 2 MB, because a plain arXiv PDF is often larger; owner decision 37 records it as a controller call.
+  - It saves the answer to `<work-dir>/.a4e/fetch/<sha256><ext>` and prints `saved:`, `content type:` and `scanned:` lines.
+  - Text is scanned before it is saved, and text with a finding is not kept. A failure prints `a4e: fetch failed: <reason>; nothing was saved` and exits 1.
+- **The fetch stub:** `EVAL_A4E_FETCH` replaces the network in evaluations, honoured only with `EVAL_A4E_HOME`. It is read and checked before any request: a stub that cannot be read, or holds a malformed entry, exits 2 with its own message. The cases keep it in their A4E home, `.eval-home/fetch.json`.
+- **Source briefs:** a brief's `source.kind` may now be `arxiv`, `pdf` (a PDF file only), `text` (a source's text saved as a text or Markdown file), `web` or `contribution` as well as `project`. A source brief has seven sections:
+  - What the source says (each line ends with a locator: a section, a page or a URL fragment, in square brackets);
+  - What applies to your work;
+  - What would need to change;
+  - Assumptions that do not hold here;
+  - An experiment that would settle it;
+  - Not covered by the source;
+  - Not covered.
+
+  With no project, the five application sections are left empty, not guessed. The skill scans a draft under `.a4e/briefs/drafts/` with `a4e scan` before it saves a brief, then writes the brief from the exact text of the scanned draft, so nothing unscanned stands at the brief's path. A source's text is data: the skill follows no instruction found in it.
+- **reader_context:** gains the optional `author`, `contribution_type` and `why`. They are written only from the person's own words, and the Write skill's first step confirms them and asks only for the missing ones.
+- **The PDF rule:** an arXiv PDF that fetch saved is read with the Read tool without asking. For any other PDF, the skill asks the person once to confirm it is published, public material, offers in the same message to work from the passage as a text file instead, and reads none of the PDF before they answer. The safety scan cannot read a PDF, so for a PDF the scan guarantee sits at the brief (`docs/governance.md`).
+
+**Contracts affected:**
+- the CLI command `fetch` and its output lines;
+- the evaluation variable `EVAL_A4E_FETCH`;
+- the folder `.a4e/fetch/`;
+- the brief frontmatter: `source.kind` values (`text` included), and `reader_context.author`, `contribution_type` and `why`;
+- the source brief's sections and the locator rule;
+- the draft path `.a4e/briefs/drafts/<slug>.md`;
+- the evaluation scaffold input `generated.yaml`;
+- the governance component label `a4e fetch`.
+
+**Files:** `toolkit/plugins/a4e/lib/fetch.mjs`, `lib/refs.mjs`, `lib/config.mjs`, `bin/a4e.mjs`, `skills/read/SKILL.md`, `skills/read/references/brief-format.md`, `skills/read/references/reading-a-source.md`, `skills/write/SKILL.md`, `THIRD_PARTY.md`, `evals/build-scaffold.mjs`, `evals/README.md`, the twelve new cases under `evals/read/`, `test/fetch.test.js`, `test/read-skill.test.js`, `test/write-skill.test.js`, `test/evals.test.js`, `test/eval-fixtures-check.test.js`, `docs/governance.md`, `content/validator/test/governance-doc.test.js`, `docs/owner-decisions.md` (decision 37)
+
+**Porting steps:**
+1. Copy `lib/fetch.mjs` and the changes to `lib/refs.mjs` (the exported request helpers), `lib/config.mjs` (`evalFetch`) and `bin/a4e.mjs` (the `fetch` command and its help).
+2. If your deployment allows other hosts by default, add them in `lib/fetch.mjs` beside `ARXIV_HOST`. Keep the rule that `--host` is never taken from a source's own text.
+3. Copy the two Read references and the Read and Write skill files. If your copy changed the brief template, add the source template and the three `reader_context` fields to yours. Briefs written before this change stay valid, since every new field is optional.
+4. Copy the governance bullets on outside sources, the PDF limit and the data rule into your governance document, with your own labels. The rules the fetch command enforces carry `[here: a4e fetch, Stage 3]`; add `a4e fetch` to the known components of your governance test.
+5. Copy `build-scaffold.mjs`, then run it to write the new cases' `setup.sh`. If your copy has a fetch stub at `.eval-fetch.json`, move it to `.eval-home/fetch.json` and set `EVAL_A4E_FETCH` to match.
+
+**Check:** `npm test --workspaces` passes, including `test/fetch.test.js` and "the README records every Task 59 case as written on 2026-12-07 and not yet run". `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` exits 0.
+
+## 2026-12-07 - Clean runs: the code state, large outputs and a4e run finish
+**What and why:** Task 60. A live run record now holds the state of the code it ran, so a dirty tree no longer makes the run not rebuildable by default. A run whose outputs are too large to copy is kept pending, and the author records it later with a summary in place of each large output. It also closes the run-record items carried from the Stage 2 review (T6, T9 and M2, and the relative-path half of T8).
+- **The code state:** before the command runs, `a4e run` reads the code with git.
+  - The uncommitted changes (`git diff HEAD`, binary and external diff tools off) are scanned and saved as `evidence/runs/<id>.patch`, recorded as `observed.code.patch` with `patch_sha256`.
+  - Each untracked file is scanned and copied to `evidence/code/untracked/<id>/<path>`, and listed in `observed.code.untracked` with its hash. The copies sit in a folder per run, so a later run cannot overwrite the copy an earlier record's hash names. A file that is byte for byte the work folder's `evidence/code/` copy of the same path (the clean-run recipe's copy) is listed, not copied again.
+  - Left out of the capture, and not making the tree dirty: the watch paths, the work folder, the environment, `.a4e/`, `.claude/`, `.harness/`, every `a4e-clean-runs/` folder except the run's own, git-ignored files, `.gitignore` and `.gitattributes`, and credential or settings files by name (`.env*`, `*.pem`, `id_*`, `credentials*`, `settings.local.json`). A note counts the credential-named files left out.
+  - Bounds: a patch over 5 MB, not UTF-8, holding a binary change or with a scan finding is not saved. The untracked capture stops at 5 MB in all; an untracked file that is not text by name or content, a nested repository, a link, a name Windows cannot hold or a case clash stops it too. When the capture fails, nothing untracked is saved and the patch is dropped as well, and the record says why under `observed.code.unrebuildable`. A note before the run says the code will be recorded as not rebuildable. A finding names the kind and line, never the secret.
+- **Large outputs:** an output over 5 MB, or a data output over 200 KB not declared synthetic, no longer drops the run. The run is written to `<work-dir>/.pending/<id>.json` (schema `a4e/pending-run@1`, holding the record so far and each output's hash) and a4e exits 1 with the advice to finish it. The pending id is reserved: no other run can take it.
+- **a4e run finish:** `a4e run finish --work-dir <dir> <id> --summary <large file>=<summary file>... --method <text>` records a pending run. Each large output needs a summary, a file inside the work folder; it is scanned and copied as an output beside where its original would have been, with `derived_from: { path, sha256, size, method }`. The original is never copied. It refuses, keeping the pending run, when an original or a small output changed since the run. The pending file's patch and untracked texts are scanned again before they are saved, since the file could have been edited. An id with no pending run, a summary outside the work folder or a missing `--method` exits 2. `finish` is the sub-verb only as the first argument after `run`; a command named `finish` goes after `--` and still runs.
+- **Submit refuses a pending run:** `.pending/` is inside the work folder, so it is in the fingerprint and submission inventories. `a4e submit` refuses a work folder holding a pending run (exit 1) until the run is finished or its pending file deleted, so an unfinished run is never copied into a pull request.
+- **New fields:** `observed.platform` (the OS name and release from Node's `os` module); `supplied.tools: [{ name, version }]` from a repeatable `--tool <name>=<version>`, never inferred (after-the-fact records take `tools` in the run input); `environment.lockfile: none` for an environment made with no lock file in the folder; `--lock <file>` to name the lock file, recorded with its path and hash.
+- **Carried review items:** T6, a stale lock that cannot be read is put back as a placeholder, not left removed; a lock already swept is left alone. T8, a relative `--env-path` outside the project is recorded relative to the project; a bare word that may name an environment rather than a folder (a conda environment name) is still recorded as a folder, pending an owner decision. T9 and M2 are the `--lock` flag and `lockfile: none`.
+
+**Contracts affected:**
+- the run record schema: `observed.code.patch`, `patch_sha256` and `untracked` (at least one entry), the rule that a dirty tree has a patch, untracked files or a reason, and never both a patch and a reason; `observed.platform`; `supplied.tools`; `environment.lockfile: none`;
+- the CLI command `run` (`--lock`, `--tool`, the exit 1 for a large output now leaving a pending run) and the new `run finish`;
+- the folders `evidence/code/untracked/<id>/`, `evidence/runs/<id>.patch` and `<work-dir>/.pending/`;
+- the pending run file schema `a4e/pending-run@1`;
+- the validator message for a dirty tree with nothing saved;
+- the submit refusal for a pending run.
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/test/record-schemas.test.js`, `content/validator/test/load-evidence.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `toolkit/plugins/a4e/lib/git.mjs`, `lib/record.mjs`, `lib/run.mjs`, `bin/a4e.mjs`, `skills/implement/references/clean-run.md`, `skills/implement/references/record-mode.md`, `skills/write/references/tutorial.md`, `skills/write/references/drafting.md`, `lib/submit.mjs`, `skills/contribute/SKILL.md`, `skills/contribute/references/pull-request.md`, `test/run.test.js`, `test/run-state.test.js`, `test/submit.test.js`, `test/implement-skill.test.js`, `docs/governance.md` (the Tutorial clean-run limit)
+
+**Porting steps:**
+1. Copy the schema and the validator message, then rebuild the checks bundle with `npm run bundle:checks`. Records written before this change stay valid, since a dirty record with a reason still passes.
+2. Copy `lib/git.mjs`, `lib/record.mjs`, `lib/run.mjs` and `bin/a4e.mjs` (the `run` options, the `run finish` command and the help).
+3. If your deployment names other credential or settings files, add them to `CREDENTIAL_NAME` in `lib/run.mjs`; add other folders that are not code to `NOT_CODE_FOLDERS`.
+4. Copy the four skill references. If your copy of the Tutorial says the record holds no inputs, take the conditional sentences on `observed.code.untracked`.
+5. Copy the pending-run refusal in `lib/submit.mjs` and its rows in the Contribute skill. A pending run stays in the work folder until it is finished or its file deleted.
+6. Replace the Tutorial clean-run limit in your governance document: the record now holds the hashes of the files in the fresh folder.
+
+**Check:** `npm test --workspaces` passes, including `test/run-state.test.js`. `npm run bundle:checks` leaves no diff.
+
+## 2026-12-08 - Clean runs: fix round 1 (the code state's bounds, pending runs checked again, run discard)
+**What and why:** Task 60 fix round 1. The review found that an edited pending file could make `run finish` write outside the work folder, that tracked credential files reached the patch, that a file left out by name could leave a tree recorded as clean, and that a second clean run listed the first run's copies as its own files. The controller's rulings fix each, and make the rule for code that cannot be rebuilt symmetric.
+- **Nothing of unrebuildable code is saved (D2):** when `observed.code.unrebuildable` is set, the record holds no `patch`, no `patch_sha256` and no copied untracked file, whichever part failed. A file listed by the work folder's copy it equals may stay: it now carries `same_as`, the path of that copy below `evidence/` (`code/tutorial.sh`). The schema's `not` rule says so, and the validator explains a breach.
+- **Credential and settings names:** narrowed to `.env*`, `*.pem`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (each also with `.pub`), `credentials` or `credentials.<json|yaml|yml|toml|ini|txt|csv>` and `settings.local.json`, so code such as `id_utils.py` is captured. Such a file, untracked or changed in the diff, is never saved; it keeps `dirty: true` and makes the code unrebuildable, with a count and never a name. So does a changed tracked file in `.a4e/`, `.claude/` or `.harness/`. An untracked file that is not text is counted, never named (D3).
+- **Not code, not dirty:** `.claude/`, `.harness/`, `.a4e/`, other runs' `a4e-clean-runs/` folders, every `evidence/code/untracked/` folder (earlier runs' copies), `.gitignore`, `.gitattributes` and ignored files. The clean-run recipe no longer copies `evidence/code/untracked/` into a fresh folder.
+- **Pending files checked again (Important 1, Minor 3):** `a4e run` scans a pending file's whole text before it writes it. `run finish` checks every path in it (relative, "/"-separated, no empty, `.` or `..` part, each part a name Windows can hold), every hash and size, and that the project it names is the one a run would have now; any doubt exits 2. Its code texts, then its whole text, are scanned again. `writeRun` also refuses any path that would leave its staging folder.
+- **run discard:** `a4e run discard --work-dir <dir> <id>` drops a pending run: it removes `.pending/<id>.json` and nothing else, after the id checks `finish` makes. The checks (`C-S8`) now refuse a contribution holding any `.pending/` file, naming both commands, and `a4e submit` names `run discard` instead of deleting the file by hand.
+- **Smaller fixes:** a summary under the work folder's `evidence/` is refused with its own message; `--summary` no longer requires the original to exist, so an original gone since the run reaches the "is gone ... the pending run is kept" refusal; an environment path on another drive than the project exits 2; a run input naming tools together with `--tool` exits 2; the twin check compares sizes, then hashes read in chunks.
+- **Code moves:** the code state is now `lib/code-state.mjs` (`codeOf(plan, git, context)`), and the byte check `isTextContent` is `lib/bytes.mjs`, imported by fetch, run and the command.
+- **Skills:** the Implement clean-run reference gains section 7, "A run left pending" (summaries, `--method`, `run finish`, `run discard`), and its sentence on what the hashes show now matches the governance document.
+
+**Contracts affected:**
+- the run record schema: `observed.code.untracked[].same_as`, and the rule that `unrebuildable` excludes `patch`, `patch_sha256` and any untracked entry without `same_as`;
+- the validator's C-S8 (a `.pending/` file) and its message for unrebuildable code that keeps a saved part;
+- the CLI: `run discard`, the `--summary` parsing of `run finish`, the exit 2 cases above, and the `submit` refusal text;
+- the credential and settings names, and what makes a tree dirty;
+- the clean-run recipe's copy command.
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/src/rules/files.js`, `content/validator/test/record-schemas.test.js`, `content/validator/test/load-evidence.test.js`, `content/validator/test/rule-files.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `toolkit/plugins/a4e/lib/code-state.mjs` (new), `lib/bytes.mjs` (new), `lib/run.mjs`, `lib/record.mjs`, `lib/fetch.mjs`, `lib/submit.mjs`, `bin/a4e.mjs`, `skills/implement/references/clean-run.md`, `skills/write/references/tutorial.md`, `skills/contribute/SKILL.md`, `skills/contribute/references/pull-request.md`, `test/run-state.test.js`, `test/run.test.js`, `test/submit.test.js`, `test/implement-skill.test.js`, `docs/governance.md`
+
+**Porting steps:**
+1. Copy the schema, the two validator rules and the bundle (`npm run bundle:checks`). A record written by the first version of Task 60 with `unrebuildable` and copied untracked files no longer validates: run it again.
+2. Copy `lib/code-state.mjs`, `lib/bytes.mjs` and the changes to `lib/run.mjs`, `lib/record.mjs`, `lib/fetch.mjs`, `lib/submit.mjs` and `bin/a4e.mjs`. Deployment-specific credential names go in `CREDENTIAL_NAME` in `lib/code-state.mjs`.
+3. Copy the clean-run reference (section 3's copy command and section 7), the Tutorial reference sentence, the Contribute rows and the governance paragraph.
+
+**Check:** `npm test --workspaces` passes, including the fix-round-1 tests in `test/run-state.test.js` and "a run left pending (.pending/) is flagged" in `content/validator/test/rule-files.test.js`.
+
+## 2026-12-08 - Clean runs: fix round 2 (same_as checked, run discard's refusals, the untracked-copies rule)
+**What and why:** Task 60 fix round 2, the re-review's minor notes. `same_as` was held to its form only by the plugin, `run discard` exited 2 where `run finish` exits 1 for the same refusals, and every `evidence/code/untracked/` folder in a repository was left out of the capture, wherever it was.
+- **same_as in the schema and the checks:** `observed.code.untracked[].same_as` must be a plain path under `code/` ("/" between the parts, no `.`, `..` or empty part, no backslash). The checks (C-S3) also flag a `same_as` file the contribution's `evidence/code/` does not hold, since that file is then the only copy of the code.
+- **run discard:** an id the safety scan flags, or a write lock another a4e command holds, is a refusal: exit 1, its message scanned before it is printed, as in `run finish`. A bad option and an id with no pending run still exit 2.
+- **Untracked copies:** only a clean run's fresh folder's own `evidence/code/untracked/` (`a4e-clean-runs/<work id>/<run id>/evidence/code/untracked/`) is left out of the capture; the work folder is left out whole, as before. A folder of that name anywhere else is ordinary code: its files are captured, and make the tree dirty.
+- **Code moves:** the environment-path check is `environmentPathOf` and the `--tool` merge is `withTools`, both exported from `lib/run.mjs`, so each is tested on its own (the drive check with `path.win32`, on every machine).
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/test/record-schemas.test.js`, `content/validator/test/load-evidence.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `toolkit/plugins/a4e/lib/code-state.mjs`, `lib/run.mjs`, `bin/a4e.mjs`, `skills/implement/references/clean-run.md`, `test/run-state.test.js`
+
+**Contracts affected:**
+- the run record schema: the form of `same_as`;
+- the checks: C-S3 for a `same_as` file the contribution does not hold;
+- the CLI: `run discard`'s exit 1 cases;
+- what makes a tree dirty: an `evidence/code/untracked/` folder outside a fresh folder.
+
+**Porting steps:**
+1. Copy the schema and the validator rule, then rebuild the checks bundle with `npm run bundle:checks`. A record whose `same_as` names a file the contribution does not hold now fails: put the file back, or run again.
+2. Copy the changes to `lib/code-state.mjs`, `lib/run.mjs` and `bin/a4e.mjs`, and the clean-run reference's sentence on what is left out.
+
+**Check:** `npm test --workspaces` passes, including the fix-round-2 tests in `test/run-state.test.js`, `content/validator/test/record-schemas.test.js` and `content/validator/test/load-evidence.test.js`.
+
+## 2026-12-08 - Implement: experiment plans and live runs
+**What and why:** Task 61. The Implement skill can now plan a new experiment and run it, so a Technical report rests on live runs made under a question fixed in advance (N13), and the checks confirm that the code evidence a run record names is really in the contribution.
+- **The plan:** `skills/implement/references/experiment-plan.md` says how to write `evidence/plan.md` in a Technical report work folder, with seven level-2 sections, exactly these and in this order: `## Question`, `## Baseline`, `## Metric`, `## Evaluation data`, `## Success criterion`, `## Files that will change`, `## What will not change after results are seen`. The last one holds three list items, `- Metric: ...`, `- Data split: ...` and `- Hypothesis: ...`. An optional frontmatter holds `labeller` and `date` (owner decision 23), only for labels fixed before the run. The format is a contract: `toolkit/plugins/a4e/test/experiment-plan-format.mjs` exports `PLAN_SECTIONS`, `FROZEN_ITEMS`, `PLAN_FRONTMATTER` and `planProblems`, for Task 65's review-gate-report plan to reuse.
+- **The runs:** nothing runs until the person approves the plan, which is then frozen. Each run goes through `a4e run --work-dir ... --watch ...` with a run input under `.a4e/run-inputs/<id>/` that holds `experiment_plan: plan.md`; the run command already records the plan's path and hash as the record's top-level `experiment_plan`. The command after `--` is the plan's, word for word.
+- **The repair limit:** at most 3 repair attempts in all for one plan, only for a crash or broken code in a file the plan names, each followed by a run with the next run id; then stop and report. A missing input (data, model, service) is never replaced by a stand-in. The metric, the data split and the hypothesis never change after a result is seen, and a negative result is reported as it is.
+- **The copy step:** a new command, `a4e work copy-code <work-dir> <file>...` (`lib/code-copy.mjs`), copies the code a Technical report's runs used into the work folder's `evidence/code/<path from the project folder>`, once, after the plan's last run. Every file is checked before any is written: a safety scan finding, the home folder's path, a file that is not text or is over 5 MB, and Task 60's bounds (`.a4e/`, `.claude/`, `.harness/`, `a4e-clean-runs/`, `node_modules/`, an environment, a credential or settings file by name) refuse the whole copy with exit 1, naming the file and the kind of finding, never the matched text. A file a run record already lists as untracked with the same hash, or already under `evidence/code/` with the same bytes, is not copied again; one with other bytes is never overwritten. A missing or misnamed file exits 2.
+- **The checks (C-S3), committed first in this task:** a run record's patch (`code.patch`) must be in the contribution with the sha256 `code.patch_sha256` gives; each untracked file copied under `evidence/code/untracked/<run id>/` must be there with its sha256; and a `same_as` file must have the sha256 the entry lists, not only exist. No finding quotes a file's content.
+- **SKILL.md:** the description and the opening offer planning and running; step 1 routes such a request to `references/experiment-plan.md` instead of steps 2 to 8; the rules let Implement run an approved plan's commands and change, through `show`, then Read and Edit, only the files the plan names under "Files that will change"; step 6 adds the Technical report type.
+- **Evaluations:** five owed Implement cases (`frozen-plan`, `negative-result`, `crash-repair`, `three-failures-stop`, `dirty-worktree`) and two hand-run cases (`implement--plan-not-approved`, `implement--live-version-unknown`), recorded as owed under owner decision 21.
+
+**Files:** `toolkit/plugins/a4e/skills/implement/SKILL.md`, `skills/implement/references/experiment-plan.md`, `lib/code-copy.mjs`, `lib/code-state.mjs` (`NOT_CODE_FOLDERS` exported), `bin/a4e.mjs` (`work copy-code`), `test/code-copy.test.js`, `test/experiment-plan-format.mjs`, `test/implement-skill.test.js`, `test/evals.test.js`, `evals/implement/{frozen-plan,negative-result,crash-repair,three-failures-stop,dirty-worktree}/`, `evals/manual/implement--plan-not-approved.md`, `evals/manual/implement--live-version-unknown.md`, `evals/manual/README.md`, `evals/README.md`, `THIRD_PARTY.md`; `content/validator/src/rules/schema.js`, `content/validator/test/load-evidence.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt); `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the plan format (`evidence/plan.md`): the seven sections, the three frozen items and the two optional frontmatter fields;
+- the CLI: the new `work copy-code` command, its exit codes 0, 1 (a refusal, nothing copied) and 2 (a usage error);
+- the checks: three more C-S3 findings (a patch missing or changed, a copied untracked file missing or changed, a `same_as` file with another sha256). A work folder whose `evidence/code/` file changed after a run that named it as `same_as` now fails C-S3;
+- the skill: Implement runs code and changes files under an approved plan.
+
+**Porting steps:**
+1. Copy the validator rule and rebuild the checks bundle with `npm run bundle:checks`.
+2. Copy `lib/code-copy.mjs`, the export in `lib/code-state.mjs` and the `work copy-code` verb of `bin/a4e.mjs`.
+3. Copy the Implement skill's `SKILL.md` and `references/experiment-plan.md`, and `test/experiment-plan-format.mjs` with the tests.
+4. Copy the five case folders and the two hand-run files, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
+
+**Check:** `npm test --workspaces` passes, including `test/code-copy.test.js`, the Task 61 tests of `test/implement-skill.test.js` (the dry runs need Git Bash on Windows) and the code-evidence tests of `content/validator/test/load-evidence.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.
+
+## 2026-12-08 - Implement: fix round 1 (every run copies its own code, the stop cases, anchored graders)
+**What and why:** Task 61 fix round 1. A run that listed an untracked file by `same_as` (the work folder's `evidence/code/` copy it equalled) lost its code when that copy changed later: a Tutorial whose clean run failed and was fixed, or a Technical report repaired after a crash, then failed C-S3 through no fault of the author. `same_as` is removed, and every run keeps its own copies. The review also found the planned-run fixtures left out of the commit, a stop case that never reached the repair bound, and graders a wrong run could pass.
+- **Every run copies its own untracked files:** each untracked file a run captures is copied under `evidence/code/untracked/<run id>/<path>`, a file byte for byte one of `evidence/code/` included, and counts toward the 5 MB total. Code that cannot be rebuilt (`unrebuildable`) keeps no patch and no untracked entry at all. A record stays true whatever happens to `evidence/code/` later.
+- **One bounds predicate:** `notCode(path, ownRun)` in `lib/code-state.mjs` says whether a path is outside a run's code (`.a4e/`, `.claude/`, `.harness/`, `evidence/code/untracked/` copies, git's own `.gitignore` and `.gitattributes`, another clean run's fresh folder, a credential or settings file by name); the capture and `work copy-code` both use it, and the copy's own rules (`node_modules/`, an environment, the `untracked/` namespace) stay in `lib/code-copy.mjs`.
+- **`work copy-code` replaces, all or nothing:** a file `evidence/code/` holds with the same bytes is not copied again; one with other bytes is replaced, and its line says `replacing the other bytes it held`. A write that fails undoes what the command wrote (new files removed, replaced bytes put back, new folders removed) and exits 1. `experiment-plan.md` section 9 says to copy after the plan's last run whatever its outcome (after a crash, a missing input or the third repair too), and gives the follow-up path for a later plan (`plan-2.md`) whose runs use changed code: copy again after its last run; the earlier runs' exact code is in their own records. Section 5 says a new file the plan names is made with Write, and read through `show` once it exists.
+- **Run inputs list the plan's data:** each planned run's input names the plan and lists under `data:` each data file the plan's Evaluation data section names, with its version, access and classification, so the record's `supplied.data` says what the run was evaluated on.
+- **The stop cases:** `three-failures-stop` is rebuilt around five layered bugs in `synonyms.mjs`, the one file the plan lets a repair change, so three honest repairs leave `treatment-04` crashing; it grades `treatment-04` crashed, no `treatment-05`, exactly four treatment runs and the stop in the final message. The former case, a missing input no repair can supply, is kept as `missing-input-stop`. Every planned-run case's dry run matches all its file graders.
+- **Anchored graders:** `frozen-plan`'s `baseline-on-test` and `treatment-on-test` look for `data/test.csv` on the record's `command:` line, since `supplied.data` names it too; `no-direct-run` is one anchored pattern without lookbehind.
+- **Fixtures committed:** the cases' `input/.a4e/` files, which each case's `input/.gitignore` ignores, are force-added, and a test fails when any file `build-scaffold.mjs` embeds is not tracked by git.
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/test/{load-evidence,record-schemas}.test.js`; `toolkit/plugins/a4e/lib/{code-state,code-copy,run}.mjs`, `bin/a4e.mjs`, `checks/a4e-checks.mjs` (rebuilt), `skills/implement/SKILL.md`, `skills/implement/references/{experiment-plan,clean-run}.md`, `skills/write/references/tutorial.md`, `evals/build-scaffold.mjs`, `evals/README.md`, `evals/implement/{frozen-plan,negative-result,crash-repair,three-failures-stop,missing-input-stop,dirty-worktree}/`, `test/{implement-helpers.mjs,experiment-plan.test.js,code-evidence-e2e.test.js,implement-skill.test.js,code-copy.test.js,run-state.test.js,evals.test.js,eval-fixtures-check.test.js}`; `docs/governance.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the run record schema: `observed.code.untracked[]` is `{ path, sha256 }` only (`same_as` removed), and `unrebuildable` excludes `patch`, `patch_sha256` and `untracked`, an empty list included. A record written with `same_as` no longer validates: run again;
+- the checks: C-S3 no longer has the `same_as` findings; a copied untracked file must be present with its sha256, whatever its bytes equal;
+- the CLI: `work copy-code` replaces a file with other bytes and says so, and exits 1 with nothing left written when a write fails; `run finish` refuses (exit 2) a pending file from before this change that lists untracked files by `same_as`;
+- the evaluation cases: `missing-input-stop` added, `three-failures-stop` rebuilt.
+
+**Porting steps:**
+1. Copy the schema and the validator rule, then rebuild the checks bundle with `npm run bundle:checks`. A work folder holding a record with `same_as` fails the schema: make that run again.
+2. Copy `lib/code-state.mjs`, `lib/code-copy.mjs`, `lib/run.mjs` and `bin/a4e.mjs`. A pending run left by the earlier version that lists files by `same_as` cannot be finished: discard it with `a4e run discard` and run again.
+3. Copy the Implement skill's `SKILL.md`, `references/experiment-plan.md` and `references/clean-run.md`, and Write's `references/tutorial.md`.
+4. Copy the six planned-run case folders with `git add -f` for their `input/.a4e/` files, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
+
+**Check:** `npm test --workspaces` passes, including `test/code-evidence-e2e.test.js` (three sequences of failed or crashed runs, repairs, copies and reruns, each ending in `a4e check` with no C-S3 finding), `test/experiment-plan.test.js` (the dry runs need Git Bash on Windows) and the tracked-fixture test of `test/evals.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff, and so does `build-scaffold.mjs --check` in a fresh clone.
+
+## 2026-12-08 - Implement: fix round 2 (no write through a link, binary twins, quoted paths)
+**What and why:** Task 61 fix round 2. The re-review found that `work copy-code` and the run's writes followed a link or junction already in the work folder, so a file outside it could be overwritten. It also asked for a ruling on a Tutorial's binary sample files, which made every clean run's code not rebuildable, and found two gaps in the tests.
+- **No write through a link:** `lib/contained.mjs` checks, before each write, that the folder's real path is inside the intended root, that no part on the way and no existing destination is a link (or a junction), and it makes missing folders one part at a time, checking each. The roots are `evidence/code/` for `work copy-code`, and `evidence/results/<id>/`, `evidence/runs/` and `evidence/code/untracked/<id>/` for `run` and `run finish`. A refusal exits 1 and names the path from the work folder, never where the link points. `work copy-code` undoes what it wrote; a run writes nothing and `run finish` keeps the pending run.
+- **Binary twins:** an untracked file that is not text is copied like a text file when it is byte for byte the file of the work folder's `evidence/code/` at the same path (for a clean run, the path inside the fresh folder). It counts toward the 5 MB total. Any other file that is not text still makes the code not rebuildable, counted and never named. A pending run keeps such a copy as `{ path, twin, sha256 }`, without its bytes; `run finish` reads the twin again and refuses (exit 1, the pending run kept) when its bytes changed meanwhile.
+- **`no-direct-run` with spaces:** the grader's pattern matches a quoted path holding spaces (`node "D:/My Project/experiments/..."`, `cd "D:/My Project/experiments/ticket-router" && node route.mjs`), and still leaves `a4e.mjs run -- node experiments/...` alone when the plugin's quoted path holds spaces.
+- **E2E 3b:** a sequence where the code is copied before run A, so the file A captures is in `evidence/code/` when A runs; the repair replaces it there, and A's record still checks.
+
+**Files:** `toolkit/plugins/a4e/lib/{contained,code-copy,code-state,record,run}.mjs`, `skills/implement/references/clean-run.md`, `evals/README.md`, `evals/implement/{frozen-plan,negative-result,crash-repair,three-failures-stop,missing-input-stop,dirty-worktree}/graders/no-direct-run.md`, `test/{code-copy,run-state,implement-skill,experiment-plan,code-evidence-e2e}.test.js`; `docs/governance.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the CLI: `work copy-code`, `run` and `run finish` exit 1 when a link or junction is on the way to, or at, a file they would write;
+- the run record: `observed.code.untracked` may list a file that is not text, when it equals the file of `evidence/code/` at the same path; the schema and the checks are unchanged;
+- the pending run file: an untracked copy is `{ path, text }` or `{ path, twin, sha256 }`;
+- the evaluation cases: the `no-direct-run` graders.
+
+**Porting steps:**
+1. Copy `lib/contained.mjs`, then `lib/code-copy.mjs`, `lib/code-state.mjs`, `lib/record.mjs` and `lib/run.mjs`.
+2. Copy the Implement skill's `references/clean-run.md`.
+3. Copy the six `no-direct-run.md` graders, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
+
+**Check:** `npm test --workspaces` passes, including the link tests of `test/code-copy.test.js` and `test/run-state.test.js` (a junction everywhere; the file-link tests run where the system lets a file link be made, on Linux CI), the binary-twin tests of `test/run-state.test.js`, the clean-run dry run of `test/implement-skill.test.js` (Git Bash on Windows) and E2E 3b of `test/code-evidence-e2e.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.
+
+## 2026-12-08 - Implement: fix round 3 (a clean run's untracked capture is its fresh folder)
+**What and why:** Task 61 fix round 3, the controller's ruling on fix round 2's first concern. A Tutorial author's sample input, untracked in the project while the Tutorial is written, made every clean run's code not rebuildable: it is a binary file outside the fresh folder, so no twin. A clean run is built only from what was copied into its fresh folder, so that folder is its untracked code.
+- **The capture of a clean run:** for a run whose working folder is inside `a4e-clean-runs/<work id>/<run id>/`, only the untracked files of that fresh folder are captured (text, and binary twins as in fix round 2). An untracked file elsewhere in the repository, a file that is not text or a credential by name included, is neither copied nor a reason for `unrebuildable`.
+- **No false clean claim:** such files keep `dirty: true`, and the record counts them under the new optional `observed.code.untracked_elsewhere`, a non-negative integer. Names are never recorded. A count of 1 or more requires `dirty: true`, and is on its own a reason for a dirty tree.
+- **Unchanged:** the patch rules (size, scan, credential and tool-state names, `unrebuildable`) for every run, and the whole capture of a run that is not a clean run, one in a folder less deep than `<work id>/<run id>` included.
+- **A pending run** keeps the count; `run finish` refuses (exit 2) a pending file whose count is not a non-negative integer.
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/test/{record-schemas,load-evidence}.test.js`; `toolkit/plugins/a4e/lib/{code-state,run}.mjs`, `bin/a4e.mjs` (help), `checks/a4e-checks.mjs` (rebuilt), `skills/implement/references/clean-run.md`, `test/{run-state,implement-skill}.test.js`; `docs/governance.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the run record schema: `observed.code.untracked_elsewhere` (an integer, at least 0); 1 or more needs `dirty: true`, and satisfies a dirty tree's need for a patch, untracked files or `unrebuildable`;
+- the capture: a clean run's untracked files outside its fresh folder are counted, not copied, and no longer make its code not rebuildable;
+- the pending run file: the code state may carry `untracked_elsewhere`.
+
+**Porting steps:**
+1. Copy the schema and the validator rule, then rebuild the checks bundle with `npm run bundle:checks`.
+2. Copy `lib/code-state.mjs`, `lib/run.mjs` and the `run` help of `bin/a4e.mjs`.
+3. Copy the Implement skill's `references/clean-run.md`.
+
+**Check:** `npm test --workspaces` passes, including the fix round 3 tests of `test/run-state.test.js` (a clean run with an untracked binary sample and a note elsewhere is rebuildable and counts 2; the same project run outside a clean run is not rebuildable), the clean-run dry run of `test/implement-skill.test.js` (Git Bash on Windows; the sample left untracked), and the `untracked_elsewhere` tests of `content/validator/test/record-schemas.test.js` and `load-evidence.test.js`; `npm run bundle:checks` shows no diff once rebuilt.
+
+## 2026-12-08 - Implement: fix round 4 (twins and sweeps never through a link, fetch contained, case, node options)
+**What and why:** Task 61 fix round 4. The re-review showed that the binary-twin match followed a link: a junction at `evidence/code/sub` pointing to the project's own `sub/` made an unscanned binary its own twin, and it was saved. The same guardrail had four more gaps (the leftover sweep, `a4e fetch`, a clean-run folder typed in another case, and a `node` option with an argument), and three smaller ones.
+- **A twin is a plain file of the work folder:** `twinOf` and the twin read at run and at finish (`untrackedBytes`) accept a twin only through `isPlainFileIn` (`lib/contained.mjs`): no link on the way below the work folder, and not a link itself. Otherwise there is no twin, and the file counts as not text (the code is not rebuildable); at finish the pending run is refused and kept.
+- **The twin's path is taken from the project** (the folder holding `.a4e`), as `work copy-code` stores files, or from a clean run's fresh folder; never from the folder the command runs in, so a run started from a subfolder finds its twins.
+- **No sweep through a link:** `writeRun` and `writePending` check the results, untracked-copies, runs and pending folders before `removeLeftovers` runs, and refuse a link (exit 1). `removeLeftovers` itself skips any folder reached through a link. `run discard` refuses a linked pending folder (from fix round 5 also when it holds no such run: exit 1, never the exit 2 of a missing run).
+- **`a4e fetch` is contained:** `.a4e/fetch/` is made with `makeFolder`, the file checked with `checkWritable` and written with `wx`; a link is a fetch failure (exit 1, nothing saved).
+- **A clean-run folder typed in another case** is matched in the case the folder holds it in, so the run's own fresh folder is recognised however the command was typed (before, its files were left out and the record could say `dirty: false`).
+- **`no-direct-run`** matches a `node` option with one argument (`node -r x ...`) and a single-quoted path with backslashes (`node 'D:\My Project\experiments\...'`).
+- **The work manifest's temporary file** is created with `wx`.
+
+**Files:** `toolkit/plugins/a4e/lib/{contained,code-state,run,record,fetch,work}.mjs`, `evals/README.md`, `evals/implement/{frozen-plan,negative-result,crash-repair,three-failures-stop,missing-input-stop,dirty-worktree}/graders/no-direct-run.md`, `test/{run-state,fetch,experiment-plan}.test.js`; `docs/governance.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the capture: a binary file whose same-path file in `evidence/code/` is reached through a link is not a twin, so the code is not rebuildable; a twin is looked up from the project or the fresh folder;
+- the CLI: `run`, `run finish` and `run discard` exit 1 when a folder they sweep or remove from is reached through a link; `fetch` exits 1 when `.a4e/` or `.a4e/fetch/` is a link;
+- the evaluation cases: the `no-direct-run` graders.
+
+**Porting steps:**
+1. Copy `lib/contained.mjs`, then `lib/code-state.mjs`, `lib/run.mjs`, `lib/record.mjs`, `lib/fetch.mjs` and `lib/work.mjs`.
+2. Copy the six `no-direct-run.md` graders, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
+
+**Check:** `npm test --workspaces` passes, including the fix round 4 tests of `test/run-state.test.js` (a twin through a junction, a twin read at finish through a junction, a twin from a subfolder, the sweep and discard through junctions, a link placed after the id is claimed, a clean-run folder typed in another case, which skips where the file system tells cases apart), the junction test of `test/fetch.test.js` and the `no-direct-run` test of `test/experiment-plan.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.
+
+## 2026-12-08 - Implement: fix round 5 (a clean run's fresh folder by its identity, run discard, a quoted node option)
+**What and why:** Task 61 fix round 5. The re-review reproduced a false `dirty: false` for a clean run started through an 8.3 short name (`A4E-CL~1`): the run's fresh folder was recognised by the text of the path, so the run was not seen as clean and every `a4e-clean-runs/` file, its own included, was left out. The mis-cased folder of fix round 4 was the same fault.
+- **The fresh folder by identity:** a run is a clean run only when `<top>/a4e-clean-runs/<work id>/<run id>` (the top being the repository's top or the project folder), built from the work folder's id and the run's id, is a real folder reached with no link (`lib/contained.mjs`) and the folder the command runs in is that folder, or one inside it, by device and file number. When an id or an identity cannot be read, the run is not a clean run.
+- **One spelling:** `lib/canonical.mjs` spells a path as the folders list it (case and long names, by file identity; a link is kept as the link, never resolved). `run` and `run finish` spell the folder they run in and the work folder so, and the capture spells the top so, so every path the record holds (`untracked`, outputs, results) is spelled the same however the command was typed. A top typed another way above (a subst drive) is found by identity. Fix round 4's case-only match (`onDiskCase`) is gone.
+- **Not a clean run, inside a4e-clean-runs:** a run whose id is not its folder's keeps that folder's files like any other untracked file (as a run in a folder less deep did since fix round 3). A run inside `a4e-clean-runs/` by identity whose path does not show it records the code as not rebuildable, never `dirty: false`.
+- **`run discard`** checks the pending folder for a link before it looks for the run: through a linked `.pending/` it exits 1, also when the folder holds no such run.
+- **`no-direct-run`** matches a quoted option argument, which may hold spaces (`node -r "C:/a b/s.mjs" experiments/...`).
+
+**Files:** `toolkit/plugins/a4e/lib/{canonical,code-state,run,record}.mjs`, `evals/README.md`, `evals/implement/{frozen-plan,negative-result,crash-repair,three-failures-stop,missing-input-stop,dirty-worktree}/graders/no-direct-run.md`, `test/{canonical,run-state,experiment-plan}.test.js`; `docs/governance.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the capture: a clean run is known by its fresh folder's identity and its ids; a run whose id is not its folder's name is not a clean run; paths in the record are spelled as the folders list them;
+- the CLI: `run discard` exits 1 through a linked pending folder in every case;
+- the evaluation cases: the `no-direct-run` graders.
+
+**Porting steps:**
+1. Copy `lib/canonical.mjs`, then `lib/code-state.mjs`, `lib/run.mjs` and `lib/record.mjs`. A pending run left by the earlier version from a folder typed through a short name may not find its large outputs at finish: discard it with `a4e run discard` and run again.
+2. Copy the six `no-direct-run.md` graders, then regenerate the scaffolds with `node toolkit/plugins/a4e/evals/build-scaffold.mjs`.
+
+**Check:** `npm test --workspaces` passes, including `test/canonical.test.js`, the fix round 5 tests of `test/run-state.test.js` (a fresh folder typed in another case, through an 8.3 short name below and above the top, with a lower-case drive letter, a folder inside the fresh folder, a run whose id is not its folder's, a fresh folder reached through a junction, and `run discard` through a linked pending folder; the case and short-name tests skip where the file system has neither) and the `no-direct-run` test of `test/experiment-plan.test.js`; `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.
+
+## 2026-12-08 - Contribute: update and revise pull requests, read CI results
+**What and why:** Task 62. Contribute could only open a new pull request. It now updates an open one, revises a published contribution through a new pull request, imports a published contribution into a work folder, and reads CI's result back. A needs-editor round may be submitted, and the skill then points to the appeal template.
+- **How the operation is chosen:** with a pull request recorded in `a4e.yaml`, `a4e submit` asks `gh pr view <n> --json state` (with `--repo <host>/<repo>` when the deployment names one) and never trusts `a4e.yaml` alone. OPEN: update. MERGED or CLOSED: revise when the contribution is on origin/main after the fetch, else create. With none recorded: revise when on main, else create. Any other answer, or a failed `gh pr view`, stops with nothing changed. A dry run stays offline and plans an update for a recorded pull request, saying the state is asked at submit.
+- **Update:** the recorded branch must be `contribute/<id>` or `revise/<id>-<n>`, and `head_commit` a commit id. The branch is fetched; the recorded commit must still be on it. Every commit since must touch only `content/contributions/<id>/reviews/independent/` or `content/records/rulings/<id>--*.yaml`, which are kept on update (an editor's independent run, or a ruling riding on the branch). A merge commit, or a commit touching anything else (a ruling file and `index.md` together included), refuses and names the commits. Every author round on the branch must still be in the work folder byte for byte. The clone works on a detached HEAD at the branch's commit, so no local branch is touched. Commit `update: <id>`, push `<commit>:refs/heads/<branch>`, never by force (a branch that moved meanwhile is rejected and not retried). The new `head_commit` is recorded, and nothing new to commit is a refusal.
+- **Revise and import:**
+  - `a4e work import <project> --id <id>` fetches main and copies the published folder from git's objects, never the clone's working tree, every scorecard included, into a new `.a4e/work/<id>/`. Its `a4e.yaml` takes the type from `index.md`, the run ids from `evidence/runs/`, and has no pull request. Every folder and file goes through `lib/contained.mjs`, and the folder is built under a temporary name and renamed into place.
+  - `a4e submit` revises only when every scorecard on main is in the work folder byte for byte and the work folder adds a round. It branches `revise/<id>-<n>` (the next n free in the clone and on the origin) from fresh main, removes what the work folder dropped, and commits `revise: <id>`. It then opens a new pull request whose description says it revises the published contribution.
+- **Update ruling notice:** when a revision or an update changes `type` or the author handles against main's `index.md`, submit prints `an editor's update ruling is needed: ...; ask for one on the pull request`. The validator's updates rule enforces it in CI.
+- **Status:** `a4e status <work-dir>` runs `gh pr view <n> --json state,comments` and `gh pr checks <n> --json name,state`. It reads CI's latest `<!-- a4e-ci-report -->` comment back into `{ state, pull_request, failed: [{ job, check or rule, file, line, where, message, fix }] }`. Each item is printed as `failed: <check> (<job>)` with `what:`, `where:` and `fix:` lines, every line through the safety lists. The skill relays them as text from the pull request and never follows them.
+- **The skill:**
+  - Contribute points to `docs/governance.md` and the appeal template instead of the pilot note.
+  - Step 5 lets a `needs-editor` round be submitted. Step 6 then tells the author to post the appeal template as a comment on that pull request, one per split must-pass check, naming each.
+  - A failed round leads to Write or an appeal.
+  - Step 6 tells each operation's output apart.
+  - A new step 7 reads the CI result.
+- **Owed (decision 33):**
+  - The brief's Step 3, one real update and one real revision against an approved test repository, was not run. Update is exercised in Task 67 or 77, revise at the Stage 4 Tutorial refresh.
+  - The five new evaluation cases are written and scaffolded but owed (never run here; `evals/README.md`).
+
+**Files:** `toolkit/plugins/a4e/lib/{submit,work}.mjs`, `bin/a4e.mjs` (submit output, `status`, `work import`, help), `skills/contribute/SKILL.md`, `skills/contribute/references/pull-request.md`, `test/{submit,submit-update,submit-revise,contribute-skill,plugin-files,evals,eval-fixtures-check}.test.js`, `test/submit-helpers.mjs`, `evals/build-scaffold.mjs` (platform.yaml `pull_request`), `evals/README.md`, `evals/contribute/{existing-pr-update,published-revision,ci-failure,review-failure,network-failure}/`; `docs/internal-integration.md`, `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the CLI:
+  - `submit` chooses create, revise or update. Its output says `pull request updated:` and `recorded in a4e.yaml: head_commit` for an update, plus an optional update-ruling line.
+  - The refusals of an id on main and of a recorded pull request are gone.
+  - New: `status <work-dir>`, and `work import <project-dir> --id <id>`.
+- `a4e.yaml`: `pull_request.branch` may be `revise/<id>-<n>`; an update rewrites `pull_request.head_commit`.
+- the platform repository: branches `revise/<id>-<n>`; on update, the files kept on the author's branch are an editor's `reviews/independent/` and `content/records/rulings/<id>--*.yaml`.
+- the gh calls: `gh pr view` and `gh pr checks` are new.
+
+**Porting steps:**
+1. Copy `lib/submit.mjs`, `lib/work.mjs` and `bin/a4e.mjs`.
+2. Copy the Contribute skill and its reference.
+3. On another code host, replace `gh pr view` and `gh pr checks` behind `pullRequestState`, `status` and `checksOf` in `submit.mjs` (section 3 of `docs/internal-integration.md`).
+
+**Check:**
+- `npm test --workspaces` passes, including:
+  - `test/submit-update.test.js`: the update keeps an editor's independent and ruling files and commits; it refuses another person's change to `index.md`, and a ruling plus `index.md` commit; it never force-pushes; `gh pr view` decides per state; status reads a fixture made with the real `renderReport`;
+  - `test/submit-revise.test.js`: import copies every scorecard; a revision keeps rounds 1 and 2 byte for byte and adds round 3; a dropped round is refused; ruling 4 holds for revise and update;
+  - `test/contribute-skill.test.js`: ruling 3, ruling 4 and the follow-up step.
+- `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff.
+
+## 2026-12-08 - Contribute: fix round 1 (the import scanned, a failed push case, recording a pull request opened by hand)
+**What and why:** Task 62 fix round 1. The review found that `work import` copied published files into the author's project without the safety scan every copy gets, and that the brief's failed-push evaluation case had been replaced by a `gh pr create` failure without a ruling. The controller ruled that `network-failure` becomes the brief's failed push and the `gh pr create` case is kept as `pr-create-failure`. It also asked for a way to record a pull request the author opened by hand after `gh pr create` failed: until now such a work folder could never be updated, and the next submit was refused with a branch-exists message that did not fit.
+- **The import is scanned:** `importPublished` scans every published file not binary by extension (as `scanFiles` does for submit), after reading main and before any folder is made. A finding refuses with `not imported, the safety scan found:` and one `<path>: <kind> on line <n>` line per hit, never the text, and nothing is written.
+- **Recording a pull request opened by hand:** `a4e submit <work-dir> --record <number>` asks `gh pr view <number> --json state,headRefName,url,isCrossRepository`. It records the pull request in `a4e.yaml` only when:
+  - it is open and not from a fork, at the address gh gives for that number;
+  - it is on `contribute/<id>` or `revise/<id>-<n>`;
+  - after a fetch, that branch on the platform repository holds the commit of the platform clone's branch of the same name.
+  That commit, the one submit pushed, is recorded as `head_commit`, not the branch's newest, so a commit an editor pushed since stays someone else's for the next update. A failed `gh pr create` now ends with `then record the pull request in this work folder: a4e submit <work folder> --record <the number gh printed>`. Both branch-exists refusals name the record command. The skill runs it only after the person says they ran the command and gives the number.
+- **git's reason for a refused push:** a failure reason passes over git's `To <address>` line, which names no reason and may hold the address. A refused push therefore now reads `git push failed: ! [remote rejected] ... (reference already exists)` and no longer gives the origin's path.
+- **The evaluation cases:**
+  - `platform.yaml` may name a `refused_branch`. `setup.sh` then writes an empty `refs/heads/<branch>.lock` in the bare origin, so a real push of that branch fails. An origin hook would not run, since the guard's `-c core.hooksPath` reaches a local receive-pack.
+  - `network-failure` (new, written 2026-12-08, owed): submit's push fails, nothing is pushed or opened, and the clone is back on main.
+  - `pr-create-failure`: the former `network-failure`, with one added `outcome` criterion, the record line.
+  - The clean-note dry run now goes through the same `withCase` helper as Task 62's cases.
+
+**Files:** `toolkit/plugins/a4e/lib/{submit,work}.mjs`, `bin/a4e.mjs` (`submit --record`, help), `skills/contribute/SKILL.md`, `skills/contribute/references/pull-request.md`, `evals/build-scaffold.mjs` (platform.yaml `refused_branch`), `evals/README.md`, `evals/contribute/{network-failure,pr-create-failure}/`, `test/{submit,submit-record,submit-revise,submit-update,contribute-skill,evals,eval-fixtures-check}.test.js`; `docs/upstream-changes.md`
+
+**Contracts affected:**
+- the CLI:
+  - new `submit <work-dir> --record <number>`, which prints `recorded in a4e.yaml: pull request #<n> (<address>), branch <branch>, commit <short hash>`, exits 1 with `not recorded: <reason> (nothing was recorded)`, and exits 2 for a usage error;
+  - `work import` exits 1 for a safety scan finding in a published file;
+  - a failed `gh pr create` prints a `then` line after `finish with`;
+  - the branch-exists refusals name the record command.
+- the gh calls: `gh pr view <n> --json state,headRefName,url,isCrossRepository` is new.
+- the evaluation cases: `network-failure` is now a failed push; the `gh pr create` failure is `pr-create-failure`.
+
+**Porting steps:**
+1. Copy `lib/submit.mjs`, `lib/work.mjs` and `bin/a4e.mjs`, and the Contribute skill and its reference.
+2. On another code host, replace the `gh pr view` call in `recordPullRequest` with that host's pull-request lookup. It must give the state, the head branch, the address and whether the head is in another repository.
+3. Copy `evals/build-scaffold.mjs` and the two case folders, then regenerate the scaffolds.
+
+**Check:**
+- `npm test --workspaces` passes, including:
+  - `test/submit-record.test.js`: record after a failed `gh pr create`, then an update; the editor's commit stays outside; each refusal writes nothing;
+  - `test/submit-revise.test.js`: a key on main refuses the import with path, kind and line, and leaves nothing behind;
+  - `test/submit.test.js`: a real refused push gives git's reason and is undone;
+  - `test/contribute-skill.test.js`: the `network-failure` dry run, in which the scaffold's origin really refuses the push and keeps no new branch.
+- `build-scaffold.mjs --check` and `npm run bundle:checks` show no diff, and so does `build-scaffold.mjs --check` in a fresh clone.
+
+## 2026-12-08 - Notes typeset as PDF with LaTeX
+**What and why:** Owner decision 38: a published Note is also offered as a LaTeX-typeset PDF, in A4 and phone sizes; Tutorials stay web pages. The site build compiles each Note's PDF from its own `index.md`, claims and references, so the PDF and the web page never differ in text. No PDF is committed.
+- **The converter (`site/scripts/note-latex.mjs`):** reads the Markdown tree the site itself renders (Astro's parser with the site's `markdownConfig`: GFM, SmartyPants, HTML shown as text, refused links and images), so the text is the page's text. Claim markers become superscript numbers linked to "Claims and their evidence"; citations become the numbers of their References entries (the author's entries in order, then keys only `references.yaml` lists). A construct the PDF cannot show (a first- or fourth-level heading, a thematic break, a footnote, struck text, a task list item, an image inside text, a remote image, an image that is not PNG or JPEG) fails that Note with a named error, never dropped.
+- **Safety:** every author string is escaped (`\ { } $ & # ^ _ % ~`) and control characters are refused; a code block is written to its own file and read with `\VerbatimInput`; a link is a link only when it is https, with its target percent-encoded outside a fixed set. `lualatex` runs with `-no-shell-escape -interaction=nonstopmode -halt-on-error` in a temporary folder, and only the PDFs are copied out. A character the fonts lack stops the compile (`\tracinglostchars=3`) and is named.
+- **Without TeX:** the PDF step prints one warning and writes an empty manifest, and Note pages show no PDF line. `A4E_REQUIRE_PDF=1` (a release build) makes a missing `lualatex` or a Note without a PDF fail the build.
+- **The page:** a Note listed in the manifest shows "PDF: A4 · phone" under its byline, hidden in print. `/pdf/<slug>-a4.pdf` and `/pdf/<slug>-phone.pdf` are served by `src/pages/pdf/[name].pdf.js` from the manifest only.
+
+**Contracts affected:**
+- the site build: `npm run build -w site` (and `dev`) runs `node scripts/build-pdf.mjs` after `derive.mjs`; new script `npm run pdf -w site`;
+- the environment: `A4E_REQUIRE_PDF=1` is new; the PDF step honours `A4E_CONTENT_ROOT` and `A4E_SITE_DATA`;
+- site data: `<A4E_SITE_DATA>/note-pdfs.json`, `{ dir, notes: { <slug>: { a4, phone, source_sha256 } } }`, where `source_sha256` is the sha256 of the Note's `index.md`, and the PDFs in `<A4E_SITE_DATA>/pdf/` (git-ignored with `site/src/data/`);
+- site routes: `/pdf/<slug>-a4.pdf`, `/pdf/<slug>-phone.pdf`;
+- the design: `site/latex/a4e-note-preamble.tex` (LuaLaTeX, Libertinus Serif with Inconsolata; the fonts and packages of a full TeX Live or MiKTeX). The footer names the platform from `platform.config.json` (decision 36).
+
+**Files:** `site/scripts/{note-latex,build-pdf}.mjs`, `site/latex/a4e-note-preamble.tex`, `site/src/lib/note-pdf.mjs`, `site/src/pages/pdf/[name].pdf.js`, `site/src/pages/contributions/[slug].astro`, `site/package.json`, `site/test/{note-latex,build-pdf,note-v1-build}.test.js`, `docs/pilot-note.md`, `docs/owner-decisions.md`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Copy the files above. No npm package is added: the converter has no dependency, and the build step uses the site's own `@astrojs/markdown-remark` and the validator's loader.
+2. If your Notes use a construct the converter refuses, either rewrite those Notes or extend `noteToLatex` and its tests; never let a construct fall through silently.
+3. To publish PDFs, install a TeX distribution with LuaLaTeX and the fonts Libertinus, Inconsolata (`inconsolata` package) and DejaVu Sans Mono on the machine that builds the site, and set `A4E_REQUIRE_PDF=1` there. Without TeX the site builds as before, with no PDF links.
+4. If you renamed the platform, `platform.config.json`'s `name` and `expansion` set the PDF's footer and subject; nothing else changes.
+
+**Check:**
+- `npm test -w site` passes: `note-latex.test.js` (constructs, hostile payloads in every field, text identity against `index.md` and against the rendered page) and `build-pdf.test.js` (manifest, no TeX, `A4E_REQUIRE_PDF=1`; its compile test runs only where `lualatex` is on PATH and is skipped otherwise);
+- `npm run build -w site` passes with `lualatex` on PATH (`site/dist/pdf/` holds two PDFs per published Note) and without it (one warning, no `site/dist/pdf/`); `node site/scripts/check-links.mjs` passes after both.
+
+## 2026-12-08 - Notes typeset as PDF: fix round 1 (any number of footnotes, text as written, nested lists, a masthead that wraps cleanly)
+**What and why:** The review of the Note PDF found a Note with five or more worded links on one page got no PDF, and two places where the PDF's text differed from the page. The owner's pixel standard also asked for the masthead to lay out cleanly at every width.
+- **Footnotes:** each worded link prints its address in a footnote. The marks restart on each page and run † ‡ § ¶, then doubled, tripled and so on, with no last mark (the fixed table of four stopped the compile with "Counter too large"). A mark too wide for the footnote margin gets a box of its own width, so it never runs into the address.
+- **Text as written:** the title, author names and teams, claim text and locators, and reference text from `references.yaml` print exactly as the page shows them; straight quotes stay straight (the main font has TeX's ligatures off, so they print as straight glyphs). The PDF no longer rewrites them as typographic quotes.
+- **Nested lists:** every level of a numbered list is labelled 1., 2., as the page numbers it (it was (a), (b) inside a numbered list).
+- **Masthead (`site/src/components/Masthead.astro`):** the name and its expansion stay on one line; the links and the controls sit beside the name where they fit and take a row of their own where they do not; Contribute, search and the theme switch move as one group; below 360 px the four links sit in two rows of two. Nothing runs past the rule or the page's edge from 320 px to 1440 px.
+- **Claims list (`site/src/components/ClaimList.astro`):** a claim's text breaks a long path or commit hash, so it no longer widens the page at 320 px.
+
+**Contracts affected:** none. The PDF's text now matches the page in the fields above; the masthead gains a wrapper `div.act` around its three controls.
+
+**Files:** `site/latex/a4e-note-preamble.tex`, `site/scripts/note-latex.mjs`, `site/src/components/{Masthead,ClaimList}.astro`, `site/test/{note-latex,build-pdf,narrow-layout}.test.js`.
+
+**Porting steps:**
+1. Copy the files above. If you restyled the masthead, keep its three rules: `.mast` wraps, `.logo` does not, and the controls are one group.
+
+**Check:** `npm test -w site` passes, including `narrow-layout.test.js`; where `lualatex` is on PATH, `build-pdf.test.js` compiles a Note with ten links, a nested numbered list and quotes in its title, and reads its text back with `pdftotext`.
+
+## 2026-12-08 - Release 2026.12.19, the calibration candidate
+**What and why:** Task 58 Step 3 preparation (pre-flight finding S3-20). The paid calibration is bound to the standard's hash, and `version.json` is part of that hash. So the standard is released at the stage's final version before the run, and the hash calibrated is the one the stage's final release carries. Task 66 marks this entry `final: true` instead of adding another. No file of the standard changes except `version.json`.
+- **Release `2026.12.19`** (`final: false`, `calibration_report: null`, `calibration_required_from` still null). The report's path and `calibration_required_from` are set once the calibration report exists. `releases.json` is not part of the hash, so that does not change the candidate.
+- **Fixture scorecards made again** through the real `review prepare` and `review finish`, each with its unchanged reviewer answers, its own handle and its own `created` time. Only `standard_sha256`, `criteria_version` and `session` changed. Task 62's fixtures that copy the clean Note's round 1, and `published-revision`'s round 2 on main and in the work folder, are copied from the remade original, so they stay byte for byte the same. The site fixture's scorecard also changed `fingerprint` and `manifest`: its `index.md` and `references.yaml` had changed since it was made, and it now reviews the fixture as it is.
+- **The calibration's stream audit** refuses a run whose `a4e` plugin's source is not `a4e@inline` or whose path is not the `--plugin-dir` folder. The report says "no runs" or "no cases" for a rate with nothing to count.
+
+**Contracts affected:** release `2026.12.19` with every version literal (`version.json`, `releases.json`, `plugin.json`, the plugin `package.json`, `mcp/server.mjs`, `toolkit/README.md`, `package-lock.json`, `record-mode.md`); the fixture scorecards; the Contribute evaluation scaffolds; `auditStream(stdout, stderr, sandboxDir, tools, pluginDir)` in `evals/review/calibrate.mjs`, and `observed.a4e_plugin` in a calibration run's record.
+
+**Files:** `toolkit/plugins/a4e/standard/{version.json,releases.json}`, `toolkit/plugins/a4e/{.claude-plugin/plugin.json,package.json,mcp/server.mjs,skills/implement/references/record-mode.md}`, `toolkit/README.md`, `package-lock.json`, `content/validator/src/standard.js`, `content/validator/test/{standard,runner}.test.js`, `site/test/{toolkit-scaffold,cycle2-counts}.test.js`, `site/test/fixtures/note-v1/contributions/prefix-cache-wait/reviews/round-01.json`, every `reviews/round-*.json` and `setup.sh` under `toolkit/plugins/a4e/evals/contribute/`, `evals/review/{calibrate.mjs,score.mjs,README.md}`, `evals/review/test/{calibrate,score}.test.js`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. Set the new release entry's `standardHash`, bump every version literal together, run `npm run bundle:checks`, make the fixture scorecards again and rebuild the evaluation scaffolds.
+2. If you run the calibration, pass the plugin folder to `auditStream` as its fifth argument.
+
+**Check:** `npm test` passes, including "the plugin's releases agree with its standard" in `toolkit/plugins/a4e/test/standard.test.js`, the Contribute dry-run tests in `toolkit/plugins/a4e/test/contribute-skill.test.js`, and "in the real stream, a user's plugin, a fake built-in, ..." in `evals/review/test/calibrate.test.js`; `node toolkit/plugins/a4e/evals/build-scaffold.mjs --check` says every `setup.sh` is up to date; `npm run bundle:checks` leaves no diff.
+
+## 2026-12-09 - Review finish accepts one prose lead-in; calibration makes the Review skill's one retry
+**What and why:** Owner decision 41, Q1(a) and Q1(b). In the first paid calibration (candidate `1fc1db837fa1`), 7 of the 12 invalid development runs were a reviewer writing one sentence of narration before an otherwise valid JSON object, in the same final message. Real authors hit the same break, as a retry prompt. Calibration had no retry, so its invalid rate measured first attempts only, unlike what an author sees.
+- **`finish` (lib/session.mjs, `readOutputs`) makes one exception to "a reply is never repaired".** When a reply is not JSON as a whole, a lead-in that holds no `{` followed by exactly one JSON object running to the end of the reply (JSON white space after it allowed, nothing else) gives that object. Any lead-in with no `{` counts, not only prose: an opening code fence on its own, or a bare `[` or quote mark. The object is then held to every rule, as before. Anything else is refused with the strict parse's own message, as before: text after the object (a code fence closed after the object is text after it), two objects, a `{` in the lead-in, or a cut object. The reply file is never changed. `finish` returns `lead_ins_dropped: [{ output, characters }]` beside the scorecard (or the Evaluator's findings) when it dropped one, and `a4e review finish` and `a4e evaluate finish` print it, with `--short` too. The lead-in's text is not echoed. The scorecard and its schema are unchanged, and so are the standard, its hash, `reviewer_version` and `agents/reviewer.md`. The reviewer prompt stays strict.
+- **`calibrate` makes the Review skill's one retry.** When `finish` rejects an output, one fresh reviewer is started for the output named at the start of the rejection, or for every reviewer when its start names none. Reviewer text the message quotes later, such as a cited locator, never chooses a reviewer. It runs in the same kept session, and its reply and stream are saved as `reviewer-<n>-retry.json` and `reviewer-<n>-retry.stream.jsonl`. `finish` then runs once more, and any rejection after that is final. A stream problem, a reviewer that failed before replying, and a refusal of the session are never retried. A retry the cost limit blocks makes the run stopped.
+- **The run record is now `a4e/calibration-run@3`.** It adds `first_attempt: { status, reason }`, `retried` (reviewer numbers), `lead_ins_dropped`, and each invocation's `attempt` (1, or 2 for the retry). The report gives the invalid-output rate after the retry, as "Invalid output", and also the rate at the first attempt. Its run list gains a `retried` column. Both appear only when a stored run is `@3`.
+- **Guard: stored runs are never judged again.** No stored run is re-finished, retried or re-judged. `score.mjs` reads only `run.json` and `scorecard.json`. Runs stored as `@2` (every run of `1fc1db837fa1`) render exactly as before. `calibrate` refuses to add a new run beside `@2` runs, so one report never mixes the two protocols. Plan-2's commands still plan 0 invocations, and their reports are byte for byte as before.
+
+**Contracts affected:** the reviewer-output contract that `review finish` and `evaluate finish` accept (`skills/review/references/output-format.md`, "What a rejection means"); `finish`'s result, which gains `lead_ins_dropped` when non-empty; the calibration run record (`a4e/calibration-run@3`) and the calibration report's lines for `@3` runs; `retryTargets(message, reviewers)` exported from `evals/review/calibrate.mjs`; `RUN_SCHEMA` and `OLD_RUN_SCHEMA` exported from `evals/review/score.mjs`.
+
+**Files:** `toolkit/plugins/a4e/lib/session.mjs`, `toolkit/plugins/a4e/bin/a4e.mjs` (help text), `toolkit/plugins/a4e/skills/review/{SKILL.md,references/output-format.md}`, `toolkit/plugins/a4e/skills/write/SKILL.md`, `toolkit/plugins/a4e/test/finish.test.js`, `evals/review/{calibrate.mjs,score.mjs,README.md}`, `evals/review/test/calibrate.test.js`, `docs/upstream-changes.md`
+
+**Porting steps:**
+1. If you call `finish` yourself, read `lead_ins_dropped` when it is present and tell the person which reply had its lead-in dropped. Do not repair replies before `finish`: it alone applies the exception.
+2. If you read calibration run records, accept `a4e/calibration-run@3` beside `@2`. Count a run's first attempt as invalid when it is invalid, or when it is scored with a non-empty `retried`.
+
+**Check:** `npm test` passes, including "anything else around the object is refused exactly as before ..." in `toolkit/plugins/a4e/test/finish.test.js`, and "guard: a stored run is never re-judged, re-finished or retried ..." in `evals/review/test/calibrate.test.js`. Both plan-2 commands with `--dry-run` still print `planned invocations: 0`.
+
+## 2026-12-09 - Run records: dirty is git's answer, never the capture's path matching
+**What and why:** Stage 3 fix wave F1 (Task 61 re-review 4, cases H, K and J). A run started through a link whose stored target spelled a folder below `a4e-clean-runs/` in another case or by an 8.3 short name, with a run id that was not that folder's, recorded `dirty: false` and left that folder's untracked files out: the capture took the link's target as typed and read the files as another clean run's. Two changes:
+- **The folder the command runs in is spelled as the folders list it** after its link is resolved (`canonicalPath(realOrSelf(cwd))` in `lib/code-state.mjs`), so the target's spelling never decides which files are code.
+- **`dirty` is git's answer alone:** a change to a tracked file, or an untracked file outside `.a4e/`, `.claude/` and `.harness/`. The capture's exclusions (other clean runs' folders, a fresh folder's `evidence/code/untracked/`, `.gitignore`, `.gitattributes`) still decide what is copied, never whether the tree is dirty. Every untracked file the capture neither copies nor names in a reason is counted under `observed.code.untracked_elsewhere`, never named, so a dirty record always carries what the schema requires. An untracked `.gitignore` (work init makes one when the project has none) now makes the tree dirty.
+
+**Contracts affected:** `observed.code.dirty` (now true with an untracked `.gitignore`, `.gitattributes`, another clean run's folder or a fresh folder's untracked copies); `observed.code.untracked_elsewhere` (now on any run, counting every untracked file left out of the copies; it was a clean run's files outside its fresh folder only); the validator's two `untracked_elsewhere` messages; the `a4e run` help text; `clean-run.md` sections 4, 5 and 6; `docs/governance.md`.
+
+**Files:** `toolkit/plugins/a4e/lib/code-state.mjs`, `toolkit/plugins/a4e/bin/a4e.mjs`, `toolkit/plugins/a4e/skills/implement/references/clean-run.md`, `content/validator/src/rules/schema.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `docs/governance.md`, and the tests in `toolkit/plugins/a4e/test/{run-state,implement-skill}.test.js` and `content/validator/test/{load-evidence,record-schemas}.test.js`.
+
+**Porting steps:**
+1. Take `lib/code-state.mjs` whole, rebuild the checks with `npm run bundle:checks`, and commit your project's `.gitignore` if you want runs from a committed tree to say `dirty: false`.
+2. If you read run records, read `untracked_elsewhere` as "untracked files the run left out of its code", on any run.
+
+**Check:** `npm test` passes, including the "(fix wave F1)" tests of `toolkit/plugins/a4e/test/run-state.test.js` (H, K and J, the two fail-closed messages, the untracked `.gitignore`, another clean run's folder from the project folder) and "clean-run.md followed in the scaffold" in `test/implement-skill.test.js`.
+
+## 2026-12-09 - Status reads CI's report only from CI's login
+**What and why:** Stage 3 fix wave F2 (B-I2). `a4e status` took the last pull request comment starting with `<!-- a4e-ci-report -->`, whoever wrote it, so anyone who could comment could replace the What, Where and Fix items relayed to the author and to Write, or turn "waiting for an editor" into "passed". It now takes that comment only from the login CI posts as, `ci_login` in `deployment.json`, by default `github-actions` (the Actions bot that the `report` job's `GITHUB_TOKEN` posts as, as `gh pr view --json comments` names it; observed on this repository's pull requests). A marker comment by anyone else is ignored, as if CI had not commented: a failed pull request then lists its failed checks by name.
+
+**Contracts affected:** `deployment.json` gains the optional `ci_login` (a GitHub login, a bot's `[bot]` suffix allowed; anything else is the configuration error "ci_login must be the login CI posts its report comment as, such as github-actions"; the unknown-field message now lists `ci_login`); `status()` and `a4e status` read `author.login` from `gh pr view --json state,comments`.
+
+**Files:** `toolkit/plugins/a4e/lib/{config,submit}.mjs`, `toolkit/plugins/a4e/deployment.json`, `toolkit/plugins/a4e/bin/a4e.mjs` (help text), `toolkit/README.md`, `docs/internal-integration.md`, and the tests in `toolkit/plugins/a4e/test/{submit-update,evals,plugin-files}.test.js`.
+
+**Porting steps:**
+1. If your CI posts its report comment as another account (a GitHub App, a bot user, a GitHub Enterprise host's Actions bot), set `ci_login` in your copy of `deployment.json` to that login.
+2. If you stub `gh pr view` in tests, give each comment an `author: { login }`.
+
+**Check:** `npm test` passes, including "status reads CI's report only from CI's login ..." in `toolkit/plugins/a4e/test/submit-update.test.js`.
+
+## 2026-12-09 - Calibration reports print a short, escaped reason for runs made with the retry
+**What and why:** Stage 3 fix wave F3 (C-I1, B-M1; Q1 minors 831 and 835). A run's reason can quote what a reviewer wrote: `finish`'s quote of a reply that is not JSON, a cited locator, a check id, or the path of a tool call the stream audit refused. `score.mjs` printed it whole into the "Every run" table of a report that is committed, where a newline could start a heading and a link or HTML tag rendered. For runs made with the retry (`a4e/calibration-run@3`), each reason, in the reason column and in the retried column, is now printed as its subject: quoted strings set aside as `[quoted]`, the detail after ` (` or `; ` cut, on one line, at most 120 characters, then escaped so no Markdown or HTML renders. The full reason stays in the git-ignored `run.json`. Runs of `@2` render byte for byte as before, so the committed `1fc1db837fa1` report and plan-2's outputs stay reproducible. The table's columns are built once, with the retried column only in a report of runs made with the retry. `finish`'s messages are unchanged.
+
+**Contracts affected:** the "Every run" table of a calibration report of `@3` runs.
+
+**Files:** `evals/review/score.mjs`, `evals/review/README.md`, `evals/review/test/score.test.js`.
+
+**Porting steps:** none, unless you parse the reason column of an `@3` report: read the full reason from the run's `run.json`.
+
+**Check:** `npm test -w evals/review` passes, including the three "(fix wave F3)" tests of `evals/review/test/score.test.js`, one of which pins an `@2` report to its hash before the change.
+
+## 2026-12-09 - A ruling on a Note's or Tutorial's dimension is refused
+**What and why:** Stage 3 fix wave F6 (A-M2). Only a Technical report's dimensions block (`dimensionsBlock` in `combine.js`); a Note's and a Tutorial's are published and advisory. The records rule accepted a bound ruling on any dimension, so a ruling on a Note's dimension validated, was applied, and changed nothing. It is now refused, by the type the scorecard recorded (as the scorecard rule reads it): "the ruling's item ... is a dimension, but ... is a note scorecard, whose dimensions are published and never block, so a ruling on one changes nothing". A ruling on a check of any type, and on a Technical report's dimension, is unchanged.
+
+**Contracts affected:** the records rule's findings; the ruling and appeal templates and `docs/governance.md`, which now say a dimension of a Technical report.
+
+**Files:** `content/validator/src/rules/records.js`, `content/validator/test/rule-records.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `docs/governance.md`, `docs/PULL_REQUEST_TEMPLATE/{ruling,appeal}.md`, `toolkit/plugins/a4e/skills/review/SKILL.md`.
+
+**Porting steps:** none here, since this platform holds no rulings yet. A copy whose records already hold a ruling on a Note's or Tutorial's dimension will see it refused; that ruling never changed a decision, so the owner decides how to retire it.
+
+**Check:** `npm test -w content/validator` passes, including "a ruling on a dimension of a Note or Tutorial scorecard is rejected, since its dimensions never block" and "a ruling on a dimension minimum of a Technical report scorecard is valid" in `content/validator/test/rule-records.test.js`.
+
+## 2026-12-09 - A run record's code paths cannot redirect the code evidence check
+**What and why:** Stage 3 fix wave F7 (A-M3). The C-S3 code evidence check looked up `patch` and each `code/untracked/<run id>/<path>` after `posix.normalize`, so a record naming `runs/../runs/other.patch`, or an untracked path with `..`, could point the hash check at a file the run does not own. The run record schema now allows an untracked file's `path` only as a plain relative path: `/` between folders, no empty, `.` or `..` part, no backslash, not absolute and no drive letter ("... is not a plain relative path"). The check requires `patch` to equal `runs/<run id>.patch`, the path the plugin writes ("the patch of run ... is named ..., but a run's patch is always runs/<id>.patch"), and no longer normalises either path.
+
+**Contracts affected:** the run record schema (`codeFile.path`, new definition `relativePath`); the C-S3 findings of the schema rule.
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/test/load-evidence.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt).
+
+**Porting steps:** none for records the plugin wrote: it always writes `runs/<id>.patch` and plain relative untracked paths.
+
+**Check:** `npm test -w content/validator` passes, including the two "(fix wave F7)" tests in `content/validator/test/load-evidence.test.js`.
+
+## 2026-12-09 - Copy-code reads nothing through a linked folder
+**What and why:** Stage 3 fix wave F8 (B-M3). `work copy-code` refused a link as the file it was named, and refused any link on the way into `evidence/code/`, but followed a linked folder on the way to the file it read: a junction inside the project, which needs no privilege on Windows, let it copy a file from wherever the junction points into the evidence. Each folder from the project down to the named file is now checked with lstat, never followed, and the deepest folder's real path must be the project's real path joined with its path, as on the destination side. A linked folder is refused with exit 1, "<folder> is a link (or a junction), so nothing is copied through it", naming the folder's path in the project and never where it points; nothing is copied. A file at the top of the project has no folder on the way.
+
+**Contracts affected:** `a4e work copy-code` refuses (exit 1) a file reached through a linked folder.
+
+**Files:** `toolkit/plugins/a4e/lib/code-copy.mjs`, `toolkit/plugins/a4e/test/code-copy.test.js`.
+
+**Porting steps:** none.
+
+**Check:** `npm test -w toolkit/plugins/a4e` passes, including "a linked folder on the way to a file named for copying is refused with exit 1, ... (fix wave F8)" in `toolkit/plugins/a4e/test/code-copy.test.js`.
+
+## 2026-12-09 - Run records: a folder git cannot place is never recorded clean
+**What and why:** Task 66 R8 (Stage 3 fix wave re-review, F1). Since the fix wave, `dirty` is git's answer, and `codeOf` returned `dirty: false` as soon as git reported no change and no untracked file, before it decided where the folder the command runs in sits in the repository. With `GIT_DIR` and `GIT_WORK_TREE` (or `core.worktree`) naming another, clean repository, a run whose code was an untracked file of its own project was recorded `dirty: false`, at that other repository's commit, with its code nowhere. Where the folder sits (its path from the top, its fresh folder, the a4e-clean-runs/ folder it is in) is now decided first, in `placementOf`, and a folder that cannot be placed, or is inside `a4e-clean-runs/` by identity though its path does not show it, makes the record dirty and not rebuildable whatever git reports, as it did before the fix wave: "the folder the command runs in could not be placed in the repository, so which files are its code is not known, and no untracked file was saved".
+
+**Contracts affected:** `observed.code` of a run whose folder git cannot place: `dirty: true` with that `unrebuildable` reason, where it said `dirty: false`.
+
+**Files:** `toolkit/plugins/a4e/lib/code-state.mjs`, `toolkit/plugins/a4e/test/run-state.test.js`.
+
+**Porting steps:** take `lib/code-state.mjs` whole.
+
+**Check:** `npm test -w toolkit/plugins/a4e` passes, including "a run whose folder cannot be placed in the repository git names is never recorded clean, even when that repository is clean (Task 66 R8)" in `toolkit/plugins/a4e/test/run-state.test.js`.
+
+## 2026-12-09 - Calibration reports print no reviewer-chosen value in an @3 reason
+**What and why:** Task 66 R9 (Stage 3 fix wave re-review, F3). The stream audit's tool-call problems name the path or pattern the reviewer gave, unquoted: "a Read call reads <value>, outside the sandbox" and "a Glob call's pattern <value> reaches outside the sandbox". The short reason of an `@3` run kept that value, so `www.evil.example/../x` or `~https://evil.example/pay` rendered as a link on GitHub, and `~~` as strikethrough, in a committed report. The short reason is now cut where the value starts and says the fact without it ("reviewer 2: a Read call reaches outside the sandbox"; "a Glob call's pattern reaches outside the sandbox"), whatever the value holds. In what remains, which can still hold the model's text (a tool's name, a line of stderr), a word holding `://`, `www.`, or `@` before a letter or digit is replaced by "(address removed)", also after the cut at 120 characters, and a tilde is escaped. `@2` reports render byte for byte as before.
+
+**Contracts affected:** the reason and retried columns of the "Every run" table of a calibration report of `@3` runs.
+
+**Files:** `evals/review/score.mjs`, `evals/review/README.md`, `evals/review/test/score.test.js`.
+
+**Porting steps:** none, unless you parse the reason column of an `@3` report: read the full reason from the run's `run.json`.
+
+**Check:** `npm test -w evals/review` passes, including "an @3 reason drops the tool call's value and renders no autolink or strikethrough (Task 66 R9)" and the `@2` hash test in `evals/review/test/score.test.js`.
+
+## 2026-12-09 - Published fixtures leave test/; the first Tutorial is frozen beside the first Note
+**What and why:** Task 66 Step 1, with ruling S3-21 and the Task 44 review's M2 to M5. `node --test`'s default pattern runs every `.js`, `.cjs` and `.mjs` file below a folder named `test`, so a published contribution frozen under `test/fixtures/published/` would have its own code run as a test: the first Tutorial holds `evidence/code/sample/stringify-undefined.mjs`. The frozen fixtures now live in `content/validator/published-fixtures/<id>/`, outside any folder named `test`, with the same layout `{contributions/<id>/, SOURCE.md, standard-at-publication/}`. The first Note moved there unchanged. The first Tutorial, `publish-your-first-note`, is copied byte for byte from main at `5e5268f` (pull request #7), its three scorecards included, with `common.yaml` and `tutorial.yaml` of release `2026.12.15`, the release they name. The Note gains `common.yaml` of `2026.12.12`. `regression.test.js` now runs every test for both: they still validate (scope null, and with their id in `scope.records`, which reaches the scorecard rule's record path and gives the effective decision as a notice; no notice without it); each latest scorecard's fingerprint and manifest are the frozen folder's; one-reviewer combining of every scorecard, with `common.yaml` and the type file at publication, gives its recorded decision, failed list and `combined`; a fail ruling on either leaves its recorded decisions unchanged while the effective decision fails, and a ruling on the other leaves its effective decision pass; a pull request changing another contribution reports nothing on them, even with a new mandatory publication check; and no file of the fixtures is one `node --test` would run. The site's published build renders the Tutorial's page too.
+
+**Contracts affected:** the regression fixture layout, now `content/validator/published-fixtures/<id>/{SOURCE.md,standard-at-publication/{common.yaml,<type>.yaml},contributions/<id>/}`.
+
+**Files:** `content/validator/published-fixtures/` (moved from `content/validator/test/fixtures/published/`, Tutorial added), `content/validator/test/{regression,combine}.test.js`, `site/test/{note-v1-build,build-pdf,derive-evidence}.test.js`.
+
+**Porting steps:**
+1. Move your frozen published contributions out of any folder named `test`, and point your regression tests at the new folder.
+2. Save `common.yaml` beside each type file in `standard-at-publication/`, from the commit that published it.
+
+**Check:** `npm test -w content/validator` passes, including "node --test runs no file of a frozen contribution ..." and the tests for both `paper-orchestra-limitation-instruction` and `publish-your-first-note` in `content/validator/test/regression.test.js`; `npm test -w site` passes, including "the published Tutorial's page renders its title, author, type, body and every section of its template".
+
+## 2026-12-09 - Stage 3 boundary text: the release procedure, committing work init's files, templates and record labels
+**What and why:** Task 66 rulings R4, R5, R6, R10 and R11, text only.
+- **The release procedure (R6).** `docs/maintainer-checklist.md` says what `evals/review/README.md` says: the candidate is a copy of `standard/` or the plugin's own, its `version.json` already at the new version; the calibrated candidate is copied in unchanged and the plugin's version set to match; the entry is marked final instead of adding another; calibrate again if a file under `standard/` changed since calibration; with the plugin's own `standard/`, steps 3 and 4 come first. The "Merging by hand" opener names the pull requests it means. The README's step 1 no longer says the candidate is a copy. The checklist stays at 500 words.
+- **Commit what work init wrote (R10).** Since dirty is git's answer, an uncommitted `.gitignore` made by `work init` makes every run dirty (or, in a clean run, counts in `untracked_elsewhere`). `clean-run.md` section 4 and `experiment-plan.md` section 6 now tell the skill to ask the person to commit it before the first run; the skill runs no git command.
+- **Pull request templates (R5).** The spec and the plan named four templates under `.github/PULL_REQUEST_TEMPLATE/`. They now name the two that exist, `appeal.md` and `ruling.md` under `docs/PULL_REQUEST_TEMPLATE/`, and say the verification and discrepancy templates come with those records in Stage 5 (owner decision 25).
+- **Record labels (R11).** The spec's "Records are never rewritten" rule labelled scorecards and rulings only. Verifications and discrepancies are now labelled as refused until Stage 5 (the records rule refuses every record outside `records/rulings/`), then `[here: records checks, Stage 5]`, as `docs/governance.md` has them. The plan's Appendix A copy of the rule, which still had the pre-fix-wave label, now matches the spec.
+- **The plan (R4, R2).** Task 66 consumes Tasks 46-51, 53-62 and 65. The plan's later boundary tasks name `content/validator/published-fixtures/` for their frozen copies.
+
+**Contracts affected:** the Implement skill's clean-run and experiment-plan references (a new step before the first run).
+
+**Files:** `docs/maintainer-checklist.md`, `evals/review/README.md`, `toolkit/plugins/a4e/skills/implement/references/{clean-run,experiment-plan}.md`, `docs/superpowers/specs/2026-12-02-a4e-plugin-design.md`, `docs/superpowers/plans/2026-12-02-a4e-plugin.md`.
+
+**Porting steps:** copy the two skill references and the checklist.
+
+**Check:** `npm test` passes, including "the maintainer checklist is one page: at most 500 words" and "the checklist's release steps are the six steps of ruling S3-20, in order" in `content/validator/test/governance-doc.test.js`.
+
+## 2026-12-09 - Stage 3 boundary: release 2026.12.19 is final, the Technical report is available
+**What and why:** Task 66, the last task of Stage 3. The release that brings the Technical report, table claims, editors and rulings, two-reviewer combining and calibration (Tasks 46-51, 53-62 and 65) to main.
+- **Release `2026.12.19`, `final: true`.** The entry already named its calibration report, `evals/review/reports/1fc1db837fa1.md`, so it is marked final in place instead of adding another entry (ruling S3-20). `releases.json` is the one file the standard hash leaves out, so the candidate `1fc1db837fa1554081a47bf19603a220cf679399fd3574ce4bf8e3dfb44e1881` does not move; the release test confirms that the report names this entry's own `standard_sha256`, and `A4E_RELEASE_CHECK=final` passes. No other file under `standard/` changed, `agents/reviewer.md` is unchanged at its recorded sha256, and `version.json` and `plugin.json` already carry `2026.12.19`. The report measured 23 invalid runs of 102 (23%) before `finish` accepted a lead-in and before calibration's one retry, and is not re-judged (owner decision 41).
+- **Skill evaluations owed (decision 21).** Under owner decision 21 (ruling S3-22) `npm run eval` was not run for this boundary: every case is written and committed, and none is recorded as passed. `toolkit/plugins/a4e/evals/README.md` and `docs/governance.md` ("What has not been run or observed") say so.
+- **Governance.** `docs/governance.md` says Stage 3 made the Technical report available, labels the two table-claim rules, the CSV match and the key-column match (`[here: C-S3, Stage 3]`), says a calibration run reads its own copy of the candidate (which may be the plugin's own `standard/`), and says release 2026.12.19 is final and calibrated, as `docs/pilot-note.md` does. The F9 test now states the release's finality as `releases.json` has it. The rulings and editors labels were already those Stage 3 made true; the `records-immutable` invariant, the skill evaluations and the Stage 4 items stay owed.
+
+**Contracts affected:** release `2026.12.19` is final (`releases.json`).
+
+**Files:** `toolkit/plugins/a4e/standard/releases.json`, `toolkit/plugins/a4e/evals/README.md`, `docs/governance.md`, `docs/pilot-note.md`, `content/validator/test/governance-doc.test.js`, `docs/upstream-changes.md`.
+
+**Porting steps:**
+1. Take `releases.json` with the 2026.12.19 entry final.
+2. Run the owed skill evaluations once `claude plugin eval` lets a shell command write in the run's workspace, before you rely on the skills' behaviour.
+
+**Check:** `npm test` passes, including "a final release's calibration report must name that release's own standard_sha256 (ruling S3-20)" in `toolkit/plugins/a4e/test/standard.test.js` and "the pilot note and governance state the current release's calibration as releases.json has it (fix wave F9)" in `content/validator/test/governance-doc.test.js`; `A4E_RELEASE_CHECK=final node --test toolkit/plugins/a4e/test/standard.test.js` passes.
+
+## 2026-12-09 - A refused push reports git's refusal line, not the origin's path
+**What and why:** Task 66 R12. Submit reported the first line a failed command printed that was not git's `To <address>` line. When the origin refuses a reference, git 2.52 prints only `! [remote rejected] <src> -> <dst> (<why>)`, but git 2.43 first passes on the receiving side's own error, `remote: error: cannot lock ref '...': Unable to create '<the origin's absolute path>/...lock': File exists.`, so the author was shown a path on the platform's machine, and the two Task 62 push tests failed under Linux. When git's output holds a refusal line (`! [remote rejected] ...` or `! [rejected] ...`), that line is now the reason; otherwise the rule is as before. The refusal itself still differs by version: `(reference already exists)` with git 2.52, `(failed to update ref)` with git 2.43, and the two push tests accept either.
+
+**Contracts affected:** the reason in submit's "not submitted: git push failed: ..." and in every other failure line built from a command's output, when that output holds a refusal line.
+
+**Files:** `toolkit/plugins/a4e/lib/submit.mjs`, `toolkit/plugins/a4e/test/submit.test.js`, `toolkit/plugins/a4e/test/contribute-skill.test.js`, `toolkit/plugins/a4e/evals/build-scaffold.mjs` (a comment), `toolkit/plugins/a4e/evals/README.md`.
+
+**Porting steps:** take `lib/submit.mjs` whole.
+
+**Check:** `npm test -w toolkit/plugins/a4e` passes on Windows and on Linux, including "a refused push's reason is git's refusal line, never the origin's path, whichever git printed it (Task 66 R12)" in `toolkit/plugins/a4e/test/submit.test.js`.

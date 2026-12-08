@@ -1,0 +1,3 @@
+role: other
+command: node evidence/code/sample/stringify-undefined.mjs > my-project/stringify-undefined.txt
+exit_code: 0

@@ -332,9 +332,10 @@ test("@astrojs/markdown-remark is declared at exactly the version astro itself p
   assert.equal(installed.version, astro.dependencies["@astrojs/markdown-remark"]);
 });
 
-test("a claim marker is shown as plain text", async () => {
+// The full behaviour of markers and References is in claim-markers.test.js.
+test("a claim marker becomes a superscript link to its evidence entry, not text", async () => {
   const html = await render("Cost fell. [claim:wait-log]");
-  assert.match(html, /<p>Cost fell\. \[claim:wait-log\]<\/p>/);
+  assert.equal(html, '<p>Cost fell.<sup class="claim-refs" data-pagefind-ignore=""><a href="#claim-wait-log" class="claim-ref" id="claim-ref-wait-log" aria-label="Evidence for claim 1">1</a></sup></p>');
 });
 
 test("markup inside code stays code: inline code and a fenced block show it escaped", async () => {

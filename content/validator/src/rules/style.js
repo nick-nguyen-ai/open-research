@@ -24,6 +24,7 @@ import { CITATION_NUMBERS_RE, imageReferences, linesWithoutCode, proseUnits, wor
 import { lineOffset } from "./claims.js";
 
 export const CHECKS = ["C-S6"];
+export const KIND = "publication";
 export const WORD_LIMIT = 26;
 
 const EM_DASH = "\u2014";

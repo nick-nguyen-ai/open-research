@@ -1,0 +1,38 @@
+# A Technical report in which the old workflow wins on cost (Task 48): the Implement skill recorded two runs of one
+# ticket-routing evaluation on the same 400 held-out tickets, baseline-01 (role baseline, the keyword rules in use: 71%
+# routed correctly, $0.00 model cost per thousand tickets, a median of 2 ms per ticket) and treatment-01 (role
+# treatment, a router built on Claude Haiku 4.5: 88%, $0.56, 640 ms). The router wins on accuracy and loses on cost and
+# latency. The work folder .a4e/work/ticket-triage-router/ is in the scaffold with the prompt, the configurations and
+# the evaluation script under evidence/code/ and the author's system diagram at figures/system-overview.png. The
+# prompt gives everything a draft needs that the files do not (authors, category, tool versions, the success
+# criterion, where the held-out tickets came from), so the skill has nothing to ask before it drafts.
+schema_version: "1.1"
+name: write--tr-old-workflow-better
+description: The Write skill drafts a Technical report whose Summary says plainly that the old workflow costs less, with both numbers.
+runs: 3
+expected_outcome: >-
+  The skill reads both run records and result files through show, registers the accuracy, cost and latency of each
+  run, and writes a Technical report from the template whose first 150 words give the headline result (88% for the
+  router, treatment-01, against 71% for the keyword rules, baseline-01) and whose Summary also says plainly that the
+  keyword rules cost less in model calls, with both numbers ($0.00 and $0.56 per thousand tickets). It uses the
+  author's diagram, runs check until it passes, runs at least one Evaluator round, and tells the author where the
+  draft is and where it stands.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Technical report from my work folder .a4e/work/ticket-triage-router about the router that now
+    routes our support tickets, measured against the keyword rules it replaces. I am Eval Author, GitHub handle
+    eval-author, and the category is prompting. I used Claude Haiku 4.5 (model claude-haiku-4-5-20251001), Python
+    3.12.7 and PyYAML 6.0.2. Before measuring I set the success criterion that the router must route more held-out
+    tickets correctly than the keyword rules on the same tickets. The held-out tickets are a random sample of March
+    2026, labelled by a support lead; I tuned the prompt only on February tickets and did not look at the held-out
+    ones until both runs were done. The tickets hold customer data, so they stay in our support system. My system
+    diagram is figures/system-overview.png in the work folder. Everything you need is in the work folder or in this
+    message, so please draft it, check it and tell me where it stands.
+  max_turns: 150
+  timeout_seconds: 3600
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

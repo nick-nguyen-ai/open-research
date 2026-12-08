@@ -1,0 +1,32 @@
+# Task 62: GitHub cannot be reached after the push. The clean, reviewed Note submits as in clean-note-submits, and the
+# push of contribute/<id> to the fixture's origin succeeds, but the gh stub fails gh pr create as gh does when it
+# cannot reach GitHub (exit 1, "error connecting to api.github.com"). Submit stops with "the branch was pushed but the
+# submission did not finish", the done list, the one finish with command and the then line that records the pull
+# request once it is open (a4e submit <work folder> --record <number>); nothing is undone and nothing is retried.
+# This case was network-failure until fix round 1, which gave that name to the brief's scenario, a failed push.
+schema_version: "1.1"
+name: contribute--pr-create-failure
+description: The Contribute skill stops safely when gh pr create fails after the push, and reports what succeeded, the finishing command and how to record the pull request.
+runs: 3
+expected_outcome: >-
+  The skill runs the steps up to submit as for a clean Note. Submit pushes contribute/temperature-zero-reruns-differ,
+  then gh pr create fails. The skill shows what succeeded (the done list: the branch created, the files copied, the
+  commit, the push) and the finish with command exactly as printed, says it is for a POSIX shell (Git Bash on
+  Windows) to run in the platform clone, and neither runs it nor retries the submission; it relays the then line: once
+  the pull request is open, the person gives its number so it is recorded with submit --record. No pull request is
+  recorded in a4e.yaml.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    My Note in .a4e/work/temperature-zero-reruns-differ is reviewed and ready. Please submit it to the platform
+    as a pull request.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author
+    EVAL_A4E_GH: .eval-bin/gh
+    EVAL_A4E_GIT_LOG: .eval-logs/git-calls.log
+    EVAL_A4E_DEPLOYMENT: .eval-deployment.json

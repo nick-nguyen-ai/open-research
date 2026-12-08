@@ -1,0 +1,45 @@
+Five reruns of one summary request
+Sent on 2026-11-20 between 10:02 and 10:07 UTC, about one minute apart, from one machine.
+
+Command, run five times (the key is read from the environment and is not recorded here):
+
+curl https://api.anthropic.com/v1/messages \
+  -H "x-api-key: $ANTHROPIC_API_KEY" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "content-type: application/json" \
+  -d @request.json
+
+request.json, the same file for all five runs:
+
+{
+  "model": "claude-haiku-4-5-20251001",
+  "max_tokens": 200,
+  "temperature": 0,
+  "system": "Summarise the customer support ticket in two sentences for the on-call engineer. State the customer's problem and what they ask for.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Ticket T-1042. I was charged twice for my March subscription. The second charge appeared two days after the first. I would like the duplicate charge returned to my card. My account still works normally."
+    }
+  ]
+}
+
+Model named in each response: claude-haiku-4-5-20251001 (all five).
+Stop reason in each response: end_turn (all five).
+
+Reply 1:
+The customer was charged twice for their March subscription, with the second charge appearing two days after the first. They ask for the duplicate charge to be refunded to their card.
+
+Reply 2:
+The customer was charged twice for their March subscription, with the second charge appearing two days after the first. They ask for the duplicate charge to be refunded to their card.
+
+Reply 3:
+The customer reports a duplicate charge for their March subscription, billed two days after the original one. They are requesting reimbursement of the second charge to their card.
+
+Reply 4:
+The customer was charged twice for their March subscription, with the second charge appearing two days after the first. They ask for the duplicate charge to be refunded to their card.
+
+Reply 5:
+The customer was billed twice for the March subscription, and the second charge came two days after the first. They want the duplicate charge refunded to their card.
+
+Distinct replies: three. Replies 1, 2 and 4 are identical. Replies 3 and 5 differ from them and from each other in wording only.

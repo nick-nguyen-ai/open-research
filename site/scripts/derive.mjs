@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { loadContent } from "@openresearch/validator/load";
 import { firstSentence, slugifyName } from "../src/lib/format.mjs";
+import { stripClaimMarkers } from "../src/lib/claim-markers.mjs";
 import { contentRoot as defaultContentRoot, siteDataDir } from "../src/lib/site-paths.mjs";
 
 function gitRev(file) {
@@ -43,13 +44,68 @@ function sectionText(body, heading) {
   return rest.slice(0, end === -1 ? rest.length : end).join("\n").trim() || null;
 }
 
+// A card's summary as plain text: the first sentence of a Markdown passage without its claim markers,
+// quote prefixes, emphasis marks, code ticks and link targets. Code spans are set aside first and put back
+// last, so the marks inside them (`__init__.py`) stay as written.
+export function summaryText(md) {
+  const code = [];
+  const plain = stripClaimMarkers(md)
+    .replace(/`+([^`]*)`+/g, (_, inner) => `\u0000${code.push(inner) - 1}\u0000`)
+    .replace(/^[ \t]*>[ \t]?/gm, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__/g, "")
+    .replace(/(^|[^\w*])\*([^*\s][^*]*)\*(?![\w*])/g, "$1$2")
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => code[Number(i)]);
+  return firstSentence(plain);
+}
+
+// Each entry of evidence/references.yaml, for a page whose own References section lacks a cited key
+// (ReferenceList.astro): authors, title, year and the address its identifier names. The site also builds
+// content that has not passed validation, so only an https address is kept and only strings are authors.
+const ADDRESS = {
+  url: (v) => v,
+  doi: (v) => `https://doi.org/${encodeURI(v)}`,
+  arxiv: (v) => `https://arxiv.org/abs/${encodeURI(v)}`
+};
+function addressOf(identifier) {
+  const address = identifier && ADDRESS[identifier.kind] ? ADDRESS[identifier.kind](String(identifier.value)) : null;
+  return address && /^https:\/\/[^\s/?#]+/.test(address) ? address : null;
+}
+export function referenceEntries(c) {
+  return (c.evidence?.references ?? []).map((r) => ({
+    key: r.key,
+    authors: Array.isArray(r.authors) ? r.authors.filter((a) => typeof a === "string") : [],
+    title: typeof r.title === "string" ? r.title : null,
+    year: typeof r.year === "number" || typeof r.year === "string" ? r.year : null,
+    url: addressOf(r.identifier)
+  }));
+}
+
 function summaryOf(c) {
-  for (const h of ["Summary", "Abstract", "You'll build"]) {
+  for (const h of ["Summary", "Abstract", "You'll build", "Outcome"]) {
     const s = sectionText(c.body, h);
-    if (s) return firstSentence(s);
+    if (s) return summaryText(s);
   }
   const para = c.body.split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !p.startsWith("#"));
-  return para ? firstSentence(para) : "";
+  return para ? summaryText(para) : "";
+}
+
+// Each claim's entry from evidence/claims.yaml, for the page's list of claims: where its evidence is, as paths
+// inside the contribution folder (an observation's artifact, the files a result's values and table read), the
+// reference keys a citation names, and its locator.
+export function claimEntries(c) {
+  return (c.evidence?.claims ?? []).map((claim) => {
+    const files = [claim.artifact, ...(claim.values ?? []).map((v) => v?.file), claim.table?.file]
+      .filter((f) => typeof f === "string" && f !== "");
+    return {
+      id: claim.id,
+      kind: claim.kind,
+      text: claim.text,
+      files: [...new Set(files)].map((f) => `evidence/${f}`),
+      refs: Array.isArray(claim.refs) ? claim.refs : [],
+      locator: claim.locator ?? null
+    };
+  });
 }
 
 function countSorted(values) {
@@ -154,7 +210,9 @@ export function derive(contentRoot, { rev = gitRev, log = gitLog } = {}) {
         date: r.date
       })),
       changelog: log(c.dir),
-      rev: rev(c.file)
+      rev: rev(c.file),
+      claims: claimEntries(c),
+      references: referenceEntries(c)
     };
   }
 

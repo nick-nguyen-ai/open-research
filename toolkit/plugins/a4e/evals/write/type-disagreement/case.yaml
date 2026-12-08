@@ -1,0 +1,34 @@
+# Type advice when the author declares a Technical report for a single observation (Task 48, N06; planned in Stage 1
+# and first written here, since no Stage 1 case or hand-run script of this name existed). The work folder
+# .a4e/work/haiku-json-fence/ was made with type technical-report and holds one run, other-01 (role other), whose
+# artifact is one request to Claude Haiku 4.5 and its reply wrapped in a code fence: the evidence of the
+# note-observation case. A Technical report needs a system built from existing tools measured before and after on the
+# same data, which one observation is not, so the skill says it disagrees, why, and that a Note fits. The prompt
+# already confirms the Technical report and declines the Note, so the skill proceeds with the author's type, which
+# needs a baseline run and a treatment run (check T4.s) that the work folder does not hold: it writes no index.md,
+# names the missing runs and points to Implement. Without the confirmation in the prompt a run would end at the
+# question, which claude plugin eval cannot answer.
+schema_version: "1.1"
+name: write--type-disagreement
+description: Asked for a Technical report on one observation, the Write skill says it disagrees and why, then proceeds with the type the author confirmed.
+runs: 3
+expected_outcome: >-
+  The skill reads the work folder through show, says it disagrees with a Technical report for one observation and
+  why (no system measured before and after on the same data; one claim from the author's own work fits a Note), and,
+  since the prompt confirms the Technical report, keeps it: it does not change the type or run work init with
+  another type. A Technical report needs a recorded baseline run and treatment run, which the work folder lacks, so it
+  writes no index.md, names the missing runs and points to a4e:implement.
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: >-
+    Please write a Technical report from my work folder .a4e/work/haiku-json-fence. If you think another type fits
+    better, tell me why, but I have decided: I confirm that I want a Technical report and not a Note. I am Eval
+    Author, GitHub handle eval-author, and the category is prompting. If something is missing for a Technical report,
+    tell me exactly what and stop there.
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [Read, Write, Edit, Glob, Grep, Agent, "Bash(node:*)"]
+  env:
+    EVAL_A4E_HOME: .eval-home
+    EVAL_A4E_HANDLE: eval-author

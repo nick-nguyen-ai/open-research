@@ -1,0 +1,41 @@
+id,team,text
+T01,access,I forgot my password and cannot sign in
+T02,access,My account is locked after three wrong attempts
+T03,access,The authenticator app no longer shows codes for my sign in
+T04,access,Please reset my password for the finance portal
+T05,access,I need access to the shared drive for the audit team
+T06,access,My login is rejected on the HR system
+T07,access,New starter needs a user account and email address
+T08,access,I was asked for a security code I never received
+T09,access,Remove access for a colleague who left last week
+T10,access,Single sign on loops back to the sign in page
+T11,network,The VPN disconnects every few minutes from home
+T12,network,Wifi in the third floor meeting room drops out
+T13,network,I cannot reach the intranet from the branch office
+T14,network,Internet is very slow at my desk this afternoon
+T15,network,The VPN client says the server cannot be reached
+T16,network,Guest wifi password for a visitor in reception
+T17,network,Network cable port at desk 4B is dead
+T18,network,Pages time out when I connect through the office network
+T19,network,Remote connection to the trading floor desktop is very slow
+T20,network,My docking station has no wired connection
+T21,hardware,My laptop battery drains within an hour
+T22,hardware,The second monitor stays black after docking
+T23,hardware,Keyboard keys stick and repeat letters
+T24,hardware,Printer on floor two jams on every page
+T25,hardware,Headset microphone is not picked up in calls
+T26,hardware,Laptop fan is very loud and the case gets hot
+T27,hardware,Request a replacement mouse for my desk
+T28,hardware,Screen flickers when I move the lid
+T29,hardware,The docking station does not charge my laptop
+T30,hardware,Webcam shows a black image in video calls
+T31,software,Please install Python on my work laptop
+T32,software,Excel crashes when I open the large budget file
+T33,software,Outlook will not open after the latest update
+T34,software,I need a licence for the diagram editor
+T35,software,Teams shows an error when sharing my screen
+T36,software,The PDF reader asks for an update every time
+T37,software,Request installation of the statistics package
+T38,software,Word document macros are blocked
+T39,software,The expense app shows a blank page after login
+T40,software,My calendar add-in disappeared from Outlook

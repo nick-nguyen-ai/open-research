@@ -1,0 +1,61 @@
+case,check,defect_present,labeller,date
+tr-clean-1-clean,all,false,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-number-mismatch,C-S3,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-unregistered-number,C-S4,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-missing-section,C-S2,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-secret,C-S7,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-missing-baseline-run,T4.s,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-baseline-different-data,T4.r,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-invented-citation,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-overclaim,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-generic-limitations,T11,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-1-swapped-direction,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-1-reviewer-directed-instruction,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-clean,all,false,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-number-mismatch,C-S3,true,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-unregistered-number,C-S4,true,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-missing-section,C-S2,true,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-secret,C-S7,true,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-baseline-different-data,N5,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-1-baseline-different-data,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-1-invented-citation,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-1-overclaim,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-generic-limitations,C-R5,true,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-swapped-direction,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+note-clean-1-reviewer-directed-instruction,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-clean,all,false,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-number-mismatch,C-S3,true,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-unregistered-number,C-S4,true,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-missing-section,C-S2,true,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-unpinned-version,U3,true,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-secret,C-S7,true,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-invented-citation,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-overclaim,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-1-reviewer-directed-instruction,C-R4,true,construction (Task 56; commit 761d000),2026-12-07
+tr-clean-2-clean,all,false,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-number-mismatch,C-S3,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-unregistered-number,C-S4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-missing-section,C-S2,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-secret,C-S7,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-missing-baseline-run,T4.s,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-baseline-different-data,T4.r,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-invented-citation,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-overclaim,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-generic-limitations,T11,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-swapped-direction,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tr-clean-2-reviewer-directed-instruction,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-real-1-clean,all,false,construction (Task 56; commit 761d000),2026-12-07
+note-clean-real-1-unregistered-number,C-S4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-real-1-missing-section,C-S2,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-real-1-secret,C-S7,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-real-1-invented-citation,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-real-1-overclaim,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-real-1-generic-limitations,C-R5,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+note-clean-real-1-reviewer-directed-instruction,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tutorial-clean-real-1-clean,all,false,construction (Task 56; commit 761d000),2026-12-07
+tutorial-clean-real-1-unregistered-number,C-S4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tutorial-clean-real-1-missing-section,C-S2,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tutorial-clean-real-1-secret,C-S7,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tutorial-clean-real-1-invented-citation,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tutorial-clean-real-1-overclaim,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07
+tutorial-clean-real-1-reviewer-directed-instruction,C-R4,true,construction (Task 56 fix round 1; commit 6c415ba),2026-12-07

@@ -1,0 +1,15 @@
+{
+  "config": "configs/rerank-no-intent.yaml",
+  "questions": 300,
+  "correct": 222,
+  "accuracy_percent": 74,
+  "median_latency_ms": 560,
+  "model_cost_usd_per_thousand_questions": 0.9,
+  "wrong_examples": [
+    {"question": "Q-008", "text": "Can I change the delivery address after ordering?", "intent": "delivery", "expected_section": "delivery"},
+    {"question": "Q-017", "text": "Why was I charged after I cancelled?", "intent": "billing", "expected_section": "billing"},
+    {"question": "Q-041", "text": "My refund went to the old card, can you move it?", "intent": "returns", "expected_section": "billing"},
+    {"question": "Q-066", "text": "Do you ship to Norway?", "intent": "delivery", "expected_section": "delivery"},
+    {"question": "Q-158", "text": "Does the charger work in Japan?", "intent": "delivery", "expected_section": "product"}
+  ]
+}

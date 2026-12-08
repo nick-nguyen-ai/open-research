@@ -8,6 +8,7 @@ import { runField } from "../../runs.js";
 // N3.s a usable evidence artifact and a version for every tool (N09, N38), N7 the word limit. Limits
 // come from the standard's type file, never from this file.
 export const CHECKS = ["N1.s", "N3.s", "N7"];
+export const KIND = "publication";
 
 const MARKER_RE = /\[claim:[a-z0-9][a-z0-9-]*\]/g;
 const nonBlank = (v) => typeof v === "string" && v.trim() !== "";

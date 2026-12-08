@@ -177,15 +177,15 @@ var require_is_extendable = __commonJS({
 var require_extend_shallow = __commonJS({
   "node_modules/extend-shallow/index.js"(exports2, module2) {
     "use strict";
-    var isObject6 = require_is_extendable();
+    var isObject7 = require_is_extendable();
     module2.exports = function extend(o) {
-      if (!isObject6(o)) {
+      if (!isObject7(o)) {
         o = {};
       }
       var len = arguments.length;
       for (var i = 1; i < len; i++) {
         var obj = arguments[i];
-        if (isObject6(obj)) {
+        if (isObject7(obj)) {
           assign(o, obj);
         }
       }
@@ -318,7 +318,7 @@ var require_common = __commonJS({
     function isNothing(subject) {
       return typeof subject === "undefined" || subject === null;
     }
-    function isObject6(subject) {
+    function isObject7(subject) {
       return typeof subject === "object" && subject !== null;
     }
     function toArray(sequence) {
@@ -348,7 +348,7 @@ var require_common = __commonJS({
       return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
     }
     module2.exports.isNothing = isNothing;
-    module2.exports.isObject = isObject6;
+    module2.exports.isObject = isObject7;
     module2.exports.toArray = toArray;
     module2.exports.repeat = repeat;
     module2.exports.isNegativeZero = isNegativeZero;
@@ -2798,9 +2798,9 @@ var require_dumper = __commonJS({
     }
     function blockHeader(string, indentPerLevel) {
       var indentIndicator = needIndentIndicator(string) ? String(indentPerLevel) : "";
-      var clip = string[string.length - 1] === "\n";
-      var keep = clip && (string[string.length - 2] === "\n" || string === "\n");
-      var chomp = keep ? "+" : clip ? "" : "-";
+      var clip2 = string[string.length - 1] === "\n";
+      var keep = clip2 && (string[string.length - 2] === "\n" || string === "\n");
+      var chomp = keep ? "+" : clip2 ? "" : "-";
       return indentIndicator + chomp + "\n";
     }
     function dropEndingNewline(string) {
@@ -3355,11 +3355,11 @@ var require_excerpt = __commonJS({
       if (typeof opts.excerpt === "function") {
         return opts.excerpt(file, opts);
       }
-      const sep4 = file.data.excerpt_separator || opts.excerpt_separator;
-      if (sep4 == null && (opts.excerpt === false || opts.excerpt == null)) {
+      const sep5 = file.data.excerpt_separator || opts.excerpt_separator;
+      if (sep5 == null && (opts.excerpt === false || opts.excerpt == null)) {
         return file;
       }
-      const delimiter = typeof opts.excerpt === "string" ? opts.excerpt : sep4 || opts.delimiters[0];
+      const delimiter = typeof opts.excerpt === "string" ? opts.excerpt : sep5 || opts.delimiters[0];
       const idx = file.content.indexOf(delimiter);
       if (idx !== -1) {
         file.excerpt = file.content.slice(0, idx);
@@ -7497,10 +7497,10 @@ var require_resolve_block_map = __commonJS({
       let offset = bm.offset;
       let commentEnd = null;
       for (const collItem of bm.items) {
-        const { start, key, sep: sep4, value } = collItem;
+        const { start, key, sep: sep5, value } = collItem;
         const keyProps = resolveProps.resolveProps(start, {
           indicator: "explicit-key-ind",
-          next: key ?? sep4?.[0],
+          next: key ?? sep5?.[0],
           offset,
           onError,
           parentIndent: bm.indent,
@@ -7514,7 +7514,7 @@ var require_resolve_block_map = __commonJS({
             else if ("indent" in key && key.indent !== bm.indent)
               onError(offset, "BAD_INDENT", startColMsg);
           }
-          if (!keyProps.anchor && !keyProps.tag && !sep4) {
+          if (!keyProps.anchor && !keyProps.tag && !sep5) {
             commentEnd = keyProps.end;
             if (keyProps.comment) {
               if (map.comment)
@@ -7538,7 +7538,7 @@ var require_resolve_block_map = __commonJS({
         ctx.atKey = false;
         if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
           onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-        const valueProps = resolveProps.resolveProps(sep4 ?? [], {
+        const valueProps = resolveProps.resolveProps(sep5 ?? [], {
           indicator: "map-value-ind",
           next: value,
           offset: keyNode.range[2],
@@ -7554,7 +7554,7 @@ var require_resolve_block_map = __commonJS({
             if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
               onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep4, null, valueProps, onError);
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep5, null, valueProps, onError);
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
@@ -7645,7 +7645,7 @@ var require_resolve_end = __commonJS({
       let comment = "";
       if (end) {
         let hasSpace = false;
-        let sep4 = "";
+        let sep5 = "";
         for (const token of end) {
           const { source, type } = token;
           switch (type) {
@@ -7659,13 +7659,13 @@ var require_resolve_end = __commonJS({
               if (!comment)
                 comment = cb;
               else
-                comment += sep4 + cb;
-              sep4 = "";
+                comment += sep5 + cb;
+              sep5 = "";
               break;
             }
             case "newline":
               if (comment)
-                sep4 += source;
+                sep5 += source;
               hasSpace = true;
               break;
             default:
@@ -7708,18 +7708,18 @@ var require_resolve_flow_collection = __commonJS({
       let offset = fc.offset + fc.start.source.length;
       for (let i = 0; i < fc.items.length; ++i) {
         const collItem = fc.items[i];
-        const { start, key, sep: sep4, value } = collItem;
+        const { start, key, sep: sep5, value } = collItem;
         const props = resolveProps.resolveProps(start, {
           flow: fcName,
           indicator: "explicit-key-ind",
-          next: key ?? sep4?.[0],
+          next: key ?? sep5?.[0],
           offset,
           onError,
           parentIndent: fc.indent,
           startOnNewline: false
         });
         if (!props.found) {
-          if (!props.anchor && !props.tag && !sep4 && !value) {
+          if (!props.anchor && !props.tag && !sep5 && !value) {
             if (i === 0 && props.comma)
               onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
             else if (i < fc.items.length - 1)
@@ -7773,8 +7773,8 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap2 && !sep4 && !props.found) {
-          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep4, null, props, onError);
+        if (!isMap2 && !sep5 && !props.found) {
+          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep5, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
           if (isBlock(value))
@@ -7786,7 +7786,7 @@ var require_resolve_flow_collection = __commonJS({
           if (isBlock(key))
             onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
           ctx.atKey = false;
-          const valueProps = resolveProps.resolveProps(sep4 ?? [], {
+          const valueProps = resolveProps.resolveProps(sep5 ?? [], {
             flow: fcName,
             indicator: "map-value-ind",
             next: value,
@@ -7797,8 +7797,8 @@ var require_resolve_flow_collection = __commonJS({
           });
           if (valueProps.found) {
             if (!isMap2 && !props.found && ctx.options.strict) {
-              if (sep4)
-                for (const st of sep4) {
+              if (sep5)
+                for (const st of sep5) {
                   if (st === valueProps.found)
                     break;
                   if (st.type === "newline") {
@@ -7815,7 +7815,7 @@ var require_resolve_flow_collection = __commonJS({
             else
               onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep4, null, valueProps, onError) : null;
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep5, null, valueProps, onError) : null;
           if (valueNode) {
             if (isBlock(value))
               onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
@@ -7995,7 +7995,7 @@ var require_resolve_block_scalar = __commonJS({
           chompStart = i + 1;
       }
       let value = "";
-      let sep4 = "";
+      let sep5 = "";
       let prevMoreIndented = false;
       for (let i = 0; i < contentStart; ++i)
         value += lines[i][0].slice(trimIndent) + "\n";
@@ -8012,24 +8012,24 @@ var require_resolve_block_scalar = __commonJS({
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
-          value += sep4 + indent.slice(trimIndent) + content;
-          sep4 = "\n";
+          value += sep5 + indent.slice(trimIndent) + content;
+          sep5 = "\n";
         } else if (indent.length > trimIndent || content[0] === "	") {
-          if (sep4 === " ")
-            sep4 = "\n";
-          else if (!prevMoreIndented && sep4 === "\n")
-            sep4 = "\n\n";
-          value += sep4 + indent.slice(trimIndent) + content;
-          sep4 = "\n";
+          if (sep5 === " ")
+            sep5 = "\n";
+          else if (!prevMoreIndented && sep5 === "\n")
+            sep5 = "\n\n";
+          value += sep5 + indent.slice(trimIndent) + content;
+          sep5 = "\n";
           prevMoreIndented = true;
         } else if (content === "") {
-          if (sep4 === "\n")
+          if (sep5 === "\n")
             value += "\n";
           else
-            sep4 = "\n";
+            sep5 = "\n";
         } else {
-          value += sep4 + content;
-          sep4 = " ";
+          value += sep5 + content;
+          sep5 = " ";
           prevMoreIndented = false;
         }
       }
@@ -8211,25 +8211,25 @@ var require_resolve_flow_scalar = __commonJS({
       if (!match)
         return source;
       let res = match[1];
-      let sep4 = " ";
+      let sep5 = " ";
       let pos = first.lastIndex;
       line.lastIndex = pos;
       while (match = line.exec(source)) {
         if (match[1] === "") {
-          if (sep4 === "\n")
-            res += sep4;
+          if (sep5 === "\n")
+            res += sep5;
           else
-            sep4 = "\n";
+            sep5 = "\n";
         } else {
-          res += sep4 + match[1];
-          sep4 = " ";
+          res += sep5 + match[1];
+          sep5 = " ";
         }
         pos = line.lastIndex;
       }
       const last = /[ \t]*(.*)/sy;
       last.lastIndex = pos;
       match = last.exec(source);
-      return res + sep4 + (match?.[1] ?? "");
+      return res + sep5 + (match?.[1] ?? "");
     }
     function doubleQuotedValue(source, onError) {
       let res = "";
@@ -9039,14 +9039,14 @@ var require_cst_stringify = __commonJS({
         }
       }
     }
-    function stringifyItem({ start, key, sep: sep4, value }) {
+    function stringifyItem({ start, key, sep: sep5, value }) {
       let res = "";
       for (const st of start)
         res += st.source;
       if (key)
         res += stringifyToken(key);
-      if (sep4)
-        for (const st of sep4)
+      if (sep5)
+        for (const st of sep5)
           res += st.source;
       if (value)
         res += stringifyToken(value);
@@ -9847,15 +9847,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list, type) {
-      for (let i = 0; i < list.length; ++i)
-        if (list[i].type === type)
+    function includesToken(list2, type) {
+      for (let i = 0; i < list2.length; ++i)
+        if (list2[i].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list) {
-      for (let i = 0; i < list.length; ++i) {
-        switch (list[i].type) {
+    function findNonEmptyIndex(list2) {
+      for (let i = 0; i < list2.length; ++i) {
+        switch (list2[i].type) {
           case "space":
           case "comment":
           case "newline":
@@ -10213,18 +10213,18 @@ var require_parser = __commonJS({
         if (this.type === "map-value-ind") {
           const prev = getPrevProps(this.peek(2));
           const start = getFirstKeyStartProps(prev);
-          let sep4;
+          let sep5;
           if (scalar.end) {
-            sep4 = scalar.end;
-            sep4.push(this.sourceToken);
+            sep5 = scalar.end;
+            sep5.push(this.sourceToken);
             delete scalar.end;
           } else
-            sep4 = [this.sourceToken];
+            sep5 = [this.sourceToken];
           const map = {
             type: "block-map",
             offset: scalar.offset,
             indent: scalar.indent,
-            items: [{ start, key: scalar, sep: sep4 }]
+            items: [{ start, key: scalar, sep: sep5 }]
           };
           this.onKeyLine = true;
           this.stack[this.stack.length - 1] = map;
@@ -10377,15 +10377,15 @@ var require_parser = __commonJS({
                 } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
                   const start2 = getFirstKeyStartProps(it.start);
                   const key = it.key;
-                  const sep4 = it.sep;
-                  sep4.push(this.sourceToken);
+                  const sep5 = it.sep;
+                  sep5.push(this.sourceToken);
                   delete it.key;
                   delete it.sep;
                   this.stack.push({
                     type: "block-map",
                     offset: this.offset,
                     indent: this.indent,
-                    items: [{ start: start2, key, sep: sep4 }]
+                    items: [{ start: start2, key, sep: sep5 }]
                   });
                 } else if (start.length > 0) {
                   it.sep = it.sep.concat(start, this.sourceToken);
@@ -10579,13 +10579,13 @@ var require_parser = __commonJS({
             const prev = getPrevProps(parent);
             const start = getFirstKeyStartProps(prev);
             fixFlowSeqItems(fc);
-            const sep4 = fc.end.splice(1, fc.end.length);
-            sep4.push(this.sourceToken);
+            const sep5 = fc.end.splice(1, fc.end.length);
+            sep5.push(this.sourceToken);
             const map = {
               type: "block-map",
               offset: fc.offset,
               indent: fc.indent,
-              items: [{ start, key: fc, sep: sep4 }]
+              items: [{ start, key: fc, sep: sep5 }]
             };
             this.onKeyLine = true;
             this.stack[this.stack.length - 1] = map;
@@ -13814,7 +13814,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve5.call(this, root, ref);
+      let _sch = resolve6.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -13841,7 +13841,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve5(root, ref) {
+    function resolve6(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -14472,55 +14472,55 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve5(baseURI, relativeURI, options2) {
+    function resolve6(baseURI, relativeURI, options2) {
       const schemelessOptions = options2 ? Object.assign({ scheme: "null" }, options2) : { scheme: "null" };
       const resolved = resolveComponent(parse4(baseURI, schemelessOptions), parse4(relativeURI, schemelessOptions), schemelessOptions, true);
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
-    function resolveComponent(base, relative4, options2, skipNormalization) {
+    function resolveComponent(base, relative6, options2, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
         base = parse4(serialize(base, options2), options2);
-        relative4 = parse4(serialize(relative4, options2), options2);
+        relative6 = parse4(serialize(relative6, options2), options2);
       }
       options2 = options2 || {};
-      if (!options2.tolerant && relative4.scheme) {
-        target.scheme = relative4.scheme;
-        target.userinfo = relative4.userinfo;
-        target.host = relative4.host;
-        target.port = relative4.port;
-        target.path = removeDotSegments(relative4.path || "");
-        target.query = relative4.query;
+      if (!options2.tolerant && relative6.scheme) {
+        target.scheme = relative6.scheme;
+        target.userinfo = relative6.userinfo;
+        target.host = relative6.host;
+        target.port = relative6.port;
+        target.path = removeDotSegments(relative6.path || "");
+        target.query = relative6.query;
       } else {
-        if (relative4.userinfo !== void 0 || relative4.host !== void 0 || relative4.port !== void 0) {
-          target.userinfo = relative4.userinfo;
-          target.host = relative4.host;
-          target.port = relative4.port;
-          target.path = removeDotSegments(relative4.path || "");
-          target.query = relative4.query;
+        if (relative6.userinfo !== void 0 || relative6.host !== void 0 || relative6.port !== void 0) {
+          target.userinfo = relative6.userinfo;
+          target.host = relative6.host;
+          target.port = relative6.port;
+          target.path = removeDotSegments(relative6.path || "");
+          target.query = relative6.query;
         } else {
-          if (!relative4.path) {
+          if (!relative6.path) {
             target.path = base.path;
-            if (relative4.query !== void 0) {
-              target.query = relative4.query;
+            if (relative6.query !== void 0) {
+              target.query = relative6.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative4.path[0] === "/") {
-              target.path = removeDotSegments(relative4.path);
+            if (relative6.path[0] === "/") {
+              target.path = removeDotSegments(relative6.path);
             } else {
               if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
-                target.path = "/" + relative4.path;
+                target.path = "/" + relative6.path;
               } else if (!base.path) {
-                target.path = relative4.path;
+                target.path = relative6.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative4.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative6.path;
               }
               target.path = removeDotSegments(target.path);
             }
-            target.query = relative4.query;
+            target.query = relative6.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -14528,7 +14528,7 @@ var require_fast_uri = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative4.fragment;
+      target.fragment = relative6.fragment;
       return target;
     }
     function equal(uriA, uriB, options2) {
@@ -14730,7 +14730,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve5,
+      resolve: resolve6,
       resolveComponent,
       equal,
       serialize,
@@ -17477,10 +17477,10 @@ var require_formats = __commonJS({
     function isLeapYear(year) {
       return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
     }
-    var DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
+    var DATE2 = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
     var DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     function date(str2) {
-      const matches = DATE.exec(str2);
+      const matches = DATE2.exec(str2);
       if (!matches)
         return false;
       const year = +matches[1];
@@ -17693,8 +17693,8 @@ var require_dist2 = __commonJS({
         return ajv2;
       }
       const [formats, exportName] = opts.mode === "fast" ? [formats_1.fastFormats, fastName] : [formats_1.fullFormats, fullName];
-      const list = opts.formats || formats_1.formatNames;
-      addFormats2(ajv2, list, formats, exportName);
+      const list2 = opts.formats || formats_1.formatNames;
+      addFormats2(ajv2, list2, formats, exportName);
       if (opts.keywords)
         (0, limit_1.default)(ajv2);
       return ajv2;
@@ -17706,11 +17706,11 @@ var require_dist2 = __commonJS({
         throw new Error(`Unknown format "${name2}"`);
       return f;
     };
-    function addFormats2(ajv2, list, fs, exportName) {
+    function addFormats2(ajv2, list2, fs, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv2.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
-      for (const f of list)
+      for (const f of list2)
         ajv2.addFormat(f, fs[f]);
     }
     module2.exports = exports2 = formatsPlugin;
@@ -17718,6 +17718,9 @@ var require_dist2 = __commonJS({
     exports2.default = formatsPlugin;
   }
 });
+
+// content/validator/src/runner.js
+import { join as join11, sep as sep3 } from "node:path";
 
 // content/validator/src/load.js
 var import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -17838,6 +17841,15 @@ function listFiles(contributionDir, { exclude = [] } = {}) {
   walk(base, "");
   return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
 }
+function lstatOrNull(path) {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+}
+var isPlainDir = (path) => lstatOrNull(path)?.isDirectory() === true;
+var isPlainFile = (path) => lstatOrNull(path)?.isFile() === true;
 function inventories(contributionDir) {
   return {
     fingerprint: listFiles(contributionDir, { exclude: ["reviews", "a4e.yaml"] }),
@@ -17933,6 +17945,8 @@ function loadContent(root) {
   }
   loadYamlDir(content, join2(root, "watchlist"), "watchlist");
   loadYamlDir(content, join2(root, "benchmarks"), "benchmarks");
+  content.editors = readRegistry(content, join2(root, "governance", "editors.yaml"));
+  if (isPlainDir(join2(root, "records"))) loadRulings(content, join2(root, "records", "rulings"));
   return content;
 }
 function loadContribution(dir) {
@@ -17943,7 +17957,7 @@ function loadContribution(dir) {
   return content;
 }
 function emptyContent(root) {
-  return { root, contributions: [], benchmarks: [], watchlist: [], errors: [] };
+  return { root, contributions: [], benchmarks: [], watchlist: [], editors: [], rulings: [], errors: [] };
 }
 function loadFolder(content, dir, name2) {
   const file = join2(dir, "index.md");
@@ -18151,6 +18165,26 @@ function readRounds(content, dir, into) {
     }
   }
   into.sort((a, b) => a.round - b.round);
+}
+var RULING_SEQ = /--([0-9]+)\.yaml$/;
+function loadRulings(content, dir) {
+  if (!isPlainDir(dir)) return;
+  for (const name2 of readdirSync2(dir).sort()) {
+    if (!name2.endsWith(".yaml")) continue;
+    const file = join2(dir, name2);
+    if (!isPlainFile(file)) continue;
+    const { ok, data } = readYamlFile(content, file);
+    if (!ok) continue;
+    const m = RULING_SEQ.exec(name2);
+    content.rulings.push({ file, seq: m ? Number(m[1]) : null, data });
+  }
+}
+function loadGovernance(dir) {
+  if (!dir) return { dir: null, file: null, editors: [], errors: [] };
+  const file = join2(dir, "editors.yaml");
+  const holder = { errors: [] };
+  const editors2 = readRegistry(holder, file);
+  return { dir, file, editors: editors2, errors: holder.errors };
 }
 
 // content/validator/src/standard.js
@@ -18406,6 +18440,26 @@ var contribution_schema_default = {
         handle: { type: "string", pattern: "^[A-Za-z0-9-]{1,39}$" },
         team: { type: "string", minLength: 1 }
       }
+    }
+  }
+};
+
+// content/schemas/editors.schema.json
+var editors_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Editors (content/governance/editors.yaml)",
+  description: "Every editor, with membership dates. An entry is never deleted: a member who leaves gets an until date, so rulings dated inside the membership stay valid. kind has no default, so no entry reads as a person by omission (owner decision 26).",
+  type: "array",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    required: ["handle", "name", "kind", "since"],
+    properties: {
+      handle: { type: "string", pattern: "^[A-Za-z0-9-]{1,39}$" },
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      kind: { enum: ["person", "ai-stand-in"] },
+      since: { type: "string", format: "date" },
+      until: { type: "string", format: "date" }
     }
   }
 };
@@ -18851,6 +18905,26 @@ var run_record_schema_default = {
         }
       }
     },
+    codeFile: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "path",
+        "sha256"
+      ],
+      properties: {
+        path: {
+          $ref: "#/definitions/relativePath"
+        },
+        sha256: {
+          $ref: "#/definitions/hash"
+        }
+      }
+    },
+    relativePath: {
+      type: "string",
+      pattern: "^(?![A-Za-z]:)(?!\\.\\.?(/|$))[^/\\\\]+(/(?!\\.\\.?(/|$))[^/\\\\]+)*$"
+    },
     unknown: {
       const: "unknown"
     },
@@ -18928,8 +19002,13 @@ var run_record_schema_default = {
         untracked: {
           type: "array",
           items: {
-            $ref: "#/definitions/fileHash"
-          }
+            $ref: "#/definitions/codeFile"
+          },
+          minItems: 1
+        },
+        untracked_elsewhere: {
+          type: "integer",
+          minimum: 0
         },
         unrebuildable: {
           $ref: "#/definitions/text"
@@ -18954,7 +19033,7 @@ var run_record_schema_default = {
         ]
       },
       then: {
-        oneOf: [
+        anyOf: [
           {
             properties: {
               patch: true
@@ -18965,14 +19044,89 @@ var run_record_schema_default = {
           },
           {
             properties: {
+              untracked: true
+            },
+            required: [
+              "untracked"
+            ]
+          },
+          {
+            properties: {
               unrebuildable: true
             },
             required: [
               "unrebuildable"
             ]
+          },
+          {
+            properties: {
+              untracked_elsewhere: {
+                type: "integer",
+                minimum: 1
+              }
+            },
+            required: [
+              "untracked_elsewhere"
+            ]
           }
         ]
-      }
+      },
+      not: {
+        anyOf: [
+          {
+            properties: {
+              unrebuildable: true,
+              patch: true
+            },
+            required: [
+              "unrebuildable",
+              "patch"
+            ]
+          },
+          {
+            properties: {
+              unrebuildable: true,
+              patch_sha256: true
+            },
+            required: [
+              "unrebuildable",
+              "patch_sha256"
+            ]
+          },
+          {
+            properties: {
+              unrebuildable: true,
+              untracked: true
+            },
+            required: [
+              "unrebuildable",
+              "untracked"
+            ]
+          }
+        ]
+      },
+      allOf: [
+        {
+          if: {
+            properties: {
+              untracked_elsewhere: {
+                type: "integer",
+                minimum: 1
+              }
+            },
+            required: [
+              "untracked_elsewhere"
+            ]
+          },
+          then: {
+            properties: {
+              dirty: {
+                const: true
+              }
+            }
+          }
+        }
+      ]
     },
     environment: {
       type: "object",
@@ -18990,7 +19144,14 @@ var run_record_schema_default = {
           $ref: "#/definitions/text"
         },
         lockfile: {
-          $ref: "#/definitions/fileHash"
+          anyOf: [
+            {
+              $ref: "#/definitions/fileHash"
+            },
+            {
+              const: "none"
+            }
+          ]
         }
       }
     },
@@ -19014,6 +19175,9 @@ var run_record_schema_default = {
           $ref: "#/definitions/code"
         },
         runtime: {
+          $ref: "#/definitions/text"
+        },
+        platform: {
           $ref: "#/definitions/text"
         },
         environment: {
@@ -19082,6 +19246,9 @@ var run_record_schema_default = {
         },
         conversion: {
           $ref: "#/definitions/conversion"
+        },
+        tools: {
+          $ref: "#/definitions/tools"
         }
       }
     },
@@ -19162,6 +19329,9 @@ var run_record_schema_default = {
         },
         conversion: {
           $ref: "#/definitions/conversion"
+        },
+        tools: {
+          $ref: "#/definitions/tools"
         }
       }
     },
@@ -19169,6 +19339,25 @@ var run_record_schema_default = {
       type: "array",
       items: {
         $ref: "#/definitions/text"
+      }
+    },
+    tools: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "name",
+          "version"
+        ],
+        properties: {
+          name: {
+            $ref: "#/definitions/text"
+          },
+          version: {
+            $ref: "#/definitions/text"
+          }
+        }
       }
     },
     settings: {
@@ -19255,6 +19444,74 @@ var run_record_schema_default = {
         }
       }
     }
+  }
+};
+
+// content/schemas/ruling.schema.json
+var ruling_schema_default = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Ruling (content/records/rulings/<contribution>--<seq>.yaml)",
+  description: "An editor's ruling, in one of two forms (spec 5.6). The bound form names the scorecard, fingerprint, role and round it applies to. The contribution-level form is for misconduct only and names none of them.",
+  type: "object",
+  additionalProperties: false,
+  required: ["contribution", "item", "trigger", "decision", "reason", "editor", "date"],
+  properties: {
+    contribution: { $ref: "#/definitions/id" },
+    scorecard: { type: "string", pattern: "^reviews/(independent/)?round-[0-9]{2}\\.json$" },
+    fingerprint: { type: "string", pattern: "^v1:[0-9a-f]{64}$" },
+    role: { enum: ["author", "independent"] },
+    round: { type: "integer", minimum: 1 },
+    item: { type: "string", minLength: 1, maxLength: 64 },
+    trigger: { enum: ["appeal", "reviewer-split", "discrepancy", "update", "misconduct"] },
+    decision: { enum: ["pass", "fail"] },
+    reason: { type: "string", minLength: 30, maxLength: 2e3 },
+    editor: {
+      type: "object",
+      additionalProperties: false,
+      required: ["handle", "name", "kind"],
+      properties: {
+        handle: { $ref: "#/definitions/handle" },
+        name: { type: "string", minLength: 1, maxLength: 200 },
+        kind: { enum: ["person", "ai-stand-in"] }
+      }
+    },
+    date: { type: "string", format: "date" },
+    supersedes: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*--[0-9]{3}$" },
+    reported_by: { $ref: "#/definitions/handle" },
+    discrepancy: { type: "string", pattern: "^content/records/discrepancies/[a-z0-9]+(-[a-z0-9]+)*--[A-Za-z0-9-]{1,39}--[0-9]+\\.yaml$" },
+    confirms_discrepancy: { type: "boolean" },
+    sanction: { const: "remove-stars" }
+  },
+  if: { properties: { trigger: { const: "misconduct" } }, required: ["trigger"] },
+  then: {
+    required: ["sanction"],
+    properties: {
+      sanction: true,
+      item: { const: "contribution" },
+      decision: { const: "fail" },
+      scorecard: false,
+      fingerprint: false,
+      role: false,
+      round: false,
+      reported_by: false,
+      discrepancy: false,
+      confirms_discrepancy: false
+    }
+  },
+  else: {
+    required: ["scorecard", "fingerprint", "role", "round"],
+    properties: {
+      scorecard: true,
+      fingerprint: true,
+      role: true,
+      round: true,
+      item: { not: { const: "contribution" } },
+      sanction: false
+    }
+  },
+  definitions: {
+    id: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 80 },
+    handle: { type: "string", pattern: "^[A-Za-z0-9-]{1,39}$" }
   }
 };
 
@@ -19549,6 +19806,9 @@ var session_schema_default = {
   },
   if: { properties: { round: { type: "integer", minimum: 2 } }, required: ["round"] },
   then: { properties: { previous: { type: "object" } } },
+  allOf: [
+    { if: { properties: { mode: { const: "calibration" } }, required: ["mode"] }, then: { properties: { run_dir: { $ref: "#/definitions/text" } }, required: ["run_dir"] } }
+  ],
   definitions: {
     text: { type: "string", minLength: 1 },
     hash: { type: "string", pattern: "^[0-9a-f]{64}$" },
@@ -19621,10 +19881,12 @@ var SCHEMAS = {
   benchmark: benchmark_schema_default,
   claims: claims_schema_default,
   contribution: contribution_schema_default,
+  editors: editors_schema_default,
   references: references_schema_default,
   "review-type": review_type_schema_default,
   "run-input": run_input_schema_default,
   "run-record": run_record_schema_default,
+  ruling: ruling_schema_default,
   scorecard: scorecard_schema_default,
   session: session_schema_default,
   watchlist: watchlist_schema_default,
@@ -19764,9 +20026,9 @@ function readNumbers(path) {
     ensure(/^[a-z]+$/.test(word) && Number.isInteger(value) && value >= 0 && value <= 99, path, `number_words.${word} must map a lower-case word to a whole number from 0 to 99`);
   }
   ensure(isObject(forms), path, "expected unit_forms: a map from a unit to its written forms");
-  for (const [unit, list] of Object.entries(forms)) {
-    ensure(isTextList(list) && list.length > 0, path, `unit_forms.${unit} must be a non-empty list of strings`);
-    for (const form of list) ensure(form.split("{n}").length === 2, path, `unit_forms.${unit}: "${form}" must contain {n} exactly once`);
+  for (const [unit, list2] of Object.entries(forms)) {
+    ensure(isTextList(list2) && list2.length > 0, path, `unit_forms.${unit} must be a non-empty list of strings`);
+    for (const form of list2) ensure(form.split("{n}").length === 2, path, `unit_forms.${unit}: "${form}" must contain {n} exactly once`);
   }
   const names = NUMBER_LISTS;
   ensure(isObject(lists) && Object.keys(lists).sort().join() === [...names].sort().join(), path, `expected exactly the lists ${names.join(", ")}, unit_forms and number_words`);
@@ -19868,7 +20130,7 @@ var TYPE_NAMES = {
   "technical-report": ["Technical report", "Technical reports"],
   paper: ["Paper", "Papers"]
 };
-var name = (type, plural2) => Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[type][plural2 ? 1 : 0] : String(type);
+var name = (type, plural4) => Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[type][plural4 ? 1 : 0] : String(type);
 function unavailableTypeMessage(standard, type) {
   const order = Object.keys(TYPE_NAMES);
   const rank = (t) => order.includes(t) ? order.indexOf(t) : order.length;
@@ -19881,10 +20143,25 @@ function unavailableTypeMessage(standard, type) {
 var schema_exports = {};
 __export(schema_exports, {
   CHECKS: () => CHECKS,
+  KIND: () => KIND,
   check: () => check
 });
 import { join as join4, posix as posix3 } from "node:path";
+
+// content/validator/src/runs.js
+var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
+function runField(record, name2) {
+  if (!RUN_FIELDS.includes(name2)) {
+    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
+  }
+  const observed = record?.observed?.[name2];
+  if (observed !== void 0) return observed;
+  return record?.supplied?.[name2];
+}
+
+// content/validator/src/rules/schema.js
 var CHECKS = ["C-S1"];
+var KIND = "publication";
 var PLACE_RUN = "the run record";
 var RENAMED = { tier: "type", status: "lifecycle" };
 var REMOVED = {
@@ -19897,18 +20174,31 @@ function explain(e, place) {
   if (e.keyword === "if") return null;
   if (e.keyword === "required" && e.schemaPath.includes("/oneOf/")) return null;
   if (e.schemaPath.includes("/anyOf/")) return null;
+  if (e.keyword === "anyOf" && e.schemaPath === "#/then/anyOf" && e.instancePath.endsWith("/code")) {
+    return {
+      message: `${e.instancePath} has dirty: true, so it must have "patch" or "unrebuildable", list the untracked files it saved under "untracked", or count the untracked files it left out of its code under "untracked_elsewhere"`,
+      fix: 'add "patch" with its "patch_sha256" (the saved git diff), "untracked" (the untracked files saved), "untracked_elsewhere" (how many untracked files the run left out of its code, such as those outside the fresh folder of a clean run), or "unrebuildable" with the reason the code could not be saved'
+    };
+  }
+  if (e.keyword === "const" && e.schemaPath === "#/allOf/0/then/properties/dirty/const" && e.instancePath.endsWith("/code/dirty")) {
+    const code = e.instancePath.slice(0, -"/dirty".length);
+    return {
+      message: `${code} counts untracked files the run left out of its code under "untracked_elsewhere", so it must have dirty: true`,
+      fix: 'set dirty: true, since untracked files were in the repository when the run started, or drop "untracked_elsewhere" when there were none'
+    };
+  }
+  if (e.keyword === "not" && e.schemaPath === "#/not" && e.instancePath.endsWith("/code")) {
+    return {
+      message: `${e.instancePath} has "unrebuildable" and also a saved patch or untracked files; code that cannot be rebuilt keeps none of them`,
+      fix: 'keep "unrebuildable" with no "patch", "patch_sha256" or "untracked", or drop "unrebuildable" when the code was saved whole'
+    };
+  }
   if (e.keyword === "anyOf") {
     const field = (e.instancePath || "/").split("/").filter(Boolean).pop();
     const accepted = ANY_OF[field];
     return {
       message: `${e.instancePath || "/"} is not an accepted value${accepted ? `; ${accepted}` : ""}`,
       fix: `correct ${e.instancePath || "/"}${accepted ? `: ${accepted}` : ""}`
-    };
-  }
-  if (e.keyword === "oneOf" && (e.instancePath || "/").endsWith("/code")) {
-    return {
-      message: `${e.instancePath} has dirty: true, so it must have exactly one of "patch" or "unrebuildable"`,
-      fix: 'add "patch" with its "patch_sha256" (the saved git diff), or "unrebuildable" with the reason the diff could not be saved, but not both'
     };
   }
   if (e.keyword === "oneOf") {
@@ -19965,6 +20255,12 @@ function explain(e, place) {
       fix: "use 1 to 39 letters, digits or hyphens for the handle, with no spaces or underscores"
     };
   }
+  if (e.keyword === "pattern" && /\/code\/untracked\/\d+\/path$/.test(at)) {
+    return {
+      message: `${at} is not a plain relative path`,
+      fix: "write the file's path relative to the folder the run worked in, with / between folders and no empty, . or .. part, as the run recorded it"
+    };
+  }
   if (e.keyword === "minLength" && at === "/tools_not_applicable") {
     return {
       message: `${at} ${e.message}`,
@@ -19976,6 +20272,7 @@ function explain(e, place) {
 var ANY_OF = {
   exit_code: 'an integer, or "unknown"',
   code: 'a code object, or "unknown"',
+  lockfile: `the lock file's path and sha256, or "none" when the environment was made without one`,
   started: 'a date-time such as 2026-11-20T09:14:00Z, or "unknown"',
   ended: 'a date-time such as 2026-11-20T09:52:10Z, or "unknown"'
 };
@@ -19991,11 +20288,11 @@ function notAllowedFix(field, place) {
   if (field === "superseded_by") return 'remove superseded_by, or set lifecycle to "superseded"';
   return `remove "${field}" from ${place}`;
 }
-function findingFor(file, errors, { check: check14 = "C-S1", place = "the frontmatter" } = {}) {
+function findingFor(file, errors, { check: check18 = "C-S1", place = "the frontmatter" } = {}) {
   const parts = errors.map((e) => explain(e, place)).filter(Boolean);
   const messages = [...new Set(parts.map((p) => p.message))];
   const fixes = [...new Set(parts.map((p) => p.fix))];
-  return { file, rule: "schema", check: check14, message: messages.join("; "), fix: fixes.join("; ") };
+  return { file, rule: "schema", check: check18, message: messages.join("; "), fix: fixes.join("; ") };
 }
 function check(content, ctx) {
   const findings = [];
@@ -20049,6 +20346,7 @@ function checkEvidence(content, findings) {
         findings.push(findingFor(run.file, runRecord.errors, { check: "C-S3", place: PLACE_RUN }));
       } else {
         checkOutputPrefix(run, findings);
+        checkCodeEvidence(run, evidence, findings);
       }
     }
     const evidenceDir = join4(c.dir, "evidence");
@@ -20076,11 +20374,55 @@ function checkOutputPrefix(run, findings) {
     });
   }
 }
+function checkCodeEvidence(run, evidence, findings) {
+  const code = runField(run.data, "code");
+  if (code === null || typeof code !== "object") return;
+  const held = new Map(evidence.files.map((f) => [f.path, f.sha256]));
+  const id = run.data.id;
+  const flag = (message, fix) => findings.push({ file: run.file, rule: "schema", check: "C-S3", message, fix });
+  const kept = "a run's own saved code is never edited or deleted, so restore it from the work folder or from a copy";
+  if (typeof code.patch === "string") {
+    const path = `runs/${id}.patch`;
+    if (code.patch !== path) {
+      flag(
+        `the patch of run "${id}" is named ${code.patch}, but a run's patch is always ${path}`,
+        `set patch to ${path}, the path the run saved its patch at`
+      );
+    } else if (held.get(path) === void 0) {
+      flag(
+        `the patch evidence/${code.patch} of run "${id}" is not in the contribution`,
+        `put the patch the run saved back at evidence/${code.patch} (${kept})`
+      );
+    } else if (held.get(path) !== code.patch_sha256) {
+      flag(
+        `the patch evidence/${code.patch} of run "${id}" does not have the sha256 the record gives as patch_sha256`,
+        `put back the patch the run saved, unchanged (${kept})`
+      );
+    }
+  }
+  if (!Array.isArray(code.untracked)) return;
+  for (const entry of code.untracked) {
+    const copy = `code/untracked/${id}/${entry.path}`;
+    const hash = held.get(copy);
+    if (hash === void 0) {
+      flag(
+        `untracked file "${entry.path}" of run "${id}" was copied to evidence/${copy}, which the contribution does not hold`,
+        `put the copy the run saved back at evidence/${copy} (${kept})`
+      );
+    } else if (hash !== entry.sha256) {
+      flag(
+        `untracked file "${entry.path}" of run "${id}": its copy evidence/${copy} does not have the sha256 the record gives`,
+        `put back the copy the run saved, unchanged (${kept})`
+      );
+    }
+  }
+}
 
 // content/validator/src/rules/template.js
 var template_exports = {};
 __export(template_exports, {
   CHECKS: () => CHECKS2,
+  KIND: () => KIND2,
   check: () => check2
 });
 
@@ -20135,6 +20477,26 @@ function cleanInline(text) {
   return text.replace(CODE_SPAN_RE, (c) => "CODE" + newlines(c)).replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/<(?:https?:\/\/|mailto:)[^>\s]*>/g, "");
 }
 var collapse = (s) => s.replace(/\s+/g, " ").trim();
+function collapseLines(cleaned, first) {
+  let text = "";
+  const lineMap = [];
+  cleaned.split("\n").forEach((raw, i) => {
+    const part = collapse(raw);
+    if (!part) return;
+    if (text) text += " ";
+    lineMap.push({ at: text.length, line: first + i });
+    text += part;
+  });
+  return { text, lineMap };
+}
+function lineAt(unit, index) {
+  let line = unit.line;
+  for (const { at, line: l } of unit.lineMap ?? []) {
+    if (at > index) break;
+    line = l;
+  }
+  return line;
+}
 function markersIn(text) {
   return [...text.matchAll(MARKER_RE)].map((m) => m[1]);
 }
@@ -20188,9 +20550,9 @@ function proseUnits(body) {
       }
       return;
     }
-    const text = collapse(cleaned);
+    const { text, lineMap } = collapseLines(cleaned, b.first);
     if (!text) return;
-    const unit = { kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, section: section2, markers: markersIn(text) };
+    const unit = { kind: b.type === "item" ? "list-item" : "quote", text, line: b.first, lineMap, section: section2, markers: markersIn(text) };
     if (b.type === "item") {
       unit.sentences = splitSentences(cleaned).map((s) => ({ text: s.text, line: b.first + newlines(cleaned.slice(0, s.offset)).length }));
     }
@@ -20230,10 +20592,14 @@ function proseUnits(body) {
       flush();
       const first = no;
       const rows = [];
+      const rowLines2 = [];
       let j = i;
       while (j < lines.length && (TABLE_RE.test(lines[j]) || pipeless && lines[j].trim() !== "" && lines[j].includes("|"))) {
         const cells = splitTableRow(lines[j]);
-        if (!isSeparatorRow(cells)) rows.push(cells);
+        if (!isSeparatorRow(cells)) {
+          rows.push(cells);
+          rowLines2.push(j + 1);
+        }
         j++;
       }
       const captionLine = (k) => k >= 0 && k < lines.length && lines[k].trim() !== "" && !TABLE_RE.test(lines[k]) && !HEADING_RE.test(lines[k]) && !BREAK_RE.test(lines[k]) ? cleanInline(lines[k]) : "";
@@ -20248,7 +20614,8 @@ function proseUnits(body) {
         line: first,
         section: section2,
         markers: [...new Set(markers)],
-        cells: rows
+        cells: rows,
+        rowLines: rowLines2
       });
       i = j - 1;
       continue;
@@ -20326,6 +20693,7 @@ function wordCount(text) {
 
 // content/validator/src/rules/template.js
 var CHECKS2 = ["C-S2"];
+var KIND2 = "publication";
 function requiredSections(type, frontmatter) {
   const required = [...type.sections.required];
   for (const group of type.sections.when ?? []) {
@@ -20356,9 +20724,11 @@ function check2(content, ctx) {
 var crossrefs_exports = {};
 __export(crossrefs_exports, {
   CHECKS: () => CHECKS3,
+  KIND: () => KIND3,
   check: () => check3
 });
 var CHECKS3 = [];
+var KIND3 = "invariant";
 function check3(content) {
   const findings = [];
   const contributionIds = new Set(content.contributions.map((c) => c.frontmatter.id).filter(Boolean));
@@ -20398,12 +20768,14 @@ function check3(content) {
 var links_exports = {};
 __export(links_exports, {
   CHECKS: () => CHECKS4,
+  KIND: () => KIND4,
   check: () => check4
 });
 import { existsSync as existsSync2 } from "node:fs";
 import { resolve as resolve3, dirname, sep as sep2 } from "node:path";
 var LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 var CHECKS4 = [];
+var KIND4 = "invariant";
 function check4(content) {
   const findings = [];
   const rootAbs = resolve3(content.root);
@@ -20438,6 +20810,7 @@ function check4(content) {
 var safety_exports = {};
 __export(safety_exports, {
   CHECKS: () => CHECKS5,
+  KIND: () => KIND5,
   check: () => check5
 });
 import { readFileSync as readFileSync4 } from "node:fs";
@@ -20595,6 +20968,7 @@ function scanFiles(baseDir, paths, safety) {
 
 // content/validator/src/rules/safety.js
 var CHECKS5 = ["C-S7"];
+var KIND5 = "invariant";
 var DATA_FIELDS = ["name", "version", "access", "classification"];
 var LIMIT = " This scan checks a fixed set of patterns, so a clean result is not proof that nothing sensitive is present.";
 var FIX = {
@@ -20648,9 +21022,9 @@ function runDataFindings(run) {
   const out = [];
   const id = typeof run.data?.id === "string" ? `run "${run.data.id}"` : "a run record";
   for (const part of ["observed", "supplied"]) {
-    const list = run.data?.[part]?.data;
-    if (!Array.isArray(list)) continue;
-    list.forEach((entry, i) => {
+    const list2 = run.data?.[part]?.data;
+    if (!Array.isArray(list2)) continue;
+    list2.forEach((entry, i) => {
       const missing = DATA_FIELDS.filter((k) => typeof entry?.[k] !== "string" || entry[k].trim() === "");
       if (missing.length === 0) return;
       out.push({
@@ -20670,24 +21044,13 @@ var files_exports = {};
 __export(files_exports, {
   CHECKS: () => CHECKS6,
   DATA_FILE_BYTES: () => DATA_FILE_BYTES,
+  KIND: () => KIND6,
   check: () => check6
 });
 import { readFileSync as readFileSync5 } from "node:fs";
 import { posix as posix4 } from "node:path";
-
-// content/validator/src/runs.js
-var RUN_FIELDS = ["command", "code", "runtime", "started", "ended", "exit_code", "outputs"];
-function runField(record, name2) {
-  if (!RUN_FIELDS.includes(name2)) {
-    throw new Error(`"${name2}" is not a run field; use one of ${RUN_FIELDS.join(", ")}`);
-  }
-  const observed = record?.observed?.[name2];
-  if (observed !== void 0) return observed;
-  return record?.supplied?.[name2];
-}
-
-// content/validator/src/rules/files.js
 var CHECKS6 = ["C-S8"];
+var KIND6 = "invariant";
 var utf8 = new TextDecoder("utf-8", { fatal: true });
 var DATA_FILE_BYTES = 200 * 1024;
 function syntheticOutputs(contribution) {
@@ -20708,6 +21071,13 @@ function check6(content) {
       const problem = (message, fix) => findings.push({ file: f.abs, rule: "files", check: "C-S8", message, fix });
       if (f.symlink) {
         problem(`${f.path} is a symbolic link`, `replace ${f.path} with a regular file, or delete it`);
+        continue;
+      }
+      if (f.path.startsWith(".pending/")) {
+        problem(
+          `${f.path} is a run left pending, not yet recorded`,
+          "record it with a4e run finish (a summary of each large output), or drop it with a4e run discard, in the work folder; then submit again"
+        );
         continue;
       }
       const text = isText(f.path);
@@ -20751,20 +21121,117 @@ function check6(content) {
 var claims_exports = {};
 __export(claims_exports, {
   CHECKS: () => CHECKS7,
+  KIND: () => KIND7,
   check: () => check7,
   formatValue: () => formatValue,
   lineOffset: () => lineOffset,
-  sameNumber: () => sameNumber
+  sameNumber: () => sameNumber,
+  tableCellVerdicts: () => tableCellVerdicts
 });
 var import_yaml3 = __toESM(require_dist(), 1);
 import { readFileSync as readFileSync6 } from "node:fs";
 import { join as join5, posix as posix5 } from "node:path";
+
+// content/validator/src/csv.js
+var CsvError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CsvError";
+  }
+};
+var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+function records(text) {
+  const out = [];
+  let fields = [];
+  let field = "";
+  let line = 1;
+  let start = 1;
+  let i = 0;
+  let quoted = false;
+  const endRecord = () => {
+    const blank = fields.length === 0 && field === "" && !quoted;
+    fields.push(field);
+    out.push({ fields, line: start, blank });
+    fields = [];
+    field = "";
+    quoted = false;
+  };
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (field !== "") throw new CsvError(`line ${line} has a quotation mark inside a field that does not start with one; put the whole field in quotation marks and double the quotation mark inside it`);
+      const opened = line;
+      quoted = true;
+      i++;
+      for (; ; ) {
+        if (i >= text.length) throw new CsvError(`the quoted field that starts on line ${opened} is never closed`);
+        if (text[i] === '"') {
+          if (text[i + 1] === '"') {
+            field += '"';
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        if (text[i] === "\n" || text[i] === "\r" && text[i + 1] !== "\n") line++;
+        field += text[i++];
+      }
+      if (i < text.length && text[i] !== "," && text[i] !== "\n" && text[i] !== "\r") {
+        throw new CsvError(`line ${line} has text after a closing quotation mark; a quoted field ends at the next comma or line break`);
+      }
+      continue;
+    }
+    if (ch === ",") {
+      fields.push(field);
+      field = "";
+      i++;
+      continue;
+    }
+    if (ch === "\r" || ch === "\n") {
+      i += ch === "\r" && text[i + 1] === "\n" ? 2 : 1;
+      endRecord();
+      line++;
+      start = line;
+      continue;
+    }
+    field += ch;
+    i++;
+  }
+  if (field !== "" || fields.length > 0 || quoted) endRecord();
+  return out;
+}
+function parseCsv(text) {
+  const raw = String(text);
+  const all = records(raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw);
+  if (all.length === 0) throw new CsvError("the file has no header row");
+  const header = all[0].fields;
+  if (header.length > 1) while (all.length > 1 && all.at(-1).blank) all.pop();
+  const seen = /* @__PURE__ */ new Set();
+  header.forEach((name2, i) => {
+    if (name2.trim() === "") throw new CsvError(`column ${i + 1} of the header has no name`);
+    if (seen.has(name2)) throw new CsvError(`the column name "${name2}" appears twice in the header`);
+    seen.add(name2);
+  });
+  const rows = all.slice(1).map(({ fields, line }) => {
+    if (fields.length !== header.length) {
+      throw new CsvError(`line ${line} has ${plural(fields.length, "field")}; the header has ${header.length}`);
+    }
+    return fields;
+  });
+  return { header, rows };
+}
+
+// content/validator/src/rules/claims.js
 var CHECKS7 = ["C-S3"];
-var POINTER_EXTENSIONS = [".json", ".yaml", ".yml"];
+var KIND7 = "publication";
+var POINTER_EXTENSIONS = [".json", ".yaml", ".yml", ".csv"];
 var SURVEY_FILES = ["survey/search-log.yaml", "survey/included.csv", "survey/excluded.csv"];
-var DEFERRED_MESSAGE = "table claims and CSV pointers are not supported yet in this version of the A4E standard";
-var DEFERRED_FIX = "register the numbers as values with JSON or YAML pointers, or wait for a release that supports tables";
 var MARKER_TEXT_RE = /\[claim:[a-z0-9][a-z0-9-]*\]/g;
+var CSV_POINTER_RE = /^row:(\d+),col:(.+)$/;
+var CSV_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+var CELL_NUMBER_RE = /^[+\-−]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+\-−]?\d+)?%?$/;
+var CSV_FIX = "correct the CSV (one header row of unique, non-empty names, then data rows as wide as the header; a field that holds a comma, a quotation mark or a line break goes in quotation marks), or rerun the command that wrote it";
 var isObject2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var nonEmpty = (v) => typeof v === "string" && v.trim() !== "";
 function decimalsOf(value) {
@@ -20798,8 +21265,8 @@ function appearsIn(rawText, forms) {
     return re.test(text);
   });
 }
-function roundTo(x, places) {
-  const factor = 10 ** places;
+function roundTo(x, places2) {
+  const factor = 10 ** places2;
   return Math.sign(x) * Math.round(Number((Math.abs(x) * factor).toPrecision(12))) / factor;
 }
 var sameNumber = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
@@ -20826,32 +21293,320 @@ function resolvePointer(doc, pointer) {
 function shown(value) {
   return JSON.stringify(value) ?? String(value);
 }
+var places = (n) => `${n} decimal place${n === 1 ? "" : "s"}`;
+var clip = (s) => s.length > 40 ? `${s.slice(0, 40)}...` : s;
+var listOf = (items) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+var csvNumber = (raw) => CSV_NUMBER_RE.test(String(raw).trim()) ? Number(String(raw).trim()) : null;
+var nameIn = (cell) => cell.trim().replace(/^(\*\*|__|\*|_)(.+)\1$/, "$2").trim();
+var cellNumber = (cell) => {
+  const text = nameIn(cell);
+  return CELL_NUMBER_RE.test(text) ? Number(text.replace(/,/g, "").replace(/%$/, "").replace(/−/g, "-")) : null;
+};
+var hasDigit = (cell) => /\d/.test(cell ?? "");
+var roundingOf = (claim) => Number.isInteger(claim.rounding) && claim.rounding >= 0 ? claim.rounding : 0;
+function evidenceOf(c) {
+  const evidence = c.evidence ?? { claims: [], references: [], runs: [], files: [] };
+  const runs = /* @__PURE__ */ new Map();
+  for (const r of evidence.runs) if (typeof r.data?.id === "string" && !runs.has(r.data.id)) runs.set(r.data.id, r);
+  const files = /* @__PURE__ */ new Map();
+  return {
+    evidence,
+    dir: join5(c.dir, "evidence"),
+    runs,
+    survey: c.frontmatter?.type === "paper" && c.frontmatter?.paper_kind === "survey",
+    // A data file is read and parsed once: CSV, JSON or YAML by its extension.
+    read(abs, ext) {
+      if (!files.has(abs)) {
+        try {
+          const text = readFileSync6(abs, "utf8");
+          files.set(abs, { ok: true, doc: ext === ".csv" ? parseCsv(text) : ext === ".json" ? JSON.parse(text) : (0, import_yaml3.parse)(text) });
+        } catch (err) {
+          files.set(abs, { ok: false, error: String(err.message).split("\n")[0] });
+        }
+      }
+      return files.get(abs);
+    }
+  };
+}
+function sourceOf(env, label3, file, run, withRun, noun) {
+  const problem = (message, fix) => ({ problem: { message, fix } });
+  const resolved = resolveInside(env.dir, file);
+  if (!resolved.ok && resolved.reason !== "missing") return {};
+  let record = null;
+  if (withRun) {
+    if (!run) {
+      if (!(env.survey && SURVEY_FILES.includes(posix5.normalize(file)))) {
+        return problem(
+          `${label3} names no run; a result ${noun} must name the run that wrote its file`,
+          `add run: <run-id> to the ${noun} and make sure evidence/runs/<run-id>.yaml lists the file`
+        );
+      }
+    } else {
+      record = env.runs.get(run);
+      if (!record) {
+        return problem(
+          `${label3} names run "${run}", which has no record`,
+          `add evidence/runs/${run}.yaml (the run wrapper writes it), or correct the run id in the claim`
+        );
+      }
+      if (!getValidator("run-record")(record.data)) return {};
+      const exit = runField(record.data, "exit_code");
+      if (exit !== 0) {
+        return problem(
+          exit === "unknown" ? `${label3} names run "${run}", which has exit code unknown; an unknown exit code cannot back a result` : `${label3} names run "${run}", which has exit code ${exit ?? "missing"}; a run that did not exit with code 0 cannot back a result`,
+          `rerun the command under the run wrapper so it records an exit code of 0, then register the new run, or remove the claim`
+        );
+      }
+    }
+  }
+  if (!resolved.ok) return problem(`${label3} points into "${file}", which does not exist`, `write the file, or correct the path (relative to evidence/) in the claim`);
+  if (record) {
+    const wanted = posix5.normalize(file);
+    const outputs = runField(record.data, "outputs");
+    const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix5.normalize(o.path) === wanted) : void 0;
+    if (!listed) {
+      return problem(
+        `${label3}: run "${run}" does not list "${file}" among its outputs`,
+        `rerun so the run writes the file under evidence/results/${run}/ and lists it, or name the run that wrote it`
+      );
+    }
+    const safe = resolveInside(env.dir, listed.path);
+    if (!safe.ok) {
+      return problem(
+        `${label3}: run "${run}" lists the output path "${listed.path}", which is not allowed (${safe.reason})`,
+        "write the output path relative to evidence/, with forward slashes and no .. segments"
+      );
+    }
+    const actual = hashFile(safe.abs);
+    if (String(listed.sha256).toLowerCase() !== actual) {
+      return problem(
+        `${label3}: the SHA-256 of "${file}" is ${actual.slice(0, 12)}..., but run "${run}" recorded ${String(listed.sha256).slice(0, 12)}...; the file changed after the run`,
+        `rerun the command to regenerate the file and its record, or restore the file the run wrote`
+      );
+    }
+  }
+  return { abs: resolved.abs };
+}
+function judgeTableClaim(env, claim, units, rounding, offset, exempt) {
+  const t = claim.table;
+  const label3 = `claim "${claim.id}": the table`;
+  const marker = `[claim:${claim.id}]`;
+  const tables = units.filter((u) => u.kind === "table" && u.markers.includes(claim.id));
+  const misplaced = units.filter((u) => u.kind === "table" && !u.markers.includes(claim.id) && u.text.includes(marker));
+  const problems = [];
+  const verdicts = new Map([...tables, ...misplaced].map((u) => [u.line, /* @__PURE__ */ new Map()]));
+  const inClaims = (message, fix) => problems.push({ message, fix });
+  const inText = (line, message, fix) => problems.push({ line, message, fix });
+  const set = (u, r, j, ok) => verdicts.get(u.line).set(`${r}:${j}`, ok);
+  const refuse = (u) => u.cells.forEach((row, r) => r > 0 && row.forEach((cell, j) => hasDigit(cell) && set(u, r, j, false)));
+  const refuseAll = () => {
+    for (const u of tables) refuse(u);
+    return { problems, verdicts, byValue: false };
+  };
+  for (const u of misplaced) {
+    refuse(u);
+    const line = u.line + offset;
+    inText(
+      line,
+      `claim "${claim.id}" is a table claim, but its marker ${marker} is inside the table on line ${line}, not in its caption`,
+      `move ${marker} out of the cell into the table's caption (the line directly above or below the table)`
+    );
+  }
+  if (tables.length === 0 && misplaced.length === 0) {
+    inClaims(
+      `claim "${claim.id}" is a table claim, but no table carries [claim:${claim.id}] in its caption`,
+      `put [claim:${claim.id}] in the caption of the table its CSV backs (the line directly above or below the table), or register the numbers as values`
+    );
+  }
+  if (typeof t.file !== "string") return refuseAll();
+  const file = t.file;
+  if (extensionOf(file) !== ".csv") {
+    inClaims(`${label3} names "${file}", but a table claim reads a CSV file`, "point table.file to the CSV the table was generated from (relative to evidence/)");
+    return refuseAll();
+  }
+  const key = typeof t.key === "string" ? t.key : null;
+  const listed = Array.isArray(t.columns) ? t.columns.filter((x) => typeof x === "string") : null;
+  if (key !== null && listed === null) {
+    inClaims(
+      `${label3} names the key column ${key} but no columns`,
+      "list in table.columns the CSV columns the table shows (columns: [cost_usd, latency_s]), each headed in the table by its CSV name"
+    );
+    return refuseAll();
+  }
+  const source = sourceOf(env, label3, file, t.run, true, "table");
+  if (source.problem) inClaims(source.problem.message, source.problem.fix);
+  if (!source.abs) return refuseAll();
+  const data = env.read(source.abs, ".csv");
+  if (!data.ok) {
+    inClaims(`${label3}: "${file}" cannot be read as CSV (${data.error})`, CSV_FIX);
+    return refuseAll();
+  }
+  const { header, rows } = data.doc;
+  const absent = [.../* @__PURE__ */ new Set([...key === null ? [] : [key], ...listed ?? []])].filter((name2) => !header.includes(name2));
+  for (const name2 of absent) {
+    inClaims(
+      `${label3}: "${file}" has no column "${clip(name2)}"; its columns are ${header.map(clip).join(", ")}`,
+      "correct the column name in the claim's table entry to one the CSV's header has"
+    );
+  }
+  if (absent.length > 0) return refuseAll();
+  if (tables.length === 0) return { problems, verdicts, byValue: false };
+  if (key === null) {
+    const pool = rows.flat().map(csvNumber).filter((n) => n !== null).map((n) => roundTo(n, rounding));
+    for (const u of tables) {
+      const head = u.cells[0] ?? [];
+      u.cells.forEach((row, r) => {
+        if (r === 0) return;
+        const line = (u.rowLines[r] ?? u.line) + offset;
+        const absentHere = [];
+        row.forEach((cell, j) => {
+          if (exempt.has(nameIn(head[j] ?? "").toLowerCase())) return;
+          const n = cellNumber(cell);
+          if (n === null) return;
+          const ok = pool.some((p) => sameNumber(p, n));
+          set(u, r, j, ok);
+          if (!ok) absentHere.push(cell);
+        });
+        if (absentHere.length === 0) return;
+        inText(
+          line,
+          `${label3}: ${listOf(absentHere)} in the table row on line ${line} ${absentHere.length === 1 ? "is" : "are"} not in "${file}" at ${places(rounding)}`,
+          `write the numbers the CSV holds, each rounded to ${places(rounding)}, or correct rounding in evidence/claims.yaml`
+        );
+      });
+    }
+    return { problems, verdicts, byValue: true };
+  }
+  const keyAt = header.indexOf(key);
+  const byKey = /* @__PURE__ */ new Map();
+  rows.forEach((row, i) => {
+    const k = row[keyAt].trim();
+    byKey.set(k, [...byKey.get(k) ?? [], i]);
+  });
+  const repeated = [...byKey].filter(([, at]) => at.length > 1);
+  for (const [k, at] of repeated) {
+    inClaims(
+      `${label3}: in "${file}" the key column ${key} holds "${clip(k)}" in more than one row (data rows ${listOf(at.map((i) => i + 1))})`,
+      `make the key column name each row once, or name as key a column whose values are all different`
+    );
+  }
+  if (repeated.length > 0) return refuseAll();
+  const keys = [...byKey.keys()];
+  const csvAt = (k, name2) => rows[byKey.get(k)[0]][header.indexOf(name2)];
+  for (const u of tables) {
+    const head = u.cells[0] ?? [];
+    const columns = /* @__PURE__ */ new Map();
+    for (const name2 of listed.filter((n) => n !== key)) {
+      const j = head.findIndex((h, i) => i > 0 && nameIn(h) === name2);
+      if (j < 0) {
+        const line = (u.rowLines[0] ?? u.line) + offset;
+        inText(
+          line,
+          `${label3}: the table on line ${line} has no column headed "${clip(name2)}"`,
+          `head a column "${clip(name2)}", as the CSV does, or remove "${clip(name2)}" from the claim's table.columns`
+        );
+      } else {
+        columns.set(name2, j);
+        set(u, 0, j, true);
+      }
+    }
+    u.cells.forEach((row, r) => {
+      if (r === 0) return;
+      const line = (u.rowLines[r] ?? u.line) + offset;
+      const k = nameIn(row[0] ?? "");
+      if (!byKey.has(k)) {
+        if (hasDigit(row[0])) set(u, r, 0, false);
+        for (const j of columns.values()) if (hasDigit(row[j])) set(u, r, j, false);
+        inText(
+          line,
+          `${label3}: row "${clip(k)}" of the table on line ${line} has no row in "${file}" whose ${key} is "${clip(k)}"`,
+          `write in the first cell, as plain text, a ${key} the CSV has (${keys.map(clip).join(", ")}), or remove the row`
+        );
+        return;
+      }
+      if (hasDigit(row[0])) set(u, r, 0, true);
+      const wrong = [];
+      const want = [];
+      const displayed = /* @__PURE__ */ new Map();
+      for (const [name2, j] of columns) {
+        const cell = row[j] ?? "";
+        const raw = csvAt(k, name2).trim();
+        const expected = csvNumber(raw) === null ? null : roundTo(csvNumber(raw), rounding);
+        if (expected !== null) want.push(`${name2} ${expected.toFixed(rounding)}`);
+        if (!hasDigit(cell)) continue;
+        const n = cellNumber(cell);
+        if (n === null) {
+          set(u, r, j, false);
+          wrong.push(`${name2} is "${clip(cell)}", which is not a plain number`);
+          continue;
+        }
+        displayed.set(name2, n);
+        if (expected === null) {
+          set(u, r, j, false);
+          wrong.push(`${name2} is ${cell}, but the CSV holds "${clip(raw)}" there, which is not a number`);
+          continue;
+        }
+        const ok = sameNumber(expected, n);
+        set(u, r, j, ok);
+        if (!ok) wrong.push(`${name2} is ${cell}, but the CSV holds ${raw}${raw === expected.toFixed(rounding) ? "" : ` (${expected.toFixed(rounding)} at ${places(rounding)})`}`);
+      }
+      if (wrong.length === 0) return;
+      const other = displayed.size === 0 ? void 0 : keys.find((o) => o !== k && [...displayed].every(([name2, n]) => {
+        const e = csvNumber(csvAt(o, name2));
+        return e !== null && sameNumber(roundTo(e, rounding), n);
+      }));
+      inText(
+        line,
+        `${label3}: row "${clip(k)}" of the table on line ${line} does not match "${file}": ${wrong.join("; ")}`,
+        `${other === void 0 ? "" : `these are the CSV's values for "${clip(other)}"; check that each row's first cell names the right ${key}; `}write the CSV's values in that row (${want.join(", ")}), each a plain number rounded to ${places(rounding)}, or correct rounding in evidence/claims.yaml`
+      );
+    });
+  }
+  return { problems, verdicts, byValue: false };
+}
+function tableCellVerdicts(c, exemptColumns = []) {
+  const exempt = new Set(exemptColumns.map((h) => String(h).trim().toLowerCase()));
+  const env = evidenceOf(c);
+  const units = proseUnits(c.body ?? "");
+  const out = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  for (const claim of env.evidence.claims) {
+    if (!isObject2(claim) || typeof claim.id !== "string" || seen.has(claim.id)) continue;
+    seen.add(claim.id);
+    if (claim.kind !== "result" || !isObject2(claim.table)) continue;
+    for (const [line, cells] of judgeTableClaim(env, claim, units, roundingOf(claim), 0, exempt).verdicts) {
+      const merged = out.get(line) ?? /* @__PURE__ */ new Map();
+      for (const [cell, ok] of cells) merged.set(cell, merged.get(cell) === true || ok);
+      out.set(line, merged);
+    }
+  }
+  return out;
+}
 function check7(content, ctx) {
   const findings = [];
   for (const c of content.contributions) checkContribution(c, ctx, findings);
   return findings;
 }
 function checkContribution(c, ctx, findings) {
-  const evidence = c.evidence ?? { claims: [], references: [], runs: [], files: [] };
+  const env = evidenceOf(c);
+  const { evidence } = env;
   const claims = evidence.claims.filter((e) => isObject2(e) && typeof e.id === "string");
   const markers = parseMarkers(c.body ?? "");
   if (claims.length === 0 && markers.length === 0) return;
-  const evidenceDir = join5(c.dir, "evidence");
+  const evidenceDir = env.dir;
   const claimsFile = join5(evidenceDir, "claims.yaml");
   const offset = lineOffset(c);
   const byId2 = /* @__PURE__ */ new Map();
   for (const claim of claims) if (!byId2.has(claim.id)) byId2.set(claim.id, claim);
   const units = proseUnits(c.body ?? "");
   const refKeys = new Set(evidence.references.filter(isObject2).map((r) => r.key));
-  const runs = /* @__PURE__ */ new Map();
-  for (const r of evidence.runs) if (typeof r.data?.id === "string" && !runs.has(r.data.id)) runs.set(r.data.id, r);
   const unitForms = ctx.standard?.numbers?.unit_forms ?? {};
+  const exemptColumns = new Set((ctx.standard?.numbers?.exempt_columns ?? []).map((h) => String(h).trim().toLowerCase()));
   const knownUnits = /* @__PURE__ */ new Set([
     ...ctx.standard?.numbers?.units ?? [],
     ...Object.keys(unitForms),
     ...Object.values(unitForms).flat().map((f) => f.replace("{n}", "").trim())
   ]);
-  const survey = c.frontmatter?.type === "paper" && c.frontmatter?.paper_kind === "survey";
   const add = (file, message, fix, line) => {
     findings.push({ file, rule: "claims", check: "C-S3", ...line === void 0 ? {} : { line }, message, fix });
   };
@@ -20878,22 +21633,10 @@ function checkContribution(c, ctx, findings) {
       `put [claim:${id}] after the statement it supports, or remove the entry`
     );
   }
-  const dataFiles = /* @__PURE__ */ new Map();
-  const readData = (abs, ext) => {
-    if (!dataFiles.has(abs)) {
-      try {
-        const text = readFileSync6(abs, "utf8");
-        dataFiles.set(abs, { ok: true, doc: ext === ".json" ? JSON.parse(text) : (0, import_yaml3.parse)(text) });
-      } catch (err) {
-        dataFiles.set(abs, { ok: false, error: String(err.message).split("\n")[0] });
-      }
-    }
-    return dataFiles.get(abs);
-  };
   const carrying = (id) => units.filter((u) => u.markers.includes(id) || u.kind === "table" && u.text.includes(`[claim:${id}]`));
   const formsOf = (v, rounding) => {
-    const places = Math.max(rounding, decimalsOf(v.value));
-    return [.../* @__PURE__ */ new Set([...formatValue(v.value, places, v.unit, unitForms), ...formatValue(v.value, decimalsOf(v.value), v.unit, unitForms)])];
+    const places2 = Math.max(rounding, decimalsOf(v.value));
+    return [.../* @__PURE__ */ new Set([...formatValue(v.value, places2, v.unit, unitForms), ...formatValue(v.value, decimalsOf(v.value), v.unit, unitForms)])];
   };
   const unitHint = (texts, v, forms, rounding) => {
     const bare = [.../* @__PURE__ */ new Set([...formatValue(v.value, Math.max(rounding, decimalsOf(v.value))), ...formatValue(v.value, decimalsOf(v.value))])];
@@ -20936,105 +21679,96 @@ function checkContribution(c, ctx, findings) {
     const ext = extensionOf(v.file);
     if (!POINTER_EXTENSIONS.includes(ext)) {
       addClaim(
-        `${label3} points into "${v.file}", but only .json, .yaml and .yml files can carry a checked value`,
-        "write a small JSON file with the number and point to it, or register the number as an observation with a locator"
+        `${label3} points into "${v.file}", but only .json, .yaml, .yml and .csv files can carry a checked value`,
+        "write a small JSON or CSV file with the number and point to it, or register the number as an observation with a locator"
       );
       return;
     }
-    const resolved = resolveInside(evidenceDir, v.file);
-    if (!resolved.ok && resolved.reason !== "missing") return;
-    let record = null;
-    if (withRun) {
-      if (!v.run) {
-        if (survey && SURVEY_FILES.includes(posix5.normalize(v.file))) {
-          record = null;
-        } else {
-          addClaim(
-            `${label3} names no run; a result value must name the run that wrote its file`,
-            "add run: <run-id> to the value and make sure evidence/runs/<run-id>.yaml lists the file"
-          );
-          return;
-        }
-      } else {
-        record = runs.get(v.run);
-        if (!record) {
-          addClaim(
-            `${label3} names run "${v.run}", which has no record`,
-            `add evidence/runs/${v.run}.yaml (the run wrapper writes it), or correct the run id in the claim`
-          );
-          return;
-        }
-        if (!getValidator("run-record")(record.data)) return;
-        const exit = runField(record.data, "exit_code");
-        if (exit !== 0) {
-          addClaim(
-            exit === "unknown" ? `${label3} names run "${v.run}", which has exit code unknown; an unknown exit code cannot back a result` : `${label3} names run "${v.run}", which has exit code ${exit ?? "missing"}; a run that did not exit with code 0 cannot back a result`,
-            `rerun the command under the run wrapper so it records an exit code of 0, then register the new run, or remove the claim`
-          );
-          return;
-        }
-      }
-    }
-    if (!resolved.ok) {
-      addClaim(`${label3} points into "${v.file}", which does not exist`, `write the file, or correct the path (relative to evidence/) in the claim`);
+    const cell = CSV_POINTER_RE.exec(v.pointer);
+    if (ext === ".csv" && !cell) {
+      addClaim(
+        `${label3}: "${v.pointer}" is a JSON Pointer, but "${v.file}" is a CSV file`,
+        "point to a cell as row:<n>,col:<name>, data rows counted from 1 (row:1 is the first row under the header)"
+      );
       return;
     }
-    if (record) {
-      const wanted = posix5.normalize(v.file);
-      const outputs = runField(record.data, "outputs");
-      const listed = Array.isArray(outputs) ? outputs.find((o) => typeof o?.path === "string" && posix5.normalize(o.path) === wanted) : void 0;
-      if (!listed) {
-        addClaim(
-          `${label3}: run "${v.run}" does not list "${v.file}" among its outputs`,
-          `rerun so the run writes the file under evidence/results/${v.run}/ and lists it, or name the run that wrote it`
-        );
-        return;
-      }
-      const safe = resolveInside(evidenceDir, listed.path);
-      if (!safe.ok) {
-        addClaim(
-          `${label3}: run "${v.run}" lists the output path "${listed.path}", which is not allowed (${safe.reason})`,
-          "write the output path relative to evidence/, with forward slashes and no .. segments"
-        );
-        return;
-      }
-      const actual = hashFile(safe.abs);
-      if (String(listed.sha256).toLowerCase() !== actual) {
-        addClaim(
-          `${label3}: the SHA-256 of "${v.file}" is ${actual.slice(0, 12)}..., but run "${v.run}" recorded ${String(listed.sha256).slice(0, 12)}...; the file changed after the run`,
-          `rerun the command to regenerate the file and its record, or restore the file the run wrote`
-        );
-        return;
-      }
+    if (ext !== ".csv" && cell) {
+      addClaim(
+        `${label3}: the pointer "${v.pointer}" is for CSV files, but "${v.file}" is ${ext === ".json" ? "JSON" : "YAML"}`,
+        "write a JSON Pointer such as /accuracy or /scores/0/f1, or point to the CSV that holds the number"
+      );
+      return;
     }
-    const data = readData(resolved.abs, ext);
+    const source = sourceOf(env, label3, v.file, v.run, withRun, "value");
+    if (source.problem) addClaim(source.problem.message, source.problem.fix);
+    if (!source.abs) return;
+    const data = env.read(source.abs, ext);
     if (!data.ok) {
-      addClaim(`${label3}: "${v.file}" cannot be parsed (${data.error})`, `correct the ${ext === ".json" ? "JSON" : "YAML"} syntax in the file, or rerun the command that wrote it`);
+      if (ext === ".csv") addClaim(`${label3}: "${v.file}" cannot be read as CSV (${data.error})`, CSV_FIX);
+      else addClaim(`${label3}: "${v.file}" cannot be parsed (${data.error})`, `correct the ${ext === ".json" ? "JSON" : "YAML"} syntax in the file, or rerun the command that wrote it`);
       return;
     }
-    const at = resolvePointer(data.doc, v.pointer);
-    if (!at.found) {
-      addClaim(
-        `${label3}: the pointer "${v.pointer}" resolves to nothing in "${v.file}"`,
-        "correct the pointer (a JSON Pointer such as /accuracy or /scores/0/f1), or register the file that holds the number"
-      );
-      return;
-    }
-    if (typeof at.value !== "number" || !Number.isFinite(at.value)) {
-      addClaim(
-        `${label3}: the pointer "${v.pointer}" in "${v.file}" holds ${shown(at.value)}, which is not a number`,
-        'write the number as a JSON or YAML number (78.9, not "78.9") in the file, or point to the field that holds it'
-      );
-      return;
+    let found;
+    if (cell) {
+      const { header, rows } = data.doc;
+      const n = Number(cell[1]);
+      if (n < 1 || n > rows.length) {
+        addClaim(
+          `${label3}: the pointer "${v.pointer}" names data row ${n}, but "${v.file}" has ${rows.length} data row${rows.length === 1 ? "" : "s"} (row:1 is the first row under the header)`,
+          "correct the row number in the pointer: data rows are counted from 1, the header not included"
+        );
+        return;
+      }
+      const j = header.indexOf(cell[2]);
+      if (j < 0) {
+        addClaim(
+          `${label3}: "${v.file}" has no column "${clip(cell[2])}"; its columns are ${header.map(clip).join(", ")}`,
+          "correct the column name in the pointer to one the CSV's header has"
+        );
+        return;
+      }
+      found = csvNumber(rows[n - 1][j]);
+      if (found === null) {
+        addClaim(
+          `${label3}: the cell at ${v.pointer} in "${v.file}" holds "${clip(rows[n - 1][j])}", which is not a number`,
+          "write the cell as a plain decimal number (78.9 or 7.89e1) in the file, or point to the cell that holds the number"
+        );
+        return;
+      }
+    } else {
+      const at = resolvePointer(data.doc, v.pointer);
+      if (!at.found) {
+        addClaim(
+          `${label3}: the pointer "${v.pointer}" resolves to nothing in "${v.file}"`,
+          "correct the pointer (a JSON Pointer such as /accuracy or /scores/0/f1), or register the file that holds the number"
+        );
+        return;
+      }
+      if (typeof at.value !== "number" || !Number.isFinite(at.value)) {
+        addClaim(
+          `${label3}: the pointer "${v.pointer}" in "${v.file}" holds ${shown(at.value)}, which is not a number`,
+          'write the number as a JSON or YAML number (78.9, not "78.9") in the file, or point to the field that holds it'
+        );
+        return;
+      }
+      found = at.value;
     }
     const scale = v.scale ?? 1;
-    const expected = roundTo(at.value * scale, rounding);
+    const expected = roundTo(found * scale, rounding);
     if (!sameNumber(expected, v.value)) {
       addClaim(
-        `${label3}: "${v.file}" holds ${at.value} at ${v.pointer}; times scale ${scale} and rounded to ${rounding} decimal place${rounding === 1 ? "" : "s"} that is ${expected}, not ${v.value}`,
+        `${label3}: "${v.file}" holds ${found} at ${v.pointer}; times scale ${scale} and rounded to ${places(rounding)} that is ${expected}, not ${v.value}`,
         `set value to ${expected}, or correct the scale, the rounding or the pointer, and make the text show the same number`
       );
     }
+  };
+  const checkTable = (claim, rounding) => {
+    const { problems, byValue } = judgeTableClaim(env, claim, units, rounding, offset, exemptColumns);
+    for (const p of problems) {
+      if (p.line === void 0) addClaim(p.message, p.fix);
+      else add(c.file, p.message, p.fix, p.line);
+    }
+    if (byValue) ctx.notices?.push(`${claim.id}: table cells matched by value only; row and column correspondence is a reviewer matter`);
   };
   const artifactOf = (claim) => {
     const resolved = resolveInside(evidenceDir, claim.artifact);
@@ -21115,7 +21849,7 @@ function checkContribution(c, ctx, findings) {
   };
   for (const claim of byId2.values()) {
     const values = Array.isArray(claim.values) ? claim.values.filter(isObject2) : [];
-    const rounding = Number.isInteger(claim.rounding) && claim.rounding >= 0 ? claim.rounding : 0;
+    const rounding = roundingOf(claim);
     if (claim.kind === "citation") {
       const refs = Array.isArray(claim.refs) ? claim.refs : [];
       for (const key of refs) {
@@ -21132,13 +21866,8 @@ function checkContribution(c, ctx, findings) {
       continue;
     }
     if (claim.kind === "result") {
-      const csv = isObject2(claim.table) || values.some((v) => typeof v.file === "string" && extensionOf(v.file) === ".csv");
-      if (csv) {
-        addClaim(`claim "${claim.id}": ${DEFERRED_MESSAGE}`, DEFERRED_FIX);
-        for (const v of values) if (!(typeof v.file === "string" && extensionOf(v.file) === ".csv")) checkOne(claim, v, rounding);
-        continue;
-      }
       for (const v of values) checkOne(claim, v, rounding);
+      if (isObject2(claim.table) && used.has(claim.id)) checkTable(claim, rounding);
       continue;
     }
     if (claim.kind === "observation" && typeof claim.artifact === "string") {
@@ -21160,9 +21889,11 @@ var numbers_exports = {};
 __export(numbers_exports, {
   CHECKS: () => CHECKS8,
   EXEMPTIONS: () => EXEMPTIONS,
+  KIND: () => KIND8,
   check: () => check8
 });
 var CHECKS8 = ["C-S4"];
+var KIND8 = "publication";
 var EXEMPTIONS = [
   { id: "iso-date", text: "An ISO date: 2026-11-20." },
   { id: "year", text: "An integer from 1900 to 2100 with no unit or count noun after it is read as a year. Examples: in 2025, (Lewis et al., 2020), from 2019 to 2024, 2019-2024. A decade such as 1990s is not a number. `2024 samples` is still measured." },
@@ -21183,7 +21914,7 @@ var MARKER_RE2 = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
 var HEADING_NUMBER_RE = /^(\d+)[.)][ \t]/;
 var BARE_URL_RE = /\b(?:https?|ftp):\/\/[^\s<>()]+/g;
 var escapeRe2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var anyOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe2).join("|");
+var anyOf = (list2) => [...new Set(list2)].sort((a, b) => b.length - a.length).map(escapeRe2).join("|");
 var lower = (s) => s.trim().toLowerCase();
 var SIGNS = "+-\u2212";
 var isWordChar2 = (ch) => ch !== void 0 && /[\p{L}\p{N}_]/u.test(ch);
@@ -21402,11 +22133,10 @@ function checkContribution2(c, standardPatterns, findings) {
   for (const e of c.evidence?.claims ?? []) {
     if (e !== null && typeof e === "object" && typeof e.id === "string" && !claims.has(e.id)) claims.set(e.id, e);
   }
-  const rawLines = String(body).split(/\r\n|\r|\n/);
+  const examined = [...claims.values()].some((claim) => claim.table) ? tableCellVerdicts(c, [...p.columns]) : /* @__PURE__ */ new Map();
   for (const unit of proseUnits(body)) {
     if (unit.section && p.sections.has(lower(unit.section))) continue;
     const markers = unit.kind === "table" ? [.../* @__PURE__ */ new Set([...unit.markers, ...[...unit.text.matchAll(MARKER_RE2)].map((m) => m[1])])] : unit.markers;
-    if (unit.kind === "table" && markers.some((id) => claims.get(id)?.table)) continue;
     const unresolved = markers.some((id) => !claims.has(id) || !readable(claims.get(id)));
     const cites = markers.some((id) => claims.get(id)?.kind === "citation");
     if (unit.kind === "quote" && cites) continue;
@@ -21441,7 +22171,7 @@ function checkContribution2(c, standardPatterns, findings) {
       ];
       findings.push({ file: c.file, rule: "numbers", check: "C-S4", line, message, fix: [...hints, ...ways].join("; ") });
     };
-    const checkText2 = (text, line, exemptSpans = []) => {
+    const checkText2 = (text, lineOf, exemptSpans = []) => {
       const unmarked = text.replace(MARKER_RE2, (m) => " ".repeat(m.length));
       const found = [];
       const phrases = phraseTokensIn(maskedText(unmarked, p), p);
@@ -21457,26 +22187,23 @@ function checkContribution2(c, standardPatterns, findings) {
       }
       for (const [t, reason] of found.sort(([a], [b]) => a.index - b.index)) {
         if (exemptSpans.some(([a, b]) => t.index >= a && t.index < b)) continue;
-        report(t, reason, line);
+        report(t, reason, lineOf(t.index));
       }
     };
     if (unit.kind !== "table") {
       const spans = cites ? quotedSpans(unit.text) : [];
       const numbering = unit.kind === "heading" ? HEADING_NUMBER_RE.exec(unit.text) : null;
       if (numbering) spans.push([0, numbering[1].length]);
-      checkText2(unit.text, unit.line + offset, spans);
+      checkText2(unit.text, (index) => lineAt(unit, index) + offset, spans);
       continue;
     }
-    const rowLines2 = [];
-    for (let i = unit.line - 1; i < rawLines.length && rowLines2.length < unit.cells.length; i++) {
-      if (/^[ \t|:-]+$/.test(rawLines[i]) && rawLines[i].includes("-")) continue;
-      rowLines2.push(i + 1);
-    }
     const header = unit.cells[0] ?? [];
+    const judged = examined.get(unit.line);
     unit.cells.forEach((row, r) => {
       row.forEach((cell, col) => {
         if (r > 0 && p.columns.has(lower(header[col] ?? ""))) return;
-        checkText2(cell, (rowLines2[r] ?? unit.line) + offset);
+        if (judged?.has(`${r}:${col}`)) return;
+        checkText2(cell, () => (unit.rowLines[r] ?? unit.line) + offset);
       });
     });
   }
@@ -21487,12 +22214,14 @@ var references_exports = {};
 __export(references_exports, {
   CHECKS: () => CHECKS9,
   IDENTIFIER_PATTERNS: () => IDENTIFIER_PATTERNS,
+  KIND: () => KIND9,
   check: () => check9
 });
 var import_yaml4 = __toESM(require_dist(), 1);
 import { readFileSync as readFileSync7 } from "node:fs";
 import { join as join6 } from "node:path";
 var CHECKS9 = ["C-S5"];
+var KIND9 = "publication";
 var IDENTIFIER_PATTERNS = {
   doi: /^10\.\d{4,9}\/\S+$/,
   // Modern (2007 onwards): 1706.03762, 2401.12345v2. Historical: hep-th/9901001, math.GT/0309136v2.
@@ -21561,11 +22290,11 @@ function identifierProblem(kind, value) {
   }
   return null;
 }
-function keyLines(file, list) {
+function keyLines(file, list2) {
   try {
     const lineCounter = new import_yaml4.LineCounter();
     const doc = (0, import_yaml4.parseDocument)(readFileSync7(file, "utf8"), { lineCounter });
-    return list.map((_, i) => {
+    return list2.map((_, i) => {
       const node = doc.contents?.items?.[i]?.get?.("key", true);
       return node?.range ? lineCounter.linePos(node.range[0]).line : void 0;
     });
@@ -21663,10 +22392,12 @@ function checkContribution3(c, ctx, findings) {
 var style_exports = {};
 __export(style_exports, {
   CHECKS: () => CHECKS10,
+  KIND: () => KIND10,
   WORD_LIMIT: () => WORD_LIMIT,
   check: () => check10
 });
 var CHECKS10 = ["C-S6"];
+var KIND10 = "publication";
 var WORD_LIMIT = 26;
 var EM_DASH = "\u2014";
 var MARKER_RE3 = /\[claim:([a-z0-9][a-z0-9-]*)\]/g;
@@ -21782,11 +22513,13 @@ function checkContribution4(c, findings) {
 var note_exports = {};
 __export(note_exports, {
   CHECKS: () => CHECKS11,
+  KIND: () => KIND11,
   check: () => check11
 });
 import { readFileSync as readFileSync8 } from "node:fs";
 import { join as join7 } from "node:path";
 var CHECKS11 = ["N1.s", "N3.s", "N7"];
+var KIND11 = "publication";
 var MARKER_RE4 = /\[claim:[a-z0-9][a-z0-9-]*\]/g;
 var nonBlank = (v) => typeof v === "string" && v.trim() !== "";
 var isObject5 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -21908,12 +22641,14 @@ function check11(content, ctx) {
 var tutorial_exports = {};
 __export(tutorial_exports, {
   CHECKS: () => CHECKS12,
+  KIND: () => KIND12,
   check: () => check12
 });
 var import_yaml5 = __toESM(require_dist(), 1);
 import { readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
 import { join as join8, posix as posix6 } from "node:path";
 var CHECKS12 = ["U3", "U4", "U9", "U11.s", "U12"];
+var KIND12 = "publication";
 var TUTORIAL_RULE = "typechecks-tutorial";
 var toLines = (text) => String(text).split(/\r\n|\r|\n/);
 var normalise = (text) => String(text).replace(/\r\n|\r/g, "\n").replace(/\n$/, "");
@@ -22110,14 +22845,14 @@ function readEnvironment(c, path) {
   }
   const doc = (0, import_yaml5.parseDocument)(text);
   if (doc.errors.length > 0) return { ...none, problem: `installs from ${path}, which is not a YAML environment file` };
-  const lineAt = (node) => Array.isArray(node.range) ? text.slice(0, node.range[0]).split("\n").length : 1;
+  const lineAt2 = (node) => Array.isArray(node.range) ? text.slice(0, node.range[0]).split("\n").length : 1;
   const entries = [];
   const deps = doc.get("dependencies", true);
   for (const item of (0, import_yaml5.isSeq)(deps) ? deps.items : []) {
-    if ((0, import_yaml5.isScalar)(item) && typeof item.value === "string") entries.push({ text: item.value, line: lineAt(item), kind: "conda" });
+    if ((0, import_yaml5.isScalar)(item) && typeof item.value === "string") entries.push({ text: item.value, line: lineAt2(item), kind: "conda" });
     if ((0, import_yaml5.isMap)(item) && (0, import_yaml5.isSeq)(item.get("pip", true))) {
       for (const pip of item.get("pip", true).items) {
-        if ((0, import_yaml5.isScalar)(pip) && typeof pip.value === "string") entries.push({ text: pip.value, line: lineAt(pip), kind: "pip" });
+        if ((0, import_yaml5.isScalar)(pip) && typeof pip.value === "string") entries.push({ text: pip.value, line: lineAt2(pip), kind: "pip" });
       }
     }
   }
@@ -22225,8 +22960,8 @@ function checkInstalls(c, findings, offset) {
   const parts = sectionParts(c.body ?? "", "Setup");
   if (!parts) return;
   const commands = setupCommands(parts);
-  const sectionText = sectionOf(c.body ?? "", "Setup").text;
-  const named = [...sectionText.matchAll(LOCK_PATH_RE)].map((m) => m[1]).concat(commands.flatMap((cmd) => cmd.files.map((f) => f.path)));
+  const sectionText2 = sectionOf(c.body ?? "", "Setup").text;
+  const named = [...sectionText2.matchAll(LOCK_PATH_RE)].map((m) => m[1]).concat(commands.flatMap((cmd) => cmd.files.map((f) => f.path)));
   const lockPaths = [...new Set(named.map((p) => codeFile(c, p)).filter(Boolean))];
   const fileOf = (file) => {
     const f = cleanPath(file);
@@ -22349,10 +23084,7 @@ function sixMonthsBefore(today2) {
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, m, Math.min(today2.getUTCDate(), last)));
 }
-function inScope(c, ctx) {
-  if (ctx.contributionDir) return true;
-  return ctx.scope?.changed instanceof Set && ctx.scope.changed.has(c.dirName);
-}
+var datedChecksRun = (ctx) => Boolean(ctx.contributionDir) || ctx.scope != null;
 function checkTestedOn(c, ctx, findings, offset) {
   const parts = sectionParts(c.body ?? "", "Tested on");
   if (!parts) return;
@@ -22510,10 +23242,10 @@ function checkCleanRun(c, shown2, findings) {
     });
   }
   const FIX2 = "write the tutorial's steps as one script and run it once, top to bottom, through the run wrapper in a fresh environment with environment_clean: true in its run input, so one run record exits with code 0 and lists every output the Tutorial shows";
-  const records = (c.evidence?.runs ?? []).map((r) => r.data);
-  const clean = records.filter(isClean);
+  const records2 = (c.evidence?.runs ?? []).map((r) => r.data);
+  const clean = records2.filter(isClean);
   if (clean.length === 0) {
-    const late = records.filter(afterTheFact).map((r) => `"${r.id ?? "?"}"`);
+    const late = records2.filter(afterTheFact).map((r) => `"${r.id ?? "?"}"`);
     const why = late.length === 0 ? "" : `; run ${late.join(", ")} was recorded after the fact, so its exit code is the author's word and does not count`;
     findings.push({ file: c.file, rule: TUTORIAL_RULE, check: "U12", message: `no run record made by the run wrapper (which observes the exit code) has exit code 0 and environment_clean: true${why}`, fix: FIX2 });
     return;
@@ -22531,10 +23263,10 @@ function checkCleanRun(c, shown2, findings) {
   if (gaps.some((g) => g.missing.length + g.differs.length === 0)) return;
   const best = gaps.reduce((a, b) => b.missing.length + b.differs.length < a.missing.length + a.differs.length ? b : a);
   const split = shown2.every((p) => clean.some((record) => holds(outputsOf(record), p)));
-  const list = (paths) => paths.map((p) => `evidence/${p}`).join(", ");
+  const list2 = (paths) => paths.map((p) => `evidence/${p}`).join(", ");
   const lacks = [
-    best.missing.length > 0 ? `lacks ${list(best.missing)}` : "",
-    best.differs.length > 0 ? `recorded other content for ${list(best.differs)}` : ""
+    best.missing.length > 0 ? `lacks ${list2(best.missing)}` : "",
+    best.differs.length > 0 ? `recorded other content for ${list2(best.differs)}` : ""
   ].filter(Boolean).join(" and ");
   findings.push({
     file: c.file,
@@ -22552,22 +23284,243 @@ function check12(content, ctx) {
     const offset = lineOffset(c);
     checkInstalls(c, findings, offset);
     const shown2 = checkSteps(c, findings, offset);
-    if (inScope(c, ctx)) checkTestedOn(c, ctx, findings, offset);
+    if (datedChecksRun(ctx)) checkTestedOn(c, ctx, findings, offset);
     checkAltText(c, findings, offset);
     checkCleanRun(c, shown2, findings);
   }
   return findings;
 }
 
-// content/validator/src/rules/scorecard.js
-var scorecard_exports = {};
-__export(scorecard_exports, {
+// content/validator/src/rules/typechecks/technical-report.js
+var technical_report_exports = {};
+__export(technical_report_exports, {
   CHECKS: () => CHECKS13,
+  KIND: () => KIND13,
   check: () => check13
 });
-import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync4 } from "node:fs";
-import { isDeepStrictEqual } from "node:util";
-import { basename as basename3, join as join9 } from "node:path";
+
+// content/validator/src/rules/typechecks/shared.js
+import { readFileSync as readFileSync10, statSync as statSync4 } from "node:fs";
+import { posix as posix7 } from "node:path";
+var isObject6 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+var nonBlank2 = (v) => typeof v === "string" && v.trim() !== "";
+function resultRuns(c) {
+  const ids2 = /* @__PURE__ */ new Set();
+  for (const claim of c.evidence?.claims ?? []) {
+    if (!isObject6(claim) || claim.kind !== "result") continue;
+    for (const v of Array.isArray(claim.values) ? claim.values : []) if (isObject6(v) && nonBlank2(v.run)) ids2.add(v.run);
+    if (isObject6(claim.table) && nonBlank2(claim.table.run)) ids2.add(claim.table.run);
+  }
+  return ids2;
+}
+function exitProblem(record) {
+  const code = runField(record, "exit_code");
+  if (code === 0) return null;
+  if (code === "unknown") return "has an unknown exit code";
+  if (code === void 0 || code === null) return "records no exit code";
+  return Number.isInteger(code) ? `exited with code ${code}` : `has the exit code ${JSON.stringify(code)}, which is not 0`;
+}
+var ROLE_WANTED = {
+  baseline: "a baseline run (the old workflow or a simple baseline)",
+  treatment: "a treatment run (the new workflow)"
+};
+function baselineAndTreatment(contribution, typeName = "the contribution") {
+  const records2 = (contribution.evidence?.runs ?? []).map((r) => r.data).filter(isObject6);
+  const named = resultRuns(contribution);
+  const problems = [];
+  const details = [];
+  for (const role of ["baseline", "treatment"]) {
+    const candidates = records2.filter((r) => r.role === role);
+    if (candidates.length === 0) {
+      problems.push(`no run record has role: ${role}; ${typeName} needs ${ROLE_WANTED[role]} with exit code 0 that a registered result names`);
+      details.push({ role, missing: true });
+      continue;
+    }
+    const detail = { role, missing: false, exit: [], unnamed: [] };
+    const reasons = candidates.map((r) => {
+      const id = nonBlank2(r.id) ? r.id : "?";
+      const why = [];
+      const exit = exitProblem(r);
+      if (exit) {
+        why.push(`run "${id}" ${exit}`);
+        detail.exit.push(id);
+      }
+      if (!named.has(r.id)) {
+        why.push(`no result value or result table in evidence/claims.yaml names run "${id}"`);
+        detail.unnamed.push(id);
+      }
+      return why;
+    });
+    if (reasons.some((why) => why.length === 0)) continue;
+    problems.push(`no ${role} run both exits with code 0 and backs a registered result: ${reasons.map((why) => why.join(", and ")).join("; ")}`);
+    details.push(detail);
+  }
+  return { ok: problems.length === 0, problems, details };
+}
+var CODE_DIR2 = "evidence/code/";
+var CODE_PATH_RE = /(?:^|[^A-Za-z0-9./-])(?:\.\/)?(evidence\/code\/[^\s`'"()<>[\]|*]+)/g;
+var PATH_TRAILER_RE = /[.,;:!?*_~|]+$/;
+var COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g;
+var WITHHELD = "withheld";
+var MIN_WORDS = 10;
+function sectionText(contribution, sectionName) {
+  return sectionOf(contribution.body ?? "", sectionName);
+}
+function namedCodeFiles(contribution, sectionName) {
+  const section2 = sectionText(contribution, sectionName);
+  if (!section2) return [];
+  const text = section2.text.replace(COMMENT_RE, " ");
+  const seen = /* @__PURE__ */ new Map();
+  for (const m of text.matchAll(CODE_PATH_RE)) {
+    const path = posix7.normalize(m[1].replace(PATH_TRAILER_RE, ""));
+    if (!path.startsWith(CODE_DIR2) || path === CODE_DIR2 || seen.has(path)) continue;
+    seen.set(path, codeFileProblem(contribution.dir, path));
+  }
+  return [...seen].map(([path, problem]) => ({ path, problem }));
+}
+function codeFileProblem(dir, path) {
+  const r = resolveInside(dir, path);
+  if (!r.ok) return r.reason === "missing" ? "does not exist" : `is not an allowed path (${r.reason})`;
+  try {
+    if (!statSync4(r.abs).isFile()) return "is not a file";
+    return /\S/.test(readFileSync10(r.abs, "latin1")) ? null : "is empty";
+  } catch {
+    return "cannot be read";
+  }
+}
+function sentencesOf(unit) {
+  if (unit.kind === "sentence") return [unit.text];
+  if (unit.kind === "list-item") return (unit.sentences ?? [unit]).map((s) => s.text);
+  if (unit.kind === "quote") return proseUnits(unit.text).filter((u) => u.kind === "sentence").map((u) => u.text);
+  return [];
+}
+function withheldSentence(contribution, sectionName) {
+  const section2 = sectionText(contribution, sectionName);
+  if (!section2) return false;
+  let inside = false;
+  for (const unit of proseUnits(section2.text)) {
+    if (unit.kind === "heading") {
+      if (unit.level === 3) inside = unit.text.toLowerCase() === WITHHELD;
+      else if (unit.level < 3) inside = false;
+      continue;
+    }
+    if (!inside) continue;
+    if (sentencesOf(unit).some((s) => wordCount(s.replace(/\[claim:[^\]]*\]|\[@[^\]]*\]/g, " ")) >= MIN_WORDS)) return true;
+  }
+  return false;
+}
+
+// content/validator/src/rules/typechecks/technical-report.js
+var CHECKS13 = ["T4.s", "T13.s"];
+var KIND13 = "publication";
+var RULE = "typechecks-technical-report";
+var APPENDIX = "Appendix";
+var WHAT = {
+  baseline: "the old workflow (or a simple baseline)",
+  treatment: "the new workflow"
+};
+var list = (ids2) => ids2.map((id) => `"${id}"`).join(", ");
+function runFix(detail) {
+  const { role } = detail;
+  const record = `record it with role: ${role} through the run wrapper (a4e run), or after the fact with a4e record, where a supplied exit_code: 0 is accepted`;
+  const register = (what) => `register a result value (its run) or a result table (its table.run) in evidence/claims.yaml from the output of ${what}`;
+  if (detail.missing) return `run ${WHAT[role]} on the same data, ${record}, and ${register("that run")}`;
+  const fixes = [];
+  if (detail.exit.length > 0) {
+    fixes.push(`fix what made run ${list(detail.exit)} fail and run ${WHAT[role]} again, ${record}, and ${register("the new run")}; an exit code that is not 0 or is unknown is never edited to 0`);
+  }
+  const unnamed = detail.unnamed.filter((id) => !detail.exit.includes(id));
+  if (unnamed.length > 0) fixes.push(register(`run ${list(unnamed)}`));
+  return fixes.join("; or ");
+}
+function checkRuns2(c, findings) {
+  const { problems, details } = baselineAndTreatment(c, "a Technical report");
+  problems.forEach((message, i) => {
+    findings.push({ file: c.file, rule: RULE, check: "T4.s", message, fix: runFix(details[i]) });
+  });
+}
+function checkAppendix(c, findings) {
+  const section2 = sectionText(c, APPENDIX);
+  if (!section2) return;
+  const named = namedCodeFiles(c, APPENDIX);
+  if (named.some((f) => f.problem === null) || withheldSentence(c, APPENDIX)) return;
+  const detail = named.length === 0 ? "the Appendix names no file under evidence/code/" : `the Appendix names ${named.map((f) => `${f.path}, which ${f.problem}`).join("; ")}`;
+  findings.push({
+    file: c.file,
+    rule: RULE,
+    check: "T13.s",
+    line: section2.startLine - 1 + lineOffset(c),
+    message: `${detail}, and has no ### Withheld subsection with a sentence of 10 or more words`,
+    fix: "put the prompts, configurations and code under evidence/code/ and name each file in the Appendix by its path (for example `evidence/code/config.yaml`), or add a ### Withheld subsection to the Appendix that says in a full sentence what is withheld and why"
+  });
+}
+function check13(content, ctx) {
+  const findings = [];
+  for (const c of content.contributions) {
+    if (c.frontmatter?.type !== "technical-report") continue;
+    if (!ctx.standard.types["technical-report"]) continue;
+    checkRuns2(c, findings);
+    checkAppendix(c, findings);
+  }
+  return findings;
+}
+
+// content/validator/src/rules/records.js
+var records_exports = {};
+__export(records_exports, {
+  CHECKS: () => CHECKS14,
+  KIND: () => KIND14,
+  check: () => check14
+});
+import { existsSync as existsSync3, lstatSync as lstatSync2 } from "node:fs";
+import { basename as basename4, join as join9, relative as relative2, resolve as resolve4 } from "node:path";
+
+// content/validator/src/rulings.js
+import { basename as basename3 } from "node:path";
+var EXTENSION = /\.ya?ml$/;
+function rulingName(ruling) {
+  return basename3(String(ruling?.file ?? "")).replace(EXTENSION, "");
+}
+function isContributionLevel(ruling) {
+  return ruling?.data?.trigger === "misconduct";
+}
+function bindingKey(ruling) {
+  const d = ruling?.data ?? {};
+  if (isContributionLevel(ruling)) return `${d.contribution}|contribution`;
+  return `${d.contribution}|${d.scorecard}|${d.item}`;
+}
+function caseKey(ruling) {
+  const d = ruling?.data ?? {};
+  if (isContributionLevel(ruling)) return `${d.contribution}|contribution`;
+  return `${d.contribution}|${d.fingerprint}|${d.item}`;
+}
+function activeRulings(rulings) {
+  const superseded = /* @__PURE__ */ new Set();
+  for (const r of rulings ?? []) {
+    const target = r?.data?.supersedes;
+    if (typeof target === "string" && target !== rulingName(r)) superseded.add(target);
+  }
+  return (rulings ?? []).filter((r) => !superseded.has(rulingName(r)));
+}
+function validActiveRulings(rulings) {
+  const validate = getValidator("ruling");
+  return activeRulings((rulings ?? []).filter((r) => validate(r?.data)));
+}
+var DATE = /^\d{4}-\d{2}-\d{2}$/;
+function editorOn(editors2, handle, date) {
+  if (!Array.isArray(editors2) || typeof handle !== "string" || typeof date !== "string" || !DATE.test(date)) return null;
+  const wanted = handle.toLowerCase();
+  for (const e of editors2) {
+    if (typeof e?.handle !== "string" || e.handle.toLowerCase() !== wanted || typeof e.since !== "string") continue;
+    if (date < e.since) continue;
+    if (e.until !== void 0 && e.until !== null && !(typeof e.until === "string" && date <= e.until)) continue;
+    return e;
+  }
+  return null;
+}
+function editorValidOn(editors2, handle, date) {
+  return editorOn(editors2, handle, date) !== null;
+}
 
 // content/validator/src/combine.js
 var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
@@ -22621,11 +23574,11 @@ function readOne(typeConfig2, applicable, reviewer) {
   const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
   const checks = [];
   const failed = [];
-  for (const check14 of reviewerChecks(applicable)) {
-    const answer = answers.get(check14.id);
+  for (const check18 of reviewerChecks(applicable)) {
+    const answer = answers.get(check18.id);
     const result = answer.pass ? "pass" : "fail";
-    checks.push({ id: check14.id, must_pass: check14.must_pass, result });
-    if (check14.must_pass && result === "fail") failed.push({ id: check14.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
+    checks.push({ id: check18.id, must_pass: check18.must_pass, result });
+    if (check18.must_pass && result === "fail") failed.push({ id: check18.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
   }
   const dimensions = {};
   const minimums = typeConfig2.dimension_minimums ?? {};
@@ -22647,23 +23600,395 @@ function readOne(typeConfig2, applicable, reviewer) {
 }
 function combine(typeConfig2, applicable, reviewers) {
   validateAnswers(applicable, reviewers, typeConfig2.reviewers);
-  if (typeConfig2.reviewers !== 1) throw new ReviewOutputError(`combining ${typeConfig2.reviewers} reviewers is not available yet`);
-  const { checks, dimensions, failed } = readOne(typeConfig2, applicable, reviewers[0]);
+  if (typeConfig2.reviewers !== 1 && typeConfig2.reviewers !== 2) {
+    throw new ReviewOutputError(`combining ${typeConfig2.reviewers} reviewers is not available yet`);
+  }
+  const readings = [...reviewers].sort((a, b) => a.n - b.n).map((r) => readOne(typeConfig2, applicable, r));
+  const failedItem = (reading, id, kind) => reading.failed.find((f) => f.id === id && f.kind === kind);
+  const checks = [];
+  const failed = [];
+  readings[0].checks.forEach((check18, i) => {
+    const results = readings.map((r) => r.checks[i].result);
+    const result = results.every((x) => x === results[0]) ? results[0] : "split";
+    checks.push({ id: check18.id, must_pass: check18.must_pass, result });
+    if (check18.must_pass && result === "fail") failed.push(failedItem(readings.find((r) => failedItem(r, check18.id, "check")), check18.id, "check"));
+  });
+  const dimensions = {};
+  for (const name2 of DIMENSIONS2) {
+    const used = readings.reduce((low, r) => r.dimensions[name2] < low.dimensions[name2] ? r : low);
+    dimensions[name2] = used.dimensions[name2];
+    const item = failedItem(used, name2, "dimension");
+    if (item) failed.push(item);
+  }
   let decision = "pass";
   if (failed.length > 0) decision = "fail";
   else if (checks.some((c) => c.must_pass && c.result === "split")) decision = "needs-editor";
   return { checks, dimensions, failed, decision };
 }
+function effective(original, rulings, { blocksOnDimensions } = {}) {
+  if (typeof blocksOnDimensions !== "boolean") {
+    throw new TypeError("effective needs { blocksOnDimensions: true | false }, from the scorecard's type");
+  }
+  const failedDimensions = (Array.isArray(original?.failed) ? original.failed : []).filter((f) => f?.kind === "dimension").map((f) => f.id);
+  if (!blocksOnDimensions && failedDimensions.length > 0) {
+    throw new TypeError(`the scorecard lists the dimension ${failedDimensions.join(", ")} as failed, but blocksOnDimensions is false for its type; a type whose dimensions do not block has no dimension minimums`);
+  }
+  const rank = (x) => x.data.decision === "fail" ? 0 : 1;
+  const byItem = /* @__PURE__ */ new Map();
+  for (const r of rulings ?? []) {
+    const d = r?.data;
+    if (!d || typeof d !== "object" || typeof d.item !== "string" || d.decision !== "pass" && d.decision !== "fail") {
+      throw new TypeError(`effective was given a ruling it cannot read (${rulingName(r) || "no file"}): a ruling needs data with a string item and a decision of pass or fail`);
+    }
+    if (isContributionLevel(r) || d.trigger === "update") continue;
+    const held = byItem.get(d.item);
+    if (!held || rank(r) < rank(held) || rank(r) === rank(held) && rulingName(r) < rulingName(held)) byItem.set(d.item, r);
+  }
+  const item = (id, kind, value) => {
+    const r = byItem.get(id);
+    return r ? { id, kind, original: value, effective: r.data.decision, ruling: rulingName(r) } : { id, kind, original: value, effective: value };
+  };
+  const items = [];
+  let failed = false;
+  let split = false;
+  for (const check18 of original?.combined?.checks ?? []) {
+    const it = item(check18.id, "check", check18.result);
+    items.push(it);
+    if (check18.must_pass && it.effective === "fail") failed = true;
+    if (check18.must_pass && it.effective === "split") split = true;
+  }
+  if (blocksOnDimensions) {
+    const below = new Set(failedDimensions);
+    for (const name2 of DIMENSIONS2) {
+      const it = item(name2, "dimension", below.has(name2) ? "fail" : "pass");
+      items.push(it);
+      if (it.effective === "fail") failed = true;
+    }
+  }
+  return { decision: failed ? "fail" : split ? "needs-editor" : "pass", items };
+}
+var DIMENSIONS_BLOCK = /* @__PURE__ */ new Set(["technical-report"]);
+var dimensionsBlock = (type) => DIMENSIONS_BLOCK.has(type);
 function evaluate(typeConfig2, applicable, reviewer) {
   validateAnswers(applicable, [reviewer], 1);
   const { checks, dimensions, failed } = readOne(typeConfig2, applicable, reviewer);
   return { checks, dimensions, failed, ready_by_checks: !checks.some((c) => c.must_pass && c.result === "fail") };
 }
 
-// content/validator/src/rules/scorecard.js
-var CHECKS13 = [];
-var RULE = "scorecard";
+// content/validator/src/rules/records.js
+var CHECKS14 = [];
+var KIND14 = "invariant";
+var RULE2 = "records";
+var NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)--([0-9]{3})\.yaml$/;
+var DIMENSIONS3 = ["soundness", "evidence", "clarity", "usefulness"];
+var UPDATE_ITEMS = ["type", "authors"];
+var STAGE_5 = "verifications and discrepancies are not available until Stage 5 (owner decision 25)";
+var FIX_REWRITE = "a ruling is written from the ruling template; correct the field the message names";
+var FIX_EDITOR = "a ruling is made by an editor listed in content/governance/editors.yaml on main whose membership covers the ruling's date; a pull request cannot appoint its own editor, because the editors file changes only through its own pull request, merged by an editor or the owner";
+var FIX_LINK = "replace the link with the files themselves, or remove it; content/records/ and everything in it must be real folders and files in the repository";
+var finding = (file, message, fix) => ({ file, rule: RULE2, message, fix });
+function lstatOrNull2(path) {
+  try {
+    return lstatSync2(path);
+  } catch {
+    return null;
+  }
+}
+function editorsProblems(list2) {
+  const validate = getValidator("editors");
+  const problems = validate(list2) ? [] : [`the editors file is not valid: ${formatErrors(validate.errors)}`];
+  (Array.isArray(list2) ? list2 : []).forEach((e, i) => {
+    if (typeof e?.since === "string" && typeof e?.until === "string" && e.until < e.since) {
+      problems.push(`entry ${i + 1} ("${e.handle}") ends on ${e.until}, before it begins on ${e.since}`);
+    }
+  });
+  return problems;
+}
+function editors(content, ctx, findings) {
+  const own = join9(content.root, "governance", "editors.yaml");
+  const fix = "give each entry handle, name, kind (person or ai-stand-in), since and, after the editor leaves, until, as content/schemas/editors.schema.json says; never delete an entry";
+  if (existsSync3(own)) {
+    for (const p of editorsProblems(content.editors ?? [])) findings.push(finding(own, p, fix));
+  }
+  const gov = ctx.governance;
+  if (!gov?.file) return [];
+  const same = resolve4(gov.file) === resolve4(own);
+  if (!same) findings.push(...gov.errors ?? []);
+  if ((gov.errors ?? []).length) return [];
+  const problems = editorsProblems(gov.editors ?? []);
+  if (problems.length === 0) return gov.editors;
+  if (!same) {
+    findings.push(finding(gov.file, `the editors file the checks read is not valid, so no ruling can be valid: ${problems.join("; ")}`, `fix ${basename4(gov.file)} on main: ${fix}`));
+  }
+  return [];
+}
+function strayFiles(content, findings) {
+  const dir = join9(content.root, "records");
+  if (!lstatOrNull2(dir)) return;
+  if (!isPlainDir(dir)) {
+    findings.push(finding(dir, "content/records is a symbolic link or not a folder; records are read only from a real folder, and nothing under it was read", FIX_LINK));
+    return;
+  }
+  for (const f of listFiles(dir)) {
+    const parts = f.path.split("/");
+    if (f.symlink) {
+      findings.push(finding(f.abs, `records/${f.path} is a symbolic link; links under content/records/ are not followed, so nothing behind it was read`, FIX_LINK));
+    } else if (parts[0] !== "rulings") {
+      findings.push(finding(f.abs, STAGE_5, "remove this file; verification and discrepancy records are accepted from Stage 5"));
+    } else if (parts.length !== 2 || !parts[1].endsWith(".yaml")) {
+      findings.push(finding(f.abs, `records/${f.path} is not a ruling file: a ruling is a file content/records/rulings/<contribution>--<seq>.yaml, not in a subfolder`, "move the ruling to content/records/rulings/<contribution>--<seq>.yaml, or remove the file"));
+    }
+  }
+}
+var handles = (c) => Array.isArray(c?.frontmatter?.authors) ? c.frontmatter.authors.map((a) => a?.handle).filter((h) => typeof h === "string") : [];
+function scorecardOf(c, path) {
+  for (const r of [...c.reviews?.author ?? [], ...c.reviews?.independent ?? []]) {
+    if (relative2(c.dir, r.file).split(/[\\/]/).join("/") === path) return r;
+  }
+  return null;
+}
+function checkBound(r, c, findings) {
+  const d = r.data;
+  const sc = scorecardOf(c, d.scorecard);
+  if (!sc) {
+    const there = existsSync3(join9(c.dir, ...d.scorecard.split("/")));
+    findings.push(finding(r.file, `the ruling names the scorecard ${d.scorecard}, which is not in the contribution "${c.dirName}"${there ? " as a readable scorecard" : ""}`, "name the scorecard file the ruling applies to, as a path inside the contribution folder such as reviews/round-02.json"));
+    return;
+  }
+  const card = sc.data ?? {};
+  const fix = `copy fingerprint, role and round from ${d.scorecard}; a ruling applies to one scorecard as it was written`;
+  if (d.fingerprint !== card.fingerprint) findings.push(finding(r.file, `the ruling's fingerprint ${d.fingerprint} differs from the scorecard's (${card.fingerprint}) in ${d.scorecard}`, fix));
+  if (d.role !== card.run_by?.role) findings.push(finding(r.file, `the ruling's role ${d.role} differs from the scorecard's ${card.run_by?.role} in ${d.scorecard}`, fix));
+  if (d.round !== card.round) findings.push(finding(r.file, `the ruling's round ${d.round} differs from the scorecard's round ${card.round} in ${d.scorecard}`, fix));
+  if (d.trigger === "update") {
+    if (!UPDATE_ITEMS.includes(d.item)) {
+      findings.push(finding(r.file, `the ruling's item is "${d.item}", but an update ruling's item is type or authors`, "set item to type for a change of type, or authors for a change of the author list"));
+    }
+    return;
+  }
+  const checks = Array.isArray(card.combined?.checks) ? card.combined.checks.map((x) => x?.id) : [];
+  if (!checks.includes(d.item) && !DIMENSIONS3.includes(d.item)) {
+    findings.push(finding(r.file, `the ruling's item "${d.item}" is neither a check in the scorecard's combined checks nor a dimension (${DIMENSIONS3.join(", ")})`, `name a check id listed in ${d.scorecard} under combined.checks, or a dimension`));
+    return;
+  }
+  if (!checks.includes(d.item) && !dimensionsBlock(card.type)) {
+    findings.push(finding(r.file, `the ruling's item "${d.item}" is a dimension, but ${d.scorecard} is a ${card.type} scorecard, whose dimensions are published and never block, so a ruling on one changes nothing`, `name a check id listed in ${d.scorecard} under combined.checks; only a Technical report's dimensions can be ruled on`));
+  }
+}
+function checkDiscrepancy(r, content, findings) {
+  const d = r.data;
+  const missing = ["reported_by", "discrepancy", "confirms_discrepancy"].filter((k) => d[k] === void 0);
+  if (missing.length) {
+    findings.push(finding(r.file, `a discrepancy ruling needs reported_by, discrepancy and confirms_discrepancy; it has no ${missing.join(", ")}`, "add who filed the discrepancy, the path of its record and whether the editor confirms it"));
+  }
+  if (typeof d.discrepancy === "string") {
+    const records2 = join9(content.root, "records");
+    const file = join9(records2, "discrepancies", basename4(d.discrepancy));
+    if (!isPlainDir(records2) || !isPlainDir(join9(records2, "discrepancies")) || !isPlainFile(file)) {
+      findings.push(finding(r.file, `the ruling names the discrepancy ${d.discrepancy}, which does not exist; ${STAGE_5}`, "rule on a discrepancy only once its record is in content/records/discrepancies/; until Stage 5, remove this ruling"));
+    }
+  }
+}
+function checkEditor(r, c, trusted, ctx, findings) {
+  const d = r.data;
+  if (typeof ctx.today === "string" && d.date > ctx.today) {
+    findings.push(finding(r.file, `the ruling is dated ${d.date}, after today (${ctx.today})`, "date the ruling on the day the editor makes it"));
+  }
+  const entry = editorOn(trusted, d.editor.handle, d.date);
+  if (!entry) {
+    findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is not an editor on ${d.date}: no entry in the editors file the checks read covers that date`, FIX_EDITOR));
+  } else if (entry.kind !== d.editor.kind) {
+    findings.push(finding(r.file, `the ruling's editor has kind ${d.editor.kind}, but the editors file lists "${entry.handle}" as ${entry.kind}`, `copy kind from the editors file: ${entry.kind}; it is read from there, never typed in`));
+  }
+  const lower2 = d.editor.handle.toLowerCase();
+  const isAuthor = (x) => handles(x).some((h) => h.toLowerCase() === lower2);
+  const onMain = ctx.baseContent?.contributions?.find((x) => x.dirName === d.contribution) ?? null;
+  const fix = "ask an editor who is not an author of the contribution, in the pull request or on main, to make the ruling";
+  if (c && isAuthor(c)) {
+    findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${c.dirName}"; an editor never rules on their own work`, fix));
+  } else if (onMain && isAuthor(onMain)) {
+    findings.push(finding(r.file, `the ruling's editor "${d.editor.handle}" is an author of "${onMain.dirName}" on main; an editor never rules on their own work, the removal of their own name included`, fix));
+  }
+}
+function checkNames(rulings, findings) {
+  const seqs = /* @__PURE__ */ new Map();
+  for (const r of rulings) {
+    const name2 = basename4(r.file);
+    const m = NAME.exec(name2);
+    const contribution = typeof r.data?.contribution === "string" ? r.data.contribution : null;
+    if (!m || contribution !== null && m[1] !== contribution) {
+      findings.push(finding(r.file, `the file name ${name2} is not <contribution>--<seq>.yaml${contribution ? ` for the contribution "${contribution}" it names` : ""}, with seq three digits`, `name the file ${contribution ?? "<contribution>"}--<seq>.yaml, where seq is the next unused number for that contribution, from 001`));
+    }
+    const key = contribution ?? m?.[1];
+    if (key && r.seq !== null) {
+      const at = `${key}|${r.seq}`;
+      if (!seqs.has(at)) seqs.set(at, []);
+      seqs.get(at).push(r);
+    }
+  }
+  for (const [at, group] of seqs) {
+    if (group.length < 2) continue;
+    const [contribution, seq] = at.split("|");
+    for (const r of group.slice(1)) {
+      findings.push(finding(r.file, `seq ${seq} is used by more than one ruling on "${contribution}" (${group.map((g) => basename4(g.file)).join(", ")})`, "give each ruling on a contribution its own seq; seq counts that contribution's rulings from 001"));
+    }
+  }
+}
+function checkSupersession(valid, findings) {
+  const byName = new Map(valid.map((r) => [rulingName(r), r]));
+  for (const r of valid) {
+    const target = r.data.supersedes;
+    if (target === void 0) continue;
+    const own = rulingName(r);
+    if (target === own) {
+      findings.push(finding(r.file, `the ruling ${own} supersedes itself`, "name in supersedes the earlier ruling this one replaces, or remove supersedes"));
+      continue;
+    }
+    const t = byName.get(target);
+    if (!t) {
+      findings.push(finding(r.file, `the ruling supersedes ${target}, which does not exist as a valid ruling`, "name in supersedes an earlier ruling in content/records/rulings/, without .yaml"));
+      continue;
+    }
+    if (bindingKey(t) !== bindingKey(r)) {
+      findings.push(finding(r.file, `the ruling supersedes ${target}, which binds ${bindingKey(t)}, not ${bindingKey(r)}`, "a ruling supersedes only an earlier ruling on the same contribution, scorecard and item"));
+    }
+    if (!(typeof t.seq === "number" && typeof r.seq === "number" && t.seq < r.seq)) {
+      findings.push(finding(r.file, `the ruling supersedes ${target}, whose seq is not lower than its own`, "supersession goes backward: a ruling names only an earlier ruling, one with a lower seq"));
+    }
+  }
+  const reported = /* @__PURE__ */ new Set();
+  for (const start of valid) {
+    const path = [rulingName(start)];
+    let cur = start;
+    while (true) {
+      const next = cur.data.supersedes;
+      if (typeof next !== "string" || next === rulingName(cur)) break;
+      const n = byName.get(next);
+      if (!n) break;
+      if (next === path[0]) {
+        const key = [...path].sort().join(",");
+        if (!reported.has(key)) {
+          reported.add(key);
+          const loop = [...path, path[0]].join(" -> ");
+          for (const name2 of path) {
+            findings.push(finding(byName.get(name2).file, `the rulings ${loop} form a supersession cycle, so none of them is active`, "supersession goes backward only: remove supersedes from the earliest ruling of the cycle"));
+          }
+        }
+        break;
+      }
+      if (path.includes(next)) break;
+      path.push(next);
+      cur = n;
+    }
+  }
+  const groups = /* @__PURE__ */ new Map();
+  for (const r of activeRulings(valid)) {
+    const key = bindingKey(r);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  for (const [key, group] of groups) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+    const names = group.map(rulingName);
+    for (const r of group.slice(1)) {
+      findings.push(finding(r.file, `${names.join(" and ")} are both active rulings on ${key}; one binding has one active ruling`, `name the ruling this one replaces in supersedes (supersedes: ${names[0]}), or remove it`));
+    }
+  }
+}
+function check14(content, ctx) {
+  const findings = [];
+  if (content.partial) return findings;
+  const trusted = editors(content, ctx ?? {}, findings);
+  strayFiles(content, findings);
+  const rulings = content.rulings ?? [];
+  checkNames(rulings, findings);
+  const validate = getValidator("ruling");
+  const valid = [];
+  for (const r of rulings) {
+    if (!validate(r.data)) {
+      findings.push(finding(r.file, `the ruling is not valid: ${formatErrors(validate.errors)}`, FIX_REWRITE));
+    } else {
+      valid.push(r);
+    }
+  }
+  for (const r of valid) {
+    const d = r.data;
+    const c = content.contributions.find((x) => x.dirName === d.contribution) ?? null;
+    if (!c) {
+      findings.push(finding(r.file, `the ruling is on the contribution "${d.contribution}", which does not exist`, "name a contribution under content/contributions/; a ruling arrives with or after the contribution it rules on"));
+    } else if (d.trigger !== "misconduct") {
+      checkBound(r, c, findings);
+    }
+    if (d.trigger === "discrepancy") checkDiscrepancy(r, content, findings);
+    checkEditor(r, c, trusted, ctx ?? {}, findings);
+  }
+  checkSupersession(valid, findings);
+  return findings;
+}
+
+// content/validator/src/rules/scorecard-immutable.js
+var scorecard_immutable_exports = {};
+__export(scorecard_immutable_exports, {
+  CHECKS: () => CHECKS15,
+  KIND: () => KIND15,
+  check: () => check15
+});
+import { existsSync as existsSync4, readdirSync as readdirSync4, readFileSync as readFileSync11, statSync as statSync5 } from "node:fs";
+import { join as join10 } from "node:path";
+var CHECKS15 = [];
+var KIND15 = "invariant";
+var RULE3 = "scorecard";
 var ROUND_FILE = /^round-([0-9]+)\.json$/;
+function scorecardFiles(dir) {
+  const found = [];
+  for (const sub of ["reviews", "reviews/independent"]) {
+    const folder = join10(dir, ...sub.split("/"));
+    if (!existsSync4(folder) || !statSync5(folder).isDirectory()) continue;
+    for (const name2 of readdirSync4(folder).sort()) {
+      const abs = join10(folder, name2);
+      if (ROUND_FILE.test(name2) && statSync5(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
+    }
+  }
+  return found;
+}
+function check15(content, ctx) {
+  const findings = [];
+  if (!ctx?.baseContent || content.partial) return findings;
+  for (const base of ctx.baseContent.contributions) {
+    const dir = join10(content.root, "contributions", base.dirName);
+    for (const { rel, abs } of scorecardFiles(base.dir)) {
+      const now = join10(dir, ...rel.split("/"));
+      const label3 = `contributions/${base.dirName}/${rel}`;
+      let problem = null;
+      if (!existsSync4(now)) problem = "deleted";
+      else if (!statSync5(now).isFile()) problem = "replaced by something that is not a file";
+      else if (!readFileSync11(abs).equals(readFileSync11(now))) problem = "modified";
+      if (problem) {
+        findings.push({
+          file: now,
+          rule: RULE3,
+          message: `the scorecard ${label3} is on main and was ${problem} in this pull request; a scorecard is never changed after it is written`,
+          fix: "restore the scorecard from main; add a new round instead"
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+// content/validator/src/rules/scorecard.js
+var scorecard_exports = {};
+__export(scorecard_exports, {
+  CHECKS: () => CHECKS16,
+  KIND: () => KIND16,
+  check: () => check16
+});
+import { isDeepStrictEqual } from "node:util";
+import { basename as basename5, relative as relative3 } from "node:path";
+var CHECKS16 = [];
+var KIND16 = "publication";
+var RULE4 = "scorecard";
 var CANONICAL = /^round-[0-9]{2}\.json$/;
 var MAX_LISTED = 10;
 function roundText(n) {
@@ -22672,41 +23997,44 @@ function roundText(n) {
   return digits.length > 12 ? `${digits.slice(0, 12)}...` : digits;
 }
 var ids = (failed) => Array.isArray(failed) ? failed.map((f) => f?.id) : [];
-function scorecardFiles(dir) {
-  const found = [];
-  for (const sub of ["reviews", "reviews/independent"]) {
-    const folder = join9(dir, ...sub.split("/"));
-    if (!existsSync3(folder) || !statSync4(folder).isDirectory()) continue;
-    for (const name2 of readdirSync4(folder).sort()) {
-      const abs = join9(folder, name2);
-      if (ROUND_FILE.test(name2) && statSync4(abs).isFile()) found.push({ rel: `${sub}/${name2}`, abs });
-    }
-  }
-  return found;
+var finding2 = (file, message, fix) => ({ file, rule: RULE4, message, fix });
+function boundRulings(content, c, round) {
+  const path = relative3(c.dir, round.file).split(/[\\/]/).join("/");
+  const card = round.data;
+  return validActiveRulings(content.rulings).filter((r) => {
+    const d = r.data;
+    return d.contribution === c.dirName && d.scorecard === path && d.fingerprint === card.fingerprint && d.role === card.run_by?.role && d.round === card.round;
+  });
 }
-function immutability(content, ctx, findings) {
-  if (!ctx.baseContent || content.partial) return;
-  for (const base of ctx.baseContent.contributions) {
-    const dir = join9(content.root, "contributions", base.dirName);
-    for (const { rel, abs } of scorecardFiles(base.dir)) {
-      const now = join9(dir, ...rel.split("/"));
-      const label3 = `contributions/${base.dirName}/${rel}`;
-      let problem = null;
-      if (!existsSync3(now)) problem = "deleted";
-      else if (!statSync4(now).isFile()) problem = "replaced by something that is not a file";
-      else if (!readFileSync10(abs).equals(readFileSync10(now))) problem = "modified";
-      if (problem) {
-        findings.push({
-          file: now,
-          rule: RULE,
-          message: `the scorecard ${label3} is on main and was ${problem} in this pull request; a scorecard is never changed after it is written`,
-          fix: "restore the scorecard from main; add a new round instead"
-        });
-      }
-    }
-  }
+function effectiveOf(content, c, round) {
+  const { data } = round;
+  const original = { combined: data.combined, failed: data.failed, decision: data.decision };
+  return effective(original, boundRulings(content, c, round), { blocksOnDimensions: dimensionsBlock(data.type) });
 }
-var finding = (file, message, fix) => ({ file, rule: RULE, message, fix });
+var plural2 = (list2, one, many) => list2.length === 1 ? one : many;
+function decisionFinding(file, at, data, result) {
+  const mustPass = new Set((data.combined?.checks ?? []).filter((x) => x?.must_pass).map((x) => x.id));
+  const blocking = (it) => it.kind === "dimension" || mustPass.has(it.id);
+  const failed = result.items.filter((it) => blocking(it) && it.effective === "fail").map((it) => it.id);
+  const split = result.items.filter((it) => blocking(it) && it.effective === "split").map((it) => it.id);
+  const scorecard = `reviews/${basename5(file)}`;
+  const askEditor2 = `ask an editor for a ruling on ${plural2(split, "it", "each")}, with trigger: reviewer-split, bound to ${scorecard}`;
+  if (result.decision === "needs-editor") {
+    return finding2(
+      file,
+      `${at} has effective decision needs-editor: the reviewers split on the must-pass ${plural2(split, "check", "checks")} ${split.join(", ")} and no editor has ruled on ${plural2(split, "it", "them")}`,
+      `request an editor ruling: ${askEditor2}; or revise the contribution and run the Review skill again to add a new round`
+    );
+  }
+  const parts = [];
+  if (failed.length) parts.push(`failed: ${failed.join(", ")}`);
+  if (split.length) parts.push(`split without a ruling: ${split.join(", ")}`);
+  return finding2(
+    file,
+    `${at} has effective decision ${result.decision}${parts.length ? ` (${parts.join("; ")})` : ""}; an earlier pass does not count`,
+    `fix what the scorecard lists, then run the Review skill again to add a new round; if you believe a failed item is wrong, request an appeal: an editor's ruling of pass (trigger: appeal) makes it pass${split.length ? `; for a split check, ${askEditor2}` : ""}`
+  );
+}
 function manifestDifference(recorded, actual) {
   const was = new Map(recorded.map((e) => [e.path, e.sha256]));
   const now = new Map(actual.map((e) => [e.path, e.sha256]));
@@ -22719,7 +24047,7 @@ function manifestDifference(recorded, actual) {
   if (changed.length) parts.push(`changed since the review: ${changed.join(", ")}`);
   return parts.join("; ");
 }
-function checkLatest(c, round, ctx, findings) {
+function checkLatest(c, round, content, ctx, findings) {
   const { file, data } = round;
   const standard = ctx.standard;
   const at = `the latest scorecard (round ${round.round})`;
@@ -22730,18 +24058,18 @@ function checkLatest(c, round, ctx, findings) {
     actualManifest = manifest(c.dir);
   } catch (err) {
     if (!(err instanceof FingerprintError)) throw err;
-    findings.push(finding(file, `${at} cannot be compared with the contribution: ${err.message}`, "remove the file the message names, then run the Review skill again"));
+    findings.push(finding2(file, `${at} cannot be compared with the contribution: ${err.message}`, "remove the file the message names, then run the Review skill again"));
     return;
   }
   if (data.fingerprint !== actualFingerprint) {
     const detail = isDeepStrictEqual(data.manifest, actualManifest) ? "" : ` (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`;
-    findings.push(finding(file, `${at} reviewed other content than the contribution has now${detail}`, "run the Review skill again on the current content"));
+    findings.push(finding2(file, `${at} reviewed other content than the contribution has now${detail}`, "run the Review skill again on the current content"));
   } else if (!isDeepStrictEqual(data.manifest, actualManifest)) {
-    findings.push(finding(file, `${at} records a file list that does not match the contribution (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`, "run the Review skill again; a scorecard is written by the skill and never edited"));
+    findings.push(finding2(file, `${at} records a file list that does not match the contribution (${manifestDifference(data.manifest, actualManifest) || "the file list differs"})`, "run the Review skill again; a scorecard is written by the skill and never edited"));
   }
   const wanted = standard.version.criteria_version;
   if (data.type !== c.frontmatter?.type) {
-    findings.push(finding(file, `${at} says type ${data.type} but the contribution is ${c.frontmatter?.type}`, "run the Review skill again for the type the contribution has now"));
+    findings.push(finding2(file, `${at} says type ${data.type} but the contribution is ${c.frontmatter?.type}`, "run the Review skill again for the type the contribution has now"));
   }
   const mismatched = [];
   if (data.standard_sha256 !== standard.sha256) mismatched.push("a standard whose files are not the current ones");
@@ -22749,49 +24077,53 @@ function checkLatest(c, round, ctx, findings) {
   if (data.reviewer_version?.requested_model_id !== standard.version.model_id) mismatched.push(`reviewer model ${data.reviewer_version?.requested_model_id} (current ${standard.version.model_id})`);
   if (data.reviewer_version?.prompt_sha256 !== standard.promptSha256) mismatched.push("a reviewer prompt that is not the current one");
   if (mismatched.length) {
-    findings.push(finding(file, `${at} was made with ${mismatched.join(", ")}`, `update the a4e plugin to version ${wanted} and review again`));
+    findings.push(finding2(file, `${at} was made with ${mismatched.join(", ")}`, `update the a4e plugin to version ${wanted} and review again`));
   }
   const typeCfg = typeConfig(standard, c.frontmatter?.type);
   if (!typeCfg) {
-    findings.push(finding(file, `${at} cannot be recomputed: type ${JSON.stringify(c.frontmatter?.type)} is not available in version ${wanted} of the A4E standard`, "use a type the standard has and review again"));
+    findings.push(finding2(file, `${at} cannot be recomputed: type ${JSON.stringify(c.frontmatter?.type)} is not available in version ${wanted} of the A4E standard`, "use a type the standard has and review again"));
   } else {
-    let result = null;
+    let result2 = null;
     try {
-      result = combine(typeCfg, applicableChecks(standard, c.frontmatter), data.reviewers);
+      result2 = combine(typeCfg, applicableChecks(standard, c.frontmatter), data.reviewers);
     } catch (err) {
       if (!(err instanceof ReviewOutputError)) throw err;
-      findings.push(finding(file, `the reviewers' answers in ${at} cannot be combined: ${err.message}`, "run the Review skill again; a scorecard is written by the skill and never edited"));
+      findings.push(finding2(file, `the reviewers' answers in ${at} cannot be combined: ${err.message}`, "run the Review skill again; a scorecard is written by the skill and never edited"));
     }
-    if (result) {
+    if (result2) {
       const differs = [];
-      if (!isDeepStrictEqual(data.combined, { checks: result.checks, dimensions: result.dimensions })) differs.push("combined");
-      if (!isDeepStrictEqual(data.failed, result.failed)) differs.push("failed");
-      if (data.decision !== result.decision) differs.push(`decision (recorded ${data.decision}, the answers give ${result.decision})`);
+      if (!isDeepStrictEqual(data.combined, { checks: result2.checks, dimensions: result2.dimensions })) differs.push("combined");
+      if (!isDeepStrictEqual(data.failed, result2.failed)) differs.push("failed");
+      if (data.decision !== result2.decision) differs.push(`decision (recorded ${data.decision}, the answers give ${result2.decision})`);
       if (differs.length) {
-        findings.push(finding(file, `${at} does not match its own answers: ${differs.join(", ")}`, "restore the scorecard the Review skill wrote, or run the review again; a scorecard is never edited"));
+        findings.push(finding2(file, `${at} does not match its own answers: ${differs.join(", ")}`, "restore the scorecard the Review skill wrote, or run the review again; a scorecard is never edited"));
       }
     }
   }
-  if (data.decision !== "pass") {
-    const failedIds = ids(data.failed);
-    findings.push(finding(file, `${at} has decision ${data.decision}${failedIds.length ? ` (${failedIds.join(", ")})` : ""}; an earlier pass does not count`, "fix what the scorecard lists, then run the Review skill again to add a new round"));
+  let result = null;
+  try {
+    result = effectiveOf(content, c, round);
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    findings.push(finding2(file, `the effective decision of ${at} cannot be computed: ${err.message}`, "restore the scorecard the Review skill wrote, or run the review again; a scorecard is never edited"));
   }
+  if (result && result.decision !== "pass") findings.push(decisionFinding(file, at, data, result));
   const authors = Array.isArray(c.frontmatter?.authors) ? c.frontmatter.authors.map((a) => a?.handle) : [];
   if (!authors.includes(data.run_by?.handle)) {
-    findings.push(finding(file, `${at} was run by "${data.run_by?.handle}", who is not one of the contribution's authors (${authors.join(", ")})`, "ask an author to run the Review skill"));
+    findings.push(finding2(file, `${at} was run by "${data.run_by?.handle}", who is not one of the contribution's authors (${authors.join(", ")})`, "ask an author to run the Review skill"));
   }
 }
-function verify(c, ctx, findings) {
+function verify(c, content, ctx, findings) {
   const rounds = c.reviews?.author ?? [];
   if (rounds.length === 0) {
-    findings.push(finding(c.file, `the contribution "${c.dirName}" has no author scorecard in reviews/`, "run the Review skill on the contribution and commit the scorecard it writes"));
+    findings.push(finding2(c.file, `the contribution "${c.dirName}" has no author scorecard in reviews/`, "run the Review skill on the contribution and commit the scorecard it writes"));
     return;
   }
   const validate = getValidator("scorecard");
   const valid = /* @__PURE__ */ new Map();
   for (const r of rounds) {
     if (!validate(r.data)) {
-      findings.push(finding(r.file, `the scorecard is not valid: ${formatErrors(validate.errors)}`, "a scorecard is written by the Review skill and never edited; run the review again"));
+      findings.push(finding2(r.file, `the scorecard is not valid: ${formatErrors(validate.errors)}`, "a scorecard is written by the Review skill and never edited; run the review again"));
     } else {
       valid.set(r.round, r);
     }
@@ -22805,59 +24137,193 @@ function verify(c, ctx, findings) {
     const missing = [];
     for (let n = 1; n < highest && missing.length < MAX_LISTED; n++) if (!distinct.has(n)) missing.push(n);
     const more = highest - distinct.size > missing.length;
-    const plural2 = more || missing.length > 1;
-    parts.push(`${plural2 ? "rounds" : "round"} ${missing.join(", ")}${more ? " and others" : ""} ${plural2 ? "are" : "is"} missing`);
+    const many = more || missing.length > 1;
+    parts.push(`${many ? "rounds" : "round"} ${missing.join(", ")}${more ? " and others" : ""} ${many ? "are" : "is"} missing`);
   }
   if (duplicated.length) parts.push(`${duplicated.length > 1 ? "rounds" : "round"} ${duplicated.map(roundText).join(", ")} ${duplicated.length > 1 ? "have" : "has"} more than one file`);
   if (parts.length) {
-    findings.push(finding(rounds[0].file, `author scorecards must be numbered 1 to the last round without gaps or repeats: ${parts.join("; ")} (the highest round is ${roundText(highest)})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
+    findings.push(finding2(rounds[0].file, `author scorecards must be numbered 1 to the last round without gaps or repeats: ${parts.join("; ")} (the highest round is ${roundText(highest)})`, "rounds are never removed or renumbered; restore the missing round files from the work folder or from main, or review again from the first round"));
   }
   for (const r of rounds) {
-    if (!CANONICAL.test(basename3(r.file))) {
-      findings.push(finding(r.file, `the scorecard file name ${basename3(r.file)} is not the form round-NN.json with two digits`, "scorecards are written by the Review skill; remove this file and review again"));
+    if (!CANONICAL.test(basename5(r.file))) {
+      findings.push(finding2(r.file, `the scorecard file name ${basename5(r.file)} is not the form round-NN.json with two digits`, "scorecards are written by the Review skill; remove this file and review again"));
     }
   }
   for (const r of rounds) {
     if (!valid.has(r.round)) continue;
     const { file, data } = r;
-    if (data.round !== r.round) findings.push(finding(file, `the file is round ${roundText(r.round)} but the scorecard says round ${data.round}`, "never rename or edit a scorecard; run the review again"));
-    if (data.contribution !== c.dirName) findings.push(finding(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
-    if (data.run_by?.role !== "author") findings.push(finding(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
+    if (data.round !== r.round) findings.push(finding2(file, `the file is round ${roundText(r.round)} but the scorecard says round ${data.round}`, "never rename or edit a scorecard; run the review again"));
+    if (data.contribution !== c.dirName) findings.push(finding2(file, `the scorecard is for "${data.contribution}", not for this contribution "${c.dirName}"`, "run the Review skill on this contribution; do not copy a scorecard from another one"));
+    if (data.run_by?.role !== "author") findings.push(finding2(file, `a scorecard in reviews/ must have been run by an author, but its role is ${data.run_by?.role}`, "an independent scorecard belongs in reviews/independent/; run the Review skill as an author"));
     if (r.round >= 2) {
       const before2 = valid.get(r.round - 1);
       const prev = data.previous_round;
       if (prev?.round !== r.round - 1) {
-        findings.push(finding(file, `previous_round.round is ${prev?.round} but this is round ${roundText(r.round)}`, "never edit a scorecard; run the review again"));
+        findings.push(finding2(file, `previous_round.round is ${prev?.round} but this is round ${roundText(r.round)}`, "never edit a scorecard; run the review again"));
       } else if (before2) {
         const recorded = [...prev.failed ?? []].sort();
         const actual = ids(before2.data.failed).sort();
         if (!isDeepStrictEqual(recorded, actual)) {
-          findings.push(finding(file, `previous_round.failed lists ${recorded.join(", ") || "nothing"} but round ${r.round - 1} failed ${actual.join(", ") || "nothing"}`, "never edit a scorecard; run the review again"));
+          findings.push(finding2(file, `previous_round.failed lists ${recorded.join(", ") || "nothing"} but round ${r.round - 1} failed ${actual.join(", ") || "nothing"}`, "never edit a scorecard; run the review again"));
         }
       }
     }
   }
   const latest = rounds[rounds.length - 1];
-  if (valid.has(latest.round)) checkLatest(c, latest, ctx, findings);
+  if (valid.has(latest.round)) checkLatest(c, latest, content, ctx, findings);
 }
-function check13(content, ctx) {
+function recordOnly(c, content, ctx) {
+  const validate = getValidator("scorecard");
+  for (const [role, label3] of [["author", c.dirName], ["independent", `${c.dirName}: independent round`]]) {
+    const rounds = c.reviews?.[role] ?? [];
+    if (rounds.length === 0) continue;
+    const latest = rounds[rounds.length - 1];
+    const cannot = (why) => ctx.notices?.push(`${c.dirName}: the effective decision of ${role} round ${roundText(latest.round)} cannot be computed: ${why}`);
+    if (!validate(latest.data)) {
+      cannot(`the scorecard is not valid (${formatErrors(validate.errors)})`);
+      continue;
+    }
+    try {
+      ctx.notices?.push(`${label3}: effective decision ${effectiveOf(content, c, latest).decision} after rulings`);
+    } catch (err) {
+      if (!(err instanceof TypeError)) throw err;
+      cannot(err.message);
+    }
+  }
+}
+function check16(content, ctx) {
   const findings = [];
-  immutability(content, ctx, findings);
-  if (!ctx.scope) return findings;
-  if (!(ctx.scope.changed instanceof Set)) throw new Error("the scorecard rule needs ctx.scope to be null or { changed: Set, records: Set }");
-  for (const id of ctx.scope.changed) {
+  const scope = ctx?.scope;
+  if (!scope) return findings;
+  if (!(scope.changed instanceof Set) || !(scope.records instanceof Set)) {
+    throw new Error("the scorecard rule needs ctx.scope to be null or { changed: Set, records: Set }");
+  }
+  for (const id of scope.changed) {
     const c = content.contributions.find((x) => x.dirName === id);
-    if (c) verify(c, ctx, findings);
+    if (c) verify(c, content, ctx, findings);
+  }
+  const all = ctx.allContributions ?? content.contributions;
+  for (const id of scope.records) {
+    if (scope.changed.has(id)) continue;
+    const c = all.find((x) => x.dirName === id);
+    if (c) recordOnly(c, content, ctx);
+  }
+  return findings;
+}
+
+// content/validator/src/rules/updates.js
+var updates_exports = {};
+__export(updates_exports, {
+  CHECKS: () => CHECKS17,
+  KIND: () => KIND17,
+  check: () => check17
+});
+var CHECKS17 = [];
+var KIND17 = "publication";
+var RULE5 = "updates";
+var finding3 = (file, message, fix) => ({ file, rule: RULE5, message, fix });
+var handles2 = (fm) => Array.isArray(fm?.authors) ? fm.authors.map((a) => a?.handle).filter((h) => typeof h === "string").map((h) => h.toLowerCase()) : null;
+function typeChange(was, now) {
+  if (typeof was?.type !== "string" || typeof now?.type !== "string" || was.type === now.type) return null;
+  return `its type changed from ${was.type} on main to ${now.type}`;
+}
+function authorsChange(was, now) {
+  const before2 = handles2(was);
+  const after = handles2(now);
+  if (!before2 || !after) return null;
+  const added = [...new Set(after)].filter((h) => !before2.includes(h));
+  const removed = [...new Set(before2)].filter((h) => !after.includes(h));
+  if (!added.length && !removed.length) return null;
+  const parts = [];
+  if (added.length) parts.push(`adds ${added.join(", ")}`);
+  if (removed.length) parts.push(`removes ${removed.join(", ")}`);
+  return `its author list changed from main: it ${parts.join(" and ")}`;
+}
+function askEditor(c, item, supersedes) {
+  return `ask an editor who is not an author of the contribution for an update ruling: a file content/records/rulings/${c.dirName}--<seq>.yaml with trigger: update, item: ${item}, decision: pass${supersedes ? ` and supersedes: ${supersedes}` : ""}, bound to the new version's latest scorecard (scorecard, fingerprint, role and round copied from it)`;
+}
+function authorise(content, c, item, change, current) {
+  const all = validActiveRulings(content.rulings).filter((r) => r.data.contribution === c.dirName && r.data.trigger === "update" && r.data.item === item);
+  const bound = all.filter((r) => r.data.fingerprint === current);
+  const failed = bound.filter((r) => r.data.decision !== "pass");
+  if (bound.length && !failed.length) return null;
+  const at = `the contribution "${c.dirName}" is an update: ${change}`;
+  if (failed.length) {
+    return finding3(
+      c.file,
+      `${at}, and the update ruling ${failed.map(rulingName).join(", ")} on item ${item} has decision fail`,
+      `revert the change: an editor's fail ruling stands until a later ruling names it in supersedes. If there are new grounds, ${askEditor(c, item, rulingName(failed[0]))}`
+    );
+  }
+  const older = all.length ? ` (the update ruling ${all.map(rulingName).join(", ")} is for another version: its fingerprint is not the contribution's current one)` : "";
+  return finding3(c.file, `${at}, and there is no active update ruling on item ${item} for its current content${older}`, `${askEditor(c, item)}; or revert the change`);
+}
+function updates(content, c, was, findings) {
+  const now = c.frontmatter;
+  const changes = [["type", typeChange(was, now)], ["authors", authorsChange(was, now)]].filter(([, change]) => change);
+  if (!changes.length) return;
+  let current;
+  try {
+    current = fingerprint(c.dir);
+  } catch (err) {
+    if (!(err instanceof FingerprintError)) throw err;
+    for (const [item, change] of changes) {
+      findings.push(finding3(c.file, `the contribution "${c.dirName}" is an update (${change}), but its fingerprint, which an update ruling on item ${item} must name, cannot be computed: ${err.message}`, "remove the file the message names, then review again and ask an editor for the update ruling"));
+    }
+    return;
+  }
+  for (const [item, change] of changes) {
+    const f = authorise(content, c, item, change, current);
+    if (f) findings.push(f);
+  }
+}
+function lifecycle(c, was, existing, findings) {
+  const now = c.frontmatter;
+  if (now?.lifecycle === "superseded" && typeof now.superseded_by === "string") {
+    if (now.superseded_by === c.dirName) {
+      findings.push(finding3(c.file, `the contribution "${c.dirName}" is superseded_by itself`, "set superseded_by to the id of the existing contribution that replaces this one, which is another contribution"));
+    } else if (!existing.has(now.superseded_by)) {
+      findings.push(finding3(c.file, `the contribution "${c.dirName}" is superseded_by "${now.superseded_by}", but there is no contribution with that id`, "set superseded_by to the id of an existing contribution, the folder name under content/contributions/ of the contribution that replaces this one"));
+    }
+  }
+  if (was?.lifecycle === "superseded" && now?.lifecycle === "published") {
+    findings.push(finding3(
+      c.file,
+      `the contribution "${c.dirName}" is superseded on main and this pull request sets it back to published`,
+      `this is not allowed: a superseded contribution stays superseded; restore lifecycle: superseded and superseded_by from main${typeof was.superseded_by === "string" ? ` (${was.superseded_by})` : ""}, and put new work in the contribution that replaces it`
+    ));
+  }
+}
+function check17(content, ctx) {
+  const findings = [];
+  const scope = ctx?.scope;
+  if (!scope || ctx.contributionDir || !ctx.baseContent || content.partial) return findings;
+  const existing = new Set((ctx.allContributions ?? content.contributions).map((c) => c.dirName));
+  const base = new Map(ctx.baseContent.contributions.map((c) => [c.dirName, c]));
+  for (const c of content.contributions) {
+    if (!scope.changed.has(c.dirName)) continue;
+    const was = base.get(c.dirName)?.frontmatter;
+    lifecycle(c, was, existing, findings);
+    if (was) updates(content, c, was, findings);
   }
   return findings;
 }
 
 // content/validator/src/runner.js
-var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, tutorial_exports, scorecard_exports];
+var RULES = [schema_exports, template_exports, crossrefs_exports, links_exports, safety_exports, files_exports, claims_exports, numbers_exports, references_exports, style_exports, note_exports, tutorial_exports, technical_report_exports, records_exports, updates_exports, scorecard_immutable_exports, scorecard_exports];
+var KINDS = ["invariant", "publication"];
 function runValidation(root, opts = {}) {
-  const { contributionDir, standardDir, scope = null, today: today2, baseRoot, changedPaths = [], notices = [] } = opts;
+  const { contributionDir, standardDir, scope = null, today: today2, baseRoot, governanceDir, changedPaths = [], notices = [] } = opts;
   if (!contributionDir && !root) throw new Error("runValidation needs a content root or a contribution folder");
   if (!standardDir) throw new ConfigError("runValidation needs the A4E standard: pass standardDir, the plugin's standard/ folder");
+  if (scope !== null && !(scope?.changed instanceof Set && scope?.records instanceof Set)) {
+    throw new Error("runValidation needs ctx.scope to be null or { changed: Set, records: Set }, as affectedIds returns it");
+  }
+  for (const rule of RULES) {
+    if (!KINDS.includes(rule.KIND)) {
+      throw new Error(`every rule module exports KIND as "invariant" or "publication"; a rule exports KIND ${JSON.stringify(rule.KIND)}`);
+    }
+  }
   const standard = loadStandard(standardDir);
   const content = contributionDir ? loadContribution(contributionDir) : loadContent(root);
   const ctx = {
@@ -22866,38 +24332,44 @@ function runValidation(root, opts = {}) {
     contributionDir: contributionDir ?? null,
     today: today2 ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
     baseContent: baseRoot ? loadContent(baseRoot) : null,
-    governance: null,
-    // Task 49
+    governance: loadGovernance(governanceDir ?? (baseRoot ? join11(baseRoot, "governance") : !contributionDir && root ? join11(root, "governance") : null)),
     changedPaths: new Set(changedPaths),
+    allContributions: content.contributions,
     notices
   };
-  const findings = [...content.errors];
+  const changedOnly = scope === null || contributionDir ? content : { ...content, contributions: content.contributions.filter((c) => scope.changed.has(c.dirName)) };
+  const outOfScope = content.contributions.filter((c) => !changedOnly.contributions.includes(c)).map((c) => c.dir + sep3);
+  const findings = content.errors.filter((e) => !(e.rule === "load" && outOfScope.some((dir) => String(e.file).startsWith(dir))));
   for (const rule of RULES) {
-    findings.push(...rule.check(content, ctx));
+    findings.push(...rule.check(rule.KIND === "invariant" ? content : changedOnly, ctx));
   }
   return findings;
 }
 
 // content/validator/src/cli.js
-import { existsSync as existsSync4, readFileSync as readFileSync11, statSync as statSync5, writeFileSync } from "node:fs";
-import { dirname as dirname2, relative as relative3, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync5, readFileSync as readFileSync12, statSync as statSync6, writeFileSync } from "node:fs";
+import { dirname as dirname2, relative as relative5, resolve as resolve5 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 // content/validator/src/scope.js
 var CONTRIBUTION_PATH = /^content\/contributions\/([^/]+)\/.+/;
+var RECORD_PATH = /^content\/records\/(?:rulings|verifications|discrepancies)\/([^/]+?)--[^/]+$/;
 function affectedIds(changedPaths) {
   const changed = /* @__PURE__ */ new Set();
+  const records2 = /* @__PURE__ */ new Set();
   for (const raw of changedPaths) {
     const path = raw.trim().replace(/[\\]/g, "/").replace(/^\.\//, "");
     const m = CONTRIBUTION_PATH.exec(path);
     if (m) changed.add(m[1]);
+    const r = RECORD_PATH.exec(path);
+    if (r) records2.add(r[1]);
   }
-  return { changed, records: /* @__PURE__ */ new Set() };
+  return { changed, records: records2 };
 }
 
 // content/validator/src/report.js
-import { isAbsolute as isAbsolute2, relative as relative2, sep as sep3 } from "node:path";
+import { isAbsolute as isAbsolute2, relative as relative4, sep as sep4 } from "node:path";
 var REPORT_MARKER = "<!-- a4e-ci-report -->";
 var JOB_FIXES = {
   gate: "run `npm run validate` locally",
@@ -22907,7 +24379,7 @@ var JOB_FIXES = {
   "secrets-scan": "run gitleaks locally"
 };
 var JOB_WHAT = { failure: "the job failed", cancelled: "the job was cancelled" };
-var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+var plural3 = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 var byId = (a, b) => a.localeCompare(b, "en", { numeric: true });
 function checkText(standard, id) {
   if (!standard) return null;
@@ -22916,9 +24388,9 @@ function checkText(standard, id) {
 }
 function displayPath(file, root) {
   if (!root || !isAbsolute2(file)) return file;
-  const rel = relative2(root, file);
+  const rel = relative4(root, file);
   if (rel === "" || rel.startsWith("..") || isAbsolute2(rel)) return file;
-  return rel.split(sep3).join("/");
+  return rel.split(sep4).join("/");
 }
 function section(heading, items) {
   const lines = [`#### ${heading}`, ""];
@@ -22947,7 +24419,7 @@ function renderReport({ findings = [], jobs = [] }, standard, { root } = {}) {
     REPORT_MARKER,
     "### A4E checks failed: merge blocked",
     "",
-    `${plural(problems, "problem")} in ${plural(sections, "check")}. Fix them and push; this comment is replaced.`,
+    `${plural3(problems, "problem")} in ${plural3(sections, "check")}. Fix them and push; this comment is replaced.`,
     ""
   ];
   for (const id of checkIds2) {
@@ -22974,7 +24446,7 @@ function globToRegExp(glob) {
 }
 function autoMerge(changedPaths, rule) {
   const paths = changedPaths ?? [];
-  const compile = (list) => (rule?.[list] ?? []).map(globToRegExp);
+  const compile = (list2) => (rule?.[list2] ?? []).map(globToRegExp);
   const allow = [...compile("allow"), ...compile("also_allow")];
   const deny = compile("deny");
   const mergeable = (p) => allow.some((re) => re.test(p)) && !deny.some((re) => re.test(p));
@@ -22989,6 +24461,7 @@ var OPTIONS = {
   contribution: { type: "string" },
   "changed-files": { type: "string" },
   "base-root": { type: "string" },
+  governance: { type: "string" },
   standard: { type: "string" },
   today: { type: "string" },
   json: { type: "boolean" },
@@ -22998,24 +24471,24 @@ var OPTIONS = {
 var UsageError = class extends Error {
 };
 function existingDir(flag, value) {
-  const path = resolve4(value);
-  if (!existsSync4(path) || !statSync5(path).isDirectory()) {
+  const path = resolve5(value);
+  if (!existsSync5(path) || !statSync6(path).isDirectory()) {
     throw new UsageError(`${flag} ${value}: ${path} is not a folder`);
   }
   return path;
 }
 function readPathList(value) {
-  const path = resolve4(value);
-  if (!existsSync4(path) || !statSync5(path).isFile()) {
+  const path = resolve5(value);
+  if (!existsSync5(path) || !statSync6(path).isFile()) {
     throw new UsageError(`--changed-files ${value}: ${path} is not a file`);
   }
-  return readFileSync11(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return readFileSync12(path, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 function readMergeRule(value) {
-  const path = resolve4(value);
+  const path = resolve5(value);
   let rule;
   try {
-    rule = JSON.parse(readFileSync11(path, "utf8"));
+    rule = JSON.parse(readFileSync12(path, "utf8"));
   } catch (err) {
     throw new UsageError(`--auto-merge-paths ${value}: cannot read ${path} as JSON (${err.message})`);
   }
@@ -23047,8 +24520,9 @@ async function main(argv, { stdout, stderr }) {
     if (values.standard === void 0) {
       throw new UsageError("no A4E standard given: pass --standard <folder>, the plugin's standard/ folder");
     }
-    opts.standardDir = resolve4(values.standard);
+    opts.standardDir = resolve5(values.standard);
     if (values["base-root"] !== void 0) opts.baseRoot = existingDir("--base-root", values["base-root"]);
+    if (values.governance !== void 0) opts.governanceDir = existingDir("--governance", values.governance);
     if (values["changed-files"] !== void 0) {
       if (values["base-root"] === void 0) {
         throw new UsageError("--changed-files needs --base-root: without main's content a scorecard edited in the pull request cannot be detected");
@@ -23062,7 +24536,7 @@ async function main(argv, { stdout, stderr }) {
     if (values.report !== void 0) {
       const repoRoot = dirname2(root ?? opts.contributionDir);
       const standard = loadStandard(opts.standardDir);
-      writeFileSync(resolve4(values.report), renderReport({ findings, jobs: [] }, standard, { root: repoRoot }) ?? "");
+      writeFileSync(resolve5(values.report), renderReport({ findings, jobs: [] }, standard, { root: repoRoot }) ?? "");
       Object.assign(output, autoMerge(opts.changedPaths ?? [], mergeRule));
     }
     if (values.json) {
@@ -23075,7 +24549,7 @@ async function main(argv, { stdout, stderr }) {
 `);
     } else {
       for (const f of findings) {
-        stderr.write(`${relative3(process.cwd(), f.file)}  [${f.check ?? f.rule}]  ${f.message}
+        stderr.write(`${relative5(process.cwd(), f.file)}  [${f.check ?? f.rule}]  ${f.message}
 `);
         if (f.fix) stderr.write(`    fix: ${f.fix}
 `);
@@ -23105,6 +24579,7 @@ var export_stringifyYaml = import_yaml6.stringify;
 export {
   BINARY_EXTENSIONS,
   ConfigError,
+  CsvError,
   DATA_EXTENSIONS,
   DATA_FILE_BYTES,
   EXEMPTIONS,
@@ -23115,10 +24590,16 @@ export {
   ReviewOutputError,
   TEXT_EXTENSIONS,
   TEXT_FILENAMES,
+  activeRulings,
   applicableChecks,
   appliesTo,
   autoMerge,
+  bindingKey,
+  caseKey,
   combine,
+  editorOn,
+  editorValidOn,
+  effective,
   evaluate,
   fingerprint,
   getValidator,
@@ -23127,19 +24608,23 @@ export {
   imageHeaderOk,
   imageReferences,
   inventories,
+  isContributionLevel,
   isText,
   listFiles,
   loadContent,
   loadContribution,
+  loadGovernance,
   loadStandard,
   main,
   manifest,
+  parseCsv,
   parseMarkers,
   export_parseYaml as parseYaml,
   export_parseYamlDocument as parseYamlDocument,
   proseUnits,
   renderReport,
   resolveInside,
+  rulingName,
   runField,
   runValidation,
   scanFiles,

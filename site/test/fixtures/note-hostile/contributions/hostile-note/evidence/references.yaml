@@ -1,0 +1,7 @@
+- key: hostile-ref
+  title: "<script>alert('a4e-hostile reference title')</script>"
+  authors: [ "<img src=x onerror=alert('a4e-hostile reference author')>" ]
+  year: 2026
+  identifier:
+    kind: url
+    value: "javascript:alert('a4e-hostile reference url')"

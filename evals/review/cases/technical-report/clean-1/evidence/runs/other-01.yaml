@@ -1,0 +1,30 @@
+id: other-01
+recorded: live
+role: other
+observed:
+  command: node dedupe.mjs --method overlap --sweep 0.3,0.4,0.5,0.6,0.7 --pairs data/tune-pairs.csv --out out/sweep
+  code:
+    repository: faq-dedupe
+    commit: f5fc339ed7b02541dfa5f6f96d97921a4ebf8abd
+    dirty: false
+  runtime: node 24.12.0
+  started: 2026-12-07T05:42:36.106Z
+  ended: 2026-12-07T05:42:36.167Z
+  exit_code: 0
+  outputs:
+    - path: results/other-01/out/sweep/summary.json
+      sha256: 51ae8dac65d6c7e9e7951eb82b2c31043dddf89ef70b811825c15588ae6010e7
+supplied:
+  settings:
+    method: overlap
+    sweep:
+      - 0.3
+      - 0.4
+      - 0.5
+      - 0.6
+      - 0.7
+  data:
+    - name: faq-pairs-tuning
+      version: 2026-12-07
+      access: evidence/code/data/tune-pairs.csv in this report
+      classification: "public: invented questions, no customer text"

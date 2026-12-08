@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { basename, join, posix } from "node:path";
 import matter from "gray-matter";
 import { parse as parseYaml } from "yaml";
-import { listFiles, resolveInside } from "./files.js";
+import { isPlainDir, isPlainFile, listFiles, resolveInside } from "./files.js";
 import { hashFile } from "./fingerprint.js";
 
 export function loadContent(root) {
@@ -19,6 +19,9 @@ export function loadContent(root) {
 
   loadYamlDir(content, join(root, "watchlist"), "watchlist");
   loadYamlDir(content, join(root, "benchmarks"), "benchmarks");
+  content.editors = readRegistry(content, join(root, "governance", "editors.yaml"));
+  // A linked records/ or rulings/ folder is not followed; the records rule reports it.
+  if (isPlainDir(join(root, "records"))) loadRulings(content, join(root, "records", "rulings"));
   return content;
 }
 
@@ -34,7 +37,7 @@ export function loadContribution(dir) {
 }
 
 function emptyContent(root) {
-  return { root, contributions: [], benchmarks: [], watchlist: [], errors: [] };
+  return { root, contributions: [], benchmarks: [], watchlist: [], editors: [], rulings: [], errors: [] };
 }
 
 function loadFolder(content, dir, name) {
@@ -268,4 +271,34 @@ function readRounds(content, dir, into) {
     }
   }
   into.sort((a, b) => a.round - b.round);
+}
+
+// ---- governance and records (spec 5.6) --------------------------------------------------------------
+
+const RULING_SEQ = /--([0-9]+)\.yaml$/;
+
+// Every regular `.yaml` file directly in records/rulings/, as { file, seq, data }. `seq` is the number
+// after the last `--` in the name, or null. Any other entry in the folder is reported by the records rule.
+function loadRulings(content, dir) {
+  if (!isPlainDir(dir)) return;
+  for (const name of readdirSync(dir).sort()) {
+    if (!name.endsWith(".yaml")) continue;
+    const file = join(dir, name);
+    if (!isPlainFile(file)) continue;
+    const { ok, data } = readYamlFile(content, file);
+    if (!ok) continue;
+    const m = RULING_SEQ.exec(name);
+    content.rulings.push({ file, seq: m ? Number(m[1]) : null, data });
+  }
+}
+
+// The editors file the checks trust: `<dir>/editors.yaml`, in CI main's (spec 6.5). A missing folder or
+// file is an empty list, so no ruling is valid; `dir` null means none was given. Parse problems are
+// returned in `errors`, as findings, for the records rule to report.
+export function loadGovernance(dir) {
+  if (!dir) return { dir: null, file: null, editors: [], errors: [] };
+  const file = join(dir, "editors.yaml");
+  const holder = { errors: [] };
+  const editors = readRegistry(holder, file);
+  return { dir, file, editors, errors: holder.errors };
 }

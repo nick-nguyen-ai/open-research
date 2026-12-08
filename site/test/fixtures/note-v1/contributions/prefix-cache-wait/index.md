@@ -26,7 +26,7 @@ Caching the system prompt that every evaluation case shares shortened the wait f
 
 ## Context
 
-Our nightly suite sends the same long system prompt with every case, so most of each request repeats work. The runner's [caching option](https://example.org/demo-eval-runner/caching) reuses that shared prefix.
+Our nightly suite sends the same long system prompt with every case, so most of each request repeats work. The runner's [caching option](https://example.org/demo-eval-runner/caching) reuses that shared prefix [@runner-docs].
 
 ## Evidence
 
@@ -40,4 +40,4 @@ We measured one suite with one provider, so the effect may differ for other suit
 
 ## References
 
-None.
+- [@runner-docs] Demo Eval Runner, Caching a shared prompt prefix, 2026, https://example.org/demo-eval-runner/caching
