@@ -1,0 +1,66 @@
+# The review-gate comparison
+
+A4E's first Technical report (Task 67) compares the review gate with and without its reviewers on the calibration cases (owner decision 23). This folder holds that comparison's design, committed before the calibration run it scores (Task 58 Step 3), so the report need not call it post hoc.
+
+## The design
+
+- **Question.** What do the reviewers add over the script checks, and at what cost, on the calibration cases?
+- **Baseline.** The script checks alone: `calibrate.mjs --arm scripts`, which scores every case from the validator and calls no model.
+- **Treatment.** The script checks plus the reviewer scorecards of the accepted calibration candidate: `calibrate.mjs --arm scripts-and-reviewers`, which re-scores the reviewer runs Task 58 Step 3 stored and makes no new run.
+- **Framing.** The baseline's zero on reviewer defects holds by construction, since the validator answers no reviewer check. What the comparison shows is which reviewer defects the reviewers catch, at what false-failure rate on clean cases, and at what cost.
+- **Answer.** It is decided on the held-out set alone: at least 8 of its 15 reviewer defect cases caught, and at most 1 of its 3 clean cases failed. Development results are description only, and strong and weak gold cases are reported apart.
+
+`plan.md` gives the exact commands, the metric, the data and the success criterion.
+
+## The work folder and its copies
+
+The work folder is `.a4e/work/review-gate-report/`, made once at the repository root with `a4e work init . --id review-gate-report --type technical-report`. Task 67 resumes it and never runs `work init` for it again. Git ignores `.a4e/`, so nothing in the work folder is committed. The committed record is the copies:
+
+- `plan.md` here is byte for byte the work folder's `evidence/plan.md`.
+- `labels.csv` here is byte for byte the work folder's `evidence/labels.csv`.
+
+`.gitattributes` here keeps these files LF on every checkout. Without it, a Windows checkout with `core.autocrlf` would change their bytes, and so their hash.
+
+The plan's sha256 is `c2b8c780e5cd81c0d4600763bece31d26a82c9dfed3123a717a0ca44a2fbe966`. Each run record's `experiment_plan.sha256` must equal it. A record with another hash was made under another plan.
+
+The plan is approved by the owner's stand-in, and the approval is logged in `docs/owner-decisions.md`, before any run. From then on it is never edited: a change goes into `plan-2.md` and is reported as made after the fact (`toolkit/plugins/a4e/skills/implement/references/experiment-plan.md`).
+
+## The runs
+
+The runs come after Task 58 Step 3, once its accepted candidate is released into `toolkit/plugins/a4e/standard/`. Each is made once, through `a4e run`, from the repository root of the checkout that holds the run root `evals/review/runs/`, with no uncommitted change. The run input `.a4e/run-inputs/review-gate-report/<run id>.yaml` names `experiment_plan: plan.md`:
+
+```bash
+node toolkit/plugins/a4e/bin/a4e.mjs run --work-dir .a4e/work/review-gate-report --role baseline --id baseline-01 \
+  --input .a4e/run-inputs/review-gate-report/baseline-01.yaml --watch evals/review/runs -- <the plan's baseline command>
+node toolkit/plugins/a4e/bin/a4e.mjs run --work-dir .a4e/work/review-gate-report --role treatment --id treatment-01 \
+  --input .a4e/run-inputs/review-gate-report/treatment-01.yaml --watch evals/review/runs -- <the plan's treatment command>
+```
+
+- **Why `node`, not `npm run calibrate`.** `a4e run` starts the command with no shell, and on Windows `npm` is a `.cmd` program, which needs one. The two forms run the same script.
+- **Why `--cases` lists every case.** With `--cases`, each report is written under `evals/review/runs/<hash 12>/reports/`, which git ignores. Without it, the treatment would try to write the complete report `evals/review/reports/<hash 12>.md`. Task 58 Step 3 has already written that file, and calibrate never overwrites a report, so the treatment would be refused.
+- **Why no `--max-cost`.** With every reviewer run already stored, no model is called. A missing run makes calibrate refuse, with exit 2, before any model call.
+
+## labels.csv
+
+`node evals/experiments/labels.mjs` writes `labels.csv`, and `--check` compares without writing. A test regenerates it and compares it byte for byte. It has one row per case the plan's `--cases` list names, and per check that case's label is about:
+
+```text
+case,check,defect_present,labeller,date
+```
+
+- **What the rows hold.** The labels are read from `evals/review/cases.yaml` through `loadCases`, never typed again.
+  - A defect case has a row for each check its `expected` lists, with `defect_present` true. Where a defect lists two checks (`baseline-different-data` in a Note: N5 or C-R4), the rows are alternatives: failing either catches the defect.
+  - A clean case has one row, check `all`, `defect_present` false: its label is that no check fails.
+  - A gold case would have a row for the check it measures, read through `loadGoldCases`. `evals/review/gold/` holds none, so there is no gold row.
+- **Who labelled what.** No person labelled a case. Each label follows from how its case was made ("How the labels were fixed" in `evals/review/README.md`), so the labeller is that construction. The date is the date of the commit that fixed the label in `cases.yaml`. That file changed in two commits, both on 2026-12-07:
+  - `761d000` (Task 56) fixed 31 labels still in use, labelled `construction (Task 56; commit 761d000)`.
+  - `6c415ba` (Task 56 fix round 1) added 25 cases and relabelled 3, labelled `construction (Task 56 fix round 1; commit 6c415ba)`.
+  - The 3 relabelled cases are `tr-clean-1-generic-limitations` (C-R5 to T11), `note-clean-1-baseline-different-data` (N5 to N5 or C-R4) and `note-clean-1-invented-citation` (C-R4 and N6 to C-R4).
+  - The plan's frontmatter gives the same labeller for the whole set and the same date.
+- **Where that record lives.** `loadCases` refuses a field it does not know, so the labeller and date live in `labels.mjs` (`FIXED`), not in `cases.yaml`. `LABELS_SHA256` there is the hash of the labels those two commits fixed. If a label is corrected later, the generator stops until the correcting commit is added, so no label is ever credited to a commit that did not fix it.
+- **Gold cases.** A gold case would take its labeller and date from the editor and date of the ruling its record names, or `unknown` where the ruling gives neither. No source used here gives `unknown`.
+
+## Not measured, and owed
+
+- **Workflow timing is not measured** (owner decision 23). This comparison says nothing about whether the plugin saves an author time.
+- **Owed in Task 78:** the timing analysis (`analyse-timing.mjs`, `timing.csv`) and the Write ablation (`ablation.mjs`, the `EVAL_A4E_EVALUATOR` switch, `claude plugin eval` runs). The ablation stays blocked until `claude plugin eval` can let `a4e` write in its workspace (owner decision 21).

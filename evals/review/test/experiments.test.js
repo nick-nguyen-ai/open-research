@@ -1,0 +1,167 @@
+// The review-gate comparison's design (Task 65 Step 1, owner decision 23): evals/experiments/ holds the committed copy
+// of the work folder's plan.md, the labels.csv the generator writes, and a README naming the plan's sha256. These tests
+// read only what git holds (never .a4e/, which git ignores) and call no model: the plan's two commands are run with
+// --dry-run against an empty run root, which prints the planned invocations and calls and writes nothing.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadCases } from "../inject.mjs";
+import { main as calibrate } from "../calibrate.mjs";
+
+const HERE = fileURLToPath(new URL("..", import.meta.url));
+const REPO = resolve(HERE, "..", "..");
+const EXPERIMENTS = join(REPO, "evals", "experiments");
+const PLAN_FILE = join(EXPERIMENTS, "plan.md");
+const LABELS_FILE = join(EXPERIMENTS, "labels.csv");
+const README_FILE = join(EXPERIMENTS, "README.md");
+const { FROZEN_ITEMS, PLAN_FRONTMATTER, planProblems } = await import(pathToFileURL(join(REPO, "toolkit", "plugins", "a4e", "test", "experiment-plan-format.mjs")).href);
+const labels = await import(pathToFileURL(join(EXPERIMENTS, "labels.mjs")).href);
+const checks = await import(pathToFileURL(join(REPO, "toolkit", "plugins", "a4e", "checks", "a4e-checks.mjs")).href);
+
+const planText = readFileSync(PLAN_FILE, "utf8");
+const CASES = loadCases(join(HERE, "cases.yaml"));
+const byId = new Map(CASES.map((c) => [c.id, c]));
+
+const temps = [];
+test.after(() => {
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+});
+const temp = () => {
+  const dir = mkdtempSync(join(tmpdir(), "a4e-experiments-"));
+  temps.push(dir);
+  return dir;
+};
+
+test("the committed plan follows the experiment plan format, with its frozen items and only labeller and date above it", () => {
+  assert.deepEqual(planProblems(planText), []);
+  const last = planText.split(/^## What will not change after results are seen$/m)[1];
+  for (const item of FROZEN_ITEMS) assert.match(last, new RegExp(`^- ${item}: \\S`, "m"), `the frozen item ${item}`);
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(planText);
+  assert.ok(front, "the plan has a frontmatter");
+  const data = checks.parseYaml(front[1], { schema: "core" });
+  assert.deepEqual(Object.keys(data).sort(), [...PLAN_FRONTMATTER].sort());
+  assert.equal(data.date, "2026-12-07", "the day the labels were fixed in cases.yaml, not the day the plan was written");
+  assert.match(data.labeller, /^construction \(Task 56/);
+});
+
+test("the plan and labels.csv are LF only and hold no em dash", () => {
+  for (const file of [PLAN_FILE, LABELS_FILE, README_FILE]) {
+    const text = readFileSync(file, "utf8");
+    assert.ok(!text.includes("\r"), `${file} has no CR`);
+    assert.ok(!text.includes(String.fromCharCode(0x2014)), `${file} has no em dash`);
+  }
+});
+
+test("the plan's two commands are calibrate in the scripts arm and in the scripts-and-reviewers arm, with nothing else different", () => {
+  const { baseline, treatment } = labels.commandsOf(planText);
+  const at = (words, flag) => words[words.indexOf(flag) + 1];
+  for (const words of [baseline, treatment]) {
+    assert.deepEqual(words.slice(0, 2), ["node", "evals/review/calibrate.mjs"], "calibrate itself: a4e run uses no shell, so npm (a .cmd on Windows) is not used");
+    assert.equal(at(words, "--standard-dir"), "toolkit/plugins/a4e/standard");
+    assert.equal(at(words, "--run-root"), "evals/review/runs");
+    assert.equal(at(words, "--runs"), "3");
+    assert.ok(!words.includes("--max-cost"), "no --max-cost: a run still missing makes calibrate refuse, never call a model");
+    assert.ok(!words.includes("--dry-run"));
+    assert.ok(words.includes("--cases"), "--cases puts each report under the run root, beside the stored outputs");
+  }
+  assert.equal(at(baseline, "--arm"), "scripts");
+  assert.equal(at(treatment, "--arm"), "scripts-and-reviewers");
+  const swap = (words) => words.map((w) => (w === "scripts" || w === "scripts-and-reviewers" ? "<arm>" : w));
+  assert.deepEqual(swap(baseline), swap(treatment), "the commands differ only in --arm");
+});
+
+test("every case the plan names is a case of cases.yaml, each once, and the plan names them in the file's order", () => {
+  const ids = labels.planCaseIds(planText);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of ids) assert.ok(byId.has(id), `${id} is in cases.yaml`);
+  const order = CASES.map((c) => c.id).filter((id) => ids.includes(id));
+  assert.deepEqual(ids, order);
+});
+
+test("calibrate accepts both commands: a dry run plans no model call for the baseline and every reviewer run for the treatment", async () => {
+  const { baseline, treatment } = labels.commandsOf(planText);
+  const runRoot = temp();
+  const dry = async (words) => {
+    const argv = words.slice(2).map((w, i, all) => (all[i - 1] === "--standard-dir" ? join(REPO, w) : all[i - 1] === "--run-root" ? runRoot : w));
+    const out = [];
+    const err = [];
+    const code = await calibrate([...argv, "--dry-run"], { stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => err.push(s) } });
+    assert.equal(code, 0, err.join(""));
+    return out.join("");
+  };
+  const ids = labels.planCaseIds(planText);
+  const reviewerCases = ids.filter((id) => byId.get(id).expected.kind === "reviewer").length;
+  const scriptCases = ids.length - reviewerCases;
+  const base = await dry(baseline);
+  assert.match(base, /^arm: scripts$/m);
+  assert.match(base, /^planned invocations: 0 \(0 reviewer cases x 3 runs/m, "the scripts arm calls no model");
+  assert.match(base, new RegExp(`^script cases checked by the validator only: ${scriptCases}$`, "m"));
+  const treat = await dry(treatment);
+  assert.match(treat, /^arm: scripts-and-reviewers$/m);
+  assert.match(treat, new RegExp(`^planned invocations: \\d+ \\(${reviewerCases} reviewer cases x 3 runs`, "m"));
+});
+
+test("labels.csv is what the generator writes, byte for byte", () => {
+  assert.equal(readFileSync(LABELS_FILE, "utf8"), labels.generate({ planFile: PLAN_FILE }));
+});
+
+test("labels.csv covers every case the plan scores, with a labeller and the date its label was fixed", () => {
+  const [header, ...lines] = readFileSync(LABELS_FILE, "utf8").trimEnd().split("\n");
+  assert.equal(header, "case,check,defect_present,labeller,date");
+  const rows = lines.map((l) => l.split(","));
+  for (const r of rows) assert.equal(r.length, 5, `one cell per column: ${r.join(",")}`);
+  const ids = labels.planCaseIds(planText);
+  assert.deepEqual([...new Set(rows.map((r) => r[0]))], ids, "every case the plan names, in its order, and no other");
+  for (const id of ids) {
+    const c = byId.get(id);
+    const mine = rows.filter((r) => r[0] === id);
+    if (c.defect === null) {
+      assert.deepEqual(mine.map((r) => [r[1], r[2]]), [["all", "false"]], `${id}: a clean case's label is that no check fails`);
+    } else {
+      assert.deepEqual(mine.map((r) => r[1]), c.expected.checks, `${id}: one row per check the defect breaks`);
+      for (const r of mine) assert.equal(r[2], "true");
+    }
+    for (const r of mine) {
+      assert.match(r[3], /^construction \(Task 56/, `${id}: the labeller is the construction, never a person`);
+      assert.equal(r[4], "2026-12-07", `${id}: the date of the commit that fixed the label`);
+    }
+  }
+});
+
+test("the generator refuses a case it has no labeller for, and a label changed since the commits it names", () => {
+  const clean = byId.get("note-clean-1-clean");
+  assert.throws(() => labels.labelRows([{ ...clean, id: "note-clean-1-made-up" }]), /no record of who fixed the label of note-clean-1-made-up/);
+  const changed = CASES.map((c) => (c.id === "tr-clean-1-overclaim" ? { ...c, expected: { kind: "reviewer", checks: ["T11"] } } : c));
+  assert.throws(() => labels.labelRows(changed), /labels differ from the ones fixed in 761d000 and 6c415ba/);
+});
+
+test("a gold case takes its labeller and date from the ruling its record names, and unknown where the ruling gives none", () => {
+  const gold = {
+    id: "gold-x", set: "gold", kind: "reviewer", type: "note", defect: null, checks: [],
+    gold: { check: "C-R4", correct: "fail", source: "ruling", source_file: "content/records/rulings/x.yaml" }
+  };
+  const ruling = { editor: { handle: "ed", name: "Editor One", kind: "person" }, date: "2027-01-05" };
+  assert.deepEqual(labels.labelRows([gold], { readRuling: () => ruling }), [
+    { case: "gold-x", check: "C-R4", defect_present: "true", labeller: "Editor One (person; ruling content/records/rulings/x.yaml)", date: "2027-01-05" }
+  ]);
+  const pass = { ...gold, gold: { ...gold.gold, correct: "pass", source: "discrepancy" } };
+  assert.deepEqual(labels.labelRows([pass], { readRuling: () => null }), [
+    { case: "gold-x", check: "C-R4", defect_present: "false", labeller: "unknown", date: "unknown" }
+  ]);
+});
+
+test("a cell holding a comma or a quote is quoted, as RFC 4180 says", () => {
+  assert.equal(labels.toCsv([{ case: "a", check: "b", defect_present: "true", labeller: 'Doe, "J"', date: "unknown" }]),
+    'case,check,defect_present,labeller,date\na,b,true,"Doe, ""J""",unknown\n');
+});
+
+test("the README names the committed plan's sha256", () => {
+  const sha = createHash("sha256").update(readFileSync(PLAN_FILE)).digest("hex");
+  const readme = readFileSync(README_FILE, "utf8");
+  const named = [...readme.matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]);
+  assert.deepEqual(named, [sha], "exactly one sha256 in the README, the plan's");
+});
