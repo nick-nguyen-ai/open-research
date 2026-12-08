@@ -16,11 +16,12 @@
 //      N48), and only the missing runs up to `--runs` are made, taken in turn over the cases. A run is review prepare in
 //      calibration mode (lib/session.mjs, with the case's as_of as today), one `claude -p` per reviewer the candidate's
 //      type file asks for, then review finish. This is the Review skill's own path: prepare, the reviewers, finish, and
-//      the skill's one retry: when finish rejects an output, one fresh reviewer for each output the rejection names (or
-//      for every one when it names none), saved as reviewer-<n>-retry.json beside the first files, then finish once
-//      more; any rejection then is final (owner decision 41, Q1(b)). A stream problem, a reviewer that failed before replying
-//      and a refusal of the session are never retried. A run is recorded as a4e/calibration-run@3, with the first
-//      attempt's status and reason, the reviewers retried and any lead-in finish dropped.
+//      the skill's one retry: when finish rejects an output, one fresh reviewer for the output named at the start of
+//      the rejection (or for every one when its start names none: retryTargets), saved as reviewer-<n>-retry.json
+//      beside the first files, then finish once more; any rejection then is final (owner decision 41, Q1(b)). A stream
+//      problem, a reviewer that failed before replying and a refusal of the session are never retried. A run is
+//      recorded as a4e/calibration-run@3, with the first attempt's status and reason, the reviewers retried and any
+//      lead-in finish dropped.
 //   Stored runs are never finished, retried or re-judged again: only a run being made reaches finish. A candidate whose
 //   stored runs are a4e/calibration-run@2 (made without the retry: candidate 1fc1db837fa1) gets no new run beside them,
 //   so one report never mixes the two protocols.
@@ -397,16 +398,13 @@ const caseRecord = (c, fingerprint) => ({
 
 const stampOf = (date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 
-// The reviewers a rejection by finish names, read as the Review skill reads its line (skills/review/SKILL.md, step 4:
-// "reviewer output 2", "reviewer 2"), or every reviewer when it names none of them (a number above the run's reviewers
-// names none).
+// The reviewer a rejection by finish names, read as the Review skill reads its line (skills/review/SKILL.md, step 4:
+// "reviewer output 2", "reviewer 2"), or every reviewer when it names none. Only the message's subject, at its start,
+// counts: the rest may quote reviewer text (a cited locator, a parse snippet of the reply), which must never choose
+// which reviewers run again. A number above the run's reviewers names none.
 export function retryTargets(message, reviewers) {
-  const named = new Set();
-  for (const m of String(message).matchAll(/\breviewer (?:output )?(\d+)\b/g)) {
-    const n = Number(m[1]);
-    if (n >= 1 && n <= reviewers) named.add(n);
-  }
-  return named.size ? [...named].sort((a, b) => a - b) : Array.from({ length: reviewers }, (_, i) => i + 1);
+  const n = Number(/^reviewer (?:output )?(\d+)\b/.exec(String(message))?.[1]);
+  return n >= 1 && n <= reviewers ? [n] : Array.from({ length: reviewers }, (_, i) => i + 1);
 }
 
 // calibrate(options) -> { code, planned?, report? }. Every path is explicit; `claude` is the command that starts claude
@@ -661,9 +659,9 @@ export async function calibrate({
             record.status = "invalid";
             record.reason = err.message;
           } else {
-            // The Review skill's one retry (skills/review/SKILL.md, step 4): a fresh reviewer, in the same kept session, for
-            // each output the rejection names, or for every one when it names none; each retry's reply takes the rejected
-            // one's place and every other reply is kept. Any rejection after it is final, whichever output it names.
+            // The Review skill's one retry (skills/review/SKILL.md, step 4): a fresh reviewer, in the same kept session,
+            // for the output named at the start of the rejection, or for every one (retryTargets); each retry's reply
+            // takes the rejected one's place and every other reply is kept. Any rejection after it is final, whichever output it names.
             record.retried = retryTargets(err.message, prep.reviewers);
             save();
             for (const n of record.retried) {

@@ -431,7 +431,12 @@ test("a lead-in that holds no '{' before exactly one JSON object running to the 
     "one sentence, then the object": (o) => LEAD_IN + JSON.stringify(o),
     "a lead-in with no line break": (o) => `Here is the review: ${JSON.stringify(o)}`,
     "a pretty-printed object and trailing white space": (o) => `${LEAD_IN}\n${JSON.stringify(o, null, 2)}\n\n  \t\r\n`,
-    "a lead-in holding brackets and quotes, but no '{'": (o) => `Done [all files] "read"; } here it is:\n${JSON.stringify(o)}`
+    "a lead-in holding brackets and quotes, but no '{'": (o) => `Done [all files] "read"; } here it is:\n${JSON.stringify(o)}`,
+    // An opening fence on its own is a lead-in like any other (a fence closed after the object is refused, below), and
+    // so is any other prefix with no "{" in it.
+    "an opening code fence the reviewer never closed": (o) => "```json\n" + JSON.stringify(o),
+    "a bare '[' before the object": (o) => `[${JSON.stringify(o)}`,
+    "a bare quote mark before the object": (o) => `"${JSON.stringify(o)}`
   };
   for (const [name, make] of Object.entries(variants)) {
     const { dir: d, home: h } = setup();
@@ -442,7 +447,8 @@ test("a lead-in that holds no '{' before exactly one JSON object running to the 
     assert.deepEqual(done.lead_ins_dropped, [{ output: 1, characters: leadIn.length }], name);
     const strip = ({ session, created, ...rest }) => rest;
     assert.deepEqual(strip(done.scorecard), strip(reference.scorecard), `${name}: the scorecard is the object's alone`);
-    assert.ok(!JSON.stringify(done).includes(leadIn.trim()), `${name}: the lead-in's text is not echoed`);
+    // A one-character lead-in ("[") is in any JSON text, so only a lead-in of words can show that none is echoed.
+    if (leadIn.trim().length > 3) assert.ok(!JSON.stringify(done).includes(leadIn.trim()), `${name}: the lead-in's text is not echoed`);
   }
 });
 

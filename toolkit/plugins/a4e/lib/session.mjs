@@ -630,8 +630,9 @@ function standardHashNow(checks, standardDir) {
 // A reply's JSON text, with the one exception to "nothing before the object" (owner decision 41, Q1(a)): when the
 // whole text is not JSON, a lead-in that holds no `{`, followed by exactly one JSON object running to the end of the
 // text (JSON white space after it allowed, nothing else), gives that object. The lead-in is cut at the first `{`, so
-// it holds none by construction; text after the object, a second object, a `{` in the lead-in, a code fence or a cut
-// object leaves the rest unparseable, and the reply is refused with the strict parse's own error, as before.
+// it holds none by construction. Any lead-in with no `{` counts: prose, an opening code fence on its own, a bare `[` or
+// quote mark. Text after the object (a code fence closed after it included), a second object, a `{` in the lead-in or
+// a cut object leaves the rest unparseable, and the reply is refused with the strict parse's own error, as before.
 // -> { value, leadIn } (leadIn: the dropped text, or null); throws the strict parse's SyntaxError.
 function parseReply(raw) {
   try {

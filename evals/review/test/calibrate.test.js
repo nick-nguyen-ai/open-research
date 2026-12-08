@@ -614,10 +614,13 @@ test("any rejection after the retry is final, whichever output it names", async 
   assert.match(record.reason, /^reviewer 2 did not answer check /);
 });
 
-test("retryTargets reads the outputs a rejection names, as the Review skill does, or every reviewer when it names none in range", () => {
+test("retryTargets reads the output a rejection's subject names, or every reviewer when its subject names none in range", () => {
   assert.deepEqual(retryTargets("reviewer output 2 is not valid JSON (Unexpected token)", 2), [2]);
   assert.deepEqual(retryTargets("reviewer 1 did not answer check C-R5", 2), [1]);
-  assert.deepEqual(retryTargets("reviewer output 1 cites \"x.md\" as evidence for C-R1; reviewer 2 did not answer check T3", 2), [1, 2]);
+  // Reviewer text that finish quotes (a cited locator, a parse snippet of the reply) never names a target.
+  assert.deepEqual(retryTargets("reviewer output 1 cites \"notes/reviewer 2.md#x\" as evidence for T3, but \"notes/reviewer 2.md\" is not a file of the contribution under review", 2), [1]);
+  assert.deepEqual(retryTargets("reviewer output 1 is not valid JSON (Unexpected token 'r', \"reviewer 2 said {\"... is not valid JSON)", 2), [1]);
+  assert.deepEqual(retryTargets("the reply of reviewer 2 could not be read", 2), [1, 2], "a number later in the message is not the subject");
   assert.deepEqual(retryTargets("the scorecard cannot be written: /reviewers/0 must be object", 2), [1, 2]);
   assert.deepEqual(retryTargets("expected 2 reviewers, got 1", 2), [1, 2]);
   assert.deepEqual(retryTargets("reviewer output 3 is not valid JSON", 2), [1, 2]);
