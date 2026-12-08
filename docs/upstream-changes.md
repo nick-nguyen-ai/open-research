@@ -2104,3 +2104,14 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 **Porting steps:** none for records the plugin wrote: it always writes `runs/<id>.patch` and plain relative untracked paths.
 
 **Check:** `npm test -w content/validator` passes, including the two "(fix wave F7)" tests in `content/validator/test/load-evidence.test.js`.
+
+## 2026-12-09 - Copy-code reads nothing through a linked folder
+**What and why:** Stage 3 fix wave F8 (B-M3). `work copy-code` refused a link as the file it was named, and refused any link on the way into `evidence/code/`, but followed a linked folder on the way to the file it read: a junction inside the project, which needs no privilege on Windows, let it copy a file from wherever the junction points into the evidence. Each folder from the project down to the named file is now checked with lstat, never followed, and the deepest folder's real path must be the project's real path joined with its path, as on the destination side. A linked folder is refused with exit 1, "<folder> is a link (or a junction), so nothing is copied through it", naming the folder's path in the project and never where it points; nothing is copied. A file at the top of the project has no folder on the way.
+
+**Contracts affected:** `a4e work copy-code` refuses (exit 1) a file reached through a linked folder.
+
+**Files:** `toolkit/plugins/a4e/lib/code-copy.mjs`, `toolkit/plugins/a4e/test/code-copy.test.js`.
+
+**Porting steps:** none.
+
+**Check:** `npm test -w toolkit/plugins/a4e` passes, including "a linked folder on the way to a file named for copying is refused with exit 1, ... (fix wave F8)" in `toolkit/plugins/a4e/test/code-copy.test.js`.

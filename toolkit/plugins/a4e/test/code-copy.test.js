@@ -257,6 +257,30 @@ test("a link where the copy goes is refused with exit 1, and the file it points 
   assert.equal(readFileSync(join(away, "config.yaml"), "utf8"), "split: data/dev.csv\n");
 });
 
+// ---------------------------------------------------------------- fix wave F8: nothing is read through a link
+
+// The source side as the destination side: a junction needs no privilege on Windows (elsewhere the type is ignored
+// and a folder link is made), so this runs on every machine.
+test("a linked folder on the way to a file named for copying is refused with exit 1, naming its path in the project, never the target; nothing is copied (fix wave F8)", async (t) => {
+  for (const linked of ["experiments", "experiments/router"]) {
+    const p = project(t);
+    const below = linked === "experiments" ? "router/config.yaml" : "config.yaml";
+    const away = outside(t, below, "split: data/outside.csv\n");
+    const link = p.abs(linked);
+    rmSync(link, { recursive: true, force: true });
+    symlinkSync(away, link, "junction");
+    const r = await cli(["work", "copy-code", p.workDir, p.abs("experiments/router/config.yaml")]);
+    assert.equal(r.code, 1, `${linked}: ${r.err}`);
+    assert.ok(r.err.startsWith(`a4e: ${linked} is a link (or a junction), so nothing is copied through it`), `${linked}: ${r.err}`);
+    assert.ok(!r.err.includes(away) && !r.err.includes(basename(away)), "the link's target is never named");
+    assert.ok(!existsSync(p.code("experiments/router/config.yaml")), `${linked}: nothing was copied`);
+    assert.throws(() => copyCode({ workDir: p.workDir, files: [p.abs("experiments/router/config.yaml")], checks, safety }), CopyRefusal);
+  }
+  // A file at the top of the project has no folder on the way, and a real folder is no link.
+  const p = project(t, { "train.py": SCRIPT });
+  assert.deepEqual(copy(p, "train.py", "experiments/router/evaluate.py").map((r) => r.outcome), ["copy", "copy"]);
+});
+
 // The destination itself a link, on every machine: a junction needs no privilege on Windows (elsewhere the type is
 // ignored and a folder link is made), and lstat reports it as a link as it does a file link.
 test("a junction where the copy goes is refused with exit 1; nothing is written into the folder it points to (fix round 2)", async (t) => {

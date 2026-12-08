@@ -6,7 +6,8 @@
 // "replace" or "held":
 // - every file is checked before any is copied, and a refusal copies nothing (CopyRefusal, exit 1);
 // - a file must be a regular file inside the project (the folder holding .a4e/), named one by one (a folder, a link,
-//   a missing file or one outside the project is a mistake in the command: CopyUsageError, exit 2);
+//   a missing file or one outside the project is a mistake in the command: CopyUsageError, exit 2), and reached
+//   through real folders only: a linked folder on the way is refused (CopyRefusal, exit 1; fix wave F8);
 // - the bounds of the run's untracked capture hold (notCode, lib/code-state.mjs): nothing under .a4e/, .claude/ or
 //   .harness/, under an a4e-clean-runs/ folder, git's own .gitignore and .gitattributes, and no credential or
 //   settings file by name; and two rules of the copy's own: nothing in an environment (a node_modules folder, or a
@@ -29,7 +30,7 @@ import { checkWritable, makeFolder } from "./contained.mjs";
 import { checkName, projectOf, readCapped } from "./record.mjs";
 import { shown } from "./work.mjs";
 
-const { lstatSync, readFileSync, statSync } = fs;
+const { lstatSync, readFileSync, realpathSync, statSync } = fs;
 
 export class CopyUsageError extends Error {}
 export class CopyRefusal extends Error {}
@@ -72,6 +73,26 @@ function outOfBounds(rel, project) {
   return null;
 }
 
+// Never through a link on the source side either (fix wave F8): each folder on the way from the project down to the
+// file at `rel` is checked with lstat (never followed) and must be a real folder, not a link (a symbolic link, or a
+// Windows junction, which needs no privilege). A file reached through one is read from wherever the link points,
+// inside the project or not. The deepest folder's real path must then be the project's real path joined with its
+// path, as on the destination side (lib/contained.mjs). The project itself is the person's choice: its own real
+// path is trusted. A refusal names the folder's path in the project, never where a link points.
+function checkReadWay(project, rel) {
+  const folders = rel.split("/").slice(0, -1);
+  let at = project;
+  for (let i = 0; i < folders.length; i++) {
+    at = join(at, folders[i]);
+    if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw refuse(`${folders.slice(0, i + 1).join("/")} is a link (or a junction), so nothing is copied through it; name the file in a real folder of the project`);
+    }
+  }
+  if (folders.length && relative(realpathSync(at), join(realpathSync(project), ...folders)) !== "") {
+    throw refuse(`${folders.join("/")} does not resolve to itself (a link on the way), so nothing is copied through it`);
+  }
+}
+
 // `io` replaces the file system's writes (mkdirSync, writeFileSync, rmSync), for a test of a write that fails.
 export function copyCode({ workDir, files, cwd = process.cwd(), checks, safety, home = homedir(), platform = process.platform, io = fs }) {
   const say = (value) => shown(value, safety);
@@ -102,6 +123,7 @@ export function copyCode({ workDir, files, cwd = process.cwd(), checks, safety, 
     } catch {
       throw new CopyRefusal(`${rel} has a name Windows cannot hold, so the contribution cannot hold it`);
     }
+    checkReadWay(project, rel);
     const bounds = outOfBounds(rel, project);
     if (bounds) throw new CopyRefusal(`${rel} is not copied: ${bounds}`);
     if (info.size > checks.MAX_FILE_BYTES) throw new CopyRefusal(`${rel} is over the 5 MB limit for a file of the evidence`);
