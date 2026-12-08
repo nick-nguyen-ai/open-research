@@ -90,11 +90,9 @@ _Avoid_: Moderator, maintainer, area chair
 
 **AI stand-in**:
 An AI model that stands in for the second editor in the pilot. Wherever an editor is named, it is labelled as an AI model, not a person, and its editors-file entry, rulings and independent scorecards carry `kind: ai-stand-in`. No record it makes reads as a human sign-off, and its independence is only nominal: same machine, same account, separate brief (owner decisions 22, 26).
-_Avoid_: Second human editor, AI reviewer
 
 **Split**:
-A check on which a Technical report's two reviewers disagree, one passing it and one failing it. A split on a must-pass check needs an editor's ruling (owner decision 22). In calibration, a split counts toward making a check a reword candidate, as evidence the check is unclear, but is never reported as caught or missed (owner decision 35).
-_Avoid_: Tie, disagreement, conflict
+A check on which a Technical report's two reviewers disagree, one passing it and one failing it. In the pilot, the AI stand-in makes a Technical report's split rulings (owner decision 22). In calibration, a split counts toward making a check a reword candidate, as evidence the check is unclear, but is never reported as caught or missed (owner decision 35).
 
 **Appeal**:
 An author's request that an editor re-examine a check their contribution failed.
