@@ -137,6 +137,7 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
     - **The plan.** The approved plan (decision 39) is frozen, so the comparison's `evals/experiments/plan-2.md` changes only its Evaluation data: the cases' new version and this disclosure. The stand-in approves plan-2 at its own sha256 before Task 58 Step 3, and the Technical report says plan-2 was made after the first plan's approval, before any counted run, and why.
 
     Cost if wrong: if editing held-out bases is read as shaping the test, the report carries a disclosed one-time edit made before any held-out clean result existed. Its effect is not one-sided: clean passes can rise, and C-R4 catches can fall.
+    - **Approval.** The auditor re-checked the nine edits (commit 6025568) and found them clean. The stand-in approved plan-2 on 2026-12-08 at sha256 `f6e0f2ca6be942fe97dafc7a87eaf1c081b3fab7b7e5f7c2249fb7f6d1c25b19`, before any counted calibration run. The comparison's run inputs name `experiment_plan: plan-2.md`, and each run record's plan hash must equal it.
 
 ## Open questions for the owner
 
