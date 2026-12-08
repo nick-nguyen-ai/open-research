@@ -111,6 +111,17 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
       - Before: "It lists each failed check: what is wrong, where, and how to fix it." After: "It lists each failed check and how to fix it."
       - Before: "Run the Review skill again: the latest round must be on the current content." After: "Run the Review skill again on the current content."
 
+39. **The review-gate comparison's experiment plan is approved, by the owner's AI stand-in.** Owner decision 23's comparison (script checks alone against script checks plus reviewers, re-scoring the calibration's stored outputs) has its plan in `evals/experiments/plan.md`, a copy of the work folder's `evidence/plan.md`. The stand-in (an Opus subagent, labelled as an AI stand-in, never a human sign-off) did not approve the first draft. It asked for seven edits:
+    - disclose that Task 58's smoke run 2 had reviewed one held-out case (`tr-clean-1-overclaim`) before the thresholds were written;
+    - choose the accepted calibration candidate on development and gold results only, and report every candidate's held-out result;
+    - count a defect case as caught only in 2 of its 3 runs;
+    - name each condition's unit;
+    - name the two primary numbers, noting that 12 of the 15 held-out defects test C-R4;
+    - make the two hypothesis sentences match;
+    - give a Clopper-Pearson interval for the defect count and state what a "yes" does not show.
+
+    It kept the thresholds: at least 8 of 15 held-out reviewer defects caught, and at least 6 of 9 held-out clean runs decided pass. It approved the edited plan on 2026-12-08 at sha256 `89a2d34afd5c23b4dee14aea798aa388d221265f79600e893f7d610ccae9ed1c`, before the paid calibration run. The plan is frozen from here; a later change goes in `plan-2.md` and is reported as made after the fact. Cost if wrong: the owner's own reading asks for a change, and the Technical report must then call that part post hoc.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.
