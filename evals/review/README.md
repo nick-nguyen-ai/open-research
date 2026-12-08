@@ -146,6 +146,14 @@ The release follows `docs/maintainer-checklist.md`, "Releasing a standard versio
 
 The candidate may also be the plugin's own `standard/`, released at the new version before the run with `final: false` and `calibration_report: null`, because the release test needs every version and the last entry's hash to agree at every commit. Step 3 is then already done. Steps 2 and 4 come after the run: commit the report, then set the entry's `calibration_report` and `calibration_required_from`. `releases.json` is not part of the hash, so neither change makes a new candidate.
 
+A release test checks step 6: a final entry's report must name that entry's own `standard_sha256` on its "Candidate standard" line.
+
+### The reviewer agent's file
+
+`agents/reviewer.md` sets the reviewer's system prompt, its tools and its model, but it is not part of the standard, so its hash is not the candidate's. Until the Stage 4 release brings it under a recorded hash, its sha256 at each calibrated release is recorded here, and the file is frozen (owner decision 41). The hash is read as `hashFile` reads a text file, with LF line breaks and no BOM, so every checkout gives the same value. A release test fails when the file changes, or a release names a calibration report, without a line here for the last calibrated release.
+
+- 2026.12.19 (`1fc1db837fa1`): `agents/reviewer.md` sha256 `4df3b8da5a23000562ab2baa100757873238383660d44e3f76f4430612ed5b47`
+
 ### Running a calibration
 
 ```bash

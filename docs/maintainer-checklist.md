@@ -4,14 +4,16 @@ Editors and the owner follow these steps; the rules are in `docs/governance.md`.
 
 ## Releasing a standard version
 
-1. Calibrate the candidate: a copy of `standard/` whose `version.json` is already at the new version, run in calibration mode.
+1. Calibrate the candidate with `npm run calibrate`: a copy of `standard/` whose `version.json` is at the new version.
 2. Commit the calibration report under `evals/review/reports/`.
-3. Bump the versions: copy the calibrated candidate into the plugin unchanged, and set the plugin's version to match.
+3. Bump the versions: copy the candidate into the plugin unchanged, and match the plugin's version.
 4. Add the release entry to `releases.json`, with `final: false` and the report's path.
-5. Mark that entry `final: true` at the stage boundary, instead of adding another entry.
-6. Confirm the report names that entry's own `standard_sha256`. If any file under `standard/` changed since calibration, calibrate again.
+5. Mark that entry `final: true` at the stage boundary; add no other entry.
+6. Confirm the report names that entry's own `standard_sha256`. If a file under `standard/` changed since, calibrate again.
 
-Then merge it by hand; authors update their plugin. The calibration command and the check of step 6 arrive later in Stage 3.
+The plugin's own `standard/` may be the candidate: release it first, with `calibration_report: null`. After the run, do step 2, then set `calibration_report` and `calibration_required_from` (`evals/review/README.md`).
+
+Merge it by hand; authors update their plugin.
 
 ## Handling a case within 5 working days
 
@@ -42,7 +44,7 @@ Escalate an overdue case to the owner in a comment on its pull request. It never
 
 ## Merging by hand
 
-These pull requests never merge automatically. An editor merges each by hand after CI passes.
+None merges automatically; an editor merges each after CI passes.
 
 - `content/records/rulings/**`: check that it adds one ruling and changes no earlier one.
 - `content/governance/**`: check that it adds or ends entries and deletes none.

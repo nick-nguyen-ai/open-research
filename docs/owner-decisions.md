@@ -139,6 +139,21 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
     Cost if wrong: if editing held-out bases is read as shaping the test, the report carries a disclosed one-time edit made before any held-out clean result existed. Its effect is not one-sided: clean passes can rise, and C-R4 catches can fall.
     - **Approval.** The auditor re-checked the nine edits (commit 6025568) and found them clean. The stand-in approved plan-2 on 2026-12-08 at sha256 `f6e0f2ca6be942fe97dafc7a87eaf1c081b3fab7b7e5f7c2249fb7f6d1c25b19`, before any counted calibration run. The comparison's run inputs name `experiment_plan: plan-2.md`, and each run record's plan hash must equal it.
 
+41. **Calibration candidate 1fc1db837fa1 (2026.12.19) is accepted as it is: no reword, no new paid run (path X).** The owner's AI stand-in (an Opus subagent, labelled as such, never a human sign-off) decided this on 2026-12-09 from development results only, never from a total that includes held-out runs. On the development set, 12 of 13 defect cases were caught, 0 of 29 defect runs were false passes, one of three clean cases (`tr-clean-2-clean`) failed, and 12 of 48 runs were invalid, each a reviewer breaking its output contract.
+    - **Why no reword.** This is plan-2's own stopping rule (E2): no development reword candidate warrants a reword.
+      - The Note's invented-citation miss under C-R4 is a label gap: both scored runs failed the planted citation under N4.
+      - C-R1 on `tr-clean-2-clean` is a contestable probe that every reviewer read the same way.
+      - C-R4 on `tr-clean-2-clean` comes from base flaws the audit of decision 40 missed.
+    - **Why no new paid run.** Most of the invalid output is fixed without moving the hash (Q1(a) below clears 7 of the 12). Prompt tightening can ride on the Stage 4 calibration, which is required anyway. One candidate keeps one measurement protocol across the comparison. Priorities 1 (simple) and 5 (no post hoc movement of a frozen comparison).
+    - **The release.** The 2026.12.19 entry names `evals/review/reports/1fc1db837fa1.md`, and `calibration_required_from` is 2026.12.19. Task 66 marks it final. A release test now checks that a final entry's report names that entry's own `standard_sha256` (ruling S3-20).
+    - **`agents/reviewer.md` is frozen.** It is not part of the standard's hash, so its sha256 at this release is recorded beside it in `evals/review/README.md` ("The reviewer agent's file"): `4df3b8da5a23000562ab2baa100757873238383660d44e3f76f4430612ed5b47`, with LF line breaks and no BOM. A release test fails if the file changes without that record changing. No edit to it until a release hashes it.
+    - **What is deferred, and where each lands.**
+      - **Next:** Q1(a), `finish` accepts one prose lead-in that holds no `{` before exactly one JSON object, keeps the raw reply and says the lead-in was dropped; and Q1(b), calibrate retries a rejected output once with a fresh reviewer, for future calibrations only, and reports first-attempt and after-retry invalid rates. Both come with a guard and its test: no stored run is ever re-judged, re-finished or retried, so plan-2's runs and the 1fc1 report stay as measured.
+      - **After plan-2's runs, before the next calibration:** Q2, the label correction (a Note's invented citation is C-R4 or N4, with the Note's `overclaim` and N4 decided in the same commit), and Q3, the `tr-clean-2` base edits (the four C-R4 edits and the Failure cases opener swap, recording that the T5 probe on this base is spent). Each goes in its own commit that says why; the 1fc1 report stays as it was.
+      - **The Stage 4 release:** Q1(c), the tightened `standard/reviewer-prompt.md`, and `agents/reviewer.md` brought under a recorded hash, measured by that release's own calibration.
+
+    Cost if wrong: until Stage 4, Technical report authors still see an occasional skipped-check or stub reply, which is a retry prompt, not a lost round; the comparison reports 1fc1's invalid rate as measured, which counts against the reviewers.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.

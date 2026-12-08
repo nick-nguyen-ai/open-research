@@ -7,7 +7,7 @@ import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadStandard, standardHash } from "../checks/a4e-checks.mjs";
+import { hashFile, loadStandard, standardHash } from "../checks/a4e-checks.mjs";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const REPO = resolve(PLUGIN, "..", "..", "..");
@@ -15,6 +15,8 @@ const CHANGED = "the standard changed: add a release to standard/releases.json, 
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 const agentModel = (path) => readFileSync(path, "utf8").match(/^model:\s*(\S+)\s*$/m)?.[1];
+// The full standard hash a calibration report names on its "Candidate standard" line, or undefined.
+const reportHash = (text) => text.match(/^- Candidate standard: `([0-9a-f]{64})`/m)?.[1];
 
 // Compares two YYYY.M.N versions part by part.
 function compareVersions(a, b) {
@@ -48,8 +50,13 @@ function releaseProblems(pluginDir, repoRoot, env) {
   if (new Set(hashes).size !== hashes.length) problems.push("two releases have the same standard_sha256");
   for (const r of releases) {
     const needsReport = r.final && calibrationFrom !== null && compareVersions(r.criteria_version, calibrationFrom) >= 0;
-    if (needsReport && !(r.calibration_report && existsSync(join(repoRoot, r.calibration_report)))) {
+    const report = r.calibration_report && join(repoRoot, r.calibration_report);
+    if (needsReport && !(report && existsSync(report))) {
       problems.push(`final release ${r.criteria_version} names no committed calibration report`);
+    }
+    // Ruling S3-20, step 6: a final release's report measured that release's own standard, not another candidate.
+    if (r.final && report && existsSync(report) && reportHash(readFileSync(report, "utf8")) !== r.standard_sha256) {
+      problems.push(`final release ${r.criteria_version}'s calibration report does not name its standard_sha256`);
     }
   }
   if (env.A4E_RELEASE_CHECK === "final" && last.final !== true) {
@@ -130,12 +137,86 @@ test("from calibration_required_from on, a final release names a calibration rep
     editJson(releases, (r) => {
       r.calibration_required_from = r.releases.at(-1).criteria_version;
       r.releases.at(-1).final = true;
+      r.releases.at(-1).calibration_report = null;
     });
     assert.match(releaseProblems(dir, REPO, {}).join("\n"), /names no committed calibration report/);
     editJson(releases, (r) => (r.releases.at(-1).calibration_report = "evals/review/reports/missing.md"));
     assert.match(releaseProblems(dir, REPO, {}).join("\n"), /names no committed calibration report/);
-    editJson(releases, (r) => (r.releases.at(-1).calibration_report = "package.json"));
-    assert.deepEqual(releaseProblems(dir, REPO, {}), []);
+    // A report that exists passes this rule; the report used here names the release's own hash (ruling S3-20).
+    const hash = readJson(releases).releases.at(-1).standard_sha256;
+    writeFileSync(join(dir, "report.md"), `# Calibration report (pilot)\n\n- Candidate standard: \`${hash}\` (criteria version x)\n`);
+    editJson(releases, (r) => (r.releases.at(-1).calibration_report = "report.md"));
+    assert.deepEqual(releaseProblems(dir, dir, {}), []);
+  });
+});
+
+test("a final release's calibration report must name that release's own standard_sha256 (ruling S3-20)", () => {
+  withPluginCopy((dir) => {
+    const releases = join(dir, "standard", "releases.json");
+    const hash = readJson(releases).releases.at(-1).standard_sha256;
+    const report = (named) => `# Calibration report (pilot)\n\n- Candidate standard: \`${named}\` (criteria version x)\n`;
+    editJson(releases, (r) => {
+      r.releases.at(-1).final = true;
+      r.releases.at(-1).calibration_report = "report.md";
+    });
+    writeFileSync(join(dir, "report.md"), report("0".repeat(64)));
+    assert.match(releaseProblems(dir, dir, {}).join("\n"), /calibration report does not name its standard_sha256/);
+    writeFileSync(join(dir, "report.md"), "# A report that names no candidate\n");
+    assert.match(releaseProblems(dir, dir, {}).join("\n"), /calibration report does not name its standard_sha256/);
+    writeFileSync(join(dir, "report.md"), report(hash));
+    assert.deepEqual(releaseProblems(dir, dir, {}), []);
+    // A release that is not final yet is not held to it: its report may still be on the way.
+    editJson(releases, (r) => (r.releases.at(-1).final = false));
+    writeFileSync(join(dir, "report.md"), report("0".repeat(64)));
+    assert.deepEqual(releaseProblems(dir, dir, {}), []);
+  });
+});
+
+// agents/reviewer.md sets the reviewer's prompt, tools and model, and is not part of the standard's hash. Until the
+// Stage 4 release brings it under one (owner decision 41), the file is frozen: its sha256 at the last calibrated
+// release is recorded in evals/review/README.md ("The reviewer agent's file"), and a change to the file without a new
+// line there fails. The hash is hashFile's: line endings read as LF and no BOM, so every checkout gives the same value.
+const REVIEW_README = join(REPO, "evals", "review", "README.md");
+
+// Problems with the reviewer agent's recorded hash: the last release that names a calibration report must have a
+// recorded line, and its hash must be the file's.
+function reviewerAgentProblems(pluginDir, readme) {
+  const { releases } = readJson(join(pluginDir, "standard", "releases.json"));
+  const calibrated = releases.filter((r) => r.calibration_report).at(-1);
+  if (!calibrated) return [];
+  const recorded = new Map(
+    [...readme.matchAll(/^- (\d{4}\.\d+\.\d+) \(`([0-9a-f]{12})`\): `agents\/reviewer\.md` sha256 `([0-9a-f]{64})`$/gm)]
+      .map((m) => [m[1], { prefix: m[2], sha256: m[3] }])
+  );
+  const line = recorded.get(calibrated.criteria_version);
+  if (!line) return [`no agents/reviewer.md sha256 is recorded for the calibrated release ${calibrated.criteria_version}`];
+  const problems = [];
+  if (line.prefix !== calibrated.standard_sha256.slice(0, 12)) {
+    problems.push(`the recorded line for ${calibrated.criteria_version} names standard ${line.prefix}, not ${calibrated.standard_sha256.slice(0, 12)}`);
+  }
+  const actual = hashFile(join(pluginDir, "agents", "reviewer.md"));
+  if (actual !== line.sha256) {
+    problems.push(`agents/reviewer.md changed (sha256 ${actual}) since its hash was recorded for ${calibrated.criteria_version}: it is frozen until a release hashes it (owner decision 41)`);
+  }
+  return problems;
+}
+
+test("agents/reviewer.md is the file recorded beside the last calibrated release (frozen, owner decision 41)", () => {
+  assert.deepEqual(reviewerAgentProblems(PLUGIN, readFileSync(REVIEW_README, "utf8")), []);
+});
+
+test("a change to agents/reviewer.md, CRLF aside, fails until its hash is recorded again", () => {
+  const readme = readFileSync(REVIEW_README, "utf8");
+  withPluginCopy((dir) => {
+    const agent = join(dir, "agents", "reviewer.md");
+    const text = readFileSync(agent, "utf8").replace(/\r\n/g, "\n");
+    writeFileSync(agent, text);
+    assert.deepEqual(reviewerAgentProblems(dir, readme), [], "an LF checkout gives the recorded hash");
+    writeFileSync(agent, text.replace(/\n/g, "\r\n"));
+    assert.deepEqual(reviewerAgentProblems(dir, readme), [], "a CRLF checkout gives the recorded hash");
+    writeFileSync(agent, `${text} `);
+    assert.match(reviewerAgentProblems(dir, readme).join("\n"), /agents\/reviewer\.md changed/);
+    assert.match(reviewerAgentProblems(dir, "").join("\n"), /no agents\/reviewer\.md sha256 is recorded/);
   });
 });
 
