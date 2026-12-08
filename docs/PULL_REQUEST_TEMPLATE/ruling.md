@@ -22,7 +22,7 @@ scorecard: reviews/round-03.json   # the one scorecard file the ruling binds to
 fingerprint: v1:<64 hex digits>    # copied from that scorecard
 role: author                       # author or independent, copied from that scorecard
 round: 3                           # copied from that scorecard
-item: C-R4                         # a check id from the scorecard's combined checks, or a dimension
+item: C-R4                         # a check id from the scorecard's combined checks, or a dimension of a Technical report
 trigger: appeal                    # appeal, reviewer-split or update
 decision: pass                     # pass or fail
 reason: >-
@@ -60,7 +60,7 @@ If an active misconduct ruling exists for the contribution, add `supersedes: <co
 
 - You are not an author of the contribution, and you are an editor on the ruling's date.
 - The ruling binds to one scorecard file and its fingerprint, and its `role` and `round` equal that scorecard's.
-- The item is a check in that scorecard's combined checks or a dimension, or `type` or `authors` for an update.
+- The item is a check in that scorecard's combined checks, a dimension of a Technical report scorecard, or `type` or `authors` for an update. A Note's or Tutorial's dimensions never block, so a ruling on one is refused.
 - The reason is 30 to 2000 characters. It says why, in words a reader can check against the evidence.
 - `editor` is `{ handle, name, kind }`, and `kind` is `person` or `ai-stand-in`, copied from your entry in the editors file.
 - The date is the day you make the ruling, and it is not after today.

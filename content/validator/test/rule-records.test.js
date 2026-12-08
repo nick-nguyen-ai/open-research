@@ -84,8 +84,9 @@ function setup({ rounds = 1, editors = EDITORS } = {}) {
   if (editors) writeEditors(root, editors);
   return root;
 }
-const firstCheck = (root, round = 1) =>
-  JSON.parse(readFileSync(join(dirOf(root), "reviews", `round-${String(round).padStart(2, "0")}.json`), "utf8")).combined.checks[0].id;
+const checkAt = (root, i, round = 1) =>
+  JSON.parse(readFileSync(join(dirOf(root), "reviews", `round-${String(round).padStart(2, "0")}.json`), "utf8")).combined.checks[i].id;
+const firstCheck = (root, round = 1) => checkAt(root, 0, round);
 
 // A valid bound ruling on round `round` of the author scorecards.
 function bound(root, over = {}, round = 1) {
@@ -146,10 +147,28 @@ test("a ruling by the AI stand-in a4e--ai-editor, kind ai-stand-in, is valid", (
   assert.deepEqual(records(root), []);
 });
 
-test("a ruling on a dimension minimum is valid", () => {
+test("a ruling on a dimension minimum of a Technical report scorecard is valid", () => {
   const root = setup();
+  const file = join(dirOf(root), "reviews", "round-01.json");
+  const card = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, `${JSON.stringify({ ...card, type: "technical-report" }, null, 2)}\n`);
   writeRuling(root, `${ID}--001`, bound(root, { item: "soundness" }));
   assert.deepEqual(records(root), []);
+});
+
+test("a ruling on a dimension of a Note or Tutorial scorecard is rejected, since its dimensions never block", () => {
+  for (const type of ["note", "tutorial"]) {
+    const root = setup();
+    const file = join(dirOf(root), "reviews", "round-01.json");
+    const card = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, `${JSON.stringify({ ...card, type }, null, 2)}\n`);
+    writeRuling(root, `${ID}--001`, bound(root, { item: "soundness" }));
+    const f = records(root);
+    assert.equal(f.length, 1, messages(f));
+    assert.match(f[0].message, new RegExp(`the ruling's item "soundness" is a dimension, but reviews/round-01\\.json is a ${type} scorecard, whose dimensions are published and never block, so a ruling on one changes nothing`));
+    assert.match(f[0].fix, /name a check id listed in reviews\/round-01\.json under combined\.checks; only a Technical report's dimensions can be ruled on/);
+    assertShape(f);
+  }
 });
 
 test("a ruling by an editor whose membership ended before its date is rejected", () => {
@@ -244,11 +263,11 @@ test("a two-ruling supersession cycle is rejected and neither disappears silentl
 
 test("a ruling superseding a missing ruling, or one with another binding, is rejected", () => {
   const root = setup();
-  writeRuling(root, `${ID}--001`, bound(root, { item: "clarity" }));
+  writeRuling(root, `${ID}--001`, bound(root, { item: checkAt(root, 1) }));
   writeRuling(root, `${ID}--002`, bound(root, { supersedes: `${ID}--001` }));
-  writeRuling(root, `${ID}--003`, bound(root, { item: "evidence", supersedes: `${ID}--000` }));
+  writeRuling(root, `${ID}--003`, bound(root, { item: checkAt(root, 2), supersedes: `${ID}--000` }));
   const text = messages(records(root));
-  assert.match(text, /supersedes scorecard-note--001, which binds .*clarity.*, not .*/);
+  assert.match(text, new RegExp(`supersedes scorecard-note--001, which binds .*${checkAt(root, 1)}.*, not .*`));
   assert.match(text, /supersedes scorecard-note--000, which does not exist/);
 });
 
@@ -306,7 +325,7 @@ test("an update ruling takes item type or authors, and nothing else", () => {
 test("an editor ruling on their own work is rejected", () => {
   const root = setup({ editors: [{ handle: "sam-w", name: "Sam", kind: "person", since: "2026-12-01" }] });
   writeRuling(root, `${ID}--001`, bound(root, { editor: { handle: "Sam-W", name: "Sam", kind: "person" } }));
-  writeRuling(root, `${ID}--002`, bound(root, { item: "clarity", editor: { handle: "sam-w", name: "Sam", kind: "person" } }));
+  writeRuling(root, `${ID}--002`, bound(root, { item: checkAt(root, 1), editor: { handle: "sam-w", name: "Sam", kind: "person" } }));
   const f = records(root);
   assert.match(messages(f), /"sam-w" is an author of "scorecard-note"/);
   assert.equal(f.filter((x) => /is an author of/.test(x.message)).length, 2, messages(f));
@@ -395,7 +414,7 @@ test("rulings on the author round and the independent round of one version are t
 test("a duplicate seq is rejected", () => {
   const root = setup();
   writeRuling(root, `${ID}--001`, bound(root));
-  writeRuling(root, `${ID}--1`, bound(root, { item: "clarity" }));
+  writeRuling(root, `${ID}--1`, bound(root, { item: checkAt(root, 1) }));
   const f = records(root);
   assert.match(messages(f), /seq 1 is used by more than one ruling on "scorecard-note"/);
   assert.match(messages(f), /the file name scorecard-note--1\.yaml is not <contribution>--<seq>\.yaml/);
@@ -405,8 +424,8 @@ test("a duplicate seq is rejected", () => {
 test("a ruling file named for another contribution, or not named as a ruling, is rejected", () => {
   const root = setup();
   writeRuling(root, "other-note--001", bound(root));
-  writeYaml(join(root, "records", "rulings", `${ID}--002.yml`), stringify(bound(root, { item: "clarity" })));
-  writeYaml(join(root, "records", "rulings", "nested", `${ID}--003.yaml`), stringify(bound(root, { item: "evidence" })));
+  writeYaml(join(root, "records", "rulings", `${ID}--002.yml`), stringify(bound(root, { item: checkAt(root, 1) })));
+  writeYaml(join(root, "records", "rulings", "nested", `${ID}--003.yaml`), stringify(bound(root, { item: checkAt(root, 2) })));
   const text = messages(records(root));
   assert.match(text, /the file name other-note--001\.yaml is not <contribution>--<seq>\.yaml for the contribution "scorecard-note" it names/);
   assert.match(text, /rulings\/scorecard-note--002\.yml is not a ruling file/);
@@ -517,7 +536,7 @@ test("an editor's handle is matched without case", () => {
 test("a duplicate seq is rejected when the names are canonical but one names another contribution", () => {
   const root = setup();
   writeRuling(root, `${ID}--001`, bound(root));
-  writeRuling(root, "other-note--001", bound(root, { item: "clarity" }));
+  writeRuling(root, "other-note--001", bound(root, { item: checkAt(root, 1) }));
   const f = records(root);
   assert.match(messages(f), /the file name other-note--001\.yaml is not <contribution>--<seq>\.yaml for the contribution "scorecard-note" it names/);
   const dup = f.filter((x) => /seq 1 is used by more than one ruling on "scorecard-note"/.test(x.message));

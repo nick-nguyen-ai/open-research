@@ -518,7 +518,7 @@ test("the governance document and the pilot note point to the templates, and the
 // script checks out of combined checks, so no ruling can bind to a script check.
 test("governance says what a ruling binds to, routes a script check to the owner, and labels the appeal rule [process]", () => {
   const items = ruleItems(governance());
-  const binds = items.filter((u) => /ruling's item is a reviewer check or dimension/.test(u.text));
+  const binds = items.filter((u) => /ruling's item is its scorecard's reviewer check, a Technical report's dimension, or/.test(u.text));
   assert.equal(binds.length, 1, "one rule on what a ruling binds to");
   assert.deepEqual(hereLabel(binds[0]).names, ["records checks"]);
   assert.ok(items.some((u) => /script check that seems wrong/.test(u.text) && u.text.endsWith("[process].")), "a [process] route for a script check");

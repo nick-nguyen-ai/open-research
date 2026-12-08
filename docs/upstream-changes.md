@@ -2082,3 +2082,14 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 **Porting steps:** none, unless you parse the reason column of an `@3` report: read the full reason from the run's `run.json`.
 
 **Check:** `npm test -w evals/review` passes, including the three "(fix wave F3)" tests of `evals/review/test/score.test.js`, one of which pins an `@2` report to its hash before the change.
+
+## 2026-12-09 - A ruling on a Note's or Tutorial's dimension is refused
+**What and why:** Stage 3 fix wave F6 (A-M2). Only a Technical report's dimensions block (`dimensionsBlock` in `combine.js`); a Note's and a Tutorial's are published and advisory. The records rule accepted a bound ruling on any dimension, so a ruling on a Note's dimension validated, was applied, and changed nothing. It is now refused, by the type the scorecard recorded (as the scorecard rule reads it): "the ruling's item ... is a dimension, but ... is a note scorecard, whose dimensions are published and never block, so a ruling on one changes nothing". A ruling on a check of any type, and on a Technical report's dimension, is unchanged.
+
+**Contracts affected:** the records rule's findings; the ruling and appeal templates and `docs/governance.md`, which now say a dimension of a Technical report.
+
+**Files:** `content/validator/src/rules/records.js`, `content/validator/test/rule-records.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `docs/governance.md`, `docs/PULL_REQUEST_TEMPLATE/{ruling,appeal}.md`, `toolkit/plugins/a4e/skills/review/SKILL.md`.
+
+**Porting steps:** none here, since this platform holds no rulings yet. A copy whose records already hold a ruling on a Note's or Tutorial's dimension will see it refused; that ruling never changed a decision, so the owner decides how to retire it.
+
+**Check:** `npm test -w content/validator` passes, including "a ruling on a dimension of a Note or Tutorial scorecard is rejected, since its dimensions never block" and "a ruling on a dimension minimum of a Technical report scorecard is valid" in `content/validator/test/rule-records.test.js`.

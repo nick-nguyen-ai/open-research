@@ -214,7 +214,7 @@ Until Stage 3, there were no ruling records: the effective decision was the orig
 ## Rulings, appeals and their time limits
 
 - An appeal uses the appeal template on the pull request, and names the failed check and the reason [process].
-- A bound ruling's item is a reviewer check or dimension of its scorecard, or `type` or `authors` for an update [here: records checks, Stage 3].
+- A bound ruling's item is its scorecard's reviewer check, a Technical report's dimension, or `type` or `authors` for an update [here: records checks, Stage 3].
 - An author may appeal a failed check of an open pull request at any time [process].
 - An author may appeal a failed check of a published contribution within 30 days of the ruling or scorecard that caused it [call] [process].
 - A ruling is due within 5 working days [process].

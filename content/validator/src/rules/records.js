@@ -3,6 +3,7 @@ import { basename, join, relative, resolve } from "node:path";
 import { isPlainDir, isPlainFile, listFiles } from "../files.js";
 import { formatErrors, getValidator } from "../schemas.js";
 import { activeRulings, bindingKey, editorOn, rulingName } from "../rulings.js";
+import { dimensionsBlock } from "../combine.js";
 
 // Records (spec 5.6, 6.5, 9.7, 9.12): the editors file and the ruling records under records/rulings/.
 // It runs on every record in every scope. What it proves: each ruling file is named for its contribution
@@ -126,6 +127,12 @@ function checkBound(r, c, findings) {
   const checks = Array.isArray(card.combined?.checks) ? card.combined.checks.map((x) => x?.id) : [];
   if (!checks.includes(d.item) && !DIMENSIONS.includes(d.item)) {
     findings.push(finding(r.file, `the ruling's item "${d.item}" is neither a check in the scorecard's combined checks nor a dimension (${DIMENSIONS.join(", ")})`, `name a check id listed in ${d.scorecard} under combined.checks, or a dimension`));
+    return;
+  }
+  // Only a Technical report's dimensions block (combine.js), so a ruling on another type's dimension would pass and
+  // change nothing. It is refused, by the type the scorecard recorded, as the scorecard rule reads it.
+  if (!checks.includes(d.item) && !dimensionsBlock(card.type)) {
+    findings.push(finding(r.file, `the ruling's item "${d.item}" is a dimension, but ${d.scorecard} is a ${card.type} scorecard, whose dimensions are published and never block, so a ruling on one changes nothing`, `name a check id listed in ${d.scorecard} under combined.checks; only a Technical report's dimensions can be ruled on`));
   }
 }
 

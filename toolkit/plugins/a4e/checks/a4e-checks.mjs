@@ -23508,12 +23508,165 @@ function editorValidOn(editors2, handle, date) {
   return editorOn(editors2, handle, date) !== null;
 }
 
+// content/validator/src/combine.js
+var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
+var ReviewOutputError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ReviewOutputError";
+  }
+};
+var reviewerChecks = (applicable) => applicable.filter((c) => c.kind !== "script");
+var label2 = (r) => `reviewer ${r?.n}`;
+function validateAnswers(applicable, reviewers, expectedCount) {
+  if (!Array.isArray(reviewers)) throw new ReviewOutputError("the reviewer output is not a list of reviewers");
+  const numbers = reviewers.map((r) => r?.n);
+  if (!numbers.every(Number.isInteger)) {
+    throw new ReviewOutputError(`reviewer numbers are not integers: got ${JSON.stringify(numbers)}`);
+  }
+  const wanted = reviewers.map((_, i) => i + 1);
+  if ([...numbers].sort((a, b) => a - b).join() !== wanted.join()) {
+    const problem = new Set(numbers).size < numbers.length ? "reviewer numbers are duplicated" : "reviewer numbers are not exactly 1 to n";
+    throw new ReviewOutputError(`${problem}: got ${JSON.stringify(numbers)}, expected ${JSON.stringify(wanted)}`);
+  }
+  if (reviewers.length !== expectedCount) {
+    throw new ReviewOutputError(`expected ${expectedCount} reviewer${expectedCount === 1 ? "" : "s"}, got ${reviewers.length}`);
+  }
+  const expected = new Set(reviewerChecks(applicable).map((c) => c.id));
+  for (const r of reviewers) {
+    const seen = /* @__PURE__ */ new Set();
+    for (const answer of r.checks ?? []) {
+      if (seen.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} twice`);
+      if (!expected.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer?.id}, which is not an applicable reviewer check`);
+      seen.add(answer.id);
+      if (typeof answer.pass !== "boolean") throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} with a pass value that is not true or false`);
+      if (answer.pass === false) {
+        for (const field of ["what", "where", "fix"]) {
+          if (typeof answer[field] !== "string" || answer[field].trim() === "") {
+            throw new ReviewOutputError(`${label2(r)} failed check ${answer.id} without a non-empty ${field}`);
+          }
+        }
+      }
+    }
+    for (const id of expected) if (!seen.has(id)) throw new ReviewOutputError(`${label2(r)} did not answer check ${id}`);
+    for (const name2 of DIMENSIONS2) {
+      const d = r.dimensions?.[name2];
+      if (!d) throw new ReviewOutputError(`${label2(r)} did not score dimension ${name2}`);
+      if (!Number.isInteger(d.score) || d.score < 1 || d.score > 4) throw new ReviewOutputError(`${label2(r)} gave dimension ${name2} a score that is not 1, 2, 3 or 4`);
+    }
+  }
+}
+function readOne(typeConfig2, applicable, reviewer) {
+  const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
+  const checks = [];
+  const failed = [];
+  for (const check18 of reviewerChecks(applicable)) {
+    const answer = answers.get(check18.id);
+    const result = answer.pass ? "pass" : "fail";
+    checks.push({ id: check18.id, must_pass: check18.must_pass, result });
+    if (check18.must_pass && result === "fail") failed.push({ id: check18.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
+  }
+  const dimensions = {};
+  const minimums = typeConfig2.dimension_minimums ?? {};
+  for (const name2 of DIMENSIONS2) {
+    const { score, rationale, improvement } = reviewer.dimensions[name2];
+    dimensions[name2] = score;
+    const minimum = minimums[name2];
+    if (minimum != null && score < minimum) {
+      failed.push({
+        id: name2,
+        kind: "dimension",
+        what: `${name2} scored ${score}, below the minimum of ${minimum}: ${rationale}`,
+        where: `the contribution as a whole (dimension ${name2})`,
+        fix: improvement
+      });
+    }
+  }
+  return { checks, dimensions, failed };
+}
+function combine(typeConfig2, applicable, reviewers) {
+  validateAnswers(applicable, reviewers, typeConfig2.reviewers);
+  if (typeConfig2.reviewers !== 1 && typeConfig2.reviewers !== 2) {
+    throw new ReviewOutputError(`combining ${typeConfig2.reviewers} reviewers is not available yet`);
+  }
+  const readings = [...reviewers].sort((a, b) => a.n - b.n).map((r) => readOne(typeConfig2, applicable, r));
+  const failedItem = (reading, id, kind) => reading.failed.find((f) => f.id === id && f.kind === kind);
+  const checks = [];
+  const failed = [];
+  readings[0].checks.forEach((check18, i) => {
+    const results = readings.map((r) => r.checks[i].result);
+    const result = results.every((x) => x === results[0]) ? results[0] : "split";
+    checks.push({ id: check18.id, must_pass: check18.must_pass, result });
+    if (check18.must_pass && result === "fail") failed.push(failedItem(readings.find((r) => failedItem(r, check18.id, "check")), check18.id, "check"));
+  });
+  const dimensions = {};
+  for (const name2 of DIMENSIONS2) {
+    const used = readings.reduce((low, r) => r.dimensions[name2] < low.dimensions[name2] ? r : low);
+    dimensions[name2] = used.dimensions[name2];
+    const item = failedItem(used, name2, "dimension");
+    if (item) failed.push(item);
+  }
+  let decision = "pass";
+  if (failed.length > 0) decision = "fail";
+  else if (checks.some((c) => c.must_pass && c.result === "split")) decision = "needs-editor";
+  return { checks, dimensions, failed, decision };
+}
+function effective(original, rulings, { blocksOnDimensions } = {}) {
+  if (typeof blocksOnDimensions !== "boolean") {
+    throw new TypeError("effective needs { blocksOnDimensions: true | false }, from the scorecard's type");
+  }
+  const failedDimensions = (Array.isArray(original?.failed) ? original.failed : []).filter((f) => f?.kind === "dimension").map((f) => f.id);
+  if (!blocksOnDimensions && failedDimensions.length > 0) {
+    throw new TypeError(`the scorecard lists the dimension ${failedDimensions.join(", ")} as failed, but blocksOnDimensions is false for its type; a type whose dimensions do not block has no dimension minimums`);
+  }
+  const rank = (x) => x.data.decision === "fail" ? 0 : 1;
+  const byItem = /* @__PURE__ */ new Map();
+  for (const r of rulings ?? []) {
+    const d = r?.data;
+    if (!d || typeof d !== "object" || typeof d.item !== "string" || d.decision !== "pass" && d.decision !== "fail") {
+      throw new TypeError(`effective was given a ruling it cannot read (${rulingName(r) || "no file"}): a ruling needs data with a string item and a decision of pass or fail`);
+    }
+    if (isContributionLevel(r) || d.trigger === "update") continue;
+    const held = byItem.get(d.item);
+    if (!held || rank(r) < rank(held) || rank(r) === rank(held) && rulingName(r) < rulingName(held)) byItem.set(d.item, r);
+  }
+  const item = (id, kind, value) => {
+    const r = byItem.get(id);
+    return r ? { id, kind, original: value, effective: r.data.decision, ruling: rulingName(r) } : { id, kind, original: value, effective: value };
+  };
+  const items = [];
+  let failed = false;
+  let split = false;
+  for (const check18 of original?.combined?.checks ?? []) {
+    const it = item(check18.id, "check", check18.result);
+    items.push(it);
+    if (check18.must_pass && it.effective === "fail") failed = true;
+    if (check18.must_pass && it.effective === "split") split = true;
+  }
+  if (blocksOnDimensions) {
+    const below = new Set(failedDimensions);
+    for (const name2 of DIMENSIONS2) {
+      const it = item(name2, "dimension", below.has(name2) ? "fail" : "pass");
+      items.push(it);
+      if (it.effective === "fail") failed = true;
+    }
+  }
+  return { decision: failed ? "fail" : split ? "needs-editor" : "pass", items };
+}
+var DIMENSIONS_BLOCK = /* @__PURE__ */ new Set(["technical-report"]);
+var dimensionsBlock = (type) => DIMENSIONS_BLOCK.has(type);
+function evaluate(typeConfig2, applicable, reviewer) {
+  validateAnswers(applicable, [reviewer], 1);
+  const { checks, dimensions, failed } = readOne(typeConfig2, applicable, reviewer);
+  return { checks, dimensions, failed, ready_by_checks: !checks.some((c) => c.must_pass && c.result === "fail") };
+}
+
 // content/validator/src/rules/records.js
 var CHECKS14 = [];
 var KIND14 = "invariant";
 var RULE2 = "records";
 var NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)--([0-9]{3})\.yaml$/;
-var DIMENSIONS2 = ["soundness", "evidence", "clarity", "usefulness"];
+var DIMENSIONS3 = ["soundness", "evidence", "clarity", "usefulness"];
 var UPDATE_ITEMS = ["type", "authors"];
 var STAGE_5 = "verifications and discrepancies are not available until Stage 5 (owner decision 25)";
 var FIX_REWRITE = "a ruling is written from the ruling template; correct the field the message names";
@@ -23600,8 +23753,12 @@ function checkBound(r, c, findings) {
     return;
   }
   const checks = Array.isArray(card.combined?.checks) ? card.combined.checks.map((x) => x?.id) : [];
-  if (!checks.includes(d.item) && !DIMENSIONS2.includes(d.item)) {
-    findings.push(finding(r.file, `the ruling's item "${d.item}" is neither a check in the scorecard's combined checks nor a dimension (${DIMENSIONS2.join(", ")})`, `name a check id listed in ${d.scorecard} under combined.checks, or a dimension`));
+  if (!checks.includes(d.item) && !DIMENSIONS3.includes(d.item)) {
+    findings.push(finding(r.file, `the ruling's item "${d.item}" is neither a check in the scorecard's combined checks nor a dimension (${DIMENSIONS3.join(", ")})`, `name a check id listed in ${d.scorecard} under combined.checks, or a dimension`));
+    return;
+  }
+  if (!checks.includes(d.item) && !dimensionsBlock(card.type)) {
+    findings.push(finding(r.file, `the ruling's item "${d.item}" is a dimension, but ${d.scorecard} is a ${card.type} scorecard, whose dimensions are published and never block, so a ruling on one changes nothing`, `name a check id listed in ${d.scorecard} under combined.checks; only a Technical report's dimensions can be ruled on`));
   }
 }
 function checkDiscrepancy(r, content, findings) {
@@ -23815,161 +23972,6 @@ __export(scorecard_exports, {
 });
 import { isDeepStrictEqual } from "node:util";
 import { basename as basename5, relative as relative3 } from "node:path";
-
-// content/validator/src/combine.js
-var DIMENSIONS3 = ["soundness", "evidence", "clarity", "usefulness"];
-var ReviewOutputError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "ReviewOutputError";
-  }
-};
-var reviewerChecks = (applicable) => applicable.filter((c) => c.kind !== "script");
-var label2 = (r) => `reviewer ${r?.n}`;
-function validateAnswers(applicable, reviewers, expectedCount) {
-  if (!Array.isArray(reviewers)) throw new ReviewOutputError("the reviewer output is not a list of reviewers");
-  const numbers = reviewers.map((r) => r?.n);
-  if (!numbers.every(Number.isInteger)) {
-    throw new ReviewOutputError(`reviewer numbers are not integers: got ${JSON.stringify(numbers)}`);
-  }
-  const wanted = reviewers.map((_, i) => i + 1);
-  if ([...numbers].sort((a, b) => a - b).join() !== wanted.join()) {
-    const problem = new Set(numbers).size < numbers.length ? "reviewer numbers are duplicated" : "reviewer numbers are not exactly 1 to n";
-    throw new ReviewOutputError(`${problem}: got ${JSON.stringify(numbers)}, expected ${JSON.stringify(wanted)}`);
-  }
-  if (reviewers.length !== expectedCount) {
-    throw new ReviewOutputError(`expected ${expectedCount} reviewer${expectedCount === 1 ? "" : "s"}, got ${reviewers.length}`);
-  }
-  const expected = new Set(reviewerChecks(applicable).map((c) => c.id));
-  for (const r of reviewers) {
-    const seen = /* @__PURE__ */ new Set();
-    for (const answer of r.checks ?? []) {
-      if (seen.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} twice`);
-      if (!expected.has(answer?.id)) throw new ReviewOutputError(`${label2(r)} answered check ${answer?.id}, which is not an applicable reviewer check`);
-      seen.add(answer.id);
-      if (typeof answer.pass !== "boolean") throw new ReviewOutputError(`${label2(r)} answered check ${answer.id} with a pass value that is not true or false`);
-      if (answer.pass === false) {
-        for (const field of ["what", "where", "fix"]) {
-          if (typeof answer[field] !== "string" || answer[field].trim() === "") {
-            throw new ReviewOutputError(`${label2(r)} failed check ${answer.id} without a non-empty ${field}`);
-          }
-        }
-      }
-    }
-    for (const id of expected) if (!seen.has(id)) throw new ReviewOutputError(`${label2(r)} did not answer check ${id}`);
-    for (const name2 of DIMENSIONS3) {
-      const d = r.dimensions?.[name2];
-      if (!d) throw new ReviewOutputError(`${label2(r)} did not score dimension ${name2}`);
-      if (!Number.isInteger(d.score) || d.score < 1 || d.score > 4) throw new ReviewOutputError(`${label2(r)} gave dimension ${name2} a score that is not 1, 2, 3 or 4`);
-    }
-  }
-}
-function readOne(typeConfig2, applicable, reviewer) {
-  const answers = new Map(reviewer.checks.map((a) => [a.id, a]));
-  const checks = [];
-  const failed = [];
-  for (const check18 of reviewerChecks(applicable)) {
-    const answer = answers.get(check18.id);
-    const result = answer.pass ? "pass" : "fail";
-    checks.push({ id: check18.id, must_pass: check18.must_pass, result });
-    if (check18.must_pass && result === "fail") failed.push({ id: check18.id, kind: "check", what: answer.what, where: answer.where, fix: answer.fix });
-  }
-  const dimensions = {};
-  const minimums = typeConfig2.dimension_minimums ?? {};
-  for (const name2 of DIMENSIONS3) {
-    const { score, rationale, improvement } = reviewer.dimensions[name2];
-    dimensions[name2] = score;
-    const minimum = minimums[name2];
-    if (minimum != null && score < minimum) {
-      failed.push({
-        id: name2,
-        kind: "dimension",
-        what: `${name2} scored ${score}, below the minimum of ${minimum}: ${rationale}`,
-        where: `the contribution as a whole (dimension ${name2})`,
-        fix: improvement
-      });
-    }
-  }
-  return { checks, dimensions, failed };
-}
-function combine(typeConfig2, applicable, reviewers) {
-  validateAnswers(applicable, reviewers, typeConfig2.reviewers);
-  if (typeConfig2.reviewers !== 1 && typeConfig2.reviewers !== 2) {
-    throw new ReviewOutputError(`combining ${typeConfig2.reviewers} reviewers is not available yet`);
-  }
-  const readings = [...reviewers].sort((a, b) => a.n - b.n).map((r) => readOne(typeConfig2, applicable, r));
-  const failedItem = (reading, id, kind) => reading.failed.find((f) => f.id === id && f.kind === kind);
-  const checks = [];
-  const failed = [];
-  readings[0].checks.forEach((check18, i) => {
-    const results = readings.map((r) => r.checks[i].result);
-    const result = results.every((x) => x === results[0]) ? results[0] : "split";
-    checks.push({ id: check18.id, must_pass: check18.must_pass, result });
-    if (check18.must_pass && result === "fail") failed.push(failedItem(readings.find((r) => failedItem(r, check18.id, "check")), check18.id, "check"));
-  });
-  const dimensions = {};
-  for (const name2 of DIMENSIONS3) {
-    const used = readings.reduce((low, r) => r.dimensions[name2] < low.dimensions[name2] ? r : low);
-    dimensions[name2] = used.dimensions[name2];
-    const item = failedItem(used, name2, "dimension");
-    if (item) failed.push(item);
-  }
-  let decision = "pass";
-  if (failed.length > 0) decision = "fail";
-  else if (checks.some((c) => c.must_pass && c.result === "split")) decision = "needs-editor";
-  return { checks, dimensions, failed, decision };
-}
-function effective(original, rulings, { blocksOnDimensions } = {}) {
-  if (typeof blocksOnDimensions !== "boolean") {
-    throw new TypeError("effective needs { blocksOnDimensions: true | false }, from the scorecard's type");
-  }
-  const failedDimensions = (Array.isArray(original?.failed) ? original.failed : []).filter((f) => f?.kind === "dimension").map((f) => f.id);
-  if (!blocksOnDimensions && failedDimensions.length > 0) {
-    throw new TypeError(`the scorecard lists the dimension ${failedDimensions.join(", ")} as failed, but blocksOnDimensions is false for its type; a type whose dimensions do not block has no dimension minimums`);
-  }
-  const rank = (x) => x.data.decision === "fail" ? 0 : 1;
-  const byItem = /* @__PURE__ */ new Map();
-  for (const r of rulings ?? []) {
-    const d = r?.data;
-    if (!d || typeof d !== "object" || typeof d.item !== "string" || d.decision !== "pass" && d.decision !== "fail") {
-      throw new TypeError(`effective was given a ruling it cannot read (${rulingName(r) || "no file"}): a ruling needs data with a string item and a decision of pass or fail`);
-    }
-    if (isContributionLevel(r) || d.trigger === "update") continue;
-    const held = byItem.get(d.item);
-    if (!held || rank(r) < rank(held) || rank(r) === rank(held) && rulingName(r) < rulingName(held)) byItem.set(d.item, r);
-  }
-  const item = (id, kind, value) => {
-    const r = byItem.get(id);
-    return r ? { id, kind, original: value, effective: r.data.decision, ruling: rulingName(r) } : { id, kind, original: value, effective: value };
-  };
-  const items = [];
-  let failed = false;
-  let split = false;
-  for (const check18 of original?.combined?.checks ?? []) {
-    const it = item(check18.id, "check", check18.result);
-    items.push(it);
-    if (check18.must_pass && it.effective === "fail") failed = true;
-    if (check18.must_pass && it.effective === "split") split = true;
-  }
-  if (blocksOnDimensions) {
-    const below = new Set(failedDimensions);
-    for (const name2 of DIMENSIONS3) {
-      const it = item(name2, "dimension", below.has(name2) ? "fail" : "pass");
-      items.push(it);
-      if (it.effective === "fail") failed = true;
-    }
-  }
-  return { decision: failed ? "fail" : split ? "needs-editor" : "pass", items };
-}
-var DIMENSIONS_BLOCK = /* @__PURE__ */ new Set(["technical-report"]);
-var dimensionsBlock = (type) => DIMENSIONS_BLOCK.has(type);
-function evaluate(typeConfig2, applicable, reviewer) {
-  validateAnswers(applicable, [reviewer], 1);
-  const { checks, dimensions, failed } = readOne(typeConfig2, applicable, reviewer);
-  return { checks, dimensions, failed, ready_by_checks: !checks.some((c) => c.must_pass && c.result === "fail") };
-}
-
-// content/validator/src/rules/scorecard.js
 var CHECKS16 = [];
 var KIND16 = "publication";
 var RULE4 = "scorecard";
