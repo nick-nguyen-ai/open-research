@@ -970,6 +970,29 @@ test("a run whose folder cannot be placed in the repository git names (GIT_DIR a
   }
 });
 
+test("a run whose folder cannot be placed in the repository git names is never recorded clean, even when that repository is clean (Task 66 R8)", needsGit, async () => {
+  const p = repo();
+  const other = repo("other-work");
+  try {
+    // The run's own code is an untracked file of the project; the repository git is told of has no change and no
+    // untracked file, so git alone would call the tree clean.
+    p.file("helper.py", "VALUE = 1\n");
+    const exec = fakeExec({ onRun: () => p.file("out/s.txt", "1\n") });
+    const through = async (cmd, args = [], options = {}) => exec(cmd, args, cmd === "git"
+      ? { ...options, env: { ...(options.env ?? process.env), GIT_DIR: join(other.root, ".git"), GIT_WORK_TREE: other.root } } : options);
+    const { record } = await wrap(p, { id: "treat-01", exec: through });
+    valid(record);
+    const code = record.observed.code;
+    assert.equal(code.dirty, true);
+    assert.match(code.unrebuildable, /the folder the command runs in could not be placed in the repository, so which files are its code is not known, and no untracked file was saved/);
+    assert.equal(code.untracked, undefined);
+    assert.equal(code.patch, undefined);
+  } finally {
+    p.done();
+    other.done();
+  }
+});
+
 test("a pending run keeps a binary twin by its path and hash, and run finish copies it from evidence/code/; when that file changed meanwhile, finish refuses and keeps the pending run (Task 61 fix round 2)", needsGit, async () => {
   for (const changed of [false, true]) {
     const p = repo();

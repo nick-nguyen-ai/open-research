@@ -226,34 +226,43 @@ export function notCode(path, ownRun = null) {
 // or a file in a4e's, Claude Code's or the harness's folder (fix round 1, Important 2).
 const neverInPatch = (path) => inToolFolder(path) || isCredentialName(path.split("/").at(-1));
 
+// Where the folder the command runs in sits in the repository whose top is `realTop`: { fresh (the run's own fresh
+// folder from the top, or null: not a clean run), ownRun (the a4e-clean-runs/ folder whose files are the run's own,
+// or null), reason (null, or why the run's own files are not known) }. The folder is spelled as the folders list it
+// (canonicalPath); a top spelled another way above (a subst drive) is found by file identity (fix round 5). The real
+// path of a link is its stored target as typed, so it is spelled again (fix wave F1: a target in another case or by
+// an 8.3 name below a4e-clean-runs/ left that folder's files out, as another clean run's). Not a clean run: the files
+// of the a4e-clean-runs/ folder it runs in, if any, are kept like any other. When the folder cannot be placed in the
+// repository (GIT_DIR and GIT_WORK_TREE naming another one, say), or is inside a4e-clean-runs/ by identity though its
+// path does not show it, which files are its own is not known: the code is not rebuildable (fail closed, fix round
+// 5). codeOf decides this before it calls the tree clean, so such a run is never recorded dirty: false (Task 66 R8).
+function placementOf(plan, realTop) {
+  const realCwd = canonicalPath(realOrSelf(plan.cwd));
+  const cwdFromTop = inside(realTop, realCwd) ?? pathBelow(realTop, realCwd);
+  const fresh = freshFolderOf(plan, realTop, realCwd);
+  const ownRun = fresh ?? (cwdFromTop === null ? null : cleanRunsFolderOf(cwdFromTop));
+  if (fresh === null && (cwdFromTop === null || (ownRun === null && inCleanRunsByIdentity(plan, realTop, realCwd)))) {
+    const where = cwdFromTop === null ? "could not be placed in the repository" : `is inside ${CLEAN_RUNS}/, though its path does not show it`;
+    return { fresh, ownRun, reason: `the folder the command runs in ${where}, so which files are its code is not known, and no untracked file was saved` };
+  }
+  return { fresh, ownRun, reason: null };
+}
+
 // The untracked files of the capture (N54, bounded by ruling S3-14): `paths` (git's untracked, not ignored files,
 // "/"-separated from the top) less the paths `skipped` (the watch paths, the work folder, the environment) and what
-// notCode leaves out, and, for a clean run, what lies outside its fresh folder (fix round 3). Which files these are
-// decides what is copied, never whether the tree is dirty: codeOf counts what the capture does not cover (fix wave F1).
+// notCode leaves out, and, for a clean run, what lies outside its fresh folder (fix round 3), `place` being
+// placementOf's answer. Which files these are decides what is copied, never whether the tree is dirty: codeOf counts
+// what the capture does not cover (fix wave F1).
 // Returns { copies: [{ path, text } or { path, twin, sha256 }], kept (how many files the capture covers), credentials
 // (how many were left out by name), reason (why none is saved) }. Each file to copy must be a regular file with a name every system can hold, of
 // a type a contribution holds as text and UTF-8 (the files that are not are counted, never named, unless one is the
 // twin of a file of the work folder's evidence/code/, compared byte for byte, which is copied as it is), free of scan
 // findings and of the home folder's path, and all of them together at most 5 MB, else nothing untracked is saved
 // and `reason` says why.
-function untrackedOf(paths, realTop, skipped, plan, context) {
+function untrackedOf(paths, realTop, skipped, plan, context, place) {
   const { checks, safety } = context;
-  // The folder the command runs in, from the repository's top. Both are spelled as the folders list them
-  // (canonicalPath); a top spelled another way above (a subst drive) is found by file identity (fix round 5). The real
-  // path of a link is its stored target as typed, so it is spelled again (fix wave F1: a target in another case or by
-  // an 8.3 name below a4e-clean-runs/ left that folder's files out, as another clean run's).
-  const realCwd = canonicalPath(realOrSelf(plan.cwd));
-  const cwdFromTop = inside(realTop, realCwd) ?? pathBelow(realTop, realCwd);
-  const fresh = freshFolderOf(plan, realTop, realCwd);
-  // Not a clean run: the files of the a4e-clean-runs/ folder it runs in, if any, are kept like any other. When the
-  // folder the command runs in cannot be placed in the repository, or is inside a4e-clean-runs/ by identity though
-  // its path does not show it, which of the files are its own is not known: the code is not rebuildable (fail
-  // closed, fix round 5), so the record never says dirty: false with the run's own files left out.
-  const ownRun = fresh ?? (cwdFromTop === null ? null : cleanRunsFolderOf(cwdFromTop));
-  if (fresh === null && (cwdFromTop === null || (ownRun === null && inCleanRunsByIdentity(plan, realTop, realCwd)))) {
-    const where = cwdFromTop === null ? "could not be placed in the repository" : `is inside ${CLEAN_RUNS}/, though its path does not show it`;
-    return { copies: [], kept: 0, credentials: 0, reason: `the folder the command runs in ${where}, so which files are its code is not known, and no untracked file was saved` };
-  }
+  const { fresh, ownRun } = place;
+  if (place.reason) return { copies: [], kept: 0, credentials: 0, reason: place.reason };
   const kept = [];
   let credentials = 0;
   for (const path of [...paths].sort()) {
@@ -380,10 +389,13 @@ export async function codeOf(plan, git, context) {
   // Whether the tree is dirty is git's answer alone (fix wave F1): a change to a tracked file, or an untracked file
   // that is not in a tool-state folder (.a4e, .claude, .harness). Nothing built from the folder the command runs in
   // (its own clean run, its fresh folder) takes part, so no spelling of a path can make the record say dirty: false.
+  // Git's answer is about the repository git names: a folder that cannot be placed in it is never recorded clean,
+  // whatever that repository holds (Task 66 R8).
   const changed = diff === null || diff.length > 0;
   const dirtyUntracked = paths.filter((path) => !inToolFolder(path.replace(/\/$/, ""))).length;
-  if (!changed && dirtyUntracked === 0) return { state: { repository, commit, dirty: false, copies: [] }, notes: [] };
-  const untracked = untrackedOf(paths, realTop, skipped, plan, context);
+  const place = placementOf(plan, realTop);
+  if (!changed && dirtyUntracked === 0 && place.reason === null) return { state: { repository, commit, dirty: false, copies: [] }, notes: [] };
+  const untracked = untrackedOf(paths, realTop, skipped, plan, context, place);
   // Every untracked file the capture neither covers nor refuses by name is counted, never named (fix round 3, fix
   // wave F1): for a clean run, those outside its fresh folder; for any run, other clean runs' folders, earlier runs'
   // copies and git's own .gitignore and .gitattributes. So a dirty record always says why.

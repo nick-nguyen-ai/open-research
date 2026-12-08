@@ -2115,3 +2115,14 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 **Porting steps:** none.
 
 **Check:** `npm test -w toolkit/plugins/a4e` passes, including "a linked folder on the way to a file named for copying is refused with exit 1, ... (fix wave F8)" in `toolkit/plugins/a4e/test/code-copy.test.js`.
+
+## 2026-12-09 - Run records: a folder git cannot place is never recorded clean
+**What and why:** Task 66 R8 (Stage 3 fix wave re-review, F1). Since the fix wave, `dirty` is git's answer, and `codeOf` returned `dirty: false` as soon as git reported no change and no untracked file, before it decided where the folder the command runs in sits in the repository. With `GIT_DIR` and `GIT_WORK_TREE` (or `core.worktree`) naming another, clean repository, a run whose code was an untracked file of its own project was recorded `dirty: false`, at that other repository's commit, with its code nowhere. Where the folder sits (its path from the top, its fresh folder, the a4e-clean-runs/ folder it is in) is now decided first, in `placementOf`, and a folder that cannot be placed, or is inside `a4e-clean-runs/` by identity though its path does not show it, makes the record dirty and not rebuildable whatever git reports, as it did before the fix wave: "the folder the command runs in could not be placed in the repository, so which files are its code is not known, and no untracked file was saved".
+
+**Contracts affected:** `observed.code` of a run whose folder git cannot place: `dirty: true` with that `unrebuildable` reason, where it said `dirty: false`.
+
+**Files:** `toolkit/plugins/a4e/lib/code-state.mjs`, `toolkit/plugins/a4e/test/run-state.test.js`.
+
+**Porting steps:** take `lib/code-state.mjs` whole.
+
+**Check:** `npm test -w toolkit/plugins/a4e` passes, including "a run whose folder cannot be placed in the repository git names is never recorded clean, even when that repository is clean (Task 66 R8)" in `toolkit/plugins/a4e/test/run-state.test.js`.
