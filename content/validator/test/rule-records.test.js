@@ -129,10 +129,14 @@ test("loadContent reads the editors file and every ruling with its seq", () => {
   assert.equal(content.rulings[0].data.contribution, ID);
 });
 
-test("the seeded editors file is an empty list and valid", () => {
+test("the editors file lists the two founding editors (owner decision 43), one of them the labelled AI stand-in", () => {
   const repoContent = fileURLToPath(new URL("../..", import.meta.url));
-  assert.deepEqual(loadContent(repoContent).editors, []);
-  assert.deepEqual(loadGovernance(join(repoContent, "governance")).editors, []);
+  const founding = [
+    { handle: "nick-nguyen-ai", name: "Nick", kind: "person", since: "2026-12-09" },
+    { handle: "a4e--ai-editor", name: "AI stand-in for the second editor: a Claude Opus subagent, not a person (owner decision 22)", kind: "ai-stand-in", since: "2026-12-09" },
+  ];
+  assert.deepEqual(loadContent(repoContent).editors, founding);
+  assert.deepEqual(loadGovernance(join(repoContent, "governance")).editors, founding);
 });
 
 test("a valid ruling gives no finding", () => {

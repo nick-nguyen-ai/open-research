@@ -156,6 +156,21 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
 
 42. **A third pin in `.gitleaksignore`: a citation key, not a key.** PR 9's secrets-scan flagged `key: "placeholder2025"` in `evals/review/inject.mjs` (commit 761d000), the bibliography key of the invented reference that the calibration cases plant. It is not a secret. The controller pinned it on 2026-12-09 under the owner's standing mandate, as for items 8 and 29, rather than rewrite `stage-3`. PR 9 must therefore be merged with a merge commit, never rebased. Cost if wrong: none; a pin covers one line of one commit.
 
+43. **The founding editors are listed, and the build merges ruling pull requests mechanically.** On 2026-12-09 the owner's AI stand-in approved two things for Task 67, under the owner's standing mandate (`proxy-a-67`).
+    - **The two founding editors.** `content/governance/editors.yaml` lists both from 2026-12-09:
+      - the owner, `nick-nguyen-ai`, as a person;
+      - the AI stand-in of decision 22, as `a4e--ai-editor` with `kind: ai-stand-in`.
+      This records appointments already made (governance and decision 22). It makes no new ones.
+    - **The stand-in's handle.** Decision 26 requires a handle that can never be a real GitHub login. GitHub refuses consecutive hyphens, so no one can register `a4e--ai-editor` or be linked to it.
+    - **Who merges a ruling pull request.** The build's AI controller merges it with the owner's account. It merges every ruling pull request that passes CI and changes no earlier ruling, whatever the ruling decides, because the owner is the author of the first Technical report and must not choose which ruling on it lands.
+    - **What the ruling pull request says.** Each body says:
+      - "produced by the AI stand-in (decision 22), pushed by the owner";
+      - that the controller merged it;
+      - that no person reviewed the ruling.
+    - **The limits.** The merge is mechanical. The stand-in's independence is nominal at the identity layer (decision 26).
+
+    Cost if wrong: a ruling on the owner's own report reaches main with no human looking at the merge. The owner can still ask for reconsideration within 10 working days.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.
