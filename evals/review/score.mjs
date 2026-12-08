@@ -333,17 +333,28 @@ const cell = (v) => String(v).replaceAll("|", "\\|");
 // run.json keeps. Printed is its subject only: every quoted string set aside, the detail after " (" or "; " (and from
 // a quote left open) cut, on one line, at most REASON_CHARS characters, then escaped so that no Markdown heading,
 // emphasis, code, link or table border and no HTML renders. Cut before escaping, so a cut never splits an escape.
+//
+// The stream audit's tool-call problems (calibrate.mjs auditToolCall) name the path or pattern the reviewer gave,
+// unquoted: "a <Tool> call reads <value>, outside the sandbox" and "a <Tool> call's <field> <value> reaches outside the
+// sandbox". The value may hold anything, a stop or the fact's own words included, so the subject is cut where the value
+// starts and the fact is said without it (Task 66 R9). What is left can still hold the model's text (a tool's name, a
+// line of stderr), so a word that GitHub would render as a link (a URL, www., an e-mail address or a mention) is
+// replaced, and a tilde (strikethrough) is escaped with the rest.
 const REASON_CHARS = 120;
 const QUOTED = /"(?:[^"\\]|\\.)*"/g;
+const TOOL_VALUE = /\ba ([A-Za-z]+) call(?: reads |('s [a-z_]+) (?!is not a (?:path|pattern)(?:; |$)))/;
+const ADDRESS = /:\/\/|www\.|@\w/i;
+const noAddress = (subject) => subject.split(" ").map((word) => (ADDRESS.test(word) ? "(address removed)" : word)).join(" ");
 function shortReason(text) {
   let subject = String(text ?? "").replace(QUOTED, "[quoted]");
-  for (const stop of [" (", "; ", "\""]) {
-    const at = subject.indexOf(stop);
-    if (at >= 0) subject = subject.slice(0, at);
-  }
-  subject = subject.replace(/\s+/g, " ").trim();
-  if (subject.length > REASON_CHARS) subject = `${subject.slice(0, REASON_CHARS - 3)}...`;
-  return subject.replace(/[\\`*_[\]|#]/g, "\\$&").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const stop = Math.min(...[" (", "; ", "\""].map((s) => subject.indexOf(s)).filter((at) => at >= 0));
+  const tool = TOOL_VALUE.exec(subject);
+  if (tool && tool.index < stop) subject = `${subject.slice(0, tool.index)}a ${tool[1]} call${tool[2] ?? ""} reaches outside the sandbox`;
+  else if (stop < Infinity) subject = subject.slice(0, stop);
+  subject = noAddress(subject.replace(/\s+/g, " ").trim());
+  // A cut can leave the start of an address ("www..."), so the words are read again after it.
+  if (subject.length > REASON_CHARS) subject = noAddress(`${subject.slice(0, REASON_CHARS - 3)}...`);
+  return subject.replace(/[\\`*_[\]|#~]/g, "\\$&").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 // A section's first-attempt rate after its invalid-output rate, in a report whose runs were made with the retry.
 const firstAttempt = (report, section) => (report.retry ? ` At the first attempt, before the one retry: ${pct(section.invalid_first_attempt.count, section.invalid_first_attempt.of)}.` : "");

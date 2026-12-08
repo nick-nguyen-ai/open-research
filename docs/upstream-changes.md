@@ -2126,3 +2126,14 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 **Porting steps:** take `lib/code-state.mjs` whole.
 
 **Check:** `npm test -w toolkit/plugins/a4e` passes, including "a run whose folder cannot be placed in the repository git names is never recorded clean, even when that repository is clean (Task 66 R8)" in `toolkit/plugins/a4e/test/run-state.test.js`.
+
+## 2026-12-09 - Calibration reports print no reviewer-chosen value in an @3 reason
+**What and why:** Task 66 R9 (Stage 3 fix wave re-review, F3). The stream audit's tool-call problems name the path or pattern the reviewer gave, unquoted: "a Read call reads <value>, outside the sandbox" and "a Glob call's pattern <value> reaches outside the sandbox". The short reason of an `@3` run kept that value, so `www.evil.example/../x` or `~https://evil.example/pay` rendered as a link on GitHub, and `~~` as strikethrough, in a committed report. The short reason is now cut where the value starts and says the fact without it ("reviewer 2: a Read call reaches outside the sandbox"; "a Glob call's pattern reaches outside the sandbox"), whatever the value holds. In what remains, which can still hold the model's text (a tool's name, a line of stderr), a word holding `://`, `www.`, or `@` before a letter or digit is replaced by "(address removed)", also after the cut at 120 characters, and a tilde is escaped. `@2` reports render byte for byte as before.
+
+**Contracts affected:** the reason and retried columns of the "Every run" table of a calibration report of `@3` runs.
+
+**Files:** `evals/review/score.mjs`, `evals/review/README.md`, `evals/review/test/score.test.js`.
+
+**Porting steps:** none, unless you parse the reason column of an `@3` report: read the full reason from the run's `run.json`.
+
+**Check:** `npm test -w evals/review` passes, including "an @3 reason drops the tool call's value and renders no autolink or strikethrough (Task 66 R9)" and the `@2` hash test in `evals/review/test/score.test.js`.

@@ -331,11 +331,52 @@ test("the subject of a reason: quoted text is dropped, the detail after ' (' or 
   assert.equal(shownReason("reviewer 2 answered check `C-R4` | *x*, which is not an applicable reviewer check"),
     "reviewer 2 answered check \\`C-R4\\` \\| \\*x\\*, which is not an applicable reviewer check");
   assert.equal(shownReason("reviewer 1: a Read call reads ../../secret <b> & co, outside the sandbox; a Grep call reads x"),
-    "reviewer 1: a Read call reads ../../secret &lt;b&gt; &amp; co, outside the sandbox");
+    "reviewer 1: a Read call reaches outside the sandbox");
   assert.equal(shownReason('reviewer output 1 cites "a.md#x" as evidence for C-R4, but "a.md" is not a file of the contribution under review (a locator is a path)'),
     "reviewer output 1 cites \\[quoted\\] as evidence for C-R4, but \\[quoted\\] is not a file of the contribution under review");
   assert.equal(shownReason("# heading\r\nand ![img](x) ends with a backslash \\"), "\\# heading and !\\[img\\](x) ends with a backslash \\\\");
   assert.equal(shownReason(""), "");
+});
+
+// Task 66 R9 (re-review F3): the stream audit's tool-call problems name the path or pattern the reviewer gave
+// (calibrate.mjs auditToolCall), unquoted. An @3 reason drops that value and keeps the tool and the fact, and any
+// address left (a URL, www., an e-mail or a mention) is removed and a tilde escaped, so nothing in a reason renders as a
+// GitHub autolink or as strikethrough.
+const AUTOLINK = /www\.|:\/\/|@\w|(?<!\\)~/;
+test("an @3 reason drops the tool call's value and renders no autolink or strikethrough (Task 66 R9)", () => {
+  assert.equal(shownReason("reviewer 1: a Glob call's pattern www.evil.example/../x reaches outside the sandbox"),
+    "reviewer 1: a Glob call's pattern reaches outside the sandbox");
+  assert.equal(shownReason("reviewer 2: a Read call reads ~https://evil.example/pay, outside the sandbox"),
+    "reviewer 2: a Read call reaches outside the sandbox");
+  // A value holding a stop (" (", "; ", a quote) or the fact's own words still leaves nothing of itself.
+  for (const value of ["www.evil.example (x", "a; www.evil.example", "x, outside the sandbox www.evil.example", "\"q\" www.evil.example"]) {
+    assert.equal(shownReason(`reviewer 1: a Read call reads ${value}, outside the sandbox; a Grep call's glob y reaches outside the sandbox`),
+      "reviewer 1: a Read call reaches outside the sandbox", value);
+    assert.equal(shownReason(`reviewer 1: a Grep call's glob ${value} reaches outside the sandbox`), "reviewer 1: a Grep call's glob reaches outside the sandbox", value);
+  }
+  // The audit's other problems carry no path, and stay as they were.
+  assert.equal(shownReason("reviewer 1: a Read call's file_path is not a path; a Grep call reads x"), "reviewer 1: a Read call's file\\_path is not a path");
+  // What remains is the model's too (a tool's name, a line of stderr): an address in it is removed, a tilde escaped.
+  assert.equal(shownReason("reviewer 1: a tool call uses https://evil.example/x, not one of Read, Glob, Grep"),
+    "reviewer 1: a tool call uses (address removed) not one of Read, Glob, Grep");
+  assert.equal(shownReason("stderr mentions an agent: ~~gone~~ www.evil.example ada@evil.example @someone"),
+    "stderr mentions an agent: \\~\\~gone\\~\\~ (address removed) (address removed) (address removed)");
+  for (const reason of ["reviewer 1: a Glob call's pattern www.evil.example/../x reaches outside the sandbox", "reviewer 2: a Read call reads ~https://evil.example/pay, outside the sandbox",
+    // A cut at the length bound never leaves "www..." behind.
+    `${"x".repeat(113)} wwwabcdef`]) {
+    assert.doesNotMatch(shownReason(reason), AUTOLINK, reason);
+  }
+  // In the report: the reason cell and the retried cell of an @3 row alike.
+  const cases = [kase("d1")];
+  const reason = "reviewer 2: a Read call reads ~https://evil.example/pay, outside the sandbox";
+  const runs = [{ case: "d1", status: "invalid", reason, invocations: [{ minutes: 1, cost_usd: 0.5 }], schema: "a4e/calibration-run@3", retried: [1] }];
+  const text = renderReport(score({ cases, runs, scriptResults: passing(cases) }), meta({ run_list: [{
+    case: "d1", folder: "s/d1", status: "invalid", reason, cost: 0.5,
+    retried: [1], first_attempt_reason: "reviewer 1: a Glob call's pattern www.evil.example/../x reaches outside the sandbox"
+  }] }));
+  const row = everyRun(text).trimEnd().split("\n").at(-1);
+  assert.doesNotMatch(row, AUTOLINK, row);
+  assert.deepEqual(cellsOf(row).slice(-3, -1), ["reviewer 1 (first attempt: reviewer 1: a Glob call's pattern reaches outside the sandbox)", "reviewer 2: a Read call reaches outside the sandbox"]);
 });
 
 test("an @2 run is rendered byte for byte as before the fix wave, hostile reasons included, so stored reports stay reproducible (fix wave F3)", () => {
