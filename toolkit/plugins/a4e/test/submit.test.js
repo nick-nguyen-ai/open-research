@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, defaultExec } from "../lib/config.mjs";
 import { GIT_GUARD_ENV, TRANSFER_OPTIONS, TRANSFER_PROTOCOLS, guardedGit } from "../lib/git.mjs";
 import {
-  NO_PLATFORM_REPO, SubmitError, SubmitIncomplete, SubmitRefusal, idMismatch, noPushAccess, originElsewhere, planSubmit, prBody,
-  repositoryOf, submit
+  NO_PLATFORM_REPO, SubmitError, SubmitIncomplete, SubmitRefusal, failureReason, idMismatch, noPushAccess, originElsewhere, planSubmit,
+  prBody, repositoryOf, submit
 } from "../lib/submit.mjs";
 import { readWork } from "../lib/work.mjs";
 import { NO_HANDLE_OFFLINE, run } from "../bin/a4e.mjs";
@@ -319,17 +319,65 @@ test("a failure before push deletes the local branch and restores the previous b
   }
 });
 
+// The stderr of a push the origin refuses through a lock file, as two git versions print it (Task 66 R12). git 2.43
+// first passes on the receiving side's error, which names the origin's absolute path; git 2.52 prints only the line
+// for the reference. Either way the author is told git's refusal line, and never the path.
+const LOCKED_PATH = "/home/someone/platform/origin.git/./refs/heads/contribute/x.lock";
+const REFUSED_PUSH_STDERR = {
+  "git 2.43": [
+    `remote: error: cannot lock ref 'refs/heads/contribute/x': Unable to create '${LOCKED_PATH}': File exists.        `,
+    "remote: ",
+    "remote: Another git process seems to be running in this repository, e.g.        ",
+    "remote: an editor opened by 'git commit'. Please make sure all processes        ",
+    "remote: are terminated then try again. If it still fails, a git process        ",
+    "remote: may have crashed in this repository earlier:        ",
+    "remote: remove the file manually to continue.        ",
+    "To /home/someone/platform/origin.git",
+    " ! [remote rejected] contribute/x -> contribute/x (failed to update ref)",
+    "error: failed to push some refs to '/home/someone/platform/origin.git'",
+    ""
+  ].join("\n"),
+  "git 2.52": [
+    "To /home/someone/platform/origin.git",
+    " ! [remote rejected] contribute/x -> contribute/x (reference already exists)",
+    "error: failed to push some refs to '/home/someone/platform/origin.git'",
+    ""
+  ].join("\r\n")
+};
+
+test("a refused push's reason is git's refusal line, never the origin's path, whichever git printed it (Task 66 R12)", () => {
+  const expected = {
+    "git 2.43": "! [remote rejected] contribute/x -> contribute/x (failed to update ref)",
+    "git 2.52": "! [remote rejected] contribute/x -> contribute/x (reference already exists)"
+  };
+  for (const [version, stderr] of Object.entries(REFUSED_PUSH_STDERR)) {
+    const got = failureReason({ stderr, message: "Command failed: git push" });
+    assert.equal(got, expected[version], version);
+    assert.ok(!got.includes("/home/someone"), `${version}: ${got}`);
+  }
+  // A push refused on the local side ("! [rejected]") is picked the same way.
+  const rejected = "remote: note from /srv/hook\nTo /srv/origin.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to '/srv/origin.git'\n";
+  assert.equal(failureReason({ stderr: rejected }), "! [rejected]        main -> main (fetch first)");
+  // With no refusal line, the first line that is not git's "To <address>" line, else the message's first line.
+  assert.equal(failureReason({ stderr: "To /srv/origin.git\nfatal: could not read from remote repository.\n" }), "fatal: could not read from remote repository.");
+  assert.equal(failureReason({ stderr: "", message: "spawn git ENOENT\nmore" }), "spawn git ENOENT");
+  assert.equal(failureReason(new Error("plain")), "plain");
+});
+
 test("a push the origin really refuses gives git's reason, not its \"To <address>\" line, and is undone (Task 62 fix round 1)", { skip }, async () => {
   const p = platform();
   try {
     // An empty <branch>.lock in the bare origin: git takes it for the branch's lock and refuses the reference.
+    // git 2.52 gives the reason "reference already exists"; git 2.43 gives "failed to update ref", after a receiving
+    // side error that names the lock file's absolute path, which the author is never shown (Task 66 R12).
     mkdirSync(join(p.origin, "refs", "heads", "contribute"), { recursive: true });
     writeFileSync(join(p.origin, "refs", "heads", "contribute", `${ID}.lock`), "");
     const s = stubExec(p);
     await assert.rejects(submit({ workDir: p.workDir, platformDir: p.clone, handle: "eval-author", exec: s.exec, deployment: LOCAL }), (err) => {
       assert.ok(err instanceof SubmitError && !(err instanceof SubmitRefusal) && !(err instanceof SubmitIncomplete), String(err));
-      assert.match(err.message, new RegExp(`^not submitted: git push failed: ! \\[remote rejected\\] .*contribute/${ID} \\(reference already exists\\); nothing was pushed: the branch ${BRANCH} was deleted and the platform clone is back on main$`));
+      assert.match(err.message, new RegExp(`^not submitted: git push failed: ! \\[remote rejected\\] .*contribute/${ID} \\((?:reference already exists|failed to update ref)\\); nothing was pushed: the branch ${BRANCH} was deleted and the platform clone is back on main$`));
       assert.ok(!err.message.includes("To "), err.message);
+      assert.ok(!err.message.includes("origin.git") && !err.message.includes(".lock"), err.message);
       return true;
     });
     assert.equal(p.git(["for-each-ref", "--format=%(refname)"], p.origin), "refs/heads/main\n");

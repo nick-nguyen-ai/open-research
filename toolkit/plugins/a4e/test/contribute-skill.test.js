@@ -517,7 +517,10 @@ test("network-failure: the scaffold's origin refuses the branch, so submit's rea
     const done = await cli(["submit", workDir]);
     assert.equal(done.code, 2, done.out);
     assert.equal(done.out, "");
-    assert.equal(done.err, `a4e: not submitted: git push failed: ! [remote rejected] contribute/${ID} -> contribute/${ID} (reference already exists); nothing was pushed: the branch contribute/${ID} was deleted and the platform clone is back on main\n`);
+    // git's reason for the refused reference is "reference already exists" in git 2.52 and "failed to update ref" in
+    // git 2.43; either way submit shows git's refusal line, never the lock file's path (Task 66 R12).
+    const why = done.err.includes("(failed to update ref)") ? "failed to update ref" : "reference already exists";
+    assert.equal(done.err, `a4e: not submitted: git push failed: ! [remote rejected] contribute/${ID} -> contribute/${ID} (${why}); nothing was pushed: the branch contribute/${ID} was deleted and the platform clone is back on main\n`);
     assert.doesNotMatch(done.err, /finish with|record/);
     assert.equal(git(["-C", origin, "for-each-ref", "--format=%(refname)"]), "refs/heads/main\n", "the origin holds no new branch");
     assert.equal(git(["-C", clone, "branch", "--list", `contribute/${ID}`]), "", "the local branch is gone");

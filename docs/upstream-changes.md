@@ -2182,3 +2182,14 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 2. Run the owed skill evaluations once `claude plugin eval` lets a shell command write in the run's workspace, before you rely on the skills' behaviour.
 
 **Check:** `npm test` passes, including "a final release's calibration report must name that release's own standard_sha256 (ruling S3-20)" in `toolkit/plugins/a4e/test/standard.test.js` and "the pilot note and governance state the current release's calibration as releases.json has it (fix wave F9)" in `content/validator/test/governance-doc.test.js`; `A4E_RELEASE_CHECK=final node --test toolkit/plugins/a4e/test/standard.test.js` passes.
+
+## 2026-12-09 - A refused push reports git's refusal line, not the origin's path
+**What and why:** Task 66 R12. Submit reported the first line a failed command printed that was not git's `To <address>` line. When the origin refuses a reference, git 2.52 prints only `! [remote rejected] <src> -> <dst> (<why>)`, but git 2.43 first passes on the receiving side's own error, `remote: error: cannot lock ref '...': Unable to create '<the origin's absolute path>/...lock': File exists.`, so the author was shown a path on the platform's machine, and the two Task 62 push tests failed under Linux. When git's output holds a refusal line (`! [remote rejected] ...` or `! [rejected] ...`), that line is now the reason; otherwise the rule is as before. The refusal itself still differs by version: `(reference already exists)` with git 2.52, `(failed to update ref)` with git 2.43, and the two push tests accept either.
+
+**Contracts affected:** the reason in submit's "not submitted: git push failed: ..." and in every other failure line built from a command's output, when that output holds a refusal line.
+
+**Files:** `toolkit/plugins/a4e/lib/submit.mjs`, `toolkit/plugins/a4e/test/submit.test.js`, `toolkit/plugins/a4e/test/contribute-skill.test.js`, `toolkit/plugins/a4e/evals/build-scaffold.mjs` (a comment), `toolkit/plugins/a4e/evals/README.md`.
+
+**Porting steps:** take `lib/submit.mjs` whole.
+
+**Check:** `npm test -w toolkit/plugins/a4e` passes on Windows and on Linux, including "a refused push's reason is git's refusal line, never the origin's path, whichever git printed it (Task 66 R12)" in `toolkit/plugins/a4e/test/submit.test.js`.

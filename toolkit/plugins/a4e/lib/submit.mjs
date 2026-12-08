@@ -155,10 +155,19 @@ export function prBody(frontmatter, scorecards, { handle, revises = false } = {}
   return `${lines.join("\n")}\n`;
 }
 
-// The first line of what a failed command printed, else its message. git push prints "To <address>" before the line
-// that says why a reference was refused: that line names no reason (and may hold the address), so it is passed over.
-const reason = (err) => String(err?.stderr ?? "").split(/\r?\n/).find((l) => l.trim() !== "" && !/^To \S/.test(l))?.trim()
-  || String(err?.message ?? err).split(/\r?\n/)[0];
+// Why a command failed, in one line. When git push refused a reference, that is git's refusal line
+// ("! [remote rejected] <src> -> <dst> (<why>)" or "! [rejected] ..."), which names the references and never a path:
+// some git versions first pass on the receiving side's own error, which names the origin's absolute path. Otherwise it
+// is the first line the command printed, passing over git's "To <address>" line, which names no reason and may hold
+// the address; else the first line of the error's message.
+const REFUSAL_LINE = /^! \[(?:remote )?rejected\] /;
+const reason = (err) => {
+  const lines = String(err?.stderr ?? "").split(/\r?\n/);
+  return lines.map((l) => l.trim()).find((l) => REFUSAL_LINE.test(l))
+    || lines.find((l) => l.trim() !== "" && !/^To \S/.test(l))?.trim()
+    || String(err?.message ?? err).split(/\r?\n/)[0];
+};
+export { reason as failureReason };
 
 // Refuses (SubmitRefusal) a symbolic link (or junction) anywhere in the work folder, with C-S8's fix, and then,
 // kind and line only, anything the safety scan finds in the scan inventory, scorecards included: the standard's

@@ -43,9 +43,10 @@
 // block (number, url, branch and head_commit, the commit's id read with git rev-parse), then removes `submitted`.
 // <id> is the work folder's name. The files under `submitted` are recreated like every other file first.
 // With refused_branch, setup.sh last writes an empty refs/heads/<branch>.lock in the bare origin: git holds that file
-// as the lock of the branch, so a real push of it fails ("reference already exists") and the origin keeps no such
-// branch. It is how a case makes submit's push fail without a stub of git (the guard's -c core.hooksPath reaches a
-// local receive-pack, so an origin hook would not run). Only contribute/<id> or revise/<id>-<n> is accepted.
+// as the lock of the branch, so a real push of it fails ("reference already exists", or with git 2.43 "failed to
+// update ref") and the origin keeps no such branch. It is how a case makes submit's push fail without a stub of git
+// (the guard's -c core.hooksPath reaches a local receive-pack, so an origin hook would not run). Only contribute/<id>
+// or revise/<id>-<n> is accepted.
 //
 // input/generated.yaml (optional; not itself recreated): many small files setup.sh writes in a loop instead of
 // embedding each, such as a vendor folder a case needs only so that it can be skipped.
