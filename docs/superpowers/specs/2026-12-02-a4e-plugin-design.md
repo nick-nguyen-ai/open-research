@@ -851,7 +851,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 
 ## 9. Governance framework [decided unless marked; O11]
 
-`docs/governance.md` is the reference document for the platform's rules. It is written in full in Stage 1 from this section, in plain language, and grows with each stage as the enforcement of a rule moves from process to a check (section 14). A one-page pilot note for authors (`docs/pilot-note.md`) summarises what an author meets in the pilot: what happens when a check fails, how to appeal, who the editors are, and the escalation route to the owner (N75). Pull request templates for an appeal, a ruling, a verification and a discrepancy, and a one-page maintainer checklist, put the rules into practice (M47).
+`docs/governance.md` is the reference document for the platform's rules. It is written in full in Stage 1 from this section, in plain language, and grows with each stage as the enforcement of a rule moves from process to a check (section 14). A one-page pilot note for authors (`docs/pilot-note.md`) summarises what an author meets in the pilot: what happens when a check fails, how to appeal, who the editors are, and the escalation route to the owner (N75). Pull request templates for an appeal and a ruling (`docs/PULL_REQUEST_TEMPLATE/`), and a one-page maintainer checklist, put the rules into practice (M47); the templates for a verification and a discrepancy come with those records in Stage 5 (owner decision 25).
 
 **Enforcement labels.** Every rule below carries one label:
 
@@ -864,7 +864,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 - A4E exists so anyone can publish AI-related work with their name on it, and readers can trust what they read [process].
 - Nothing is published without passing review against the standard for its type [here: CI scorecard verification, Stage 1].
 - Every number traces to a file in the contribution [here: C-S3 and C-S4, Stage 1].
-- Records are never rewritten: scorecards, verifications, discrepancies and rulings are added, never edited, except an author's response to a verification. Scorecards [here: CI scorecard immutability, Stage 1]; rulings [process], since no check compares a ruling with main's until the `records-immutable` invariant owed in Stage 4.
+- Records are never rewritten: scorecards, verifications, discrepancies and rulings are added, never edited, except an author's response to a verification. Scorecards [here: CI scorecard immutability, Stage 1]; rulings [process], since no check compares a ruling with main's until the `records-immutable` invariant owed in Stage 4; verifications and discrepancies refused until Stage 5, since the records rule refuses every record outside `records/rulings/` (owner decision 25), then [here: records checks, Stage 5].
 - The rules are public, and every ruling gives its reason [here: ruling schema requires `reason`, Stage 3; publication on the site, Stage 5].
 - Recognition follows contribution, verification and editing, and is derived from merged content, never entered by hand [here: star derivation, Stage 5].
 
@@ -1042,12 +1042,12 @@ Built from merged content; read-only.
 | `content/governance/` | New: `editors.yaml`. |
 | `content/contributions/`, `content/records/` | Current contributions and records deleted after the owner confirms (5.6). |
 | `.gitattributes` | New: LF line endings for text files under `content/` and for the bundle, binary for images (5.2). |
-| `.github/workflows/validate.yml` | One workflow: main's checks against the pull request's content; the untrusted test job; secrets scan; site build; link check; the result comment and automatic merge (6.6). Pull request templates for appeals, rulings, verifications and discrepancies. |
+| `.github/workflows/validate.yml` | One workflow: main's checks against the pull request's content; the untrusted test job; secrets scan; site build; link check; the result comment and automatic merge (6.6). |
 | `site/` | Stage 1: renders a new-format Note safely. Stage 5: derive step reads the new records and computes statuses and stars; scorecard component; leaderboard and leadership view. |
 | `CONTRACTS.md`, `content/README.md`, `README.md`, `GUIDANCE.md` | Updated; the "never blocks" contract withdrawn (ADR 0001). |
 | `platform.config.json` | `name` becomes A4E; `judge.ci` removed. |
 | The retired platform spec at the repository root | Committed to a preservation branch, then deleted; replaced by this document and `docs/governance.md` (m02). |
-| `docs/` | New: `governance.md`, `pilot-note.md`, `maintainer-checklist.md`, `upstream-changes.md`, `internal-integration.md`, `skill-feedback.md`. |
+| `docs/` | New: `governance.md`, `pilot-note.md`, `maintainer-checklist.md`, `upstream-changes.md`, `internal-integration.md`, `skill-feedback.md`, and the pull request templates for an appeal and a ruling, `PULL_REQUEST_TEMPLATE/appeal.md` and `ruling.md` (those for a verification and a discrepancy come with the records in Stage 5, owner decision 25). |
 | `evals/review/` | New: calibration cases, gold set, runs and reports. |
 | `evals/end-to-end/` | New: timing comparisons and acceptance runs. |
 | Benchmarks registry, watchlist | Kept unchanged [call]. |

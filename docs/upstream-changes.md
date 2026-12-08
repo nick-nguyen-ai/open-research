@@ -2150,3 +2150,19 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 2. Save `common.yaml` beside each type file in `standard-at-publication/`, from the commit that published it.
 
 **Check:** `npm test -w content/validator` passes, including "node --test runs no file of a frozen contribution ..." and the tests for both `paper-orchestra-limitation-instruction` and `publish-your-first-note` in `content/validator/test/regression.test.js`; `npm test -w site` passes, including "the published Tutorial's page renders its title, author, type, body and every section of its template".
+
+## 2026-12-09 - Stage 3 boundary text: the release procedure, committing work init's files, templates and record labels
+**What and why:** Task 66 rulings R4, R5, R6, R10 and R11, text only.
+- **The release procedure (R6).** `docs/maintainer-checklist.md` says what `evals/review/README.md` says: the candidate is a copy of `standard/` or the plugin's own, its `version.json` already at the new version; the calibrated candidate is copied in unchanged and the plugin's version set to match; the entry is marked final instead of adding another; calibrate again if a file under `standard/` changed since calibration; with the plugin's own `standard/`, steps 3 and 4 come first. The "Merging by hand" opener names the pull requests it means. The README's step 1 no longer says the candidate is a copy. The checklist stays at 500 words.
+- **Commit what work init wrote (R10).** Since dirty is git's answer, an uncommitted `.gitignore` made by `work init` makes every run dirty (or, in a clean run, counts in `untracked_elsewhere`). `clean-run.md` section 4 and `experiment-plan.md` section 6 now tell the skill to ask the person to commit it before the first run; the skill runs no git command.
+- **Pull request templates (R5).** The spec and the plan named four templates under `.github/PULL_REQUEST_TEMPLATE/`. They now name the two that exist, `appeal.md` and `ruling.md` under `docs/PULL_REQUEST_TEMPLATE/`, and say the verification and discrepancy templates come with those records in Stage 5 (owner decision 25).
+- **Record labels (R11).** The spec's "Records are never rewritten" rule labelled scorecards and rulings only. Verifications and discrepancies are now labelled as refused until Stage 5 (the records rule refuses every record outside `records/rulings/`), then `[here: records checks, Stage 5]`, as `docs/governance.md` has them. The plan's Appendix A copy of the rule, which still had the pre-fix-wave label, now matches the spec.
+- **The plan (R4, R2).** Task 66 consumes Tasks 46-51, 53-62 and 65. The plan's later boundary tasks name `content/validator/published-fixtures/` for their frozen copies.
+
+**Contracts affected:** the Implement skill's clean-run and experiment-plan references (a new step before the first run).
+
+**Files:** `docs/maintainer-checklist.md`, `evals/review/README.md`, `toolkit/plugins/a4e/skills/implement/references/{clean-run,experiment-plan}.md`, `docs/superpowers/specs/2026-12-02-a4e-plugin-design.md`, `docs/superpowers/plans/2026-12-02-a4e-plugin.md`.
+
+**Porting steps:** copy the two skill references and the checklist.
+
+**Check:** `npm test` passes, including "the maintainer checklist is one page: at most 500 words" and "the checklist's release steps are the six steps of ruling S3-20, in order" in `content/validator/test/governance-doc.test.js`.

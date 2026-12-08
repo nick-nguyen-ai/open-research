@@ -137,7 +137,7 @@ A must-pass check is a reword candidate when, on a development case, it misses t
 
 The release follows `docs/maintainer-checklist.md`, "Releasing a standard version":
 
-1. Calibrate the candidate: a copy of `standard/` whose `version.json` is already at the new version, run with `npm run calibrate -- --standard-dir <candidate>`.
+1. Calibrate the candidate, a copy of `standard/` or the plugin's own `standard/` (below), whose `version.json` is already at the new version, with `npm run calibrate -- --standard-dir <candidate>`.
 2. Commit the calibration report, `evals/review/reports/<hash prefix>.md`.
 3. Copy the calibrated candidate into the plugin unchanged, and set the plugin's version to match.
 4. Add the release entry to `releases.json`, with `final: false` and the report's path.

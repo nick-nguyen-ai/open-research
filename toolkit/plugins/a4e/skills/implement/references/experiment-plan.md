@@ -99,6 +99,8 @@ When the plan lists files under "Files that will change", read each one through 
 
 ## 6. Run
 
+Before the first run, ask the person to commit the files `work init` wrote outside `.a4e/` (the `.gitignore` it made or changed, step 6 of `SKILL.md` says which), and wait until they have: whether a run is dirty is git's answer, so an uncommitted `.gitignore` makes every run record say `dirty: true`. You run no git command; the person commits.
+
 Run the baseline first, then the treatment. For each run, choose the run id as `SKILL.md` step 7 says (`baseline-01`, `treatment-01`), and write its run input with Write to `<project-folder>/.a4e/run-inputs/<id>/<run-id>.yaml`. It names the plan, by its path under the work folder's `evidence/`, and lists under `data:` each data file the plan's Evaluation data section names, with the name, version, access and classification the plan gives; a version no one knows is `unknown`, as the plan says:
 
 ```yaml

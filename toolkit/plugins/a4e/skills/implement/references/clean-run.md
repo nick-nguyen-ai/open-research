@@ -100,6 +100,8 @@ Why this folder: `run` records only outputs inside the project (the folder that 
 
 ## 4. Run it
 
+Before the first run, ask the person to commit the files `work init` wrote outside `.a4e/` (the `.gitignore` it made or changed, step 6 of `SKILL.md` says which), and wait until they have: whether a run is dirty is git's answer, so an uncommitted `.gitignore` is counted in every record as an untracked file left out of the code. You run no git command; the person commits.
+
 Before the run, show the person `tutorial.sh` and the command, and run only when they say yes, unless their request already asks you to run it. Then run, from the fresh folder:
 
 ```bash
