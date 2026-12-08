@@ -33,7 +33,7 @@ test("changelog degrades to [] when the log function throws (no git)", () => {
 
 // The page's list of claims (ClaimList.astro) reads each claim's entry from evidence/claims.yaml, through here.
 const noteRoot = fileURLToPath(new URL("./fixtures/note-v1", import.meta.url));
-const publishedRoot = fileURLToPath(new URL("../../content/validator/test/fixtures/published/paper-orchestra-limitation-instruction", import.meta.url));
+const publishedRoot = fileURLToPath(new URL("../../content/validator/published-fixtures/paper-orchestra-limitation-instruction", import.meta.url));
 
 test("evidence carries each claim's entry: id, kind, text and where its evidence is, as paths in the contribution", () => {
   const { evidence } = derive(noteRoot, { rev: fakeRev, log: () => [] });

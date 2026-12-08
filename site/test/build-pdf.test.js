@@ -14,7 +14,7 @@ import { MANIFEST, pdfFiles, pdfLinks } from "../src/lib/note-pdf.mjs";
 
 const SITE = fileURLToPath(new URL("..", import.meta.url));
 const REPO = join(SITE, "..");
-const PUBLISHED = join(REPO, "content", "validator", "test", "fixtures", "published", "paper-orchestra-limitation-instruction");
+const PUBLISHED = join(REPO, "content", "validator", "published-fixtures", "paper-orchestra-limitation-instruction");
 const NOTE_V1 = join(SITE, "test", "fixtures", "note-v1");
 const PLATFORM = { name: "A4E", expansion: "AI for Everyone" };
 

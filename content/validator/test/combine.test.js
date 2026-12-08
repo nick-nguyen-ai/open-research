@@ -523,13 +523,15 @@ test("a scorecard made under old minimums keeps its original dimension values wh
   assert.equal(strict.decision, "fail");
 });
 
-// The Stage 1 fixture (review 2, section 5.3): the first published Note, frozen with the Note type file of its release.
-const PUBLISHED_NOTE = fileURLToPath(new URL("./fixtures/published/paper-orchestra-limitation-instruction/", import.meta.url));
+// The Stage 1 fixture (review 2, section 5.3): the first published Note, frozen with common.yaml and the Note type file
+// of its release.
+const PUBLISHED_NOTE = fileURLToPath(new URL("../published-fixtures/paper-orchestra-limitation-instruction/", import.meta.url));
 function withPublishedNote(fn) {
   const tmp = mkdtempSync(join(tmpdir(), "a4e-combine-"));
   try {
     const dir = join(tmp, "standard");
     cpSync(STANDARD_DIR, dir, { recursive: true });
+    copyFileSync(join(PUBLISHED_NOTE, "standard-at-publication", "common.yaml"), join(dir, "common.yaml"));
     copyFileSync(join(PUBLISHED_NOTE, "standard-at-publication", "note.yaml"), join(dir, "types", "note.yaml"));
     const atPublication = loadStandard(dir);
     const reviews = join(PUBLISHED_NOTE, "contributions", "paper-orchestra-limitation-instruction", "reviews");

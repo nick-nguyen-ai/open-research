@@ -46,9 +46,12 @@ test.after(() => rmSync(tmp, { recursive: true, force: true }));
 // A second build of note-v1 alone: the site as a reader sees it with one contribution.
 const oneTmp = join(tmp, "one");
 const oneDist = join(oneTmp, "dist");
-// A third build, of the first Note published on main, frozen as the validator's regression fixture (Task 44): the site
-// must still build with work already published, and its page must render.
-const PUBLISHED = join(SITE, "..", "content", "validator", "test", "fixtures", "published", "paper-orchestra-limitation-instruction");
+// A third build, of the work published on main, frozen as the validator's regression fixtures: the first Note (Task
+// 44) and the first Tutorial (Task 66). The site must still build with work already published, and each page must
+// render.
+const PUBLISHED_FIXTURES = join(SITE, "..", "content", "validator", "published-fixtures");
+const PUBLISHED = join(PUBLISHED_FIXTURES, "paper-orchestra-limitation-instruction");
+const PUBLISHED_TUTORIAL_ROOT = join(PUBLISHED_FIXTURES, "publish-your-first-note");
 const PUBLISHED_NOTE = {
   slug: "paper-orchestra-limitation-instruction",
   title: "A paper-revision prompt in google-research/paper-orchestra says \"Never explicitly state a limitation.\"",
@@ -57,6 +60,17 @@ const PUBLISHED_NOTE = {
     "The paper-revision system prompt (the standing instructions a model receives) in the public google-research/paper-orchestra repository says",
     "That bullet asks that every reviewer question be addressed by improving the presentation."
   ]
+};
+const PUBLISHED_TUTORIAL = {
+  slug: "publish-your-first-note",
+  title: "Publish your first Note with the a4e plugin",
+  // A Tutorial's byline also gives its month and reading time.
+  byline: "Nick @nick-nguyen-ai · December 2026 · 7 min read",
+  sentences: [
+    "a sample Note (a short contribution stating one claim) in its work folder",
+    "The end result is this report from a4e check, with no findings:"
+  ],
+  headings: ["Outcome", "Prerequisites", "Setup", "Steps", "Verify", "Troubleshooting", "Tested on", "Next steps"]
 };
 const pubTmp = join(tmp, "published");
 const pubDist = join(pubTmp, "dist");
@@ -109,7 +123,7 @@ function stubPdfs(data) {
   writeFileSync(join(data, "note-pdfs.json"), JSON.stringify({ dir: join(data, "pdf"), notes }));
 }
 const buildPublished = () => cached("published", () => {
-  buildOnce([PUBLISHED], join(pubTmp, "content"), join(pubTmp, "data"), pubDist, { pdf: stubPdfs });
+  buildOnce([PUBLISHED, PUBLISHED_TUTORIAL_ROOT], join(pubTmp, "content"), join(pubTmp, "data"), pubDist, { pdf: stubPdfs });
   return true;
 });
 // The PATH of this process without any folder that holds lualatex: the other builds run the real PDF step as a
@@ -301,12 +315,12 @@ test("no built page shows a star total, rank, points, score or verification clai
   assert.ok(browse.some((e) => e.tagName === "a" && e.properties.href === `/contributions/${NOTE.slug}`), "the browse page shows the card");
 });
 
-test("the site builds with the published Note, check-links passes, and its page renders its title, author, type and body", () => {
+test("the site builds with the published Note and Tutorial, check-links passes, and the Note's page renders its title, author, type and body", () => {
   buildPublished();
-  assert.deepEqual(readdirSync(join(pubDist, "contributions")), [PUBLISHED_NOTE.slug]);
+  assert.deepEqual(readdirSync(join(pubDist, "contributions")).sort(), [PUBLISHED_NOTE.slug, PUBLISHED_TUTORIAL.slug].sort());
   assert.deepEqual(readdirSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug)), ["index.html"]);
   assert.deepEqual(checkDist(pubDist, {
-    requiredRoutes: ["/", "/browse/", "/contribute/", "/digest/", `/contributions/${PUBLISHED_NOTE.slug}/`, "/404.html"]
+    requiredRoutes: ["/", "/browse/", "/contribute/", "/digest/", `/contributions/${PUBLISHED_NOTE.slug}/`, `/contributions/${PUBLISHED_TUTORIAL.slug}/`, "/404.html"]
   }), []);
   const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_NOTE.slug, "index.html"), "utf8")));
   assert.ok(els.some((e) => e.tagName === "article"), "the page has an article");
@@ -318,6 +332,23 @@ test("the site builds with the published Note, check-links passes, and its page 
   for (const heading of ["Summary", "Context", "Evidence", "Limitations", "References"]) {
     assert.ok(els.some((e) => e.tagName === "h2" && textOf(e).trim() === heading), `the ${heading} heading`);
   }
+});
+
+test("the published Tutorial's page renders its title, author, type, body and every section of its template", () => {
+  buildPublished();
+  assert.deepEqual(readdirSync(join(pubDist, "contributions", PUBLISHED_TUTORIAL.slug)), ["index.html"]);
+  const els = elements(fromHtml(readFileSync(join(pubDist, "contributions", PUBLISHED_TUTORIAL.slug, "index.html"), "utf8")));
+  assert.ok(els.some((e) => e.tagName === "article"), "the page has an article");
+  assert.equal(textOf(els.find((e) => e.tagName === "h1")), PUBLISHED_TUTORIAL.title);
+  assert.equal(textOf(byClass(els, "byline")[0]).replace(/\s+/g, " ").trim(), PUBLISHED_TUTORIAL.byline);
+  assert.equal(textOf(byClass(els, "typeword")[0]), "Tutorial");
+  const body = textOf(byClass(els, "article-body")[0]).replace(/\s+/g, " ");
+  for (const sentence of PUBLISHED_TUTORIAL.sentences) assert.ok(body.includes(sentence), `"${sentence}" in the body`);
+  for (const heading of PUBLISHED_TUTORIAL.headings) {
+    assert.ok(els.some((e) => e.tagName === "h2" && textOf(e).trim() === heading), `the ${heading} heading`);
+  }
+  // A Tutorial is not typeset as PDF: its page has no PDF line.
+  assert.deepEqual(byClass(els, "pdfline"), []);
 });
 
 test("a Note the PDF step listed shows a quiet PDF line under its byline, and the site serves both PDFs", () => {

@@ -2137,3 +2137,16 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 **Porting steps:** none, unless you parse the reason column of an `@3` report: read the full reason from the run's `run.json`.
 
 **Check:** `npm test -w evals/review` passes, including "an @3 reason drops the tool call's value and renders no autolink or strikethrough (Task 66 R9)" and the `@2` hash test in `evals/review/test/score.test.js`.
+
+## 2026-12-09 - Published fixtures leave test/; the first Tutorial is frozen beside the first Note
+**What and why:** Task 66 Step 1, with ruling S3-21 and the Task 44 review's M2 to M5. `node --test`'s default pattern runs every `.js`, `.cjs` and `.mjs` file below a folder named `test`, so a published contribution frozen under `test/fixtures/published/` would have its own code run as a test: the first Tutorial holds `evidence/code/sample/stringify-undefined.mjs`. The frozen fixtures now live in `content/validator/published-fixtures/<id>/`, outside any folder named `test`, with the same layout `{contributions/<id>/, SOURCE.md, standard-at-publication/}`. The first Note moved there unchanged. The first Tutorial, `publish-your-first-note`, is copied byte for byte from main at `5e5268f` (pull request #7), its three scorecards included, with `common.yaml` and `tutorial.yaml` of release `2026.12.15`, the release they name. The Note gains `common.yaml` of `2026.12.12`. `regression.test.js` now runs every test for both: they still validate (scope null, and with their id in `scope.records`, which reaches the scorecard rule's record path and gives the effective decision as a notice; no notice without it); each latest scorecard's fingerprint and manifest are the frozen folder's; one-reviewer combining of every scorecard, with `common.yaml` and the type file at publication, gives its recorded decision, failed list and `combined`; a fail ruling on either leaves its recorded decisions unchanged while the effective decision fails, and a ruling on the other leaves its effective decision pass; a pull request changing another contribution reports nothing on them, even with a new mandatory publication check; and no file of the fixtures is one `node --test` would run. The site's published build renders the Tutorial's page too.
+
+**Contracts affected:** the regression fixture layout, now `content/validator/published-fixtures/<id>/{SOURCE.md,standard-at-publication/{common.yaml,<type>.yaml},contributions/<id>/}`.
+
+**Files:** `content/validator/published-fixtures/` (moved from `content/validator/test/fixtures/published/`, Tutorial added), `content/validator/test/{regression,combine}.test.js`, `site/test/{note-v1-build,build-pdf,derive-evidence}.test.js`.
+
+**Porting steps:**
+1. Move your frozen published contributions out of any folder named `test`, and point your regression tests at the new folder.
+2. Save `common.yaml` beside each type file in `standard-at-publication/`, from the commit that published it.
+
+**Check:** `npm test -w content/validator` passes, including "node --test runs no file of a frozen contribution ..." and the tests for both `paper-orchestra-limitation-instruction` and `publish-your-first-note` in `content/validator/test/regression.test.js`; `npm test -w site` passes, including "the published Tutorial's page renders its title, author, type, body and every section of its template".
