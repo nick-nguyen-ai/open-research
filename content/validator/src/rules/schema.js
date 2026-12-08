@@ -117,6 +117,15 @@ function explain(e, place) {
     };
   }
 
+  // The run joins an untracked file's path below evidence/code/untracked/<run id>/, so a path that could leave that
+  // folder, or name its file two ways, is refused (fix wave F7).
+  if (e.keyword === "pattern" && /\/code\/untracked\/\d+\/path$/.test(at)) {
+    return {
+      message: `${at} is not a plain relative path`,
+      fix: "write the file's path relative to the folder the run worked in, with / between folders and no empty, . or .. part, as the run recorded it"
+    };
+  }
+
   if (e.keyword === "minLength" && at === "/tools_not_applicable") {
     return {
       message: `${at} ${e.message}`,
@@ -254,7 +263,9 @@ function checkOutputPrefix(run, findings) {
 // which the run copied to evidence/code/untracked/<run id>/<path> (every one: a record never names a file that a later
 // step, a repair or a new copy, may change). Each is looked up among the evidence files the loader hashed; no path
 // taken from the record is opened, and no finding quotes a file's content. A run's own copies are never changed, so
-// the fix is to put back what the run saved; a later run cannot clear a finding on an earlier record.
+// the fix is to put back what the run saved; a later run cannot clear a finding on an earlier record. The patch must
+// be named runs/<run id>.patch, and the schema allows each untracked path only as a plain relative path, so no name in
+// the record can lead the lookup to a file the run does not own (fix wave F7).
 function checkCodeEvidence(run, evidence, findings) {
   const code = runField(run.data, "code");
   if (code === null || typeof code !== "object") return;
@@ -263,12 +274,16 @@ function checkCodeEvidence(run, evidence, findings) {
   const flag = (message, fix) => findings.push({ file: run.file, rule: "schema", check: "C-S3", message, fix });
   const kept = "a run's own saved code is never edited or deleted, so restore it from the work folder or from a copy";
   if (typeof code.patch === "string") {
-    const path = posix.normalize(code.patch);
-    const hash = held.get(path);
-    if (hash === undefined) {
+    // The run saves its patch at runs/<run id>.patch, and nowhere else: another name, even one that resolves to it,
+    // could point the hash check at a file the record does not own (fix wave F7).
+    const path = `runs/${id}.patch`;
+    if (code.patch !== path) {
+      flag(`the patch of run "${id}" is named ${code.patch}, but a run's patch is always ${path}`,
+        `set patch to ${path}, the path the run saved its patch at`);
+    } else if (held.get(path) === undefined) {
       flag(`the patch evidence/${code.patch} of run "${id}" is not in the contribution`,
         `put the patch the run saved back at evidence/${code.patch} (${kept})`);
-    } else if (hash !== code.patch_sha256) {
+    } else if (held.get(path) !== code.patch_sha256) {
       flag(`the patch evidence/${code.patch} of run "${id}" does not have the sha256 the record gives as patch_sha256`,
         `put back the patch the run saved, unchanged (${kept})`);
     }
@@ -276,7 +291,7 @@ function checkCodeEvidence(run, evidence, findings) {
   if (!Array.isArray(code.untracked)) return;
   for (const entry of code.untracked) {
     const copy = `code/untracked/${id}/${entry.path}`;
-    const hash = held.get(posix.normalize(copy));
+    const hash = held.get(copy);
     if (hash === undefined) {
       flag(`untracked file "${entry.path}" of run "${id}" was copied to evidence/${copy}, which the contribution does not hold`,
         `put the copy the run saved back at evidence/${copy} (${kept})`);

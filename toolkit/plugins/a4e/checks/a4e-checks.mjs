@@ -18914,12 +18914,16 @@ var run_record_schema_default = {
       ],
       properties: {
         path: {
-          $ref: "#/definitions/text"
+          $ref: "#/definitions/relativePath"
         },
         sha256: {
           $ref: "#/definitions/hash"
         }
       }
+    },
+    relativePath: {
+      type: "string",
+      pattern: "^(?![A-Za-z]:)(?!\\.\\.?(/|$))[^/\\\\]+(/(?!\\.\\.?(/|$))[^/\\\\]+)*$"
     },
     unknown: {
       const: "unknown"
@@ -20251,6 +20255,12 @@ function explain(e, place) {
       fix: "use 1 to 39 letters, digits or hyphens for the handle, with no spaces or underscores"
     };
   }
+  if (e.keyword === "pattern" && /\/code\/untracked\/\d+\/path$/.test(at)) {
+    return {
+      message: `${at} is not a plain relative path`,
+      fix: "write the file's path relative to the folder the run worked in, with / between folders and no empty, . or .. part, as the run recorded it"
+    };
+  }
   if (e.keyword === "minLength" && at === "/tools_not_applicable") {
     return {
       message: `${at} ${e.message}`,
@@ -20372,14 +20382,18 @@ function checkCodeEvidence(run, evidence, findings) {
   const flag = (message, fix) => findings.push({ file: run.file, rule: "schema", check: "C-S3", message, fix });
   const kept = "a run's own saved code is never edited or deleted, so restore it from the work folder or from a copy";
   if (typeof code.patch === "string") {
-    const path = posix3.normalize(code.patch);
-    const hash = held.get(path);
-    if (hash === void 0) {
+    const path = `runs/${id}.patch`;
+    if (code.patch !== path) {
+      flag(
+        `the patch of run "${id}" is named ${code.patch}, but a run's patch is always ${path}`,
+        `set patch to ${path}, the path the run saved its patch at`
+      );
+    } else if (held.get(path) === void 0) {
       flag(
         `the patch evidence/${code.patch} of run "${id}" is not in the contribution`,
         `put the patch the run saved back at evidence/${code.patch} (${kept})`
       );
-    } else if (hash !== code.patch_sha256) {
+    } else if (held.get(path) !== code.patch_sha256) {
       flag(
         `the patch evidence/${code.patch} of run "${id}" does not have the sha256 the record gives as patch_sha256`,
         `put back the patch the run saved, unchanged (${kept})`
@@ -20389,7 +20403,7 @@ function checkCodeEvidence(run, evidence, findings) {
   if (!Array.isArray(code.untracked)) return;
   for (const entry of code.untracked) {
     const copy = `code/untracked/${id}/${entry.path}`;
-    const hash = held.get(posix3.normalize(copy));
+    const hash = held.get(copy);
     if (hash === void 0) {
       flag(
         `untracked file "${entry.path}" of run "${id}" was copied to evidence/${copy}, which the contribution does not hold`,

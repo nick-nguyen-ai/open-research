@@ -197,12 +197,16 @@
       ],
       "properties": {
         "path": {
-          "$ref": "#/definitions/text"
+          "$ref": "#/definitions/relativePath"
         },
         "sha256": {
           "$ref": "#/definitions/hash"
         }
       }
+    },
+    "relativePath": {
+      "type": "string",
+      "pattern": "^(?![A-Za-z]:)(?!\\.\\.?(/|$))[^/\\\\]+(/(?!\\.\\.?(/|$))[^/\\\\]+)*$"
     },
     "unknown": {
       "const": "unknown"

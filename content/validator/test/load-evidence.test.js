@@ -439,6 +439,41 @@ test("runValidation: a file a run copied that was byte for byte one of evidence/
   assertNoContent(findings);
 });
 
+// ---- Stage 3 fix wave F7 (A-M3): the record's own paths cannot redirect the code evidence check.
+
+test("runValidation: a patch named other than runs/<run id>.patch is flagged, even when it resolves to the run's patch (fix wave F7)", () => {
+  const files = { "runs/eval-01.patch": PATCH_TEXT, "runs/other.patch": PATCH_TEXT };
+  for (const patch of ["runs/../runs/eval-01.patch", "./runs/eval-01.patch", "runs/other.patch", "runs//eval-01.patch"]) {
+    const code = `{ repository: r, commit: c, dirty: true, patch: "${patch}", patch_sha256: "${sha256Of(PATCH_TEXT)}" }`;
+    const findings = codeEvidence(code, files);
+    assert.equal(findings.length, 1, `${patch}: ${findings.map((f) => f.message).join(" | ")}`);
+    assert.equal(findings[0].check, "C-S3");
+    assert.equal(findings[0].message, `the patch of run "eval-01" is named ${patch}, but a run's patch is always runs/eval-01.patch`);
+    assert.match(findings[0].fix, /set patch to runs\/eval-01\.patch, the path the run saved its patch at/);
+    assertNoContent(findings);
+  }
+});
+
+test("runValidation: an untracked file's path that is not a plain relative path is refused by the schema, so it cannot point at another copy (fix wave F7)", () => {
+  // Each of these, joined below code/untracked/eval-01/, would lead the hash check to a file the record does not own.
+  const bad = ["../eval-01/src/helper.py", "src/../src/helper.py", "./src/helper.py", "src//helper.py", "src/.", "/src/helper.py", "C:/src/helper.py", "src\\\\helper.py", ".."];
+  const files = { "code/untracked/eval-01/src/helper.py": UNTRACKED_TEXT };
+  for (const path of bad) {
+    const code = `{ repository: r, commit: c, dirty: true, untracked: [{ path: "${path}", sha256: "${sha256Of(UNTRACKED_TEXT)}" }] }`;
+    const findings = codeEvidence(code, files);
+    assert.equal(findings.length, 1, `${path}: ${findings.map((f) => f.message).join(" | ")}`);
+    assert.equal(findings[0].check, "C-S3");
+    assert.match(findings[0].message, /\/observed\/code\/untracked\/0\/path is not a plain relative path/);
+    assert.match(findings[0].fix, /relative to the folder the run worked in, with \/ between folders and no empty, \. or \.\. part/);
+  }
+  // A plain relative path, a dotted file name included, stays valid.
+  for (const path of ["src/helper.py", ".env.example", "a/.hidden/b..c.py"]) {
+    const copy = `code/untracked/eval-01/${path}`;
+    const code = `{ repository: r, commit: c, dirty: true, untracked: [{ path: "${path}", sha256: "${sha256Of(UNTRACKED_TEXT)}" }] }`;
+    assert.deepEqual(codeEvidence(code, { [copy]: UNTRACKED_TEXT }), [], path);
+  }
+});
+
 test("runValidation: the code evidence of an after-the-fact record's supplied code is checked too", () => {
   const record = [
     "id: eval-01", "recorded: after-the-fact", "role: treatment",

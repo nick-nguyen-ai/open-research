@@ -2093,3 +2093,14 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 **Porting steps:** none here, since this platform holds no rulings yet. A copy whose records already hold a ruling on a Note's or Tutorial's dimension will see it refused; that ruling never changed a decision, so the owner decides how to retire it.
 
 **Check:** `npm test -w content/validator` passes, including "a ruling on a dimension of a Note or Tutorial scorecard is rejected, since its dimensions never block" and "a ruling on a dimension minimum of a Technical report scorecard is valid" in `content/validator/test/rule-records.test.js`.
+
+## 2026-12-09 - A run record's code paths cannot redirect the code evidence check
+**What and why:** Stage 3 fix wave F7 (A-M3). The C-S3 code evidence check looked up `patch` and each `code/untracked/<run id>/<path>` after `posix.normalize`, so a record naming `runs/../runs/other.patch`, or an untracked path with `..`, could point the hash check at a file the run does not own. The run record schema now allows an untracked file's `path` only as a plain relative path: `/` between folders, no empty, `.` or `..` part, no backslash, not absolute and no drive letter ("... is not a plain relative path"). The check requires `patch` to equal `runs/<run id>.patch`, the path the plugin writes ("the patch of run ... is named ..., but a run's patch is always runs/<id>.patch"), and no longer normalises either path.
+
+**Contracts affected:** the run record schema (`codeFile.path`, new definition `relativePath`); the C-S3 findings of the schema rule.
+
+**Files:** `content/schemas/run-record.schema.json`, `content/validator/src/rules/schema.js`, `content/validator/test/load-evidence.test.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt).
+
+**Porting steps:** none for records the plugin wrote: it always writes `runs/<id>.patch` and plain relative untracked paths.
+
+**Check:** `npm test -w content/validator` passes, including the two "(fix wave F7)" tests in `content/validator/test/load-evidence.test.js`.
