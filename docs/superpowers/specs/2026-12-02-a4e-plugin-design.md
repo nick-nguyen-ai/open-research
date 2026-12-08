@@ -864,7 +864,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 - A4E exists so anyone can publish AI-related work with their name on it, and readers can trust what they read [process].
 - Nothing is published without passing review against the standard for its type [here: CI scorecard verification, Stage 1].
 - Every number traces to a file in the contribution [here: C-S3 and C-S4, Stage 1].
-- Records are never rewritten: scorecards, verifications, discrepancies and rulings are added, never edited, except an author's response to a verification [here: CI scorecard immutability and records checks, Stages 1 and 3].
+- Records are never rewritten: scorecards, verifications, discrepancies and rulings are added, never edited, except an author's response to a verification. Scorecards [here: CI scorecard immutability, Stage 1]; rulings [process], since no check compares a ruling with main's until the `records-immutable` invariant owed in Stage 4.
 - The rules are public, and every ruling gives its reason [here: ruling schema requires `reason`, Stage 3; publication on the site, Stage 5].
 - Recognition follows contribution, verification and editing, and is derived from merged content, never entered by hand [here: star derivation, Stage 5].
 
@@ -905,7 +905,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 
 - A scorecard's decision is the original decision, computed by a script from the reviewers' answers, and never changes [here: CI recomputes it, Stage 1].
 - The effective decision applies the active rulings bound to that scorecard; only the effective decision gates publication [here: CI, Stage 3].
-- A ruling on an older version has no effect on the current one [here: CI records checks, Stage 3].
+- A ruling on an older version has no effect on the current one [here: the scorecard rule in CI, Stage 3].
 
 ### 9.7 Rulings, appeals and their time limits
 
@@ -969,7 +969,7 @@ Each is scored 1 (poor), 2 (fair), 3 (good) or 4 (excellent), with written ancho
 - **Role.** Editors rule on appeals, reviewer splits, discrepancies, update approvals and misconduct, and do the independent run for Papers [process; ruling and independent-run validity, here: CI, Stages 3 and 4].
 - **Appointment.** The owner appoints a founding group of 3 to 5. The pilot runs with one human editor (the owner) and one AI stand-in, labelled as such (owner decision 22); it is not a second human reader. A second founding editor, a person, is recruited before general launch. The full founding group is needed before general launch (m09) [process].
 - **Eligibility.** Anyone with 20 stars is eligible; existing editors confirm [process; star totals shown on the site, Stage 5].
-- **Membership dates.** Each editor is listed in `content/governance/editors.yaml` with `since` and, after leaving, `until`; an entry is never deleted, so earlier rulings stay valid. A ruling or independent run is valid only when its date falls inside the editor's membership [here: records checks and scorecard verification, Stages 3 and 4].
+- **Membership dates.** Each editor is listed in `content/governance/editors.yaml` with `since` and, after leaving, `until`; an entry is never deleted, so earlier rulings stay valid [process]. A ruling or independent run is valid only when its date falls inside the editor's membership [here: records checks and scorecard verification, Stages 3 and 4].
 - **Conflicts.** An editor never rules on, or does the independent run for, a contribution they authored [here: CI, Stages 3 and 4]. An editor also stands aside from a contribution they verified or filed a discrepancy on [call] [process].
 - **Changes to the editors file** are merged by an editor or the owner, never automatically [here: CI auto-merge paths, Stage 1; code-owner approval, deployment].
 
