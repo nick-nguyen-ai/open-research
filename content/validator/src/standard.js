@@ -232,7 +232,7 @@ const TYPE_NAMES = {
 const name = (type, plural) => (Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[type][plural ? 1 : 0] : String(type));
 
 // The one message every skill and the script checks give for a type the standard does not have
-// (spec 6.1, "Available types"), for example "Papers are not available in version 2026.12.18 of
+// (spec 6.1, "Available types"), for example "Papers are not available in version 2026.12.19 of
 // the A4E standard. Available types: Note, Tutorial, Technical report." A known type is named in the
 // plural; any other name is quoted as given ("The type "nosuch" is not available ..."). The list
 // says "Available type" for one and "Available types" for several.

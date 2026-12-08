@@ -137,6 +137,8 @@ The release follows `docs/maintainer-checklist.md`, "Releasing a standard versio
 5. Mark that entry `final: true` at the stage boundary, instead of adding another entry.
 6. Confirm that the report names that entry's own `standard_sha256`. If any file under `standard/` changed since calibration, calibrate again.
 
+The candidate may also be the plugin's own `standard/`, released at the new version before the run with `final: false` and `calibration_report: null`, because the release test needs every version and the last entry's hash to agree at every commit. Step 3 is then already done. Steps 2 and 4 come after the run: commit the report, then set the entry's `calibration_report` and `calibration_required_from`. `releases.json` is not part of the hash, so neither change makes a new candidate.
+
 ### Running a calibration
 
 ```bash
