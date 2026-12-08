@@ -82,6 +82,33 @@ test("every case the plan names is a case of cases.yaml, each once, and the plan
   assert.deepEqual(ids, order);
 });
 
+test("every count the plan states is the count loadCases gives for the cases it names", () => {
+  const ids = new Set(labels.planCaseIds(planText));
+  const named = CASES.filter((c) => ids.has(c.id));
+  const count = (set, kind) => named.filter((c) => c.set === set && (kind === undefined
+    || (kind === "clean" ? c.defect === null : c.defect !== null && c.expected.kind === kind))).length;
+  const n = Object.fromEntries(["held-out", "development"].flatMap((set) => [
+    [set, count(set)], [`${set} reviewer`, count(set, "reviewer")], [`${set} clean`, count(set, "clean")], [`${set} script`, count(set, "script")]
+  ]));
+  const heldOutCR4 = named.filter((c) => c.set === "held-out" && c.defect !== null && c.expected.kind === "reviewer" && c.expected.checks.includes("C-R4")).length;
+  const has = (text) => assert.ok(planText.includes(text), `the plan says: ${text}`);
+  has(`The ${named.length} cases of \`evals/review/cases.yaml\``);
+  has(`- Held-out set: ${n["held-out"]} cases on three written bases, one of each type: ${n["held-out reviewer"]} reviewer defect cases, ${n["held-out clean"]} clean cases and ${n["held-out script"]} script cases.`);
+  has(`- Development set: ${n.development} cases on a second written Technical report and the two real bases: ${n["development reviewer"]} reviewer defect cases, ${n["development clean"]} clean cases and ${n["development script"]} script cases.`);
+  has(`(${n["held-out"]} held-out, ${n.development} development)`);
+  has(`held-out reviewer defect cases caught (of ${n["held-out reviewer"]}) and the held-out clean runs decided pass (of ${n["held-out clean"] * 3})`);
+  has(`${heldOutCR4} of the ${n["held-out reviewer"]} held-out defects list C-R4`);
+  has(`at least 8 of the ${n["held-out reviewer"]} reviewer defect cases while deciding pass on at least 6 of the ${n["held-out clean"] * 3} clean runs`);
+  has(`At least 6 of the ${n["held-out clean"] * 3} runs of the ${n["held-out clean"]} held-out clean cases`);
+  has(`exact (Clopper-Pearson) 95% interval over ${n["held-out reviewer"]} cases`);
+});
+
+test("the two hypothesis statements say the same", () => {
+  const question = /Hypothesis: (.+?\.) The treatment/.exec(planText)[1];
+  const frozen = /^- Hypothesis: (.+)$/m.exec(planText)[1];
+  assert.equal(question, frozen);
+});
+
 test("calibrate accepts both commands: a dry run plans no model call for the baseline and every reviewer run for the treatment", async () => {
   const { baseline, treatment } = labels.commandsOf(planText);
   const runRoot = temp();

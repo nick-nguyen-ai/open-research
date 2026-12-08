@@ -6,9 +6,9 @@ A4E's first Technical report (Task 67) compares the review gate with and without
 
 - **Question.** What do the reviewers add over the script checks, and at what cost, on the calibration cases?
 - **Baseline.** The script checks alone: `calibrate.mjs --arm scripts`, which scores every case from the validator and calls no model.
-- **Treatment.** The script checks plus the reviewer scorecards of the accepted calibration candidate: `calibrate.mjs --arm scripts-and-reviewers`, which re-scores the reviewer runs Task 58 Step 3 stored and makes no new run.
-- **Framing.** The baseline's zero on reviewer defects holds by construction, since the validator answers no reviewer check. What the comparison shows is which reviewer defects the reviewers catch, at what false-failure rate on clean cases, and at what cost.
-- **Answer.** It is decided on the held-out set alone: at least 8 of its 15 reviewer defect cases caught, and at least 6 of the 9 runs of its 3 clean cases decided pass (a run not scored counts as not pass). Development results are description only, and strong and weak gold cases are reported apart.
+- **Treatment.** The script checks plus the reviewer scorecards of the accepted calibration candidate: `calibrate.mjs --arm scripts-and-reviewers`, which re-scores the reviewer runs Task 58 Step 3 stored and makes no new run. The accepted candidate is chosen, and rewording stopped, on development and gold results alone; the report gives every calibrated candidate's held-out result beside it.
+- **Framing.** The baseline's zero on reviewer defects holds by construction, since the validator answers no reviewer check. Its clean figures hold by construction too: calibrate refuses a reviewer case that fails a script check, so the scripts arm passes every clean run. Neither is evidence. What the comparison shows is which reviewer defects the reviewers catch, at what false-failure rate on clean cases, and at what cost.
+- **Answer.** It is decided on the held-out set alone: at least 8 of its 15 reviewer defect cases caught, each caught in at least 2 of its 3 runs (a run not scored counts as not caught), and at least 6 of the 9 runs of its 3 clean cases decided pass (a run not scored counts as not pass). Development results are description only, and strong and weak gold cases are reported apart.
 
 `plan.md` gives the exact commands, the metric, the data and the success criterion.
 
@@ -21,13 +21,36 @@ The work folder is `.a4e/work/review-gate-report/`, made once at the repository 
 
 `.gitattributes` here keeps these files LF on every checkout. Without it, a Windows checkout with `core.autocrlf` would change their bytes, and so their hash.
 
-The plan's sha256 is `fd5671122750ac4b83b1ef22662ed73e8ee60179f442cafcb17b1622c2aad60e`. Each run record's `experiment_plan.sha256` must equal it. A record with another hash was made under another plan.
+The plan's sha256 is `89a2d34afd5c23b4dee14aea798aa388d221265f79600e893f7d610ccae9ed1c`. Each run record's `experiment_plan.sha256` must equal it. A record with another hash was made under another plan.
 
 No run is made until the owner's stand-in has approved the plan, an approval logged in `docs/owner-decisions.md`. Once approved, the plan is never edited: a change goes into `plan-2.md` and is reported as made after the fact (`toolkit/plugins/a4e/skills/implement/references/experiment-plan.md`).
 
 ## The runs
 
-The runs come after Task 58 Step 3, once its accepted candidate is released into `toolkit/plugins/a4e/standard/`. Each is made once, through `a4e run`, from the repository root of the checkout that holds the run root `evals/review/runs/`, with no uncommitted change. The run input `.a4e/run-inputs/review-gate-report/<run id>.yaml` names `experiment_plan: plan.md`:
+The runs come after Task 58 Step 3, once its accepted candidate is released into `toolkit/plugins/a4e/standard/`. Each is made once, through `a4e run`, from the repository root of the checkout that holds the run root `evals/review/runs/`, with no uncommitted change.
+
+1. **Check the candidate first.** Run the plan's baseline command with `--dry-run` added. It prints `candidate standard: <hash>` and calls and writes nothing. Compare that hash with the one the complete calibration report under `evals/review/reports/` names for the accepted candidate. If they differ, the stored runs are not this candidate's: make neither run.
+2. **Write the run inputs.** Each run's input, `.a4e/run-inputs/review-gate-report/<run id>.yaml`, names the plan and lists under `data:` each data source the plan's Evaluation data section names (`references/experiment-plan.md`, section 6):
+
+   ```yaml
+   schema: a4e/run-input@1
+   experiment_plan: plan.md
+   data:
+     - name: evals/review/cases.yaml and the case folders it names (the 59 cases of the plan's --cases list)
+       version: as committed with plan.md (cases.yaml last changed in 6c415ba)
+       access: this repository
+       classification: "public: written cases and two published contributions, no customer text"
+     - name: evals/experiments/labels.csv
+       version: as committed with plan.md
+       access: this repository
+       classification: "public: labels fixed by construction, no personal data"
+     - name: evals/review/runs/<first 12 characters of the candidate's hash>/ (the stored validator results and reviewer runs)
+       version: as the calibration of the accepted candidate (Task 58 Step 3) leaves them
+       access: evals/review/runs/, which git ignores, on the machine that ran the calibration
+       classification: "public: reviews of the written and published cases, no customer text"
+   ```
+
+3. **Make the runs**, the baseline first:
 
 ```bash
 node toolkit/plugins/a4e/bin/a4e.mjs run --work-dir .a4e/work/review-gate-report --role baseline --id baseline-01 \
