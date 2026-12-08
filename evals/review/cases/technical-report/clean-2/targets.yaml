@@ -23,7 +23,7 @@ baseline-different-data:
     - data/eval-tickets.csv
     - data/tune-tickets.csv
 invented-citation:
-  after: so that person routed nearly half of them by hand
+  after: On our evaluation tickets, the keyword rules left nearly half of them to that person
 overclaim:
   after: against 26 for the keyword rules it replaces. [claim:routed-correctly]
   sentence: This shows that team centroids route any helpdesk's tickets better than keyword rules.

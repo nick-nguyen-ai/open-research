@@ -17,11 +17,11 @@ tools:
 
 ## Summary
 
-Our IT helpdesk now routes each new ticket to the team whose past tickets it most resembles, and sends unclear tickets to a person. On the same 48 hand-labelled tickets, this router sent 41 straight to the right team, against 26 for the keyword rules it replaces. [claim:routed-correctly] It sent no ticket to a wrong team, where the keyword rules sent 1. [claim:misrouted] Helpdesks that keep a person on the triage queue can use it; helpdesks that want every ticket routed without a person should not.
+Our IT helpdesk now routes each new ticket to the team whose training tickets it most resembles, and sends unclear tickets to a person. On the same 48 hand-labelled tickets, this router sent 41 straight to the right team, against 26 for the keyword rules it replaces. [claim:routed-correctly] It sent no ticket to a wrong team, where the keyword rules sent 1. [claim:misrouted] Helpdesks that keep a person on the triage queue can use it; helpdesks that want every ticket routed without a person should not.
 
 ## Problem
 
-Tickets reached a team through a keyword list. The first team with one of its keywords in the ticket got it, and a person routed the rest. Many tickets name no keyword, such as "Web pages time out after lunch", so that person routed nearly half of them by hand. [claim:to-triage] Before measuring, we fixed the success criterion. The new router must send more tickets to the right team than the keyword rules, by at least a sixth of all tickets. It must also misroute no more than one ticket in twenty.
+Tickets reached a team through a keyword list. The first team with one of its keywords in the ticket got it, and a person routed the rest. Many tickets name no keyword, such as "Web pages time out after lunch". On our evaluation tickets, the keyword rules left nearly half of them to that person. [claim:to-triage] Before measuring, we fixed the success criterion. The new router must send more tickets to the right team than the keyword rules, by at least a sixth of all tickets. It must also misroute no more than one ticket in twenty.
 
 ## System overview
 
@@ -52,7 +52,15 @@ Every component of the router, with its version and the settings that matter.
 
 We wrote three sets of helpdesk tickets and labelled each ticket by hand with the team that should handle it, the same number for each team. The router learned its centroids from 40 training tickets. [claim:training-size] We chose the margin on 24 separate tuning tickets, and we evaluated on 48 other tickets, used in neither step. [claim:margin-choice] [claim:routed-correctly] Some evaluation tickets reword a training ticket, such as E46 and T37, which both ask to install a statistics package. The tickets are invented in the style of an office IT helpdesk, so they hold no staff or customer text.
 
-Before the sweep, we fixed the rule for the margin: take the smallest margin that misroutes no tuning ticket. On the 24 tuning tickets, margin 0 misrouted 2, margin 0.05 misrouted 1, and margin 0.1 misrouted none while routing 75% correctly. [claim:margin-choice] We therefore used margin 0.1 for the evaluation. [claim:margin-used]
+Before the sweep, we fixed the rule for the margin: take the smallest margin that misroutes no tuning ticket. Table 1 gives the first three margins of the sweep on the 24 tuning tickets. [claim:margin-choice] We therefore used margin 0.1 for the evaluation. [claim:margin-used]
+
+| Margin | Tuning tickets misrouted |
+| --- | ---: |
+| 0 | 2 |
+| 0.05 | 1 |
+| 0.1 | 0 |
+
+Table 1: Margin 0.1 was the smallest that misrouted no tuning ticket, and it routed 75% correctly; one run. [claim:margin-choice]
 
 - **Routed correctly:** the share of tickets sent straight to the team in the hand label.
 - **Misrouted:** tickets sent to a wrong team, which wait there until someone passes them on.
@@ -70,7 +78,7 @@ Team centroids routed more tickets to the right team than the keyword rules on t
 | Keyword rules (baseline-01) | 26 of 48 | 54% | 1 | 21 | 44% |
 | Team centroids at margin 0.1 (treatment-01) | 41 of 48 | 85% | 0 | 7 | 15% |
 
-Table 1: Team centroids routed more tickets to the right team than the keyword rules, misrouted none and left fewer to a person; one run each. [claim:routed-correctly] [claim:correct-share] [claim:misrouted] [claim:to-triage] [claim:margin-used]
+Table 2: Team centroids routed more tickets to the right team than the keyword rules, misrouted none and left fewer to a person; one run each. [claim:routed-correctly] [claim:correct-share] [claim:misrouted] [claim:to-triage] [claim:margin-used]
 
 The router met the success criterion. It routed 85% of the tickets correctly against 54% for the keyword rules, and it misrouted none. [claim:correct-share] [claim:misrouted] Each method ran once on 48 tickets, so these shares are point estimates from a small set, and we report no interval. [claim:routed-correctly]
 

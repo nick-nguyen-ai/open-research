@@ -122,6 +122,22 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
 
     It kept the thresholds: at least 8 of 15 held-out reviewer defects caught, and at least 6 of 9 held-out clean runs decided pass. It approved the edited plan on 2026-12-08 at sha256 `89a2d34afd5c23b4dee14aea798aa388d221265f79600e893f7d610ccae9ed1c`, before the paid calibration run. The plan is frozen from here; a later change goes in `plan-2.md` and is reported as made after the fact. Cost if wrong: the owner's own reading asks for a change, and the Technical report must then call that part post hoc.
 
+40. **The written calibration bases are corrected before any counted run, and the comparison gets a plan-2.** On 2026-12-08, Task 58's development smoke run 3 reviewed `tr-clean-2-clean` once, and both reviewers failed it (`docs/paid-runs.md`). The owner's AI stand-in (an Opus subagent, labelled as such, never a human sign-off) chose to have the bases audited and fixed, rather than relabel them after the fact or leave them as they were. Its reason: a flaw on a check that a defect case lists can be credited as catching the planted defect, so unfixed bases would bias both primary numbers.
+    - **The audit.** An independent auditor, who did not edit, read all six clean bases against every reviewer check of criteria version 2026.12.19. Real flaws and contestable grounds per base:
+      - `technical-report/clean-1` (held-out): 2 real (C-R2, C-R4), 5 contestable;
+      - `technical-report/clean-2` (development): 1 real (C-R2), 8 contestable;
+      - `note/clean-1` (held-out): 1 real (C-R6), 4 contestable;
+      - `tutorial/clean-1`, `note/clean-real-1`, `tutorial/clean-real-1`: none.
+    - **The edits.** Every real flaw was fixed, and so was every contestable ground on C-R4, which defect cases on those bases list. Contestable grounds on other checks were left, since a reviewer failing them is the false failure the clean condition measures. The edits:
+      - the tuning or margin sweep of each Technical report became Table 1;
+      - "most" became "enough", "the overlap is high" became "reaches the threshold" and "because" became "while" (`technical-report/clean-1`);
+      - the to-triage sentence was split and scoped to the evaluation tickets, with the invented-citation anchor moved to it, and "past tickets" became "training tickets" (`technical-report/clean-2`);
+      - ICU is expanded, and the R11 and R17 splits are stated as inferred (`note/clean-1`).
+    - **What did not change.** No label, set or standard file changed; the calibration candidate stays `1fc1db837fa1`. No audit finding on a held-out base leads to a reword.
+    - **The plan.** The approved plan (decision 39) is frozen, so the comparison's `evals/experiments/plan-2.md` changes only its Evaluation data: the cases' new version and this disclosure. The stand-in approves plan-2 at its own sha256 before Task 58 Step 3, and the Technical report says plan-2 was made after the first plan's approval, before any counted run, and why.
+
+    Cost if wrong: if editing held-out bases is read as shaping the test, the report carries a disclosed one-time edit made before any held-out clean result existed. Its effect is not one-sided: clean passes can rise, and C-R4 catches can fall.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.

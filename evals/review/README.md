@@ -70,6 +70,13 @@ Each label follows from how its case was made, not from anyone's reading of the 
 
 Labels are fixed before a calibration run and are not changed to fit its results. A case whose label turns out to be wrong is corrected in a commit that says why, and the reports of runs made before it stay as they were.
 
+A base whose text turns out not to match its label is corrected instead, with the smallest edit, and the label stays. This happened once, on 2026-12-08, before any counted calibration run (owner decision 40):
+
+- An independent audit read all six clean bases against every reviewer check of criteria version 2026.12.19.
+- It found real flaws in three written bases: `technical-report/clean-1` (C-R2, C-R4), `technical-report/clean-2` (C-R2) and `note/clean-1` (C-R6).
+- Each real flaw was fixed, and so was each contestable ground on C-R4, a check that defect cases on those bases list, so that a flaw in the base cannot be credited as catching a planted defect. Contestable grounds on other checks were left as they were: a reviewer that fails one is the false failure a clean case measures.
+- Each changed base's `SOURCE.md` says what changed and why, and `test/bases.test.js` pins each fix. No label, set or anchor's purpose changed. One anchor moved with its sentence: `technical-report/clean-2`'s invented citation.
+
 ## The development and held-out sets
 
 Sets are assigned by base contribution, never by case, so that no base contribution is in both sets (N64). The split was chosen before any calibration run, and it is committed with the cases.

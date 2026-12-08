@@ -51,7 +51,7 @@ Table 1: Intl.Segmenter matched the hand count in more replies than the regular 
 
 ## Evidence
 
-Each run wrote `summary.json` and `replies.csv` under `evidence/results/`; `replies.csv` lists every reply's hand count beside the method's count. The regular expression counted too many sentences in 10 replies. [claim:too-many] In R07 it split after "a.m." and "p.m.", and in R21 after "Jan.", although each sentence went on. Intl.Segmenter counted too many in 2 replies, so its errors are reported here too. [claim:too-many] It split R11 after "approx.", and R17 after a question quoted inside a longer sentence. Each `summary.json` also records the Node.js and ICU versions the run used.
+Each run wrote `summary.json` and `replies.csv` under `evidence/results/`; `replies.csv` lists every reply's hand count beside the method's count. The regular expression counted too many sentences in 10 replies. [claim:too-many] In R07 it split after "a.m." and "p.m.", and in R21 after "Jan.", although each sentence went on. Intl.Segmenter counted too many in 2 replies, so its errors are reported here too. [claim:too-many] Its extra count points to a split in R11 after "approx.", and in R17 after a question quoted inside a longer sentence. Each `summary.json` also records the Node.js and ICU (International Components for Unicode) versions the run used.
 
 ## Limitations
 
