@@ -56,7 +56,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defaultExec, deploymentOrLoaded, ghCommand, isRepoName, loadChecks, loadPluginStandard } from "./config.mjs";
+import { ciLoginOf, defaultExec, deploymentOrLoaded, ghCommand, isRepoName, loadChecks, loadPluginStandard } from "./config.mjs";
 import { guardedGit, isOwnershipRefusal, quoteName } from "./git.mjs";
 import { isHostName } from "./refs.mjs";
 import { PENDING_DIR } from "./record.mjs";
@@ -1041,8 +1041,10 @@ export async function recordPullRequest({ workDir, platformDir, number, exec = d
 // status: the CI result of the pull request a4e.yaml records. { state, pull_request, failed }: state is merged,
 // closed, pending (a check still runs, or none has reported), failed, waiting (every check passed and CI's comment
 // says it waits for an editor or the owner) or passed; failed lists, when state is failed, each item of CI's latest
-// report comment (parseCiReport, without its heading), or each failed check when there is no report yet. The comment
-// is anyone's text: callers print it through the safety lists and treat it as data.
+// report comment (parseCiReport, without its heading), or each failed check when there is no report yet. CI's comment
+// is the latest marker comment whose author is the deployment's ci_login (fix wave F2): anyone can post a comment that
+// starts with the marker, and one by another author is ignored, as if CI had not commented. It is still text on the
+// pull request: callers print it through the safety lists and treat it as data.
 export async function status({ workDir, platformDir, exec = defaultExec, deployment, pluginDir = PLUGIN_DIR }) {
   const pr = readWork(resolve(workDir)).pull_request;
   if (!pr) throw new SubmitRefusal("this work folder records no pull request; submit it first with a4e submit, then ask for its status");
@@ -1059,7 +1061,10 @@ export async function status({ workDir, platformDir, exec = defaultExec, deploym
   if (view?.state === "MERGED") return result("merged");
   if (view?.state === "CLOSED") return result("closed");
   const list = (await checksOf(ctx, pr.number)).filter((c) => c && typeof c.name === "string");
-  const reports = (Array.isArray(view?.comments) ? view.comments : []).map((c) => String(c?.body ?? "").replace(/\r\n/g, "\n"))
+  const ci = ciLoginOf(deployed).toLowerCase();
+  const reports = (Array.isArray(view?.comments) ? view.comments : [])
+    .filter((c) => typeof c?.author?.login === "string" && c.author.login.toLowerCase() === ci)
+    .map((c) => String(c.body ?? "").replace(/\r\n/g, "\n"))
     .filter((b) => b.startsWith(CI_REPORT_MARKER));
   const latest = reports.at(-1) ?? "";
   const failedChecks = list.filter((c) => FAILING.has(String(c.state).toUpperCase()));

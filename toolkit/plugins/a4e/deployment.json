@@ -1,5 +1,6 @@
 {
   "platform_repo": "nick-nguyen-ai/open-research",
   "platform_host": "github.com",
+  "ci_login": "github-actions",
   "reference_hosts": ["api.crossref.org", "api.datacite.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]
 }

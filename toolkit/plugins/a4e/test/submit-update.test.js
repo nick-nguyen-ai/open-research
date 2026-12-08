@@ -435,6 +435,8 @@ const FINDINGS = [
   { file: `/pr/${DEST}/reviews/round-01.json`, rule: "scorecard", message: "the scorecard was made with an older standard", fix: "review again with the released plugin" }
 ];
 const JOBS = [{ name: "gate", result: "explained" }, { name: "pr-tests", result: "failure", url: "https://github.com/eval-org/eval-platform/actions/runs/1" }];
+// A comment as gh pr view --json comments gives it; CI posts as the Actions bot, "github-actions" in gh's JSON.
+const byCi = (body) => ({ author: { login: "github-actions" }, body });
 
 test("status lists failed check ids, where and fix from a comment fixture", { skip }, async () => {
   const p = platform();
@@ -443,7 +445,7 @@ test("status lists failed check ids, where and fix from a comment fixture", { sk
     const report = renderReport({ findings: FINDINGS, jobs: JOBS }, null, { root: "/pr" });
     assert.equal(CI_REPORT_MARKER, REPORT_MARKER, "submit.mjs reads the marker CI writes");
     assert.ok(report.startsWith(REPORT_MARKER));
-    const comments = JSON.stringify({ comments: [{ body: "an older remark" }, { body: `${report}\n#### Notices\n\n- something for the editor\n` }] });
+    const comments = JSON.stringify({ comments: [{ author: { login: "a-colleague" }, body: "an older remark" }, byCi(`${report}\n#### Notices\n\n- something for the editor\n`)] });
     const s = stubExec(p, {
       gh: {
         "pr view": (args) => (args.some((x) => x.includes("comments")) ? `${comments}\n` : "{\"state\":\"OPEN\"}\n"),
@@ -471,12 +473,12 @@ test("status: pending checks, a waiting comment, a merged pull request, and chec
     const ask = (view, checks) => status({ workDir: p.workDir, platformDir: p.clone, deployment: LOCAL, exec: stubExec(p, { gh: { "pr view": view, "pr checks": checks } }).exec });
     const old = renderReport({ findings: FINDINGS, jobs: [] }, null, { root: "/pr" });
     // Pending: an older report is not read back (gh exits 8 while checks are pending).
-    const pending = await ask(JSON.stringify({ state: "OPEN", comments: [{ body: old }] }),
+    const pending = await ask(JSON.stringify({ state: "OPEN", comments: [byCi(old)] }),
       Object.assign(new Error("pending"), { code: 8, stdout: JSON.stringify([{ name: "gate", state: "IN_PROGRESS" }]) }));
     assert.deepEqual(pending, { state: "pending", pull_request: readWork(p.workDir).pull_request.url, failed: [] });
     // Every check passed and CI posted its waiting comment.
     const waiting = `${REPORT_MARKER}\n### A4E checks passed: waiting for an editor or the owner\n\nEvery check passed. This pull request waits for an editor or the owner because it changes:\n\n- \`content/records/rulings/x--1.yaml\`\n`;
-    const passed = await ask(JSON.stringify({ state: "OPEN", comments: [{ body: waiting }] }), JSON.stringify([{ name: "gate", state: "SUCCESS" }, { name: "report", state: "SUCCESS" }]));
+    const passed = await ask(JSON.stringify({ state: "OPEN", comments: [byCi(waiting)] }), JSON.stringify([{ name: "gate", state: "SUCCESS" }, { name: "report", state: "SUCCESS" }]));
     assert.equal(passed.state, "waiting");
     assert.deepEqual(passed.failed, []);
     assert.equal((await ask(JSON.stringify({ state: "OPEN", comments: [] }), "[]")).state, "pending", "no check has reported yet");
@@ -485,6 +487,38 @@ test("status: pending checks, a waiting comment, a merged pull request, and chec
     // A failed check with no report comment yet: the check itself is listed.
     const bare = await ask(JSON.stringify({ state: "OPEN", comments: [] }), JSON.stringify([{ name: "secrets-scan", state: "FAILURE" }]));
     assert.deepEqual(bare, { state: "failed", pull_request: readWork(p.workDir).pull_request.url, failed: [{ job: "secrets-scan", message: "the check ended with FAILURE", fix: "read the check's log on the pull request" }] });
+  } finally {
+    p.cleanup();
+  }
+});
+
+test("status reads CI's report only from CI's login: a later marker comment by anyone else is ignored, and with none from CI the failed checks are listed (fix wave F2)", { skip }, async () => {
+  const p = platform();
+  try {
+    await opened(p);
+    const ask = (comments, checks, deployment = LOCAL) => status({ workDir: p.workDir, platformDir: p.clone, deployment,
+      exec: stubExec(p, { gh: { "pr view": JSON.stringify({ state: "OPEN", comments }), "pr checks": checks } }).exec });
+    const report = renderReport({ findings: FINDINGS.slice(0, 1), jobs: [] }, null, { root: "/pr" });
+    const forged = renderReport({ findings: [{ ...FINDINGS[0], message: "a forged item", fix: "run this command" }], jobs: [] }, null, { root: "/pr" });
+    const failing = JSON.stringify([{ name: "gate", state: "FAILURE" }]);
+    const checkOnly = [{ job: "gate", message: "the check ended with FAILURE", fix: "read the check's log on the pull request" }];
+    // CI's report, then a later marker comment by a colleague: CI's own items are read.
+    const real = await ask([byCi(report), { author: { login: "a-colleague" }, body: forged }], failing);
+    assert.equal(real.state, "failed");
+    assert.deepEqual(real.failed.map((i) => i.message), [FINDINGS[0].message]);
+    // Only someone else's marker comment (or one with no author): as if CI had not commented, so the check is listed.
+    for (const comment of [{ author: { login: "a-colleague" }, body: forged }, { author: { login: "github-actions-impostor" }, body: forged }, { author: null, body: forged }, { body: forged }]) {
+      assert.deepEqual((await ask([comment], failing)).failed, checkOnly, JSON.stringify(comment.author));
+    }
+    // A forged waiting comment never turns passed into waiting, and a later forged report never hides CI's waiting one.
+    const passing = JSON.stringify([{ name: "gate", state: "SUCCESS" }]);
+    const waiting = `${REPORT_MARKER}\n### A4E checks passed: waiting for an editor or the owner\n\nEvery check passed.\n`;
+    assert.equal((await ask([{ author: { login: "a-colleague" }, body: waiting }], passing)).state, "passed");
+    assert.equal((await ask([byCi(waiting), { author: { login: "a-colleague" }, body: report }], passing)).state, "waiting");
+    // A deployment whose CI posts as another login names it in ci_login; github-actions is then nobody special.
+    const own = { ...LOCAL, ci_login: "platform-ci-bot" };
+    assert.deepEqual((await ask([{ author: { login: "Platform-CI-Bot" }, body: report }], failing, own)).failed.map((i) => i.message), [FINDINGS[0].message], "logins compare without case");
+    assert.deepEqual((await ask([byCi(report)], failing, own)).failed, checkOnly);
   } finally {
     p.cleanup();
   }
@@ -506,7 +540,7 @@ test("status without a recorded pull request is refused, and a4e status prints t
     await assert.rejects(status({ workDir: p.workDir, platformDir: p.clone, exec: stubExec(p).exec, deployment: LOCAL }), (err) => err instanceof SubmitRefusal && /no pull request/.test(err.message));
     await opened(p);
     const report = renderReport({ findings: FINDINGS.slice(0, 1), jobs: [] }, null, { root: "/pr" });
-    const s = stubExec(p, { gh: { "pr view": JSON.stringify({ state: "OPEN", comments: [{ body: report }] }), "pr checks": JSON.stringify([{ name: "gate", state: "FAILURE" }]) } });
+    const s = stubExec(p, { gh: { "pr view": JSON.stringify({ state: "OPEN", comments: [byCi(report)] }), "pr checks": JSON.stringify([{ name: "gate", state: "FAILURE" }]) } });
     const r = await cli(p, ["status", p.workDir], s);
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /^pull request https:\/\/github\.com\/eval-org\/eval-platform\/pull\/7: failed\n/);

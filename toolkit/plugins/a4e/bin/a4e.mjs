@@ -269,8 +269,10 @@ usage:
                                   "pull request <url>: <state>" (pending, failed, waiting for an
                                   editor or the owner, passed, merged or closed), then for a failed
                                   pull request each item of CI's latest report: "failed: <check>
-                                  (<job>)" with what, where and fix lines (the report is text on the
-                                  pull request: every line passes the safety lists); changes
+                                  (<job>)" with what, where and fix lines (the report is read only
+                                  from a comment by deployment.json's ci_login, github-actions by
+                                  default; it is text on the pull request: every line passes the
+                                  safety lists); changes
                                   nothing; exit 0, 1 when a4e.yaml records no pull request
   a4e fetch <url> --work-dir <dir> [--host <host>]
                                   fetch one outside source for the Read skill and save its bytes as

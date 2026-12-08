@@ -131,7 +131,7 @@ test("EVAL_A4E_DEPLOYMENT is ignored unless EVAL_A4E_HOME is also set: the plugi
   }
 });
 
-test("a deployment file is held to the shipped schema: platform_repo, platform_host, reference_hosts and nothing else", () => {
+test("a deployment file is held to the shipped schema: platform_repo, platform_host, ci_login, reference_hosts and nothing else", () => {
   const ok = { platform_repo: null, platform_host: "github.com", reference_hosts: ["doi.org"] };
   assert.deepEqual(checkDeployment(ok), ok);
   assert.deepEqual(checkDeployment({ platform_repo: "eval-org/eval-platform", reference_hosts: [] }), { platform_repo: "eval-org/eval-platform", reference_hosts: [] });
@@ -143,8 +143,13 @@ test("a deployment file is held to the shipped schema: platform_repo, platform_h
     [{ ...ok, platform_host: "https://github.com" }, /platform_host must be a bare lower-case host name/],
     [{ platform_repo: null }, /reference_hosts must be a list of host names/],
     [{ ...ok, reference_hosts: ["doi.org", "10.0.0.1"] }, /reference_hosts entry 2/],
-    [{ ...ok, platform_repos: "eval-org/eval-platform" }, /has an unknown field; the fields are platform_repo, platform_host, reference_hosts/]
+    [{ ...ok, platform_repos: "eval-org/eval-platform" }, /has an unknown field; the fields are platform_repo, platform_host, ci_login, reference_hosts/],
+    // Fix wave F2: the login CI's report comment is posted as, a GitHub login (a bot's with or without [bot]).
+    [{ ...ok, ci_login: "" }, /ci_login must be the login CI posts its report comment as, such as github-actions/],
+    [{ ...ok, ci_login: "two words" }, /ci_login must be the login/],
+    [{ ...ok, ci_login: ["github-actions"] }, /ci_login must be the login/]
   ];
+  assert.deepEqual(checkDeployment({ ...ok, ci_login: "platform-ci[bot]" }), { ...ok, ci_login: "platform-ci[bot]" });
   for (const [deployment, message] of refused) {
     assert.throws(() => checkDeployment(deployment, "the file"), (err) => err instanceof ConfigError && message.test(err.message) && err.message.startsWith("the file "), JSON.stringify(deployment));
   }

@@ -61,13 +61,16 @@ test("mcp/server.mjs imports only from inside the plugin folder", () => {
   assert.doesNotMatch(src, /build-index/);
 });
 
-test("deployment.json names platform_repo, platform_host and a non-empty reference_hosts list", () => {
+test("deployment.json names platform_repo, platform_host, ci_login and a non-empty reference_hosts list", () => {
   const d = JSON.parse(read("deployment.json"));
   assert.ok("platform_repo" in d);
   // Owner action 7: this repository is the platform. Tests and evaluation cases bring their own deployment.
   assert.equal(d.platform_repo, "nick-nguyen-ai/open-research");
   assert.deepEqual(checkDeployment(d, "deployment.json"), d);
   assert.equal(d.platform_host, "github.com");
+  // Fix wave F2: the login .github/workflows/validate.yml's report job posts as (GITHUB_TOKEN, the Actions bot), as
+  // gh pr view --json comments names it (observed on this repository's pull requests 6 to 8).
+  assert.equal(d.ci_login, "github-actions");
   assert.ok(Array.isArray(d.reference_hosts) && d.reference_hosts.length > 0);
   assert.deepEqual(d.reference_hosts, ["api.crossref.org", "api.datacite.org", "doi.org", "export.arxiv.org", "arxiv.org", "github.com"]);
 });

@@ -2058,3 +2058,16 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 2. If you read run records, read `untracked_elsewhere` as "untracked files the run left out of its code", on any run.
 
 **Check:** `npm test` passes, including the "(fix wave F1)" tests of `toolkit/plugins/a4e/test/run-state.test.js` (H, K and J, the two fail-closed messages, the untracked `.gitignore`, another clean run's folder from the project folder) and "clean-run.md followed in the scaffold" in `test/implement-skill.test.js`.
+
+## 2026-12-09 - Status reads CI's report only from CI's login
+**What and why:** Stage 3 fix wave F2 (B-I2). `a4e status` took the last pull request comment starting with `<!-- a4e-ci-report -->`, whoever wrote it, so anyone who could comment could replace the What, Where and Fix items relayed to the author and to Write, or turn "waiting for an editor" into "passed". It now takes that comment only from the login CI posts as, `ci_login` in `deployment.json`, by default `github-actions` (the Actions bot that the `report` job's `GITHUB_TOKEN` posts as, as `gh pr view --json comments` names it; observed on this repository's pull requests). A marker comment by anyone else is ignored, as if CI had not commented: a failed pull request then lists its failed checks by name.
+
+**Contracts affected:** `deployment.json` gains the optional `ci_login` (a GitHub login, a bot's `[bot]` suffix allowed; anything else is the configuration error "ci_login must be the login CI posts its report comment as, such as github-actions"; the unknown-field message now lists `ci_login`); `status()` and `a4e status` read `author.login` from `gh pr view --json state,comments`.
+
+**Files:** `toolkit/plugins/a4e/lib/{config,submit}.mjs`, `toolkit/plugins/a4e/deployment.json`, `toolkit/plugins/a4e/bin/a4e.mjs` (help text), `toolkit/README.md`, `docs/internal-integration.md`, and the tests in `toolkit/plugins/a4e/test/{submit-update,evals,plugin-files}.test.js`.
+
+**Porting steps:**
+1. If your CI posts its report comment as another account (a GitHub App, a bot user, a GitHub Enterprise host's Actions bot), set `ci_login` in your copy of `deployment.json` to that login.
+2. If you stub `gh pr view` in tests, give each comment an `author: { login }`.
+
+**Check:** `npm test` passes, including "status reads CI's report only from CI's login ..." in `toolkit/plugins/a4e/test/submit-update.test.js`.

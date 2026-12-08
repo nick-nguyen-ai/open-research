@@ -118,12 +118,18 @@ export function evalFetch(env = process.env) {
 
 const configFile = (home) => join(a4eHome({ home }), "config.json");
 
-// The deployment: { platform_repo, platform_host?, reference_hosts } (spec 6.3). Every reader of it (submit, its plan,
-// refs) loads it here: the plugin's deployment.json, or inside an evaluation the file EVAL_A4E_DEPLOYMENT names, so
+// The deployment: { platform_repo, platform_host?, ci_login?, reference_hosts } (spec 6.3). ci_login is the login CI
+// posts its report comment as on platform_host, as gh's JSON names it (fix wave F2): status reads CI's report only from
+// that author. Its default, DEFAULT_CI_LOGIN, is the Actions bot that GITHUB_TOKEN posts as on github.com. Every reader
+// of it (submit, its plan, refs) loads it here: the plugin's deployment.json, or inside an evaluation the file EVAL_A4E_DEPLOYMENT names, so
 // a case brings its own deployment and never depends on the shipped one. Both are held to checkDeployment.
 const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const isRepoName = (repo) => typeof repo === "string" && REPO_NAME.test(repo);
-const DEPLOYMENT_KEYS = ["platform_repo", "platform_host", "reference_hosts"];
+const DEPLOYMENT_KEYS = ["platform_repo", "platform_host", "ci_login", "reference_hosts"];
+export const DEFAULT_CI_LOGIN = "github-actions";
+// A GitHub login: letters, digits and single hyphens, at most 39 characters, and a bot's optional "[bot]" suffix.
+const CI_LOGIN = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}(?:\[bot\])?$/;
+export const ciLoginOf = (deployment) => deployment?.ci_login ?? DEFAULT_CI_LOGIN;
 
 export function deploymentFile({ pluginDir = PLUGIN_DIR, env = process.env } = {}) {
   if (evaluating(env) && typeof env.EVAL_A4E_DEPLOYMENT === "string" && env.EVAL_A4E_DEPLOYMENT !== "") {
@@ -143,6 +149,9 @@ export function checkDeployment(deployment, name = "deployment.json") {
   if (!Object.hasOwn(deployment, "platform_repo")) fail("must name platform_repo (null when there is no platform repository)");
   if (deployment.platform_repo !== null && !isRepoName(deployment.platform_repo)) fail("platform_repo must be null or <owner>/<repository>");
   if (Object.hasOwn(deployment, "platform_host") && !isHostName(deployment.platform_host)) fail("platform_host must be a bare lower-case host name, such as github.com");
+  if (Object.hasOwn(deployment, "ci_login") && !(typeof deployment.ci_login === "string" && CI_LOGIN.test(deployment.ci_login))) {
+    fail(`ci_login must be the login CI posts its report comment as, such as ${DEFAULT_CI_LOGIN}`);
+  }
   try {
     checkReferenceHosts(deployment.reference_hosts, name);
   } catch (err) {

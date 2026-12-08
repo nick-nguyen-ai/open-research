@@ -54,4 +54,4 @@ toolkit/
 ```
 
 Portability is governed by `platform.config.json` at the repo root and by the plugin's
-`deployment.json` (`platform_repo`, `platform_host`, `reference_hosts`), which a deploying organisation sets in its copy.
+`deployment.json` (`platform_repo`, `platform_host`, `ci_login`, `reference_hosts`), which a deploying organisation sets in its copy. `ci_login` is the login CI posts its report comment as (default `github-actions`); `a4e status` reads that comment from no one else.
