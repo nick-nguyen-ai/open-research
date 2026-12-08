@@ -15,7 +15,15 @@
 //      already stored under the run root that were scored or invalid count, a stopped run does not (it stays listed,
 //      N48), and only the missing runs up to `--runs` are made, taken in turn over the cases. A run is review prepare in
 //      calibration mode (lib/session.mjs, with the case's as_of as today), one `claude -p` per reviewer the candidate's
-//      type file asks for, then review finish. This is the Review skill's own path: prepare, the reviewers, finish.
+//      type file asks for, then review finish. This is the Review skill's own path: prepare, the reviewers, finish, and
+//      the skill's one retry: when finish rejects an output, one fresh reviewer for each output the rejection names (or
+//      for every one when it names none), saved as reviewer-<n>-retry.json beside the first files, then finish once
+//      more; any rejection then is final (owner decision 41, Q1(b)). A stream problem, a reviewer that failed before replying
+//      and a refusal of the session are never retried. A run is recorded as a4e/calibration-run@3, with the first
+//      attempt's status and reason, the reviewers retried and any lead-in finish dropped.
+//   Stored runs are never finished, retried or re-judged again: only a run being made reaches finish. A candidate whose
+//   stored runs are a4e/calibration-run@2 (made without the retry: candidate 1fc1db837fa1) gets no new run beside them,
+//   so one report never mixes the two protocols.
 // Then the report of every run stored for this candidate (score.mjs) is written, labelled pilot. It is
 // reports/<hash 12>.md (reports/<hash 12>-scripts.md for the scripts arm) when every case ran and every planned run
 // was made, and <run-root>/<hash 12>/reports/<time>-<random>-<arm>.md, which git ignores, for a --cases subset or a
@@ -50,13 +58,15 @@
 //   What was observed is recorded in run.json, beside what was requested. A line or event of a shape the parser does
 //   not expect makes the run invalid, never valid.
 // The result's text is saved unchanged as <run folder>/reviewer-<n>.json and given to finish, which decides whether it
-// is usable; `total_cost_usd` is recorded for each invocation.
+// is usable (one JSON object, or a lead-in with no "{" before exactly one object running to the end, which finish drops
+// and names: skills/review/references/output-format.md); `total_cost_usd` is recorded for each invocation.
 //
 // Paid-call safety: --max-cost is required whenever a model will be called. Before each run, nothing is started when
 // what is left of it is below the largest single-invocation cost seen so far times the run's reviewers, and before each
-// invocation when it is below that largest cost; each invocation is also given only what is left (--max-budget-usd). A
-// reply cut off by that budget is stopped, not invalid, and stops the calibration; so does a reply without a readable
-// cost, as the limit cannot be kept without it. --dry-run lists the planned invocations and calls nothing.
+// invocation, a retry included, when it is below that largest cost (a retry it blocks makes the run stopped); each
+// invocation is also given only what is left (--max-budget-usd). A reply cut off by that budget is stopped, not
+// invalid, and stops the calibration; so does a reply without a readable cost, as the limit cannot be kept without it.
+// --dry-run lists the planned invocations (a retry is not among them) and calls nothing.
 //
 // A run that does not finish stays: its run folder holds run.json and whatever replies came, and no scorecard.json.
 // It counts as invalid output, or as stopped when the cost limit stopped it (N48).
@@ -71,7 +81,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { inject, loadCases } from "./inject.mjs";
 import { loadGoldCases } from "./gold.mjs";
-import { ARMS, hashFolder, loadStored, renderReport, score, writeReport } from "./score.mjs";
+import { ARMS, OLD_RUN_SCHEMA, RUN_SCHEMA, hashFolder, loadStored, renderReport, score, writeReport } from "./score.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -387,6 +397,18 @@ const caseRecord = (c, fingerprint) => ({
 
 const stampOf = (date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 
+// The reviewers a rejection by finish names, read as the Review skill reads its line (skills/review/SKILL.md, step 4:
+// "reviewer output 2", "reviewer 2"), or every reviewer when it names none of them (a number above the run's reviewers
+// names none).
+export function retryTargets(message, reviewers) {
+  const named = new Set();
+  for (const m of String(message).matchAll(/\breviewer (?:output )?(\d+)\b/g)) {
+    const n = Number(m[1]);
+    if (n >= 1 && n <= reviewers) named.add(n);
+  }
+  return named.size ? [...named].sort((a, b) => a - b) : Array.from({ length: reviewers }, (_, i) => i + 1);
+}
+
 // calibrate(options) -> { code, planned?, report? }. Every path is explicit; `claude` is the command that starts claude
 // (an array: the program and its first arguments), `now` gives the date of session ids and file names, `home` the folder
 // whose .a4e holds the sessions (a temp folder by default, removed at the end).
@@ -445,13 +467,17 @@ export async function calibrate({
 
     // Resume: the runs of this candidate already stored. Scored and invalid runs count; a stopped run does not, and
     // stays listed. The largest single-invocation cost stored is the first floor of the cost check.
+    // A run stored as a4e/calibration-run@2 was made without the one retry (candidate 1fc1db837fa1): it is counted and
+    // scored as it was stored, and no new run is added beside it.
     const counted = new Map(selected.map((c) => [c.id, 0]));
     let largest = 0;
+    let oldRuns = 0;
     if (existsSync(hashDir)) {
       const stored = loadStored(root, hash);
       for (const r of stored.runs) {
         if (counted.has(r.case) && r.status !== "stopped") counted.set(r.case, counted.get(r.case) + 1);
         for (const i of r.invocations) if (finiteNumber(i.cost_usd)) largest = Math.max(largest, i.cost_usd);
+        if (r.schema === OLD_RUN_SCHEMA) oldRuns++;
       }
     }
     const need = new Map(reviewerCases.map((c) => [c.id, Math.max(0, runs - counted.get(c.id))]));
@@ -462,6 +488,10 @@ export async function calibrate({
     const plan = [];
     for (let k = 1; k <= runs; k++) for (const c of reviewerCases) if (need.get(c.id) >= k) plan.push({ c, run: counted.get(c.id) + k });
 
+    if (planned > 0 && oldRuns > 0) {
+      throw new UsageError(`${oldRuns} run${oldRuns === 1 ? "" : "s"} stored for this candidate under ${root} ${oldRuns === 1 ? "was" : "were"} made without the one retry (${OLD_RUN_SCHEMA}); a calibration never mixes the two, so give a new run root`);
+    }
+
     const settings = reviewerSettings(env.CLAUDE_CONFIG_DIR ? resolve(env.CLAUDE_CONFIG_DIR) : join(homedir(), ".claude"));
     if (dryRun) {
       say(`candidate standard: ${hash} (criteria version ${criteria})`);
@@ -469,6 +499,7 @@ export async function calibrate({
       say(`each reviewer: claude ${reviewerArgs(resolve(pluginDir), "<what is left of --max-cost>", settings).join(" ")}`);
       say("  with the Review skill's three-line prompt on standard input, in the run's sandbox folder, and CLAUDE_CODE_DISABLE_AUTO_MEMORY=1");
       say(`  reviewer tools, from agents/reviewer.md: ${tools.join(", ")} (a run is valid only if its init event lists exactly these)`);
+      if (planned > 0) say("  an output finish rejects gets the Review skill's one retry, a fresh reviewer, which is not in the planned count");
       for (const { c, run: r } of plan) say(`run ${r}: ${c.id} (${c.type}, ${reviewersOf.get(c.id)} reviewer${reviewersOf.get(c.id) === 1 ? "" : "s"})`);
       say(`script cases checked by the validator only: ${scriptOnly.length}`);
       say(`planned invocations: ${planned} (${reviewerCases.length} reviewer cases x ${runs} runs, ${perRun} reviewers a run; ${already} counted runs already stored are not repeated)`);
@@ -543,32 +574,36 @@ export async function calibrate({
       if (prep.status !== "ready") throw new Error(`prepare refused ${c.id} (${prep.status}): ${prep.message ?? JSON.stringify(prep.findings)}`);
       leftover.push(prep.sessionId);
       const record = {
-        schema: "a4e/calibration-run@2", standard_sha256: hash, criteria_version: criteria, case: caseRecord(c, fingerprint),
+        schema: RUN_SCHEMA, standard_sha256: hash, criteria_version: criteria, case: caseRecord(c, fingerprint),
         requested_model: MODEL, requested_agent: REVIEWER_AGENT, requested_tools: [...tools],
-        session: prep.sessionId, run: r, reviewers: prep.reviewers, status: "running", reason: null, started: now().toISOString(), invocations: []
+        session: prep.sessionId, run: r, reviewers: prep.reviewers, status: "running", reason: null, started: now().toISOString(),
+        first_attempt: null, retried: [], lead_ins_dropped: [], invocations: []
       };
       const save = () => writeFileSync(join(prep.runDir, "run.json"), `${JSON.stringify(record, null, 2)}\n`);
       save();
-      const outputs = [];
-      for (let n = 1; n <= prep.reviewers; n++) {
+
+      // One reviewer invocation. Attempt 1 is the reviewer's first; attempt 2 is the one retry, whose files take a -retry
+      // suffix so the first stay as they were. -> the reply's text, or null when the run ended (record.status says how).
+      const invoke = async (n, attempt) => {
         const before = floor(1);
         if (before) {
           stopped = before;
           record.status = "stopped";
-          record.reason = `the cost limit stopped the run before reviewer ${n} started: ${before}`;
-          break;
+          record.reason = `the cost limit stopped the run before ${attempt === 1 ? `reviewer ${n}` : `the retry of reviewer ${n}`} started: ${before}`;
+          return null;
         }
         invocation++;
         const res = await run(claude, reviewerArgs(resolve(pluginDir), budgetText(maxCost - total), settings), {
           cwd: prep.sandboxDir, input: reviewerPrompt(prep.sandboxDir, prep.promptPath), env: childEnv(env)
         });
-        const stream = `reviewer-${n}.stream.jsonl`;
+        const suffix = attempt === 1 ? "" : "-retry";
+        const stream = `reviewer-${n}${suffix}.stream.jsonl`;
         writeFileSync(join(prep.runDir, stream), res.stdout, { flag: "wx" });
         const audit = auditStream(res.stdout, res.stderr, prep.sandboxDir, tools, resolve(pluginDir));
         const reply = audit.result;
         const text = reply !== null && typeof reply.result === "string" ? reply.result : null;
         const cost = reply !== null && finiteNumber(reply.total_cost_usd) ? reply.total_cost_usd : null;
-        const output = text === null ? null : `reviewer-${n}.json`;
+        const output = text === null ? null : `reviewer-${n}${suffix}.json`;
         if (output) writeFileSync(join(prep.runDir, output), text, { flag: "wx" });
         const ms = reply !== null && finiteNumber(reply.duration_ms) ? reply.duration_ms : res.wallMs;
         if (cost !== null) {
@@ -580,13 +615,15 @@ export async function calibrate({
         // A reply cut off by its budget, or that failed once the budget ran out, is the cost limit's doing.
         const cut = reply?.subtype === "error_max_budget_usd" || (failure !== null && cost !== null && total >= maxCost);
         record.invocations.push({
-          reviewer: n, exit_code: res.code, timed_out: res.timedOut, cost_usd: cost, minutes: Math.round((ms / 60000) * 1000) / 1000,
+          reviewer: n, attempt, exit_code: res.code, timed_out: res.timedOut, cost_usd: cost, minutes: Math.round((ms / 60000) * 1000) / 1000,
           duration_ms: finiteNumber(reply?.duration_ms) ? reply.duration_ms : null, wall_ms: res.wallMs, subtype: reply?.subtype ?? null,
           is_error: reply?.is_error ?? null, models: audit.observed.usage_models, observed: audit.observed, problems: audit.problems,
           stream, output, stderr: res.stderr.slice(0, 2000) || null
         });
         // A cut is stopped even when its stream also shows a problem (a cut before any model turn leaves no usage, say):
-        // a stopped run does not count, so resume makes it again; the problems stay recorded on the invocation.
+        // a stopped run does not count, so resume makes it again; the problems stay recorded on the invocation. A stream
+        // problem or a failed invocation makes the run invalid and is never retried: the retry is for an output finish
+        // rejects, and a reviewer that failed before replying has, in practice, no readable cost.
         if (cut) {
           record.status = "stopped";
           record.reason = `reviewer ${n} was cut off by the cost limit (${reply?.subtype ?? failure})${audit.problems.length ? `; its stream also showed: ${audit.problems.join("; ")}` : ""}`;
@@ -599,22 +636,61 @@ export async function calibrate({
         }
         if (cut) stopped = `invocation ${invocation} was cut off by the cost limit; the running total is ${usd(total)} of --max-cost ${usd(maxCost)}`;
         else if (cost === null) stopped = `invocation ${invocation} reported no cost, so --max-cost cannot be kept`;
-        if (record.status !== "running") break;
-        outputs.push(text);
         save();
+        return record.status === "running" ? text : null;
+      };
+      // finish on the replies as they stand; a rejection is thrown.
+      const finishRun = async () => {
+        const done = await finish({ sessionId: prep.sessionId, outputs, mode: "review", home: sessionsHome, pluginDir, exec, now: now() });
+        record.status = "scored";
+        record.lead_ins_dropped = done.lead_ins_dropped ?? [];
+      };
+
+      const outputs = [];
+      for (let n = 1; n <= prep.reviewers; n++) {
+        const text = await invoke(n, 1);
+        if (text === null) break;
+        outputs.push(text);
       }
       if (record.status === "running") {
         try {
-          await finish({ sessionId: prep.sessionId, outputs, mode: "review", home: sessionsHome, pluginDir, exec, now: now() });
-          record.status = "scored";
+          await finishRun();
         } catch (err) {
-          record.status = "invalid";
-          record.reason = err.message;
+          record.first_attempt = { status: "invalid", reason: err.message };
+          if (err?.name !== "ReviewOutputError") {
+            record.status = "invalid";
+            record.reason = err.message;
+          } else {
+            // The Review skill's one retry (skills/review/SKILL.md, step 4): a fresh reviewer, in the same kept session, for
+            // each output the rejection names, or for every one when it names none; each retry's reply takes the rejected
+            // one's place and every other reply is kept. Any rejection after it is final, whichever output it names.
+            record.retried = retryTargets(err.message, prep.reviewers);
+            save();
+            for (const n of record.retried) {
+              const text = await invoke(n, 2);
+              if (text === null) break;
+              outputs[n - 1] = text;
+            }
+            if (record.status === "running") {
+              try {
+                await finishRun();
+              } catch (again) {
+                record.status = "invalid";
+                record.reason = again.message;
+              }
+            }
+          }
         }
       }
+      if (record.first_attempt === null && record.status !== "stopped") record.first_attempt = { status: record.status, reason: record.reason };
       record.finished = now().toISOString();
       save();
-      say(`run ${r} of ${runs}, ${c.id}: ${record.status}${record.reason ? ` (${record.reason})` : ""}; running total ${usd(total)}`);
+      const notes = [
+        record.reason,
+        record.retried.length ? `after the one retry of reviewer ${record.retried.join(" and ")}` : null,
+        record.lead_ins_dropped.length ? `finish dropped the lead-in of reviewer output ${record.lead_ins_dropped.map((l) => l.output).join(" and ")}` : null
+      ].filter(Boolean);
+      say(`run ${r} of ${runs}, ${c.id}: ${record.status}${notes.length ? ` (${notes.join("; ")})` : ""}; running total ${usd(total)}`);
       if (stopped) break;
     }
     if (stopped) say(`stopped: ${stopped}`);

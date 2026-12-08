@@ -68,7 +68,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" review finish --session <sessionId> --o
 
 With `--short`, the printed `scorecard` holds only the fields step 5 reads; the round file it writes is the whole scorecard.
 
-`finish` checks that the contribution, the sandbox and the standard are unchanged since `prepare`, validates each output, combines the answers by the type's rule and writes the scorecard. Exit 0 means the round is written and the decision is pass; exit 1 means the round is written and the decision is not pass. Both print `{ "mode", "scorecard", "file" }`: go to step 5. Once the round is written, the session and its sandbox are removed, so another round needs a new `prepare`.
+`finish` checks that the contribution, the sandbox and the standard are unchanged since `prepare`, validates each output, combines the answers by the type's rule and writes the scorecard. Exit 0 means the round is written and the decision is pass; exit 1 means the round is written and the decision is not pass. Both print `{ "mode", "scorecard", "file" }`: go to step 5. When `finish` dropped text a reviewer wrote before its JSON object (the one exception in `references/output-format.md`), the object also has `lead_ins_dropped`, naming each such output by number; say in one line that reviewer <n>'s reply began with text before its JSON, which `finish` set aside, and that the reply file is unchanged. Once the round is written, the session and its sandbox are removed, so another round needs a new `prepare`.
 
 Exit 2 means nothing was written. Read the error line:
 

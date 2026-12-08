@@ -627,25 +627,53 @@ function standardHashNow(checks, standardDir) {
   }
 }
 
+// A reply's JSON text, with the one exception to "nothing before the object" (owner decision 41, Q1(a)): when the
+// whole text is not JSON, a lead-in that holds no `{`, followed by exactly one JSON object running to the end of the
+// text (JSON white space after it allowed, nothing else), gives that object. The lead-in is cut at the first `{`, so
+// it holds none by construction; text after the object, a second object, a `{` in the lead-in, a code fence or a cut
+// object leaves the rest unparseable, and the reply is refused with the strict parse's own error, as before.
+// -> { value, leadIn } (leadIn: the dropped text, or null); throws the strict parse's SyntaxError.
+function parseReply(raw) {
+  try {
+    return { value: JSON.parse(raw), leadIn: null };
+  } catch (strict) {
+    const start = raw.indexOf("{");
+    if (start > 0) {
+      try {
+        return { value: JSON.parse(raw.slice(start)), leadIn: raw.slice(0, start) };
+      } catch {
+        // Not one object running to the end: refused as the whole text.
+      }
+    }
+    throw strict;
+  }
+}
+
 // Each raw output (JSON text, or an object) as a reviewer object numbered by its place in the list (R3: any
 // `n` the agent wrote is ignored), valid against `reviewer-output`, every evidence locator's path part
-// (before `#`) a path of the session's manifest exactly. Anything else is a ReviewOutputError.
+// (before `#`) a path of the session's manifest exactly. Anything else is a ReviewOutputError. The text is never
+// changed: a dropped lead-in (parseReply) is reported, by output number and length, in `leadIns`.
+// -> { reviewers, leadIns: [{ output, characters }] }
 function readOutputs(checks, session, outputs) {
   const fail = (message) => new checks.ReviewOutputError(message);
   if (!Array.isArray(outputs) || outputs.length === 0) throw fail("no reviewer output was given");
   const files = new Set(session.manifest.map((e) => e.path));
   const validate = checks.getValidator("reviewer-output");
-  return outputs.map((raw, i) => {
+  const leadIns = [];
+  const reviewers = outputs.map((raw, i) => {
     const label = `reviewer output ${i + 1}`;
     let value = raw;
     if (typeof raw === "string" && Buffer.byteLength(raw) > MAX_OUTPUT_BYTES) throw fail(outputTooLarge(i + 1));
     if (typeof raw !== "string" && Buffer.byteLength(JSON.stringify(raw) ?? "") > MAX_OUTPUT_BYTES) throw fail(outputTooLarge(i + 1));
     if (typeof raw === "string") {
+      let parsed;
       try {
-        value = JSON.parse(raw);
+        parsed = parseReply(raw);
       } catch (err) {
         throw fail(`${label} is not valid JSON (${String(err.message).split(/\r?\n/)[0]})`);
       }
+      value = parsed.value;
+      if (parsed.leadIn !== null) leadIns.push({ output: i + 1, characters: parsed.leadIn.length });
     }
     if (value === null || typeof value !== "object" || Array.isArray(value)) throw fail(`${label} is not a JSON object`);
     const { n: _written, ...answers } = value;
@@ -661,6 +689,7 @@ function readOutputs(checks, session, outputs) {
     }
     return reviewer;
   });
+  return { reviewers, leadIns };
 }
 
 // finish({ sessionId, outputs, mode?, home?, pluginDir?, now?, exec?, beforeOutputs?, beforeDiscard? }) -> (exec
@@ -670,6 +699,8 @@ function readOutputs(checks, session, outputs) {
 //   { mode: "review", scorecard, file }
 //   | { mode: "calibration", scorecard, file }   (file: <run_dir>/scorecard.json; the scorecard has calibration: true)
 //   | { mode: "evaluator", findings: { checks, dimensions, failed, ready_by_checks, ready, reviewer } }
+// each with `lead_ins_dropped: [{ output, characters }]` added when a reply's lead-in was dropped (readOutputs), so the
+// one exception to "nothing before the object" is always said; the replies themselves are never changed.
 // Uses only the session's frozen values (N01). Throws SessionError when the session cannot be used (it is then
 // removed with its sandbox, except for a mode mismatch or a reviews/ that is not a folder) and ReviewOutputError
 // when an output is not usable (nothing is written and the session stays for a retry).
@@ -712,7 +743,8 @@ export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGI
   // The caller may check its own arguments against the verified session (the a4e command checks a --save path is
   // outside the contribution and the sandbox); a throw here leaves the session open.
   if (beforeOutputs) beforeOutputs(session);
-  const reviewers = readOutputs(checks, session, outputs);
+  const { reviewers, leadIns } = readOutputs(checks, session, outputs);
+  const dropped = leadIns.length ? { lead_ins_dropped: leadIns } : {};
   // The type's configuration as frozen: combine and evaluate read only these two fields.
   const typeCfg = { reviewers: session.reviewers, dimension_minimums: session.dimension_minimums };
 
@@ -725,7 +757,7 @@ export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGI
     // The caller keeps what it needs (the a4e command saves the round's record) while the session still exists.
     if (beforeDiscard) beforeDiscard(session, findings);
     discard(found);
-    return { mode: "evaluator", findings };
+    return { mode: "evaluator", findings, ...dropped };
   }
 
   const result = checks.combine(typeCfg, session.applicable, reviewers);
@@ -764,7 +796,7 @@ export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGI
       throw err;
     }
     discard(found);
-    return { mode: "calibration", scorecard, file };
+    return { mode: "calibration", scorecard, file, ...dropped };
   }
 
   // The one file written in the contribution: reviews/round-NN.json, created only if it does not exist (N27).
@@ -800,5 +832,5 @@ export async function finish({ sessionId, outputs, mode, home, pluginDir = PLUGI
     copyFileSync(join(sandbox, "contribution", "index.md"), join(snapshotDir, "index.md"));
   }
   discard(found);
-  return { mode: "review", scorecard, file };
+  return { mode: "review", scorecard, file, ...dropped };
 }

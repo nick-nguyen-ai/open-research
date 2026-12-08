@@ -10,9 +10,11 @@
 // caught there, by construction. Script cases are scored from the validator in both arms and never by a reviewer.
 //
 // What is counted (README.md, "The calibration procedure"):
-// - A run is `scored` (a scorecard was written), `invalid` (a reviewer failed or its reply was rejected; it counts in
-//   the invalid-output rate and in nothing else, never as a pass) or `stopped` (the cost limit was reached before all its
-//   reviewers ran; listed apart, in no rate).
+// - A run is `scored` (a scorecard was written), `invalid` (a reviewer failed or its reply was rejected, after the one
+//   retry; it counts in the invalid-output rate and in nothing else, never as a pass) or `stopped` (the cost limit was
+//   reached before all its reviewers ran; listed apart, in no rate). For runs made with the Review skill's one retry
+//   (RUN_SCHEMA), the report also gives the invalid-output rate at the first attempt; runs made without it are rendered
+//   exactly as before. Only run.json and scorecard.json are read, never a reply, so no stored run is judged again.
 // - A defect run is caught when the reviewers fail at least one check the case lists; `split` (two reviewers of a
 //   Technical report disagree on such a check, and none of them is failed by both) is its own count, neither caught
 //   nor missed. `unanswered` (no listed check was answered at all, as in the scripts arm) is its own count too, never
@@ -29,6 +31,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 export const ARMS = ["scripts", "scripts-and-reviewers"];
+// calibrate.mjs's run record. A run of @3 is made with the Review skill's one retry of an output finish rejects, and
+// records `retried` (the reviewers retried) and `first_attempt`; a run of @2 (candidate 1fc1db837fa1) was made without
+// it, and is scored exactly as it was stored.
+export const RUN_SCHEMA = "a4e/calibration-run@3";
+export const OLD_RUN_SCHEMA = "a4e/calibration-run@2";
 export const SETS = ["development", "held-out"];
 const STRENGTHS = ["strong", "weak"];
 const DIMENSIONS = ["soundness", "evidence", "clarity", "usefulness"];
@@ -65,7 +72,9 @@ function defectOutcome(run, listed) {
 //     checks lists the checks the defect breaks (empty for a clean case) and gold is null or
 //     { check, correct: pass | fail, strength: strong | weak, label }.
 //   runs: [{ case, status: scored | invalid | stopped, reason?, scorecard?: { combined: { checks, dimensions }, decision },
-//     invocations: [{ minutes, cost_usd }] }], reviewer cases only.
+//     invocations: [{ minutes, cost_usd }], retried? }], reviewer cases only. `retried` (the reviewers given the one
+//     retry, possibly none) is there only on a run made with the retry; when any run has it, the report also gives
+//     the invalid-output rate at the first attempt, counting a run scored after a retry as invalid there.
 //   scriptResults: { <case id>: { failed: [check id] } }, the validator's result on every case.
 export function score({ cases, runs, scriptResults, arm = "scripts-and-reviewers" }) {
   if (!ARMS.includes(arm)) throw new Error(`arm must be scripts or scripts-and-reviewers, not ${JSON.stringify(arm)}`);
@@ -116,6 +125,8 @@ export function score({ cases, runs, scriptResults, arm = "scripts-and-reviewers
     arm, scripts, sets, gold,
     runs: tally(all),
     invalid_output: invalidRate(all),
+    invalid_first_attempt: firstAttemptRate(all),
+    retry: all.some((r) => Array.isArray(r.retried)),
     minutes: { median: median(minutes), of: minutes.length },
     cost: { total_usd: Math.round(costs.reduce((a, b) => a + b, 0) * 1e6) / 1e6, invocations: invocations.length, unknown: invocations.length - costs.length }
   };
@@ -129,6 +140,11 @@ const tally = (runs) => ({
 const invalidRate = (runs) => {
   const t = tally(runs);
   return { count: t.invalid, of: t.scored + t.invalid };
+};
+// Over the same runs: invalid, or scored only after the one retry.
+const firstAttemptRate = (runs) => {
+  const t = tally(runs);
+  return { count: t.invalid + runs.filter((r) => r.status === "scored" && r.retried?.length > 0).length, of: t.scored + t.invalid };
 };
 
 function reviewerSection(cases, runsOf, set) {
@@ -255,7 +271,7 @@ function reviewerSection(cases, runsOf, set) {
   }
 
   return {
-    set, cases: cases.length, runs: tally(allRuns), invalid_output: invalidRate(allRuns),
+    set, cases: cases.length, runs: tally(allRuns), invalid_output: invalidRate(allRuns), invalid_first_attempt: firstAttemptRate(allRuns),
     detection: detect(defects), defects: defectRows, false_failures: falseFailures, false_passes: falsePasses,
     agreement, decisions, dimension_ranges: dimensionRanges, misses
   };
@@ -297,7 +313,7 @@ function goldSection(cases, runsOf) {
   }
   const all = cases.flatMap((c) => runsOf.get(c.id));
   return {
-    cases: cases.length, runs: tally(all), invalid_output: invalidRate(all),
+    cases: cases.length, runs: tally(all), invalid_output: invalidRate(all), invalid_first_attempt: firstAttemptRate(all),
     checks: [...rows.values()].sort((a, b) => byId(a.check, b.check) || byId(a.correct, b.correct)), misses
   };
 }
@@ -311,6 +327,8 @@ const runsPct = (count, of) => (of === 0 ? "no runs" : `runs ${pct(count, of)}`)
 const casesPct = (count, of) => (of === 0 ? "no cases" : `cases ${pct(count, of)}`);
 const usd = (v) => `$${v.toFixed(2)}`;
 const cell = (v) => String(v).replaceAll("|", "\\|");
+// A section's first-attempt rate after its invalid-output rate, in a report whose runs were made with the retry.
+const firstAttempt = (report, section) => (report.retry ? ` At the first attempt, before the one retry: ${pct(section.invalid_first_attempt.count, section.invalid_first_attempt.of)}.` : "");
 
 // renderReport(report, meta) -> Markdown. meta: { label, standard_sha256, criteria_version, model, claude_code_versions,
 // generated, arm, cases_run?, models_seen? }.
@@ -329,6 +347,7 @@ export function renderReport(report, meta) {
   push(`- Cases: ${reviewerCases} reviewer cases (development ${report.sets.development.cases}, held-out ${report.sets["held-out"].cases}, gold ${report.gold.strong.cases + report.gold.weak.cases}) and ${scriptCases} script cases`);
   push(`- Runs: ${report.runs.scored} scored, ${report.runs.invalid} invalid, ${report.runs.stopped} stopped`);
   push(`- Invalid output: ${pct(report.invalid_output.count, report.invalid_output.of)}`);
+  if (report.retry) push(`- Invalid output at the first attempt, before the Review skill's one retry: ${pct(report.invalid_first_attempt.count, report.invalid_first_attempt.of)}`);
   push(`- Stopped at the cost limit: ${report.runs.stopped}`);
   push(`- Median reviewer minutes: ${report.minutes.median === null ? "none recorded" : `${report.minutes.median.toFixed(1)} over ${report.minutes.of} reviewer invocations`}`);
   push(`- Total reported cost: ${usd(report.cost.total_usd)} over ${report.cost.invocations} reviewer invocations${report.cost.unknown ? ` (${report.cost.unknown} reported no cost)` : ""}`);
@@ -337,6 +356,9 @@ export function renderReport(report, meta) {
     push("In the scripts arm each reviewer case is scored from the validator alone, one result per case, so the arm never catches a reviewer defect, by construction: the script checks do not answer reviewer checks. A reviewer check the validator does not answer is counted as unanswered, never as right or wrong, and that includes every gold case's check.", "");
   }
   push("Every rate is given as a count over its denominator. \"Runs\" counts every scored run; \"cases\" counts each case once, as caught (or failed, or right) when that happened in more than half of its scored runs. An invalid run counts only in the invalid-output rate, never as a pass, and a run stopped at the cost limit is in no rate. A split (the two reviewers of a Technical report disagree) and an unanswered check are their own counts, never caught, missed, right or wrong; a split counts toward a reword candidate.", "");
+  if (report.retry) {
+    push("A reviewer output that `finish` rejected got the Review skill's one retry, a fresh reviewer whose reply took its place, as an author's does. \"Invalid output\" counts the runs still invalid after that retry; \"at the first attempt\" also counts the runs scored only after it, over the same runs.", "");
+  }
 
   for (const set of SETS) {
     const s = report.sets[set];
@@ -351,7 +373,7 @@ export function renderReport(report, meta) {
       push("");
     }
     push("### Reviewer checks", "");
-    push(`Reviewer cases: ${s.cases}. Runs: ${s.runs.scored} scored, ${s.runs.invalid} invalid, ${s.runs.stopped} stopped. Invalid output: ${pct(s.invalid_output.count, s.invalid_output.of)}.`, "");
+    push(`Reviewer cases: ${s.cases}. Runs: ${s.runs.scored} scored, ${s.runs.invalid} invalid, ${s.runs.stopped} stopped. Invalid output: ${pct(s.invalid_output.count, s.invalid_output.of)}.${firstAttempt(report, s)}`, "");
     push(`Defects caught: ${runsPct(s.detection.runs.caught, s.detection.runs.of)} (split ${s.detection.runs.split}, missed ${s.detection.runs.missed}, unanswered ${s.detection.runs.unanswered}); ${casesPct(s.detection.cases.caught, s.detection.cases.of)}.`, "");
     push(`False passes (a defect case decided pass): ${runsPct(s.false_passes.runs.count, s.false_passes.runs.of)}; ${casesPct(s.false_passes.cases.count, s.false_passes.cases.of)}.`, "");
     push(`Whole decision right: ${runsPct(s.decisions.runs.correct, s.decisions.runs.of)}; ${casesPct(s.decisions.cases.correct, s.decisions.cases.of)}. Clean cases decided pass ${s.decisions.outcomes.clean.pass}, fail ${s.decisions.outcomes.clean.fail}, needs-editor ${s.decisions.outcomes.clean["needs-editor"]}; defect cases decided pass ${s.decisions.outcomes.defect.pass}, fail ${s.decisions.outcomes.defect.fail}, needs-editor ${s.decisions.outcomes.defect["needs-editor"]}.`, "");
@@ -394,7 +416,7 @@ export function renderReport(report, meta) {
       push("No gold case.", "");
       continue;
     }
-    push(`Gold cases: ${g.cases}. Runs: ${g.runs.scored} scored, ${g.runs.invalid} invalid, ${g.runs.stopped} stopped. Invalid output: ${pct(g.invalid_output.count, g.invalid_output.of)}.`, "");
+    push(`Gold cases: ${g.cases}. Runs: ${g.runs.scored} scored, ${g.runs.invalid} invalid, ${g.runs.stopped} stopped. Invalid output: ${pct(g.invalid_output.count, g.invalid_output.of)}.${firstAttempt(report, g)}`, "");
     push("| check | correct answer | runs right | split | wrong | unanswered | cases right |", "|---|---|---|---|---|---|---|");
     for (const r of g.checks) push(`| ${r.check} | ${r.correct} | ${pct(r.runs.right, r.runs.of)} | ${r.runs.split} | ${r.runs.wrong} | ${r.runs.unanswered} | ${pct(r.cases.right, r.cases.of, "no cases")} |`);
     push("", "#### Reword candidates", "");
@@ -404,7 +426,15 @@ export function renderReport(report, meta) {
       push("");
     }
   }
-  if (meta.run_list?.length) {
+  if (meta.run_list?.length && report.retry) {
+    // `retried`: the reviewers given the one retry, and why their first attempt was rejected.
+    push("## Every run", "", "Every run, scored or not, is listed (N48).", "", "| case | run folder | status | retried | reason | cost |", "|---|---|---|---|---|---|");
+    for (const r of meta.run_list) {
+      const retried = r.retried?.length ? `reviewer ${r.retried.join(" and ")} (first attempt: ${r.first_attempt_reason ?? "no reason recorded"})` : "";
+      push(`| ${r.case} | ${cell(r.folder)} | ${r.status} | ${cell(retried)} | ${cell(r.reason ?? "")} | ${r.cost === null ? "unknown" : usd(r.cost)} |`);
+    }
+    push("");
+  } else if (meta.run_list?.length) {
     push("## Every run", "", "Every run, scored or not, is listed (N48).", "", "| case | run folder | status | reason | cost |", "|---|---|---|---|---|");
     for (const r of meta.run_list) push(`| ${r.case} | ${cell(r.folder)} | ${r.status} | ${cell(r.reason ?? "")} | ${r.cost === null ? "unknown" : usd(r.cost)} |`);
     push("");
@@ -499,11 +529,16 @@ export function loadStored(runRoot, hash) {
         const reason = record === null ? "the run folder holds no run record" : record.status === "running" ? "the run did not finish" : record.reason;
         run = { case: caseId, status: "invalid", reason, invocations };
       }
+      // Which protocol made the run, and on a run made with the retry, the reviewers retried (calibrate.mjs).
+      run.schema = record?.schema ?? null;
+      const retry = record?.schema === RUN_SCHEMA;
+      if (retry) run.retried = Array.isArray(record.retried) ? record.retried : [];
       runs.push(run);
       const costs = invocations.map((i) => i.cost_usd);
       runList.push({
         case: caseId, folder: `${session}/${caseId}`, status: run.status, reason: run.reason ?? null,
-        cost: costs.includes(null) ? null : Math.round(costs.reduce((a, b) => a + b, 0) * 1e6) / 1e6
+        cost: costs.includes(null) ? null : Math.round(costs.reduce((a, b) => a + b, 0) * 1e6) / 1e6,
+        ...(retry ? { retried: run.retried, first_attempt_reason: record.first_attempt?.reason ?? null } : {})
       });
     }
   }

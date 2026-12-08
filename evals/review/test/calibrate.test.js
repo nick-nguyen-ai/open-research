@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inject, loadCases } from "../inject.mjs";
-import { auditStream, declaredTools, main, MODEL, REVIEWER_AGENT } from "../calibrate.mjs";
+import { auditStream, declaredTools, main, MODEL, REVIEWER_AGENT, retryTargets } from "../calibrate.mjs";
 import { main as scoreMain } from "../score.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
@@ -83,10 +83,16 @@ const budget = Number(at("--max-budget-usd"));
 if (cost > budget + 1e-9) {
   emit({ type: "result", subtype: "error_max_budget_usd", is_error: true, duration_ms: 60000, total_cost_usd: cost, modelUsage: cfg.cutUsage ?? usage, errors: ["budget"] });
 } else {
-  const result = cfg.mode === "invalid" ? "This is not JSON." : JSON.stringify(output);
+  // The reply, by invocation (modes) or for every one (mode): not JSON, a prose lead-in before the object, an object
+  // that leaves out the first check, or the object alone.
+  const mode = cfg.modes?.[index] ?? cfg.mode;
+  const result = mode === "invalid" ? "This is not JSON."
+    : mode === "leadin" ? "I've read all the files. The JSON below is my review.\\n" + JSON.stringify(output)
+    : mode === "skip" ? JSON.stringify({ ...output, checks: output.checks.slice(1) })
+    : JSON.stringify(output);
   emit({ type: "assistant", parent_tool_use_id: null, message: { model: cfg.assistantModel ?? model, content: [{ type: "text", text: result }] } });
   const reply = { type: "result", subtype: cfg.subtype ?? "success", is_error: false, duration_ms: 90000, result, modelUsage: usage };
-  if (cfg.mode !== "nocost") reply.total_cost_usd = cost;
+  if (mode !== "nocost") reply.total_cost_usd = cost;
   emit(reply);
 }
 // As in a real stream, a system event follows the result; a test can send an assistant event there instead.
@@ -321,6 +327,7 @@ for (const [what, cfg, reason] of [
     assert.ok(!existsSync(join(dir, "scorecard.json")), "never scored");
     assert.ok(record.invocations[0].problems.length > 0);
     assert.ok(existsSync(join(dir, record.invocations[0].stream)));
+    assert.equal(w.calls().length, 1, "a stream problem is never retried");
     assert.match(readFileSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`), "utf8"), /Invalid output: 1 of 1 \(100%\)/);
   });
 }
@@ -521,15 +528,179 @@ test("a re-run resumes: each case ends with exactly --runs counted runs, and a s
   assert.match(w.out.join(""), /planned invocations: 0 \(2 reviewer cases x 2 runs, 3 reviewers a run; 4 counted runs already stored are not repeated\)/);
 });
 
-test("a reply that is not usable is kept as an invalid run and counted in the invalid-output rate", async () => {
+test("a reply that is not usable, and is not usable again at the one retry, is kept as an invalid run and counted in the invalid-output rate", async () => {
   const w = world([NOTE_CLEAN], { mode: "invalid", cost: 0.1 });
   assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, 2, "the first reviewer and its one retry; there is no second retry");
   const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.schema, "a4e/calibration-run@3");
   assert.equal(record.status, "invalid");
-  assert.match(record.reason, /not valid JSON/);
+  assert.match(record.reason, /^reviewer output 1 is not valid JSON/);
+  assert.deepEqual(record.retried, [1]);
+  assert.equal(record.first_attempt.status, "invalid");
+  assert.match(record.first_attempt.reason, /^reviewer output 1 is not valid JSON/);
   assert.ok(!existsSync(join(dir, "scorecard.json")));
   assert.equal(readFileSync(join(dir, "reviewer-1.json"), "utf8"), "This is not JSON.", "kept exactly as returned");
-  assert.match(readFileSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`), "utf8"), /Invalid output: 1 of 1 \(100%\)/);
+  assert.equal(readFileSync(join(dir, "reviewer-1-retry.json"), "utf8"), "This is not JSON.", "the retry's reply, kept beside it");
+  const report = readFileSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`), "utf8");
+  assert.match(report, /- Invalid output: 1 of 1 \(100%\)\n- Invalid output at the first attempt, before the Review skill's one retry: 1 of 1 \(100%\)\n/);
+});
+
+test("a reply with a prose lead-in before its object is scored with no retry; its file stays as returned and run.json says the lead-in was dropped", async () => {
+  const w = world([NOTE_CLEAN], { mode: "leadin", cost: 0.1 });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, 1);
+  const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.status, "scored");
+  assert.deepEqual(record.retried, []);
+  assert.deepEqual(record.first_attempt, { status: "scored", reason: null });
+  const reply = readFileSync(join(dir, "reviewer-1.json"), "utf8");
+  assert.match(reply, /^I've read all the files\. The JSON below is my review\.\n\{/, "kept exactly as returned");
+  assert.deepEqual(record.lead_ins_dropped, [{ output: 1, characters: reply.indexOf("{") }]);
+  assert.match(w.out.join(""), /: scored \(finish dropped the lead-in of reviewer output 1\)/);
+  assert.ok(existsSync(join(dir, "scorecard.json")));
+});
+
+test("an output finish rejects gets the Review skill's one retry with a fresh reviewer, and the retry's reply takes its place", async () => {
+  const w = world([NOTE_CLEAN], { modes: ["invalid", "valid"], cost: 0.1 });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  const calls = w.calls();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].input, calls[0].input, "the retry gets the same three-line prompt");
+  assert.equal(calls[1].cwd, calls[0].cwd, "in the same kept session's sandbox");
+  assert.deepEqual(calls[1].args.filter((a, i) => calls[1].args[i - 1] !== "--max-budget-usd"), calls[0].args.filter((a, i) => calls[0].args[i - 1] !== "--max-budget-usd"), "a fresh session, started as the first was");
+  const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.status, "scored");
+  assert.equal(record.reason, null);
+  assert.deepEqual(record.retried, [1]);
+  assert.equal(record.first_attempt.status, "invalid");
+  assert.match(record.first_attempt.reason, /^reviewer output 1 is not valid JSON/);
+  assert.deepEqual(record.invocations.map((i) => [i.reviewer, i.attempt, i.stream, i.output]), [
+    [1, 1, "reviewer-1.stream.jsonl", "reviewer-1.json"],
+    [1, 2, "reviewer-1-retry.stream.jsonl", "reviewer-1-retry.json"]
+  ]);
+  assert.equal(readFileSync(join(dir, "reviewer-1.json"), "utf8"), "This is not JSON.", "the rejected reply stays");
+  const card = JSON.parse(readFileSync(join(dir, "scorecard.json"), "utf8"));
+  assert.deepEqual(card.reviewers[0].checks, JSON.parse(readFileSync(join(dir, "reviewer-1-retry.json"), "utf8")).checks, "the round is the retry's");
+  const report = readFileSync(join(w.deps.reportsDir, `${hash12(STANDARD)}.md`), "utf8");
+  assert.match(report, /- Runs: 1 scored, 0 invalid, 0 stopped\n- Invalid output: 0 of 1 \(0%\)\n- Invalid output at the first attempt, before the Review skill's one retry: 1 of 1 \(100%\)\n/);
+  assert.match(report, /Invalid output: 0 of 1 \(0%\)\. At the first attempt, before the one retry: 1 of 1 \(100%\)\./, "and in the set's own line");
+  assert.match(report, /\| case \| run folder \| status \| retried \| reason \| cost \|/);
+  assert.match(report, /\| scored \| reviewer 1 \(first attempt: reviewer output 1 is not valid JSON/);
+});
+
+test("of two reviewers, only the one finish names is retried, and the other's first reply is kept", async () => {
+  // Reviewer 2 leaves out a check; finish names it ("reviewer 2 did not answer check ..."), so only it runs again.
+  const w = world([TR_CLEAN], { modes: ["valid", "skip", "valid"], cost: 0.1 });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, 3);
+  const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.status, "scored");
+  assert.deepEqual(record.retried, [2]);
+  assert.match(record.first_attempt.reason, /^reviewer 2 did not answer check /);
+  assert.deepEqual(record.invocations.map((i) => [i.reviewer, i.attempt]), [[1, 1], [2, 1], [2, 2]]);
+  assert.ok(!existsSync(join(dir, "reviewer-1-retry.json")));
+  assert.ok(existsSync(join(dir, "reviewer-2-retry.json")));
+});
+
+test("any rejection after the retry is final, whichever output it names", async () => {
+  // Reviewer 1 is rejected and retried; the retry is valid, but now reviewer 2's first reply is rejected: final.
+  const w = world([TR_CLEAN], { modes: ["invalid", "skip", "valid", "valid"], cost: 0.1 });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, 3, "no second retry");
+  const [{ record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.status, "invalid");
+  assert.deepEqual(record.retried, [1]);
+  assert.match(record.reason, /^reviewer 2 did not answer check /);
+});
+
+test("retryTargets reads the outputs a rejection names, as the Review skill does, or every reviewer when it names none in range", () => {
+  assert.deepEqual(retryTargets("reviewer output 2 is not valid JSON (Unexpected token)", 2), [2]);
+  assert.deepEqual(retryTargets("reviewer 1 did not answer check C-R5", 2), [1]);
+  assert.deepEqual(retryTargets("reviewer output 1 cites \"x.md\" as evidence for C-R1; reviewer 2 did not answer check T3", 2), [1, 2]);
+  assert.deepEqual(retryTargets("the scorecard cannot be written: /reviewers/0 must be object", 2), [1, 2]);
+  assert.deepEqual(retryTargets("expected 2 reviewers, got 1", 2), [1, 2]);
+  assert.deepEqual(retryTargets("reviewer output 3 is not valid JSON", 2), [1, 2]);
+  assert.deepEqual(retryTargets("reviewer output 12 is not valid JSON", 1), [1]);
+});
+
+test("a run whose stream shows a problem, or whose reviewer failed before replying, is never retried", async () => {
+  for (const cfg of [{ mode: "invalid", stderr: "Agent a4e:reviewer not found" }, { mode: "invalid", subtype: "error_during_execution" }]) {
+    const w = world([NOTE_CLEAN], { cost: 0.1, ...cfg });
+    assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "5"], w.deps), 0, w.err.join(""));
+    assert.equal(w.calls().length, 1, JSON.stringify(cfg));
+    const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+    assert.equal(record.status, "invalid");
+    assert.deepEqual(record.retried, []);
+    assert.equal(record.first_attempt.status, "invalid");
+    assert.ok(!existsSync(join(dir, "reviewer-1-retry.json")));
+  }
+});
+
+test("a retry the cost limit does not leave room for makes the run stopped, not invalid, and stops the calibration", async () => {
+  // The first reply costs $0.60 and is rejected; the $0.40 left is below that, so the retry never starts.
+  const w = world([NOTE_CLEAN, NOTE_OVERCLAIM], { mode: "invalid", cost: 0.6 });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--max-cost", "1"], w.deps), 1);
+  assert.equal(w.calls().length, 1);
+  const [{ record }] = runFolders(w.runRoot, hash12(STANDARD));
+  assert.equal(record.status, "stopped", "a stopped run does not count, so a resume makes it again, retry and all");
+  assert.match(record.reason, /the cost limit stopped the run before the retry of reviewer 1 started/);
+  assert.equal(record.first_attempt.status, "invalid");
+});
+
+// A run stored before the retry and the lead-in exception (a calibration-run@2 record), made from a scored stub run:
+// invalid, with no scorecard, and a reply that is a lead-in before a valid object, which finish would now accept.
+const LEAD_IN = "I've read all the files. The JSON below is my review.\n";
+function storeOldInvalidRun(w, dir, record) {
+  writeFileSync(join(dir, "reviewer-1.json"), LEAD_IN + readFileSync(join(dir, "reviewer-1.json"), "utf8"));
+  rmSync(join(dir, "scorecard.json"));
+  const { first_attempt: _f, retried: _r, lead_ins_dropped: _l, ...rest } = record;
+  const invocations = rest.invocations.map(({ attempt: _a, ...i }) => i);
+  writeFileSync(join(dir, "run.json"), `${JSON.stringify({ ...rest, invocations, schema: "a4e/calibration-run@2", status: "invalid",
+    reason: "reviewer output 1 is not valid JSON (Unexpected token 'I', \"I've read \"... is not valid JSON)" }, null, 2)}\n`);
+}
+const filesOf = (dir) => Object.fromEntries(readdirSync(dir).sort().map((f) => [f, readFileSync(join(dir, f)).toString("base64")]));
+
+test("guard: a stored run is never re-judged, re-finished or retried; an old invalid run the new rule would accept stays invalid, byte for byte", async () => {
+  const w = world([NOTE_CLEAN], { cost: 0.1 });
+  // The plan-2 treatment's shape: every case listed with --cases, every run already stored, no --max-cost.
+  const argv = ["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--cases", NOTE_CLEAN];
+  assert.equal(await main([...argv, "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+  storeOldInvalidRun(w, dir, record);
+  rmSync(join(w.runRoot, hash12(STANDARD), "reports"), { recursive: true });
+  const before = filesOf(dir);
+  const calls = w.calls().length;
+  w.out.length = 0;
+  assert.equal(await main([...argv, "--dry-run"], w.deps), 0, w.err.join(""));
+  assert.match(w.out.join(""), /planned invocations: 0 \(1 reviewer cases x 1 runs, 1 reviewers a run; 1 counted runs already stored are not repeated\)/);
+  assert.equal(await main(argv, w.deps), 0, w.err.join(""));
+  assert.equal(w.calls().length, calls, "no reviewer was started");
+  assert.match(w.out.join(""), /reviewer runs to make: 0 \(0 invocations; 1 counted runs already stored\)/);
+  assert.deepEqual(filesOf(dir), before, "the run folder is as stored, byte for byte");
+  assert.ok(!existsSync(join(dir, "scorecard.json")), "never finished again");
+  const [name] = readdirSync(join(w.runRoot, hash12(STANDARD), "reports"));
+  const report = readFileSync(join(w.runRoot, hash12(STANDARD), "reports", name), "utf8");
+  assert.match(report, /- Runs: 0 scored, 1 invalid, 0 stopped\n- Invalid output: 1 of 1 \(100%\)\n- Stopped at the cost limit: 0\n/, "the report's lines as before, with no first-attempt line");
+  assert.doesNotMatch(report, /first attempt|retried/i);
+  assert.match(report, /\| case \| run folder \| status \| reason \| cost \|/, "the run list as before");
+  const out = [];
+  assert.equal(await scoreMain(["--run-root", w.runRoot, "--standard-hash", hash12(STANDARD)], { stdout: { write: (x) => out.push(x) }, stderr: { write: () => {} } }), 0);
+  assert.match(out.join(""), /- Runs: 0 scored, 1 invalid, 0 stopped\n/, "score.mjs re-scores it the same way");
+});
+
+test("a candidate whose stored runs were made without the retry gets no new run: the two protocols are never mixed in one report", async () => {
+  const w = world([NOTE_CLEAN], { cost: 0.1 });
+  assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "1", "--cases", NOTE_CLEAN, "--max-cost", "5"], w.deps), 0, w.err.join(""));
+  const [{ dir, record }] = runFolders(w.runRoot, hash12(STANDARD));
+  storeOldInvalidRun(w, dir, record);
+  const calls = w.calls().length;
+  for (const extra of [["--max-cost", "5"], ["--dry-run"]]) {
+    w.err.length = 0;
+    assert.equal(await main(["--standard-dir", STANDARD, "--run-root", w.runRoot, "--runs", "2", "--cases", NOTE_CLEAN, ...extra], w.deps), 2);
+    assert.match(w.err.join(""), /1 run stored for this candidate under .+ was made without the one retry \(a4e\/calibration-run@2\); a calibration never mixes the two, so give a new run root/);
+  }
+  assert.equal(w.calls().length, calls);
 });
 
 test("a reply without a readable cost stops the calibration, as --max-cost cannot be kept without it", async () => {

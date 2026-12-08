@@ -323,12 +323,16 @@ usage:
                                   JSON object { mode, scorecard, file }; --short prints the
                                   scorecard cut as for prepare (the round file stays whole); a
                                   calibration session gives mode calibration and writes only its
-                                  run folder's scorecard.json
+                                  run folder's scorecard.json. An output is one JSON object; the
+                                  one exception is a lead-in with no "{" before exactly one object
+                                  that runs to the end, which is dropped (the file is unchanged)
+                                  and named in lead_ins_dropped: [{ output, characters }]
   a4e evaluate finish --session <id> --output <file> [--save <file>]
                                   the same for the Evaluator: prints { mode, findings } with
-                                  findings.ready; writes nothing in the contribution; --save
-                                  writes the round's evaluation record to a new file outside the
-                                  contribution and the sandbox
+                                  findings.ready, and lead_ins_dropped as for review finish;
+                                  writes nothing in the contribution; --save writes the round's
+                                  evaluation record to a new file outside the contribution and
+                                  the sandbox
   a4e revision --work-dir <dir> --after <file> [--before <file> --snapshot <folder>]
                                   read evaluation records saved with --save: with --before, say
                                   whether the revision is kept ("keep: ..." or "discard: ...");

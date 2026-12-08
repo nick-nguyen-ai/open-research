@@ -121,7 +121,7 @@ Calibration measures a candidate standard: how often its reviewer checks, run by
 2. **Fix the candidate before any run.** A calibration measures one candidate standard, named by its hash (`standardHash`, every file but `releases.json`), and the report is bound to that hash. A change to any file of the standard makes a new candidate, with a new hash and a new report. A result never carries over to another hash.
 3. **Run every case 3 times, each run independent and uncached.** Calibration mode never uses the review cache (Task 57). Each run prepares its own session from the case, starts fresh reviewer agents that keep no session (`--no-session-persistence`), and never sees another run's output. A calibration resumes: a case's runs already stored for the candidate count toward the 3, so each case ends with exactly 3 counted runs however often the calibration was stopped.
 4. **Report both directions of error.** For every check: the defects it caught over the defects planted, the clean cases it failed over the clean runs, and how often the runs of one case agree. Each rate is given with its count and denominator, once over runs and once over cases, so 3 runs of one case are never counted as 3 cases. Development and held-out cases, and strong and weak gold cases, are reported apart.
-5. **Keep every run.** A run whose reviewer failed or whose reply `finish` rejected stays in its run folder and in the report, counted in the invalid-output rate and never as a pass. A run stopped at the cost limit is listed too (N48).
+5. **Keep every run.** A run whose reviewer failed or whose reply `finish` rejected, after the Review skill's one retry, stays in its run folder and in the report, counted in the invalid-output rate and never as a pass. A run stopped at the cost limit is listed too (N48).
 6. **Reword only from development and gold misses.** A miss on a development case, or on a gold case, may lead to a check being reworded, as the next section says. Gold cases are real contributions with an editor's ruling, the strongest evidence that a check is misread, and they are not held out (owner decision 35). A miss on a held-out case is reported apart and never leads to a reword, of that check or of any other, and no base contribution moves between sets (see "Only development misses lead to a reword").
 7. **Treat a small run as a smoke test.** Three runs on a handful of cases show that the run works, not how accurate the reviewers are. Every report is labelled pilot, and a report on a `--cases` subset, or of a calibration that was stopped, is written under the run root, not into `reports/`.
 
@@ -166,7 +166,7 @@ npm run calibrate -- --standard-dir <dir> --dry-run [--runs 3] [--cases <id,...>
 - `--cases` picks cases by id, from `cases.yaml` and from `gold/`. Without it, every case runs.
 - `--arm` (decision 23) is what the report scores. `scripts-and-reviewers`, the default, runs the reviewers. `scripts` scores every case from the validator alone and calls no model; in it a reviewer defect is never caught, by construction.
 - `--max-cost` is the limit in US dollars, required whenever a model will be called (not for the scripts arm, a selection of script cases, or a calibration with no run left to make). The running total of the costs the replies reported is kept against it. A run is not started when what is left is below the largest single invocation so far times the run's reviewers, and a reviewer is not started when what is left is below that largest invocation. Each invocation is also given only what is left (`--max-budget-usd`). A reply cut off by that budget is stopped, never invalid, and stops the calibration. A reply that reports no cost stops it too, since the limit cannot be kept without it.
-- `--dry-run` prints every planned invocation (the missing runs x reviewers per case) and calls and writes nothing. For every case at `--runs 3`, with nothing stored, it plans 144 invocations: 34 reviewer cases, of which 14 are Technical reports with 2 reviewers each, so 48 reviewers a run. The 25 script cases are checked by the validator only.
+- `--dry-run` prints every planned invocation (the missing runs x reviewers per case) and calls and writes nothing. For every case at `--runs 3`, with nothing stored, it plans 144 invocations: 34 reviewer cases, of which 14 are Technical reports with 2 reviewers each, so 48 reviewers a run. The 25 script cases are checked by the validator only. A retry is not in the planned count: each output `finish` rejects may add one invocation.
 - The exit code is 0 when every planned run was made, 1 when the cost limit or a missing cost stopped the calibration (the report is still written), and 2 for a usage error or a refusal. A refusal, including a reviewer case that fails a script check, is found before any record is written or any model is called.
 - `--run-root` may be any folder outside the candidate standard, the plugin's standard and the repository's `content/`, inside or outside the repository; it is created when missing.
 
@@ -174,7 +174,7 @@ For each case, `calibrate`:
 
 1. builds the case through `inject` into a temp folder named `case-<n>` (clean cases and gold cases with defect null), so `SOURCE.md`, `targets.yaml`, `reviews/` and the case's id, which names its defect, never reach a reviewer. Which case is which is known only to the `calibrate` process and to the run records under the run root;
 2. runs the script checks with the candidate standard and the case's `as_of` as today. Every case is built and checked before anything is written, and a reviewer case that fails a script check is refused; then each result is stored;
-3. for a reviewer case, in each run it still needs: `review prepare` in calibration mode with `--today` set to the case's `as_of`, one `claude -p` per reviewer, then `review finish`. This is the Review skill's own path.
+3. for a reviewer case, in each run it still needs: `review prepare` in calibration mode with `--today` set to the case's `as_of`, one `claude -p` per reviewer, then `review finish`. When `finish` rejects an output, the run gets the Review skill's one retry (see "The one retry" below), then `review finish` once more. This is the Review skill's own path.
 
 The reviewers are started the way the Review skill starts them, as `a4e:reviewer` agents given the skill's three-line prompt, but each as the main agent of its own non-interactive session rather than as a subagent of a conversation:
 
@@ -201,7 +201,11 @@ The prompt goes on standard input, and the session's sandbox is the working fold
   - No stderr line mentions an agent.
   - Every path a tool call names lies inside the sandbox. What was observed is recorded in `run.json` beside what was requested. The event shapes were checked against the stream of the first real run, the 2026-12-07 smoke run on Claude Code 2.1.331. A trimmed copy of that stream is `test/fixtures/smoke-stream.jsonl`. A line or event of an unexpected shape still makes the run invalid, never valid.
 
-The reply's `result` text is saved unchanged as the reviewer's output file and given to `finish`, which decides whether it is usable. Its `total_cost_usd` and its time are recorded with the run.
+The reply's `result` text is saved unchanged as the reviewer's output file and given to `finish`, which decides whether it is usable. Its `total_cost_usd` and its time are recorded with the run. `finish` accepts a reply exactly as it does an author's: one JSON object, or the one exception of `skills/review/references/output-format.md`, a lead-in with no `{` before exactly one object that runs to the end (owner decision 41). A dropped lead-in is recorded in `run.json` as `lead_ins_dropped`, by output number and length, and the reply file stays as it came.
+
+**The one retry.** A run does what the Review skill's step 4 does for an author (owner decision 41, Q1(b)). When `finish` rejects an output, `calibrate` starts one fresh reviewer, in the same kept session and with the same prompt, for each output the rejection names ("reviewer output 2", "reviewer 2"), or for every reviewer when it names none. Each retry's reply is saved as `reviewer-<n>-retry.json`, with its stream as `reviewer-<n>-retry.stream.jsonl`, beside the first files, which are never changed. `finish` then runs once more with each rejected reply replaced by its retry and every other reply kept. Any rejection after the retry is final, whichever output it names: there is no second retry. The cost checks apply to a retry as to any reviewer, and a retry the cost limit blocks or cuts off makes the run stopped. Three things are never retried, so the run is invalid at once: a stream that shows a problem (the guardrails above), a reviewer that failed before replying, and a `finish` refusal of the session itself. The Review skill also offers its retry for a reviewer that returned nothing, but such a reply has, in practice, no readable cost, which stops the calibration anyway.
+
+**Stored runs are never judged again.** The retry and the lead-in exception apply only to a run being made. `calibrate` never finishes, retries or re-judges a run already stored, and `score.mjs` reads only each run's `run.json` and `scorecard.json`, never a reply. A run stored as `a4e/calibration-run@2`, which is every run of candidate `1fc1db837fa1`, was made without either: an invalid one stays invalid even when its reply would now pass, and its report is rendered exactly as before, with no first-attempt rate. `calibrate` refuses to add a new run beside such runs, so one report never mixes the two protocols: a new calibration of that candidate needs a new run root.
 
 A calibration reviewer still differs from a real one in three ways. Its environment is a `-p` session of its own, not a subagent inside the author's session, so the session's own wrapper and environment details differ. It gets no git-status snapshot, which a `-p` session does not take. And it sees no roster of sibling agents, as a subagent of the Review skill would.
 
@@ -213,12 +217,14 @@ The run root, `evals/review/runs/` by default, is ignored by git. `calibrate` cr
 <run root>/<hash prefix 12>/
   scripts/<case id>.json            the validator's result on the case, with the case's label and fingerprint
   <session id>/standard/            the copy of the candidate the run read (Task 57)
-  <session id>/<case id>/run.json   the run's record: case, run number, status, reason, what was requested (agent,
-                                    model, tools), and each invocation's exit code, cost, minutes, output and stream
-                                    files, what its stream showed (agents, tools, models, every tool call's paths)
-                                    and any problem found in it
+  <session id>/<case id>/run.json   the run's record (a4e/calibration-run@3): case, run number, status, reason, what
+                                    was requested (agent, model, tools), the first attempt's status and reason, the
+                                    reviewers retried, the lead-ins finish dropped, and each invocation's reviewer,
+                                    attempt, exit code, cost, minutes, output and stream files, what its stream
+                                    showed (agents, tools, models, every tool call's paths) and any problem found in it
   <session id>/<case id>/reviewer-<n>.stream.jsonl   each reviewer's whole stream, unchanged
   <session id>/<case id>/reviewer-<n>.json   each reviewer's reply, unchanged
+  <session id>/<case id>/reviewer-<n>-retry.stream.jsonl, reviewer-<n>-retry.json   the one retry's, when there was one
   <session id>/<case id>/scorecard.json      written by finish, with "calibration": true; absent when the run failed
   reports/<time>-<random>-<arm>[-stopped].md   the report of a --cases subset or of a stopped calibration
 ```
@@ -242,7 +248,7 @@ node evals/review/score.mjs --run-root evals/review/runs --standard-hash <hash o
 - **Whole decisions.** Pass is right for a clean case and fail for a defect case. `needs-editor` is reported as its own outcome and is never counted right.
 - **Agreement.** For each check, the cases whose scored runs all gave it the same result, over the cases with at least 2 scored runs.
 - **Dimension range.** For each case, each dimension's highest score less its lowest, over its scored runs.
-- **Invalid output.** Invalid runs over scored and invalid runs. Stopped runs are in no rate.
+- **Invalid output.** Invalid runs over scored and invalid runs, after the one retry. Stopped runs are in no rate. For runs made with the retry, the report also gives the rate at the first attempt, over the same runs: the invalid runs and the runs scored only after a retry. The run list then names, for each run, the reviewers retried and why their first attempt was rejected.
 - **Reviewer minutes and cost.** The median minutes of a reviewer invocation, and the total cost the invocations reported.
 
 ### Gold cases

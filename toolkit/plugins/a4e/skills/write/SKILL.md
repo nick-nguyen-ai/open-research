@@ -180,7 +180,7 @@ Save its reply exactly as returned to `<round>/evaluator.json`, outside the work
 node "${CLAUDE_PLUGIN_ROOT}/bin/a4e.mjs" evaluate finish --session <sessionId> --output <round>/evaluator.json --save <round>/evaluation.json
 ```
 
-`finish` checks the work folder, the sandbox and the standard are unchanged since `prepare`, checks the reply, writes the round's record and prints `{ "mode", "findings", "saved" }`. Exit 0 means the Evaluator found the draft ready; exit 1 means it is not ready. Neither is an error. The session is closed either way, so every round prepares again.
+`finish` checks the work folder, the sandbox and the standard are unchanged since `prepare`, checks the reply, writes the round's record and prints `{ "mode", "findings", "saved" }`, with `lead_ins_dropped` added when it set aside text the Evaluator wrote before its JSON object (the reply file is unchanged; say so in one line). Exit 0 means the Evaluator found the draft ready; exit 1 means it is not ready. Neither is an error. The session is closed either way, so every round prepares again.
 
 Exit 2 means nothing was saved. Read the line:
 
