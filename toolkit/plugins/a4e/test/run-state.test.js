@@ -25,8 +25,9 @@ const hasGit = spawnSync("git", ["--version"]).status === 0;
 const needsGit = { skip: !hasGit && "git is not installed" };
 const MB = 1024 * 1024;
 
-// A project that is a git repository with one commit (eval.py), holding a work folder. `.a4e/` is not ignored, as in
-// a repository made after work init: the work folder is still never code.
+// A project that is a git repository with two commits (eval.py, then the .gitignore work init wrote, as a project
+// commits it), holding a work folder. An untracked .gitignore makes the tree dirty (fix wave F1), so a test that wants
+// one makes it.
 function repo(id = "first-tutorial") {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "a4e-state-")));
   const git = (...args) => {
@@ -46,6 +47,8 @@ function repo(id = "first-tutorial") {
   git("add", "eval.py");
   git("commit", "-q", "-m", "first");
   const workDir = initWork({ projectDir: root, id, type: "note", standard });
+  git("add", ".gitignore");
+  git("commit", "-q", "-m", "ignore the work folders");
   return { root, workDir, file, git, head: git("rev-parse", "HEAD"), done: () => rmSync(root, { recursive: true, force: true }) };
 }
 
@@ -421,6 +424,7 @@ test("the untracked capture leaves out every a4e-clean-runs/ folder except the r
       exec: fakeExec({ onRun: () => p.file("a4e-clean-runs/first-tutorial/other-02/out/s.json", "1\n") }) });
     valid(record);
     assert.deepEqual(record.observed.code.untracked.map((u) => u.path), ["a4e-clean-runs/first-tutorial/other-02/helper.py"]);
+    assert.equal(record.observed.code.untracked_elsewhere, 2, "the other clean runs' files are counted, never saved (fix wave F1)");
   } finally {
     p.done();
   }
@@ -521,14 +525,40 @@ test("a changed tracked credential or settings file, or one in .claude/, keeps t
   }
 });
 
-test("the untracked capture leaves out git's own .gitignore and .gitattributes, which work init may have made", needsGit, async () => {
+test("an untracked .gitignore or .gitattributes, which work init may have made, is not copied as code, but makes the tree dirty and is counted, never named (fix wave F1)", needsGit, async () => {
   const p = repo();
   try {
-    // repo() made the work folder after the first commit, so work init's .gitignore is untracked here.
-    assert.ok(existsSync(join(p.root, ".gitignore")));
+    // As in a project whose .gitignore work init made and nobody committed.
+    p.git("rm", "-q", "--cached", ".gitignore");
+    p.git("commit", "-q", "-m", "untrack the ignore file");
     p.file("sub/.gitattributes", "*.py text eol=lf\n");
     const { record } = await wrap(p, {});
-    assert.equal(record.observed.code.dirty, false);
+    valid(record);
+    const code = record.observed.code;
+    assert.equal(code.dirty, true, "the commit alone does not hold them");
+    assert.equal(code.untracked_elsewhere, 2);
+    assert.equal(code.untracked, undefined);
+    assert.equal(code.unrebuildable, undefined);
+    assert.ok(!JSON.stringify(code).includes("gitattributes"));
+  } finally {
+    p.done();
+  }
+});
+
+test("dirty is git's answer less only the tool-state folders: a run from the project folder with another clean run's folder untracked is dirty, and counts its files without saving them (fix wave F1)", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("a4e-clean-runs/first-tutorial/other-01/helper.py", "old = 1\n");
+    p.file("a4e-clean-runs/first-tutorial/other-01/evidence/code/untracked/other-01/x.py", "x = 1\n");
+    p.file(".claude/settings.json", "{}\n");
+    const { record } = await wrap(p, { id: "treat-01" });
+    valid(record);
+    const code = record.observed.code;
+    assert.equal(code.dirty, true);
+    assert.equal(code.untracked_elsewhere, 2, "the clean run's file and its untracked copy; .claude/ is never counted");
+    assert.equal(code.untracked, undefined);
+    assert.equal(code.unrebuildable, undefined);
+    assert.ok(!JSON.stringify(code).includes("helper.py"));
   } finally {
     p.done();
   }
@@ -650,7 +680,7 @@ test("a clean run's untracked capture is its fresh folder: an untracked binary s
     const plain = (await wrap(p, { id: "treat-01" })).record;
     valid(plain);
     assert.match(plain.observed.code.unrebuildable, /^1 untracked file is not text/);
-    assert.equal(plain.observed.code.untracked_elsewhere, undefined);
+    assert.equal(plain.observed.code.untracked_elsewhere, 4, "the clean run's folder, another run's to this one, is counted (fix wave F1)");
     assert.equal(plain.observed.code.untracked, undefined);
   } finally {
     p.done();
@@ -675,7 +705,7 @@ test("a clean run with a credential file by name elsewhere in the repository cou
     const second = (await run("other-02", other)).record;
     valid(second);
     assert.match(second.observed.code.unrebuildable, /^1 untracked file was left out because its name marks it as a credential or settings file/);
-    assert.equal(second.observed.code.untracked_elsewhere, 1);
+    assert.equal(second.observed.code.untracked_elsewhere, 3, ".env.local, and the first clean run's script and output (fix wave F1)");
   } finally {
     p.done();
   }
@@ -820,10 +850,123 @@ test("a fresh folder reached through a junction is not a clean run's own: the ru
       exec: fakeExec({ onRun: () => p.file("elsewhere/other-01/out/step-1.txt", "1\n") }) });
     valid(record);
     assert.equal(record.observed.code.dirty, true);
-    assert.equal(record.observed.code.untracked_elsewhere, undefined, "not a clean run, so nothing is counted as outside its fresh folder");
+    assert.equal(record.observed.code.untracked_elsewhere, 1, "not a clean run: git also lists tutorial.sh through the junction, below a4e-clean-runs/, which the capture leaves out and counts (fix wave F1)");
     assert.ok(record.observed.code.untracked.some((u) => u.path === "notes.txt"), JSON.stringify(record.observed.code));
   } finally {
     p.done();
+  }
+});
+
+// Stage 3 fix wave F1 (Task 61 re-review 4, cases H, K and J): the folder the command runs in is an outside junction
+// whose stored target spells a folder below a4e-clean-runs/ another way, and the run's id is not that folder's. The
+// target's spelling must never decide which files are code: the project holds only that folder's file, which the
+// record must list, spelled as on disk. A false record said dirty: false with the file left out.
+function outsideJunction(p, t, target) {
+  const outside = mkdtempSync(join(tmpdir(), "a4e-outlink-"));
+  const link = join(outside, "link");
+  symlinkSync(target, link, "junction");
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  return link;
+}
+
+const runThrough = (p, cwd, fresh, id = "other-07") => wrap(p, { id, role: "other", cwd, workDir: p.workDir, command: ["bash", "tutorial.sh"],
+  watch: [join(p.root, ...fresh.split("/"), "out")], exec: fakeExec({ onRun: () => p.file(`${fresh}/out/step-1.txt`, "1\n") }) });
+
+test("H: a run through an outside junction whose target mis-cases the folders below a4e-clean-runs/, with another run's id, lists that folder's file as on disk (fix wave F1)", needsGit, async (t) => {
+  const p = repo();
+  try {
+    p.file(`${FRESH}/tutorial.sh`, "mkdir -p out\n");
+    if (!existsSync(join(p.root, "a4e-clean-runs", "First-Tutorial", "Other-01"))) {
+      t.skip("this file system tells names apart by case, so a target typed in another case is another folder");
+      return;
+    }
+    const link = outsideJunction(p, t, join(p.root, "a4e-clean-runs", "First-Tutorial", "Other-01"));
+    const { record } = await runThrough(p, link, FRESH);
+    valid(record);
+    assert.equal(record.observed.code.dirty, true);
+    assert.equal(record.observed.code.unrebuildable, undefined);
+    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${FRESH}/tutorial.sh`], "the folder's file, spelled as on disk");
+  } finally {
+    p.done();
+  }
+});
+
+test("K: a run through an outside junction whose target names a folder below a4e-clean-runs/ by its 8.3 short name, with another run's id, lists that folder's file with the long name (fix wave F1)", needsGit, async (t) => {
+  const p = repo();
+  try {
+    const long = "a4e-clean-runs/first-tutorial/other-01-long-name";
+    p.file(`${long}/tutorial.sh`, "mkdir -p out\n");
+    const short = shortPathOf(join(p.root, ...long.split("/")));
+    if (short === null) {
+      t.skip("no 8.3 short name here (another system, or short names are off on this volume)");
+      return;
+    }
+    const link = outsideJunction(p, t, join(p.root, "a4e-clean-runs", "first-tutorial", basename(short)));
+    const { record } = await runThrough(p, link, long);
+    valid(record);
+    assert.equal(record.observed.code.dirty, true);
+    assert.equal(record.observed.code.unrebuildable, undefined);
+    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${long}/tutorial.sh`], "the folder's file, spelled with its long name");
+  } finally {
+    p.done();
+  }
+});
+
+test("J: a run through an outside junction whose target mis-cases a4e-clean-runs itself, with another run's id, is placed by its spelling on disk and lists the folder's file (fix wave F1)", needsGit, async (t) => {
+  const p = repo();
+  try {
+    p.file(`${FRESH}/tutorial.sh`, "mkdir -p out\n");
+    if (!existsSync(join(p.root, "A4E-Clean-Runs", "first-tutorial", "other-01"))) {
+      t.skip("this file system tells names apart by case, so a target typed in another case is another folder");
+      return;
+    }
+    const link = outsideJunction(p, t, join(p.root, "A4E-Clean-Runs", "first-tutorial", "other-01"));
+    const { record } = await runThrough(p, link, FRESH);
+    valid(record);
+    assert.equal(record.observed.code.dirty, true);
+    assert.equal(record.observed.code.unrebuildable, undefined, "the folder is placed by the names on disk, so its files are known");
+    assert.deepEqual(record.observed.code.untracked.map((u) => u.path), [`${FRESH}/tutorial.sh`]);
+  } finally {
+    p.done();
+  }
+});
+
+test("a run inside a4e-clean-runs/ by identity though its path does not show it (a4e-clean-runs a junction to another folder of the repository) fails closed: dirty, not rebuildable, nothing saved (fix wave F1)", needsGit, async () => {
+  const p = repo();
+  try {
+    p.file("elsewhere/first-tutorial/other-01/tutorial.sh", "mkdir -p out\n");
+    symlinkSync(join(p.root, "elsewhere"), join(p.root, "a4e-clean-runs"), "junction");
+    const { record } = await runThrough(p, join(p.root, "elsewhere", "first-tutorial", "other-01"), "elsewhere/first-tutorial/other-01", "other-01");
+    valid(record);
+    const code = record.observed.code;
+    assert.equal(code.dirty, true);
+    assert.match(code.unrebuildable, /the folder the command runs in is inside a4e-clean-runs\/, though its path does not show it, so which files are its code is not known, and no untracked file was saved/);
+    assert.equal(code.untracked, undefined);
+    assert.equal(code.patch, undefined);
+  } finally {
+    p.done();
+  }
+});
+
+test("a run whose folder cannot be placed in the repository git names (GIT_DIR and GIT_WORK_TREE set to another repository) fails closed: dirty, not rebuildable, nothing saved (fix wave F1)", needsGit, async () => {
+  const p = repo();
+  const other = repo("other-work");
+  try {
+    other.file("notes.txt", "to do\n");
+    // git is told another repository through the environment, as an author's shell may: its top is not above the
+    // folder the command runs in.
+    const exec = fakeExec({ onRun: () => p.file("out/s.txt", "1\n") });
+    const through = async (cmd, args = [], options = {}) => exec(cmd, args, cmd === "git"
+      ? { ...options, env: { ...(options.env ?? process.env), GIT_DIR: join(other.root, ".git"), GIT_WORK_TREE: other.root } } : options);
+    const { record } = await wrap(p, { id: "treat-01", exec: through });
+    valid(record);
+    const code = record.observed.code;
+    assert.equal(code.dirty, true);
+    assert.match(code.unrebuildable, /the folder the command runs in could not be placed in the repository, so which files are its code is not known, and no untracked file was saved/);
+    assert.equal(code.untracked, undefined);
+  } finally {
+    p.done();
+    other.done();
   }
 });
 

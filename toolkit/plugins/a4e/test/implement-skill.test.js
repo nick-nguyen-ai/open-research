@@ -652,7 +652,7 @@ test("clean-run: clean-run.md followed in the scaffold gives one clean record th
     // is counted, never named, and the code stays rebuildable.
     assert.equal(record.observed.code.unrebuildable, undefined, "the clean run's code is rebuildable");
     assert.equal(record.observed.code.dirty, true);
-    assert.equal(record.observed.code.untracked_elsewhere, 1, "the project's untracked sample.bin is counted");
+    assert.equal(record.observed.code.untracked_elsewhere, 2, "the project's untracked sample.bin is counted, and the .gitignore work init made (fix wave F1)");
     assert.ok(!JSON.stringify(record.observed.code).includes("tutorials/word-count"), "a file elsewhere is never named");
     const untrackedPaths = record.observed.code.untracked.map((u) => u.path);
     for (const f of files) assert.ok(untrackedPaths.includes(`${CR_FRESH}/evidence/code/${f}`), `${f} is listed and copied`);

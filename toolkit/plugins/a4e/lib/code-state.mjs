@@ -10,9 +10,12 @@
 //   evidence/code/ included (Task 61 fix round 1: a record never points at a file a later step may change). All
 //   copies together at most 5 MB.
 // Left out of both, and not making the tree dirty: the watch paths, the work folder, the environment, a4e's,
-// Claude Code's and the harness's folders (.a4e, .claude, .harness), every a4e-clean-runs/ folder but the run's own,
-// every evidence/code/untracked/ folder (earlier runs' copies, which a clean run's fresh folder could hold), git's own
-// .gitignore and .gitattributes, and ignored files.
+// Claude Code's and the harness's folders (.a4e, .claude, .harness), and ignored files.
+// Left out of the capture, but making the tree dirty, counted (`untracked_elsewhere`) and never named (fix wave F1):
+// every a4e-clean-runs/ folder but the run's own, every evidence/code/untracked/ folder of a clean run's fresh folder
+// (earlier runs' copies) and git's own .gitignore and .gitattributes. Whether the tree is dirty is git's answer less
+// only the tool-state folders, never the capture's path matching, so a record never says dirty: false while an
+// untracked file of the project was left out.
 // A credential or settings file by name (CREDENTIAL_NAMES), untracked or changed in the diff, and a changed file in
 // one of those folders, is never saved: the tree is dirty and the code cannot be rebuilt, and the reason gives how
 // many, never which. So does an untracked file that is not text (counted, never named), unless it is byte for byte
@@ -196,17 +199,22 @@ function inUntrackedCopies(folders) {
   return false;
 }
 
+// True when the file at `path` ("/"-separated) is in a4e's, Claude Code's or the harness's folder (.a4e, .claude,
+// .harness) at any depth: the only untracked files that never make the tree dirty (fix wave F1). The test reads the
+// names git gives, never a path built from the folder the command runs in.
+export const inToolFolder = (path) => path.split("/").slice(0, -1).some((s) => NOT_CODE_FOLDERS.has(s));
+
 // The bounds of the code a4e keeps, shared by the run's capture of untracked files and by `work copy-code`
 // (lib/code-copy.mjs, which adds rules of its own): why the file at `path` ("/"-separated, from the repository's top
 // or from the project folder) is not code, or null. "own-folder": in a4e's, Claude Code's or the harness's folder
 // (.a4e, .claude, .harness); "untracked-copies": in a clean run's fresh folder's evidence/code/untracked/; "git": git's
 // own .gitignore or .gitattributes; "clean-run": in an a4e-clean-runs/ folder other than `ownRun` (the fresh folder the
-// command runs in, if any); "credential": its name marks a credential or settings file. In the capture only a
-// "credential" file still makes the tree dirty.
+// command runs in, if any); "credential": its name marks a credential or settings file. Only an "own-folder" file
+// leaves the tree clean (fix wave F1); the others are counted, or for a credential, named in a reason by count.
 export function notCode(path, ownRun = null) {
   const segments = path.split("/");
   const folders = segments.slice(0, -1);
-  if (folders.some((s) => NOT_CODE_FOLDERS.has(s))) return "own-folder";
+  if (inToolFolder(path)) return "own-folder";
   if (inUntrackedCopies(folders)) return "untracked-copies";
   if (GIT_FILES.has(segments.at(-1))) return "git";
   if (folders.includes(CLEAN_RUNS) && !(ownRun !== null && path.startsWith(`${ownRun}/`))) return "clean-run";
@@ -216,17 +224,14 @@ export function notCode(path, ownRun = null) {
 
 // True when a tracked file changed in the diff may not be saved in a patch: a credential or settings file by name,
 // or a file in a4e's, Claude Code's or the harness's folder (fix round 1, Important 2).
-const neverInPatch = (path) => {
-  const segments = path.split("/");
-  return segments.slice(0, -1).some((s) => NOT_CODE_FOLDERS.has(s)) || isCredentialName(segments.at(-1));
-};
+const neverInPatch = (path) => inToolFolder(path) || isCredentialName(path.split("/").at(-1));
 
 // The untracked files of the capture (N54, bounded by ruling S3-14): `paths` (git's untracked, not ignored files,
 // "/"-separated from the top) less the paths `skipped` (the watch paths, the work folder, the environment) and what
-// notCode leaves out, and, for a clean run, what lies outside its fresh folder (counted in `elsewhere`, fix round 3).
+// notCode leaves out, and, for a clean run, what lies outside its fresh folder (fix round 3). Which files these are
+// decides what is copied, never whether the tree is dirty: codeOf counts what the capture does not cover (fix wave F1).
 // Returns { copies: [{ path, text } or { path, twin, sha256 }], kept (how many files the capture covers), credentials
-// (how many were left out by name), elsewhere (how many a clean run left out as outside its fresh folder), reason (why
-// none is saved) }. Each file to copy must be a regular file with a name every system can hold, of
+// (how many were left out by name), reason (why none is saved) }. Each file to copy must be a regular file with a name every system can hold, of
 // a type a contribution holds as text and UTF-8 (the files that are not are counted, never named, unless one is the
 // twin of a file of the work folder's evidence/code/, compared byte for byte, which is copied as it is), free of scan
 // findings and of the home folder's path, and all of them together at most 5 MB, else nothing untracked is saved
@@ -234,8 +239,10 @@ const neverInPatch = (path) => {
 function untrackedOf(paths, realTop, skipped, plan, context) {
   const { checks, safety } = context;
   // The folder the command runs in, from the repository's top. Both are spelled as the folders list them
-  // (canonicalPath); a top spelled another way above (a subst drive) is found by file identity (fix round 5).
-  const realCwd = realOrSelf(plan.cwd);
+  // (canonicalPath); a top spelled another way above (a subst drive) is found by file identity (fix round 5). The real
+  // path of a link is its stored target as typed, so it is spelled again (fix wave F1: a target in another case or by
+  // an 8.3 name below a4e-clean-runs/ left that folder's files out, as another clean run's).
+  const realCwd = canonicalPath(realOrSelf(plan.cwd));
   const cwdFromTop = inside(realTop, realCwd) ?? pathBelow(realTop, realCwd);
   const fresh = freshFolderOf(plan, realTop, realCwd);
   // Not a clean run: the files of the a4e-clean-runs/ folder it runs in, if any, are kept like any other. When the
@@ -245,25 +252,21 @@ function untrackedOf(paths, realTop, skipped, plan, context) {
   const ownRun = fresh ?? (cwdFromTop === null ? null : cleanRunsFolderOf(cwdFromTop));
   if (fresh === null && (cwdFromTop === null || (ownRun === null && inCleanRunsByIdentity(plan, realTop, realCwd)))) {
     const where = cwdFromTop === null ? "could not be placed in the repository" : `is inside ${CLEAN_RUNS}/, though its path does not show it`;
-    return { copies: [], kept: 0, credentials: 0, elsewhere: 0, reason: `the folder the command runs in ${where}, so which files are its code is not known, and no untracked file was saved` };
+    return { copies: [], kept: 0, credentials: 0, reason: `the folder the command runs in ${where}, so which files are its code is not known, and no untracked file was saved` };
   }
   const kept = [];
   let credentials = 0;
-  let elsewhere = 0;
   for (const path of [...paths].sort()) {
     const abs = join(realTop, ...path.replace(/\/$/, "").split("/"));
     if (skipped.some((s) => abs === s || inside(s, abs) !== null)) continue;
     const why = notCode(path.replace(/\/$/, ""), ownRun);
-    // A clean run's code is its fresh folder: a file the capture would keep, or refuse by name, elsewhere is counted.
-    if (fresh !== null && (why === null || why === "credential") && !path.startsWith(`${fresh}/`)) {
-      elsewhere++;
-      continue;
-    }
+    // A clean run's code is its fresh folder: a file the capture would keep, or refuse by name, elsewhere is left out.
+    if (fresh !== null && (why === null || why === "credential") && !path.startsWith(`${fresh}/`)) continue;
     if (why === "credential") credentials++;
     if (why === null) kept.push({ path, abs });
   }
   const named = (path) => (scanValue(checks, safety, "", path).length ? "an untracked file whose name the safety scan flags" : `the untracked file ${path}`);
-  const failed = (reason) => ({ copies: [], kept: kept.length, credentials, elsewhere, reason: `${reason}, so no untracked file was saved` });
+  const failed = (reason) => ({ copies: [], kept: kept.length, credentials, reason: `${reason}, so no untracked file was saved` });
   const notText = (n) => failed(`${plural(n, "untracked file is", "untracked files are")} not text (a contribution holds Markdown, YAML, JSON, CSV, source code and the like as text)`);
   const copies = [];
   let total = 0;
@@ -308,7 +311,7 @@ function untrackedOf(paths, realTop, skipped, plan, context) {
   // pending run keeps as JSON) holds no binary bytes: the copy is made from the twin, checked against the hash.
   return {
     copies: copies.map(({ path, text, twin, sha256 }) => (text === undefined ? { path, twin, sha256 } : { path, text })),
-    kept: kept.length, credentials, elsewhere, reason: null
+    kept: kept.length, credentials, reason: null
   };
 }
 
@@ -374,13 +377,18 @@ export async function codeOf(plan, git, context) {
   } catch {
     return unknown;
   }
-  const untracked = untrackedOf(paths, realTop, skipped, plan, context);
+  // Whether the tree is dirty is git's answer alone (fix wave F1): a change to a tracked file, or an untracked file
+  // that is not in a tool-state folder (.a4e, .claude, .harness). Nothing built from the folder the command runs in
+  // (its own clean run, its fresh folder) takes part, so no spelling of a path can make the record say dirty: false.
   const changed = diff === null || diff.length > 0;
-  if (!changed && untracked.kept === 0 && untracked.credentials === 0 && untracked.elsewhere === 0 && !untracked.reason) {
-    return { state: { repository, commit, dirty: false, copies: [] }, notes: [] };
-  }
-  // A clean run's untracked files outside its fresh folder: counted, never named (fix round 3).
-  const elsewhere = untracked.elsewhere ? { untracked_elsewhere: untracked.elsewhere } : {};
+  const dirtyUntracked = paths.filter((path) => !inToolFolder(path.replace(/\/$/, ""))).length;
+  if (!changed && dirtyUntracked === 0) return { state: { repository, commit, dirty: false, copies: [] }, notes: [] };
+  const untracked = untrackedOf(paths, realTop, skipped, plan, context);
+  // Every untracked file the capture neither covers nor refuses by name is counted, never named (fix round 3, fix
+  // wave F1): for a clean run, those outside its fresh folder; for any run, other clean runs' folders, earlier runs'
+  // copies and git's own .gitignore and .gitattributes. So a dirty record always says why.
+  const left = dirtyUntracked - untracked.kept - untracked.credentials;
+  const elsewhere = left > 0 ? { untracked_elsewhere: left } : {};
 
   const reasons = [];
   const tracked = changedFiles.filter(neverInPatch).length;

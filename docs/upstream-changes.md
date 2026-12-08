@@ -2043,3 +2043,18 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 2. If you read calibration run records, accept `a4e/calibration-run@3` beside `@2`. Count a run's first attempt as invalid when it is invalid, or when it is scored with a non-empty `retried`.
 
 **Check:** `npm test` passes, including "anything else around the object is refused exactly as before ..." in `toolkit/plugins/a4e/test/finish.test.js`, and "guard: a stored run is never re-judged, re-finished or retried ..." in `evals/review/test/calibrate.test.js`. Both plan-2 commands with `--dry-run` still print `planned invocations: 0`.
+
+## 2026-12-09 - Run records: dirty is git's answer, never the capture's path matching
+**What and why:** Stage 3 fix wave F1 (Task 61 re-review 4, cases H, K and J). A run started through a link whose stored target spelled a folder below `a4e-clean-runs/` in another case or by an 8.3 short name, with a run id that was not that folder's, recorded `dirty: false` and left that folder's untracked files out: the capture took the link's target as typed and read the files as another clean run's. Two changes:
+- **The folder the command runs in is spelled as the folders list it** after its link is resolved (`canonicalPath(realOrSelf(cwd))` in `lib/code-state.mjs`), so the target's spelling never decides which files are code.
+- **`dirty` is git's answer alone:** a change to a tracked file, or an untracked file outside `.a4e/`, `.claude/` and `.harness/`. The capture's exclusions (other clean runs' folders, a fresh folder's `evidence/code/untracked/`, `.gitignore`, `.gitattributes`) still decide what is copied, never whether the tree is dirty. Every untracked file the capture neither copies nor names in a reason is counted under `observed.code.untracked_elsewhere`, never named, so a dirty record always carries what the schema requires. An untracked `.gitignore` (work init makes one when the project has none) now makes the tree dirty.
+
+**Contracts affected:** `observed.code.dirty` (now true with an untracked `.gitignore`, `.gitattributes`, another clean run's folder or a fresh folder's untracked copies); `observed.code.untracked_elsewhere` (now on any run, counting every untracked file left out of the copies; it was a clean run's files outside its fresh folder only); the validator's two `untracked_elsewhere` messages; the `a4e run` help text; `clean-run.md` sections 4, 5 and 6; `docs/governance.md`.
+
+**Files:** `toolkit/plugins/a4e/lib/code-state.mjs`, `toolkit/plugins/a4e/bin/a4e.mjs`, `toolkit/plugins/a4e/skills/implement/references/clean-run.md`, `content/validator/src/rules/schema.js`, `toolkit/plugins/a4e/checks/a4e-checks.mjs` (rebuilt), `docs/governance.md`, and the tests in `toolkit/plugins/a4e/test/{run-state,implement-skill}.test.js` and `content/validator/test/{load-evidence,record-schemas}.test.js`.
+
+**Porting steps:**
+1. Take `lib/code-state.mjs` whole, rebuild the checks with `npm run bundle:checks`, and commit your project's `.gitignore` if you want runs from a committed tree to say `dirty: false`.
+2. If you read run records, read `untracked_elsewhere` as "untracked files the run left out of its code", on any run.
+
+**Check:** `npm test` passes, including the "(fix wave F1)" tests of `toolkit/plugins/a4e/test/run-state.test.js` (H, K and J, the two fail-closed messages, the untracked `.gitignore`, another clean run's folder from the project folder) and "clean-run.md followed in the scaffold" in `test/implement-skill.test.js`.

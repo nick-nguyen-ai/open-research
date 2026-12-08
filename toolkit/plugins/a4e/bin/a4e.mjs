@@ -129,13 +129,14 @@ usage:
                                   state read before the run (a dirty tree's git diff HEAD saved as
                                   evidence/runs/<id>.patch; each untracked file listed with its hash
                                   and copied to evidence/code/untracked/<id>/, every one, even one
-                                  byte for byte the work folder's evidence/code/ copy; left out: the
-                                  watch paths, the environment, .a4e/, .claude/, .harness/, other
-                                  a4e-clean-runs/ folders, evidence/code/untracked/ folders,
-                                  git-ignored files, .gitignore and .gitattributes, and, in a clean
-                                  run (one run in a4e-clean-runs/<work id>/<run id>/), every
-                                  untracked file outside that folder, counted as
-                                  untracked_elsewhere; a credential or settings file by name (.env*,
+                                  byte for byte the work folder's evidence/code/ copy; left out, the
+                                  tree still clean: the watch paths, the environment, .a4e/,
+                                  .claude/, .harness/ and git-ignored files; left out, the tree
+                                  dirty, the files counted as untracked_elsewhere: other
+                                  a4e-clean-runs/ folders, a fresh folder's evidence/code/untracked/,
+                                  .gitignore and .gitattributes, and, in a clean run (one run in
+                                  a4e-clean-runs/<work id>/<run id>/), every untracked file outside
+                                  that folder; a credential or settings file by name (.env*,
                                   *.pem, id_rsa and its kin, credentials, settings.local.json),
                                   changed or untracked, a patch or untracked file that fails the
                                   safety scan, a file that is not text (unless byte for byte the

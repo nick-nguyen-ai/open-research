@@ -269,7 +269,7 @@ test("an untracked entry is a path and a sha256 only: same_as is gone (Task 61 f
   assert.equal(runOk(liveWith({ code: { ...code, untracked: [{ path: "fresh/a.py", sha256: H, same_as: "code/a.py" }] } })), false);
 });
 
-test("untracked_elsewhere counts a clean run's untracked files outside its fresh folder: a non-negative integer, with dirty: true (Task 61 fix round 3)", () => {
+test("untracked_elsewhere counts the untracked files a run left out of its code (a clean run's outside its fresh folder, other clean runs' folders): a non-negative integer, with dirty: true (Task 61 fix round 3, fix wave F1)", () => {
   const code = { repository: "r", commit: "c", dirty: true };
   const untracked = [{ path: "a4e-clean-runs/w/other-01/tutorial.sh", sha256: H }];
   assert.equal(runOk(liveWith({ code: { ...code, untracked, untracked_elsewhere: 2 } })), true);

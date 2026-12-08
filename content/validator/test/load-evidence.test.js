@@ -317,7 +317,7 @@ test("runValidation: a count of untracked files elsewhere with dirty: false is e
   try {
     const findings = runValidation(s.root, { standardDir: STANDARD_DIR }).filter((f) => f.rule !== "typechecks-note");
     assert.equal(findings.length, 1, JSON.stringify(findings));
-    assert.match(findings[0].message, /counts untracked files outside a clean run's fresh folder under "untracked_elsewhere", so it must have dirty: true/);
+    assert.match(findings[0].message, /counts untracked files the run left out of its code under "untracked_elsewhere", so it must have dirty: true/);
   } finally {
     s.done();
   }
