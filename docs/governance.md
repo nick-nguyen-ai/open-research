@@ -67,6 +67,8 @@ Until Stage 3, the owner recorded each decision, with its reason, as a comment o
 
 - Every claim that reports a number is backed by a file inside the contribution, never outside it [here: C-S3 and C-S4, Stage 1].
 - A result value names a successful run whose outputs list the file, with a matching hash [here: C-S3, Stage 1].
+- A table claim names the CSV its table was generated from, and every number in the table matches that CSV after rounding [here: C-S3, Stage 3].
+- When a table claim names a key column, each number matches the CSV at its row and column [here: C-S3, Stage 3].
 - A Note meets the minimum evidence of its type: an artifact, and the versions of the tools it used [here: N3.s, Stage 1].
 - The reviewer decides whether the artifact is enough to reproduce the observation [here: N3.r and the Review skill, Stage 1].
 - A Tutorial meets the minimum evidence of its template [here: the Tutorial's script checks, Stage 2].
@@ -88,7 +90,7 @@ Until Stage 3, the owner recorded each decision, with its reason, as a comment o
 - Before the Read skill reads a PDF that is not from arXiv, the author confirms it is published, public material [process].
 - In the same message, the Read skill offers to work from the passage as a text file instead [here: the Read skill, Stage 3].
 
-Until Stage 2, only the Note was available; Stage 2 made the Tutorial available too. Until Stage 3, Technical reports were not available; Stage 3 makes them available. Until Stage 4, Papers are not available.
+Until Stage 2, only the Note was available; Stage 2 made the Tutorial available too. Until Stage 3, Technical reports were not available; Stage 3 made them available. Until Stage 4, Papers are not available.
 
 ## The review system and what decides publication
 
@@ -351,13 +353,13 @@ Until Stage 3, the owner recorded a misconduct decision in the pull request. Unt
 - Any change to the standard is a release, with a new entry in `releases.json` and new criteria and plugin versions [here: the release test, Stage 1].
 - Changing a check, a template, the reviewer prompt, the model ID or a script check's list changes the standard [here: the release test, Stage 1].
 - From the first calibration report on, a final release names its committed calibration report [here: the release test, Stage 3].
-- A candidate standard is calibrated from a copy in calibration mode, never by editing the plugin in place [here: calibration mode, Stage 3].
+- A calibration run reads its own copy of the candidate standard, made in calibration mode, never the plugin's files in place [here: calibration mode, Stage 3].
 - A pull request that changes the standard is merged by an editor or the owner, never automatically [here: the automatic-merge path list in CI, Stage 1].
 - A pull request that edits the CI workflow can escape that list, so the deployment protects its workflows from such changes [deployment].
 - Authors update their plugin to the released version [process].
 - A scorecard made with an older standard is refused for a changed contribution, with a message to update [here: the scorecard rule in CI, Stage 1].
 
-Until Stage 3, every release is a pilot release and ships without a calibration report. `releases.json` records that as `calibration_report: null`. This document and `docs/pilot-note.md` say that A4E is in its pilot.
+Until Stage 3, every release was a pilot release and shipped without a calibration report. `releases.json` records that as `calibration_report: null`. From release 2026.12.19, a final release names its calibration report. This document and `docs/pilot-note.md` say that A4E is in its pilot.
 
 ## Published work when the standard changes or a failure is confirmed
 
@@ -383,7 +385,7 @@ Reviewers cannot re-run code on restricted data. Evidence that is consistent but
 
 CI cannot prove which model ran a review, or that no rounds were discarded before submission (ADR 0002).
 
-Reviewer checks are calibrated but not final: release 2026.12.19, candidate `1fc1db837fa1`, measured on a small, growing set and reported in `evals/review/reports/1fc1db837fa1.md`. Early answers will sometimes be wrong. That is why appeals exist, and why the first release is a pilot.
+Reviewer checks are calibrated: release 2026.12.19 is final, with candidate `1fc1db837fa1`, measured on a small, growing set and reported in `evals/review/reports/1fc1db837fa1.md`. Early answers will sometimes be wrong. That is why appeals exist, and why the first release is a pilot.
 
 The safety scan and the file allow-list catch common mistakes. They are not data-loss prevention, and they do not inspect what an image shows.
 
@@ -446,9 +448,9 @@ C-S4 does not count the following. Each name is the exemption's name in the chec
 
 ### What has not been run or observed
 
-As of 2026-12-07, only the Read skill has been run by a model under evaluation. It ran twice on 2026-12-06, and neither run passed every case (`toolkit/plugins/a4e/evals/attempts.csv`).
+As of 2026-12-09, only the Read skill has been run by a model under evaluation. It ran twice on 2026-12-06, and neither run passed every case (`toolkit/plugins/a4e/evals/attempts.csv`).
 
-The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. Under Linux or WSL its sandbox mounts the workspace read-only, so the cases of Review, Implement, Write and Contribute cannot let `a4e` write (owner decision 21). The final Stage 1 release shipped without these evaluations. The final Stage 2 release, `2026.12.15`, shipped with skill evaluations owed (decision 21).
+The evaluation tool of Claude Code 2.1.331 refuses every case that grants a shell tool on native Windows, because its sandbox is not active there. Under Linux or WSL its sandbox mounts the workspace read-only, so the cases of Review, Implement, Write and Contribute cannot let `a4e` write (owner decision 21). The final Stage 1 release shipped without these evaluations. The final Stage 2 release, `2026.12.15`, shipped with skill evaluations owed (decision 21), and so did the final Stage 3 release, `2026.12.19`.
 
 Until the owed evaluations pass, how the skills behave is checked by reading, by tests on their text and commands, and by Read's two runs. Whether the reviewer's sandbox isolation holds in practice is therefore not observed.
 

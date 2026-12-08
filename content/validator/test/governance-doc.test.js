@@ -346,17 +346,19 @@ test("the pilot note is one page: at most 400 words, counted over the whole file
 });
 
 // Fix wave F9 (A-M4): the pilot note and governance state the calibration as the release file has it: the newest
-// release with a calibration report is calibrated but not final, with its candidate and report named.
+// release with a calibration report is calibrated, final or not as releases.json says, with its candidate and report
+// named. Task 66 made release 2026.12.19 final at the Stage 3 boundary (ruling S3-20).
 test("the pilot note and governance state the current release's calibration as releases.json has it (fix wave F9)", () => {
   const { releases } = JSON.parse(readFileSync(join(STANDARD_DIR, "releases.json"), "utf8"));
   const current = releases.findLast((r) => r.calibration_report !== null);
   assert.ok(current, "a calibrated release exists");
-  assert.equal(current.final, false, "this test states a non-final release; a final one needs new wording");
   const candidate = current.standard_sha256.slice(0, 12);
   assert.equal(current.calibration_report, `evals/review/reports/${candidate}.md`);
+  const finality = current.final ? `release ${current.criteria_version} is final` : "not final";
   for (const [name, text] of [[PILOT, pilot()], [GOVERNANCE, governance()]]) {
     assert.ok(!/not (?:yet )?calibrated|calibrated yet/.test(text), `${name} still says the checks are not calibrated`);
-    for (const fact of [`release ${current.criteria_version}`, "calibrated", "not final", `\`${candidate}\``, `\`${current.calibration_report}\``]) {
+    if (current.final) assert.ok(!/calibrated but not final/.test(text), `${name} still says release ${current.criteria_version} is not final`);
+    for (const fact of [`release ${current.criteria_version}`, "calibrated", finality, `\`${candidate}\``, `\`${current.calibration_report}\``]) {
       assert.ok(text.includes(fact), `${name}: ${fact}`);
     }
   }

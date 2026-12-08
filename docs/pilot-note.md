@@ -36,7 +36,7 @@ For any other question, tag the owner, @nick-nguyen-ai.
 ## What the pilot does not do yet
 
 - No stars, statuses or verifications are shown. Stars are derived later from the merged history, so nothing you earn now is lost.
-- Reviewer checks are calibrated but not final: release 2026.12.19, candidate `1fc1db837fa1`, report `evals/review/reports/1fc1db837fa1.md`. Some answers will be wrong; you can appeal.
+- Reviewer checks are calibrated: release 2026.12.19 is final, candidate `1fc1db837fa1`, report `evals/review/reports/1fc1db837fa1.md`. Some answers will be wrong; you can appeal.
 
 ## Where the full rules are
 

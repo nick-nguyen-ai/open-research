@@ -2166,3 +2166,19 @@ Two false alarms still marked the run invalid. The init event listed Claude Code
 **Porting steps:** copy the two skill references and the checklist.
 
 **Check:** `npm test` passes, including "the maintainer checklist is one page: at most 500 words" and "the checklist's release steps are the six steps of ruling S3-20, in order" in `content/validator/test/governance-doc.test.js`.
+
+## 2026-12-09 - Stage 3 boundary: release 2026.12.19 is final, the Technical report is available
+**What and why:** Task 66, the last task of Stage 3. The release that brings the Technical report, table claims, editors and rulings, two-reviewer combining and calibration (Tasks 46-51, 53-62 and 65) to main.
+- **Release `2026.12.19`, `final: true`.** The entry already named its calibration report, `evals/review/reports/1fc1db837fa1.md`, so it is marked final in place instead of adding another entry (ruling S3-20). `releases.json` is the one file the standard hash leaves out, so the candidate `1fc1db837fa1554081a47bf19603a220cf679399fd3574ce4bf8e3dfb44e1881` does not move; the release test confirms that the report names this entry's own `standard_sha256`, and `A4E_RELEASE_CHECK=final` passes. No other file under `standard/` changed, `agents/reviewer.md` is unchanged at its recorded sha256, and `version.json` and `plugin.json` already carry `2026.12.19`. The report measured 23 invalid runs of 102 (23%) before `finish` accepted a lead-in and before calibration's one retry, and is not re-judged (owner decision 41).
+- **Skill evaluations owed (decision 21).** Under owner decision 21 (ruling S3-22) `npm run eval` was not run for this boundary: every case is written and committed, and none is recorded as passed. `toolkit/plugins/a4e/evals/README.md` and `docs/governance.md` ("What has not been run or observed") say so.
+- **Governance.** `docs/governance.md` says Stage 3 made the Technical report available, labels the two table-claim rules, the CSV match and the key-column match (`[here: C-S3, Stage 3]`), says a calibration run reads its own copy of the candidate (which may be the plugin's own `standard/`), and says release 2026.12.19 is final and calibrated, as `docs/pilot-note.md` does. The F9 test now states the release's finality as `releases.json` has it. The rulings and editors labels were already those Stage 3 made true; the `records-immutable` invariant, the skill evaluations and the Stage 4 items stay owed.
+
+**Contracts affected:** release `2026.12.19` is final (`releases.json`).
+
+**Files:** `toolkit/plugins/a4e/standard/releases.json`, `toolkit/plugins/a4e/evals/README.md`, `docs/governance.md`, `docs/pilot-note.md`, `content/validator/test/governance-doc.test.js`, `docs/upstream-changes.md`.
+
+**Porting steps:**
+1. Take `releases.json` with the 2026.12.19 entry final.
+2. Run the owed skill evaluations once `claude plugin eval` lets a shell command write in the run's workspace, before you rely on the skills' behaviour.
+
+**Check:** `npm test` passes, including "a final release's calibration report must name that release's own standard_sha256 (ruling S3-20)" in `toolkit/plugins/a4e/test/standard.test.js` and "the pilot note and governance state the current release's calibration as releases.json has it (fix wave F9)" in `content/validator/test/governance-doc.test.js`; `A4E_RELEASE_CHECK=final node --test toolkit/plugins/a4e/test/standard.test.js` passes.
