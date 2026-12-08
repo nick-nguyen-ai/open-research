@@ -43,7 +43,8 @@
 // - Proof of what ran. The stream is stored as <run folder>/reviewer-<n>.stream.jsonl and read by auditStream: the run
 //   is invalid unless the init event offers the a4e:reviewer agent, lists exactly the tools agents/reviewer.md
 //   declares (which tells the reviewer from a fallback to the default agent), names the model claude-opus-5-5 and
-//   shows the a4e plugin and no other; every assistant message is from that model and holds only text, thinking and
+//   shows the a4e plugin once, from source a4e@inline and loaded from the --plugin-dir, and no other plugin but
+//   Claude Code's own built-ins; every assistant message is from that model and holds only text, thinking and
 //   tool calls; the result is a success whose modelUsage holds that model and no other; no stderr line mentions an
 //   agent; and every path a tool call names lies inside the sandbox.
 //   What was observed is recorded in run.json, beside what was requested. A line or event of a shape the parser does
@@ -82,6 +83,9 @@ const { a4eHome } = await import(pathToFileURL(join(PLUGIN, "lib", "config.mjs")
 // The reviewer model (decisions 24 and 28): passed explicitly to claude, and the model agents/reviewer.md pins.
 export const MODEL = "claude-opus-5-5";
 export const REVIEWER_AGENT = "a4e:reviewer";
+// The source Claude Code gives a plugin loaded with --plugin-dir (the 2026-12-07 smoke run); a marketplace install would
+// name its marketplace instead.
+export const A4E_PLUGIN_SOURCE = "a4e@inline";
 // The tools whose paths the audit can check. agents/reviewer.md may declare only these; calibrate refuses another.
 export const AUDITED_TOOLS = Object.freeze(["Read", "Glob", "Grep"]);
 // The assistant content blocks a reviewer's reply may hold; any other block type is a problem.
@@ -133,8 +137,9 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 
 // ---- the stream audit -------------------------------------------------------------------------------------------
 
-// auditStream(stdout, stderr, sandboxDir, tools) -> { result, observed, problems }. `tools` is the list
-// agents/reviewer.md declares (declaredTools). Reads `claude -p --output-format
+// auditStream(stdout, stderr, sandboxDir, tools, pluginDir) -> { result, observed, problems }. `tools` is the list
+// agents/reviewer.md declares (declaredTools), and `pluginDir` the --plugin-dir the session was started with, the only
+// a4e plugin a run may show (source a4e@inline, loaded from that folder). Reads `claude -p --output-format
 // stream-json --verbose` output: one JSON event a line. `result` is the result event (null when there is none),
 // `observed` what the run reports about itself, and `problems` every reason the run cannot count as the reviewer's.
 //
@@ -143,14 +148,17 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 // later Claude Code may change them, so the parser fails closed: a line that is not a JSON object with
 // a string `type`, a missing or repeated init or result event, or a field of an unexpected shape is a problem, and a
 // problem makes the run invalid, never valid.
-export function auditStream(stdout, stderr, sandboxDir, tools) {
+export function auditStream(stdout, stderr, sandboxDir, tools, pluginDir) {
   if (!Array.isArray(tools) || tools.length === 0 || tools.some((t) => !AUDITED_TOOLS.includes(t))) {
     throw new Error(`auditStream needs the reviewer's declared tools, each one of ${AUDITED_TOOLS.join(", ")}`);
   }
+  if (typeof pluginDir !== "string" || pluginDir === "") throw new Error("auditStream needs the --plugin-dir the session was started with");
   const problems = [];
   const sandbox = resolve(sandboxDir);
+  // Two paths name the same folder when they resolve alike (case aside, on Windows).
+  const same = (p) => (IS_WINDOWS ? resolve(p).toLowerCase() : resolve(p));
   const observed = {
-    claude_code_version: null, cwd: null, agents: null, plugins: null, builtin_plugins: null, plugin_errors: null, mcp_servers: null,
+    claude_code_version: null, cwd: null, agents: null, plugins: null, builtin_plugins: null, a4e_plugin: null, plugin_errors: null, mcp_servers: null,
     tools: null, model: null, permission_mode: null, assistant_models: [], usage_models: [], tool_calls: [], after_result: [], events: {}
   };
   const events = [];
@@ -194,8 +202,9 @@ export function auditStream(stdout, stderr, sandboxDir, tools) {
       problems.push(`the init event lists the tools ${observed.tools.join(", ") || "none"}, not exactly the reviewer's ${tools.join(", ")}`);
     }
     if (observed.model !== MODEL) problems.push(`the init event names the model ${observed.model}, not ${MODEL}`);
-    // Plugins: a4e once, and otherwise only Claude Code's own built-ins (source "<name>@builtin", path "builtin", such as
-    // cc-plugin-agents-md and cc-plugin-telemetry, seen in the 2026-12-07 smoke run). Any other plugin is a user's.
+    // Plugins: a4e once, the one --plugin-dir gave (source a4e@inline, loaded from that folder, as in the 2026-12-07 smoke
+    // run), and otherwise only Claude Code's own built-ins (source "<name>@builtin", path "builtin", such as
+    // cc-plugin-agents-md and cc-plugin-telemetry, seen in that run). Any other plugin is a user's.
     if (!Array.isArray(init.plugins)) problems.push("the init event gives no list of plugins");
     else {
       const builtin = (p) => isObject(p) && typeof p.name === "string" && p.path === "builtin" && typeof p.source === "string" && p.source.endsWith("@builtin");
@@ -203,6 +212,14 @@ export function auditStream(stdout, stderr, sandboxDir, tools) {
       const a4e = init.plugins.filter((p) => isObject(p) && p.name === "a4e" && !builtin(p));
       const other = init.plugins.filter((p) => !builtin(p) && !(isObject(p) && p.name === "a4e"));
       if (a4e.length !== 1) problems.push(`the init event lists the a4e plugin ${a4e.length} times, not once`);
+      else {
+        const { source, path } = a4e[0];
+        observed.a4e_plugin = { source: source ?? null, path: path ?? null };
+        if (source !== A4E_PLUGIN_SOURCE) problems.push(`the init event's a4e plugin comes from ${typeof source === "string" ? source : "no source"}, not ${A4E_PLUGIN_SOURCE}`);
+        if (typeof path !== "string" || path === "" || same(path) !== same(pluginDir)) {
+          problems.push(`the init event's a4e plugin is loaded from ${typeof path === "string" && path !== "" ? path : "no path"}, not the --plugin-dir ${resolve(pluginDir)}`);
+        }
+      }
       if (other.length) {
         const name = (p) => (isObject(p) ? `${p.name ?? "unnamed"} (${p.source ?? "no source"})` : JSON.stringify(p));
         problems.push(`the init event lists a plugin that is neither a4e nor a Claude Code built-in: ${other.map(name).join(", ")}`);
@@ -212,10 +229,7 @@ export function auditStream(stdout, stderr, sandboxDir, tools) {
     else if (observed.mcp_servers.length > 0) problems.push(`the init event lists MCP servers: ${JSON.stringify(observed.mcp_servers).slice(0, 300)}`);
     if (observed.permission_mode !== "dontAsk") problems.push(`the init event names the permission mode ${observed.permission_mode}, not dontAsk`);
     if (observed.cwd === null) problems.push("the init event names no working folder");
-    else {
-      const same = (p) => (IS_WINDOWS ? resolve(p).toLowerCase() : resolve(p));
-      if (same(observed.cwd) !== same(sandbox)) problems.push(`the init event's working folder is ${observed.cwd}, not the sandbox`);
-    }
+    else if (same(observed.cwd) !== same(sandbox)) problems.push(`the init event's working folder is ${observed.cwd}, not the sandbox`);
     if (Array.isArray(init.plugin_errors) ? init.plugin_errors.length > 0 : init.plugin_errors !== undefined) {
       problems.push(`the init event reports plugin errors: ${JSON.stringify(init.plugin_errors).slice(0, 300)}`);
     }
@@ -550,7 +564,7 @@ export async function calibrate({
         });
         const stream = `reviewer-${n}.stream.jsonl`;
         writeFileSync(join(prep.runDir, stream), res.stdout, { flag: "wx" });
-        const audit = auditStream(res.stdout, res.stderr, prep.sandboxDir, tools);
+        const audit = auditStream(res.stdout, res.stderr, prep.sandboxDir, tools, resolve(pluginDir));
         const reply = audit.result;
         const text = reply !== null && typeof reply.result === "string" ? reply.result : null;
         const cost = reply !== null && finiteNumber(reply.total_cost_usd) ? reply.total_cost_usd : null;

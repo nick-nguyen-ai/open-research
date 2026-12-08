@@ -3,7 +3,8 @@
 // (its arguments, folder, prompt and auto-memory setting), and replies as `claude -p --output-format stream-json
 // --verbose` does: an init event, a Read of the instructions file, the reply and a result event, with a cost the test
 // sets (cost, or costs by invocation). When the cost is above --max-budget-usd it replies as a budget cut does. The
-// test can also change what the stream reports (tools, agents, models, extra reads, a stray line, stderr).
+// test can also change what the stream reports (tools, agents, models, the a4e plugin's source or path, another plugin,
+// extra reads, a stray line, stderr).
 // Cases come from a small cases.yaml in a temp folder whose bases are the real ones, so each case is still built
 // through inject and checked with its own as_of date.
 import { test } from "node:test";
@@ -11,7 +12,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inject, loadCases } from "../inject.mjs";
 import { auditStream, declaredTools, main, MODEL, REVIEWER_AGENT } from "../calibrate.mjs";
@@ -68,8 +69,9 @@ const emit = (e) => lines.push(JSON.stringify(e));
 if (cfg.garbage) lines.push("not an event");
 emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: "s", model: cfg.initModel ?? model,
   tools: cfg.tools ?? ["Read", "Glob", "Grep"], agents: cfg.agents ?? ["general-purpose", at("--agent")],
-  plugins: cfg.plugins ?? [{ name: "a4e", path: at("--plugin-dir"), source: "a4e@inline" },
-    ...["cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy"].map((name) => ({ name, path: "builtin", source: name + "@builtin" }))],
+  plugins: [{ name: "a4e", path: at("--plugin-dir"), source: "a4e@inline", ...(cfg.a4e ?? {}) },
+    ...["cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy"].map((name) => ({ name, path: "builtin", source: name + "@builtin" })),
+    ...(cfg.extraPlugins ?? [])],
   mcp_servers: [], permissionMode: at("--permission-mode"), claude_code_version: "2.1.331" });
 const reads = [join(sandbox, "reviewer-prompt.md"), ...(cfg.reads ?? [])];
 reads.forEach((file_path, i) => {
@@ -298,8 +300,12 @@ for (const [what, cfg, reason] of [
   ["the plugin's agent missing, the default tools and a warning on stderr",
     { agents: ["general-purpose"], tools: DEFAULT_TOOLS, stderr: "Agent 'a4e:reviewer' not found; continuing with the default agent" },
     /does not offer the agent a4e:reviewer.*not exactly the reviewer's Read, Glob, Grep.*stderr mentions an agent/],
-  ["a plugin of the user's beside a4e", { plugins: [{ name: "a4e", path: "a4e", source: "a4e@inline" }, { name: "superpowers", path: "C:/plugins/superpowers", source: "superpowers@claude-plugins-official" }] },
+  ["a plugin of the user's beside a4e", { extraPlugins: [{ name: "superpowers", path: "C:/plugins/superpowers", source: "superpowers@claude-plugins-official" }] },
     /neither a4e nor a Claude Code built-in: superpowers \(superpowers@claude-plugins-official\)/],
+  ["an a4e plugin installed from a marketplace rather than given by --plugin-dir", { a4e: { source: "a4e@a4e-marketplace" } },
+    /^reviewer 1: the init event's a4e plugin comes from a4e@a4e-marketplace, not a4e@inline$/],
+  ["an a4e plugin loaded from another folder than --plugin-dir", { a4e: { path: join(tmpdir(), "elsewhere", "a4e") } },
+    /^reviewer 1: the init event's a4e plugin is loaded from .+elsewhere.+a4e, not the --plugin-dir .+$/],
   ["an assistant event after the result", { afterResult: true }, /an event of type assistant comes after the result event/],
   ["a foreign model in the result's usage", { extraModels: { "claude-haiku-4-5": { costUSD: 0.01 } } }, /modelUsage holds another model: claude-haiku-4-5/],
   ["a foreign model in the init event and the replies", { initModel: "claude-sonnet-5", assistantModel: "claude-sonnet-5" }, /init event names the model claude-sonnet-5.*assistant message comes from the model claude-sonnet-5/],
@@ -340,8 +346,12 @@ test("a run whose init event lists exactly the frontmatter's tools, in any order
 // paths and session ids made neutral: __SANDBOX__ stands for the sandbox and __REPO__ for the repository.
 const SMOKE = readFileSync(join(HERE, "test", "fixtures", "smoke-stream.jsonl"), "utf8");
 const smokeSandbox = join(tmpdir(), "a4e-sandbox-20261207T091048Z-000000");
-const smokeEvents = () => SMOKE.split("\n").filter(Boolean).map((l) => JSON.parse(l.replaceAll("__SANDBOX__", JSON.stringify(smokeSandbox).slice(1, -1))));
-const auditSmoke = (edit = (events) => events) => auditStream(edit(smokeEvents()).map((e) => JSON.stringify(e)).join("\n"), "", smokeSandbox, ["Read", "Glob", "Grep"]);
+// The a4e plugin's path, __REPO__\toolkit\plugins\a4e in the fixture, becomes this checkout's plugin folder in its native
+// form, so the audit's --plugin-dir check reads it as it read the real run.
+const SMOKE_PLUGIN = JSON.stringify("__REPO__\\toolkit\\plugins\\a4e").slice(1, -1);
+const inJson = (text) => JSON.stringify(text).slice(1, -1);
+const smokeEvents = () => SMOKE.split("\n").filter(Boolean).map((l) => JSON.parse(l.replaceAll("__SANDBOX__", inJson(smokeSandbox)).replaceAll(SMOKE_PLUGIN, inJson(PLUGIN))));
+const auditSmoke = (edit = (events) => events) => auditStream(edit(smokeEvents()).map((e) => JSON.stringify(e)).join("\n"), "", smokeSandbox, ["Read", "Glob", "Grep"], PLUGIN);
 
 test("the stream of the first real reviewer run passes the audit: Claude Code's built-in plugins and a system event after the result are allowed", () => {
   const { problems, observed, result } = auditSmoke();
@@ -351,6 +361,8 @@ test("the stream of the first real reviewer run passes the audit: Claude Code's 
   assert.equal(observed.model, MODEL);
   assert.deepEqual(observed.plugins, ["a4e", "cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy", "cc-plugin-plugin-authoring"]);
   assert.deepEqual(observed.builtin_plugins, ["cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy", "cc-plugin-plugin-authoring"]);
+  assert.ok(SMOKE.includes(SMOKE_PLUGIN), "the fixture names the plugin by its placeholder path");
+  assert.deepEqual(observed.a4e_plugin, { source: "a4e@inline", path: PLUGIN });
   assert.deepEqual(observed.after_result, ["task_summary"]);
   assert.deepEqual(observed.mcp_servers, []);
   assert.equal(observed.permission_mode, "dontAsk");
@@ -367,6 +379,14 @@ test("in the real stream, a user's plugin, a fake built-in, an assistant event a
   assert.match(problems(init((e) => ({ plugins: [...e.plugins, { name: "cc-plugin-telemetry", path: "C:/plugins/x", source: "cc-plugin-telemetry@builtin" }] }))),
     /neither a4e nor a Claude Code built-in: cc-plugin-telemetry/, "a built-in's name and source, but not its path");
   assert.match(problems(init((e) => ({ plugins: e.plugins.filter((p) => p.name !== "a4e") }))), /lists the a4e plugin 0 times, not once/);
+  // The a4e plugin is the one --plugin-dir gave: source a4e@inline, loaded from that folder. Each is checked alone.
+  const a4e = (change) => init((e) => ({ plugins: e.plugins.map((p) => (p.name === "a4e" ? { ...p, ...change } : p)) }));
+  assert.equal(problems(a4e({ source: "a4e@a4e-marketplace" })), "the init event's a4e plugin comes from a4e@a4e-marketplace, not a4e@inline");
+  assert.equal(problems(a4e({ source: undefined })), "the init event's a4e plugin comes from no source, not a4e@inline");
+  assert.match(problems(a4e({ path: join(tmpdir(), "a4e") })), /^the init event's a4e plugin is loaded from .+a4e, not the --plugin-dir .+a4e$/);
+  assert.match(problems(a4e({ path: 7 })), /^the init event's a4e plugin is loaded from no path, not the --plugin-dir .+a4e$/);
+  assert.equal(problems(a4e({ path: `${PLUGIN}${sep}skills${sep}..` })), "", "the same folder, written another way");
+  if (process.platform === "win32") assert.equal(problems(a4e({ path: PLUGIN.toUpperCase() })), "", "on Windows, the same folder in another case");
   assert.match(problems((events) => [...events, { type: "assistant", parent_tool_use_id: null, message: { model: MODEL, content: [{ type: "text", text: "more" }] } }]),
     /an event of type assistant comes after the result event/);
   assert.match(problems((events) => [...events, { type: "user", message: { content: [] } }]), /an event of type user comes after the result event/);
@@ -393,11 +413,11 @@ test("the stream audit fails closed on a shape it does not expect, and checks ev
   const sandbox = join(tmpdir(), "a4e-sandbox-20261207T100000Z-abcdef");
   const init = {
     type: "system", subtype: "init", cwd: sandbox, model: MODEL, tools: ["Read", "Glob", "Grep"], agents: [REVIEWER_AGENT],
-    plugins: [{ name: "a4e", path: "a4e", source: "a4e@inline" }], mcp_servers: [], permissionMode: "dontAsk"
+    plugins: [{ name: "a4e", path: PLUGIN, source: "a4e@inline" }], mcp_servers: [], permissionMode: "dontAsk"
   };
   const result = { type: "result", subtype: "success", is_error: false, result: "{}", total_cost_usd: 0.1, modelUsage: { [MODEL]: {} } };
   const call = (name, input) => ({ type: "assistant", parent_tool_use_id: null, message: { model: MODEL, content: [{ type: "tool_use", id: "x", name, input }] } });
-  const audit = (events, stderr = "") => auditStream(events.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("\n"), stderr, sandbox, ["Read", "Glob", "Grep"]);
+  const audit = (events, stderr = "") => auditStream(events.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("\n"), stderr, sandbox, ["Read", "Glob", "Grep"], PLUGIN);
   assert.deepEqual(audit([init, call("Read", { file_path: join(sandbox, "contribution", "index.md") }), call("Glob", { pattern: "**/*.md" }), call("Grep", { pattern: "x", path: "contribution", glob: "*.md" }), result]).problems, []);
   const problems = (events, stderr) => audit(events, stderr).problems.join("; ");
   assert.match(problems([init, result].slice(1)), /0 init events, not 1/);
@@ -422,7 +442,8 @@ test("the stream audit fails closed on a shape it does not expect, and checks ev
   assert.match(problems([{ ...init, tools: DEFAULT_TOOLS }, result]), /not exactly the reviewer's Read, Glob, Grep/);
   assert.match(problems([{ ...init, plugins: undefined }, result]), /gives no list of plugins/);
   assert.match(problems([init, { type: "assistant", parent_tool_use_id: null, message: { model: MODEL, content: [{ type: "server_tool_use", name: "web_fetch", input: {} }] } }, result]), /a block of type "server_tool_use"/);
-  assert.throws(() => auditStream("", "", sandbox, ["Read", "Bash"]), /needs the reviewer's declared tools/);
+  assert.throws(() => auditStream("", "", sandbox, ["Read", "Bash"], PLUGIN), /needs the reviewer's declared tools/);
+  assert.throws(() => auditStream("", "", sandbox, ["Read"]), /needs the --plugin-dir the session was started with/);
 });
 
 test("before each run nothing starts when what is left of --max-cost is below the largest invocation so far times the run's reviewers", async () => {

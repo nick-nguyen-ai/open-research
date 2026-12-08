@@ -178,7 +178,7 @@ The prompt goes on standard input, and the session's sandbox is the working fold
 
   - The stream's init event offers the `a4e:reviewer` agent, lists exactly the tools `agents/reviewer.md` declares, and names the model `claude-opus-5-5`.
   - The init event also names the sandbox as its working folder and `dontAsk` as its permission mode, and lists no MCP server.
-  - The init event lists the `a4e` plugin once and otherwise only Claude Code's own built-ins: a plugin whose source ends in `@builtin` and whose path is `builtin`, such as `cc-plugin-telemetry`. The built-ins are recorded.
+  - The init event lists the `a4e` plugin once, as `--plugin-dir` loads it: its source is `a4e@inline` and its path is the `--plugin-dir` folder. A marketplace install of `a4e`, or one from another folder, makes the run invalid. Otherwise it lists only Claude Code's own built-ins: a plugin whose source ends in `@builtin` and whose path is `builtin`, such as `cc-plugin-telemetry`. The built-ins and the `a4e` plugin's source and path are recorded.
   - Every assistant message is from that model and holds only text, thinking and tool calls.
   - The result is a success whose `modelUsage` holds that model and no other. Only system events may follow it, and their subtypes are recorded.
   - No stderr line mentions an agent.

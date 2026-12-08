@@ -248,6 +248,22 @@ test("the report is labelled pilot, names the candidate's hash and criteria vers
   assert.doesNotMatch(text, new RegExp(String.fromCharCode(0x2014)), "no em dash");
 });
 
+test("a rate with nothing to count says no runs or no cases, never 'runs no runs'", () => {
+  // Only development cases, so the held-out section has no case and no run; d2's one run is invalid, so its row has none.
+  const cases = [kase("d1"), kase("d2", { defect: "swapped-direction", checks: ["C-R5"] })];
+  const r = score({ cases, runs: [scored("d1", { "C-R4": "fail" }), invalid("d2")], scriptResults: passing(cases) });
+  const text = renderReport(r, meta());
+  const heldOut = text.slice(text.indexOf("## Held-out set"), text.indexOf("## Gold cases"));
+  assert.match(heldOut, /Script cases whose expected checks failed: no cases; failing exactly those checks: no cases\./);
+  assert.match(heldOut, /Invalid output: no runs\./);
+  assert.match(heldOut, /Defects caught: no runs \(split 0, missed 0, unanswered 0\); no cases\./);
+  assert.match(heldOut, /False passes \(a defect case decided pass\): no runs; no cases\./);
+  assert.match(heldOut, /Whole decision right: no runs; no cases\./);
+  assert.match(text, /\| C-R5 \| no runs \| 0 \| 0 \| 0 \| no cases \|/, "a defect row whose only run is invalid");
+  assert.match(text, /Defects caught: runs 1 of 1 \(100%\) \(split 0, missed 0, unanswered 0\); cases 1 of 1 \(100%\)\./, "a rate with runs keeps its label");
+  assert.doesNotMatch(text, /(runs|cases) no (runs|cases)/);
+});
+
 function meta(extra = {}) {
   return {
     label: "pilot", standard_sha256: "ab".repeat(32), criteria_version: "2026.12.18", model: "claude-opus-5-5",

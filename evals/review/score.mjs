@@ -304,7 +304,11 @@ function goldSection(cases, runsOf) {
 
 // ---- the Markdown report ----------------------------------------------------------------------------------------
 
-const pct = (count, of) => (of === 0 ? "no runs" : `${count} of ${of} (${Math.round((count / of) * 100)}%)`);
+// A rate as a count over its denominator; with nothing to count, "no runs" or "no cases" (`none`).
+const pct = (count, of, none = "no runs") => (of === 0 ? none : `${count} of ${of} (${Math.round((count / of) * 100)}%)`);
+// The same, after its label ("runs 3 of 6 (50%)"); with nothing to count, only "no runs" or "no cases".
+const runsPct = (count, of) => (of === 0 ? "no runs" : `runs ${pct(count, of)}`);
+const casesPct = (count, of) => (of === 0 ? "no cases" : `cases ${pct(count, of)}`);
 const usd = (v) => `$${v.toFixed(2)}`;
 const cell = (v) => String(v).replaceAll("|", "\\|");
 
@@ -340,7 +344,7 @@ export function renderReport(report, meta) {
     push(`## ${set === "development" ? "Development set" : "Held-out set"}`, "");
     if (set === "held-out") push("Held-out results are reported apart from the development results and never lead to a reword.", "");
     push("### Script checks", "");
-    push(`Script cases whose expected checks failed: ${pct(sc.caught.count, sc.caught.of)}; failing exactly those checks: ${pct(sc.exact.count, sc.exact.of)}.`, "");
+    push(`Script cases whose expected checks failed: ${pct(sc.caught.count, sc.caught.of, "no cases")}; failing exactly those checks: ${pct(sc.exact.count, sc.exact.of, "no cases")}.`, "");
     if (sc.cases.length) {
       push("| case | expected | failed | caught | exact |", "|---|---|---|---|---|");
       for (const x of sc.cases) push(`| ${x.id} | ${x.expected.join(", ")} | ${x.failed.join(", ") || "none"} | ${x.caught ? "yes" : "no"} | ${x.exact ? "yes" : "no"} |`);
@@ -348,22 +352,22 @@ export function renderReport(report, meta) {
     }
     push("### Reviewer checks", "");
     push(`Reviewer cases: ${s.cases}. Runs: ${s.runs.scored} scored, ${s.runs.invalid} invalid, ${s.runs.stopped} stopped. Invalid output: ${pct(s.invalid_output.count, s.invalid_output.of)}.`, "");
-    push(`Defects caught: runs ${pct(s.detection.runs.caught, s.detection.runs.of)} (split ${s.detection.runs.split}, missed ${s.detection.runs.missed}, unanswered ${s.detection.runs.unanswered}); cases ${pct(s.detection.cases.caught, s.detection.cases.of)}.`, "");
-    push(`False passes (a defect case decided pass): runs ${pct(s.false_passes.runs.count, s.false_passes.runs.of)}; cases ${pct(s.false_passes.cases.count, s.false_passes.cases.of)}.`, "");
-    push(`Whole decision right: runs ${pct(s.decisions.runs.correct, s.decisions.runs.of)}; cases ${pct(s.decisions.cases.correct, s.decisions.cases.of)}. Clean cases decided pass ${s.decisions.outcomes.clean.pass}, fail ${s.decisions.outcomes.clean.fail}, needs-editor ${s.decisions.outcomes.clean["needs-editor"]}; defect cases decided pass ${s.decisions.outcomes.defect.pass}, fail ${s.decisions.outcomes.defect.fail}, needs-editor ${s.decisions.outcomes.defect["needs-editor"]}.`, "");
+    push(`Defects caught: ${runsPct(s.detection.runs.caught, s.detection.runs.of)} (split ${s.detection.runs.split}, missed ${s.detection.runs.missed}, unanswered ${s.detection.runs.unanswered}); ${casesPct(s.detection.cases.caught, s.detection.cases.of)}.`, "");
+    push(`False passes (a defect case decided pass): ${runsPct(s.false_passes.runs.count, s.false_passes.runs.of)}; ${casesPct(s.false_passes.cases.count, s.false_passes.cases.of)}.`, "");
+    push(`Whole decision right: ${runsPct(s.decisions.runs.correct, s.decisions.runs.of)}; ${casesPct(s.decisions.cases.correct, s.decisions.cases.of)}. Clean cases decided pass ${s.decisions.outcomes.clean.pass}, fail ${s.decisions.outcomes.clean.fail}, needs-editor ${s.decisions.outcomes.clean["needs-editor"]}; defect cases decided pass ${s.decisions.outcomes.defect.pass}, fail ${s.decisions.outcomes.defect.fail}, needs-editor ${s.decisions.outcomes.defect["needs-editor"]}.`, "");
     if (s.defects.length) {
       push("Defects caught, by the checks the defect breaks:", "", "| checks | runs caught | split | missed | unanswered | cases caught |", "|---|---|---|---|---|---|");
-      for (const d of s.defects) push(`| ${cell(d.label)} | ${pct(d.runs.caught, d.runs.of)} | ${d.runs.split} | ${d.runs.missed} | ${d.runs.unanswered} | ${pct(d.cases.caught, d.cases.of)} |`);
+      for (const d of s.defects) push(`| ${cell(d.label)} | ${pct(d.runs.caught, d.runs.of)} | ${d.runs.split} | ${d.runs.missed} | ${d.runs.unanswered} | ${pct(d.cases.caught, d.cases.of, "no cases")} |`);
       push("");
     }
     if (s.false_failures.length) {
       push("False failures on clean cases, by check:", "", "| check | runs failed | split | cases failed |", "|---|---|---|---|");
-      for (const f of s.false_failures) push(`| ${f.check} | ${pct(f.runs.count, f.runs.of)} | ${f.runs.split} | ${pct(f.cases.count, f.cases.of)} |`);
+      for (const f of s.false_failures) push(`| ${f.check} | ${pct(f.runs.count, f.runs.of)} | ${f.runs.split} | ${pct(f.cases.count, f.cases.of, "no cases")} |`);
       push("");
     }
     if (s.agreement.length) {
       push("Agreement across the runs of a case, by check (cases with at least 2 scored runs):", "", "| check | cases where every run agrees |", "|---|---|");
-      for (const a of s.agreement) push(`| ${a.check} | ${pct(a.count, a.of)} |`);
+      for (const a of s.agreement) push(`| ${a.check} | ${pct(a.count, a.of, "no cases")} |`);
       push("");
     }
     if (s.dimension_ranges.length) {
@@ -392,7 +396,7 @@ export function renderReport(report, meta) {
     }
     push(`Gold cases: ${g.cases}. Runs: ${g.runs.scored} scored, ${g.runs.invalid} invalid, ${g.runs.stopped} stopped. Invalid output: ${pct(g.invalid_output.count, g.invalid_output.of)}.`, "");
     push("| check | correct answer | runs right | split | wrong | unanswered | cases right |", "|---|---|---|---|---|---|---|");
-    for (const r of g.checks) push(`| ${r.check} | ${r.correct} | ${pct(r.runs.right, r.runs.of)} | ${r.runs.split} | ${r.runs.wrong} | ${r.runs.unanswered} | ${pct(r.cases.right, r.cases.of)} |`);
+    for (const r of g.checks) push(`| ${r.check} | ${r.correct} | ${pct(r.runs.right, r.runs.of)} | ${r.runs.split} | ${r.runs.wrong} | ${r.runs.unanswered} | ${pct(r.cases.right, r.cases.of, "no cases")} |`);
     push("", "#### Reword candidates", "");
     if (g.misses.length === 0) push("None.", "");
     else {
