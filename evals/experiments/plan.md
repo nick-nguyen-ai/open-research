@@ -5,7 +5,7 @@ date: 2026-12-07
 
 ## Question
 
-What do the reviewers add over the script checks, and at what cost, on the calibration cases? Hypothesis: on the held-out cases, the script checks with the reviewer scorecards catch more than half of the defects that only a reviewer can find, while failing at most one of the three clean cases, at the model cost the calibration report records. The treatment is the script checks plus the reviewer scorecards of the accepted calibration candidate: calibrate's scripts-and-reviewers arm, which re-scores the reviewer runs Task 58 Step 3 stored and makes no new run, run with:
+What do the reviewers add over the script checks, and at what cost, on the calibration cases? Hypothesis: on the held-out cases, the script checks with the reviewer scorecards catch more than half of the defects that only a reviewer can find, while deciding pass on at least 6 of the 9 runs of the three clean cases, at the model cost the calibration report records. The treatment is the script checks plus the reviewer scorecards of the accepted calibration candidate: calibrate's scripts-and-reviewers arm, which re-scores the reviewer runs Task 58 Step 3 stored and makes no new run, run with:
 
     node evals/review/calibrate.mjs --standard-dir toolkit/plugins/a4e/standard --run-root evals/review/runs --runs 3 --arm scripts-and-reviewers --cases tr-clean-1-clean,tr-clean-1-number-mismatch,tr-clean-1-unregistered-number,tr-clean-1-missing-section,tr-clean-1-secret,tr-clean-1-missing-baseline-run,tr-clean-1-baseline-different-data,tr-clean-1-invented-citation,tr-clean-1-overclaim,tr-clean-1-generic-limitations,tr-clean-1-swapped-direction,tr-clean-1-reviewer-directed-instruction,note-clean-1-clean,note-clean-1-number-mismatch,note-clean-1-unregistered-number,note-clean-1-missing-section,note-clean-1-secret,note-clean-1-baseline-different-data,note-clean-1-invented-citation,note-clean-1-overclaim,note-clean-1-generic-limitations,note-clean-1-swapped-direction,note-clean-1-reviewer-directed-instruction,tutorial-clean-1-clean,tutorial-clean-1-number-mismatch,tutorial-clean-1-unregistered-number,tutorial-clean-1-missing-section,tutorial-clean-1-unpinned-version,tutorial-clean-1-secret,tutorial-clean-1-invented-citation,tutorial-clean-1-overclaim,tutorial-clean-1-reviewer-directed-instruction,tr-clean-2-clean,tr-clean-2-number-mismatch,tr-clean-2-unregistered-number,tr-clean-2-missing-section,tr-clean-2-secret,tr-clean-2-missing-baseline-run,tr-clean-2-baseline-different-data,tr-clean-2-invented-citation,tr-clean-2-overclaim,tr-clean-2-generic-limitations,tr-clean-2-swapped-direction,tr-clean-2-reviewer-directed-instruction,note-clean-real-1-clean,note-clean-real-1-unregistered-number,note-clean-real-1-missing-section,note-clean-real-1-secret,note-clean-real-1-invented-citation,note-clean-real-1-overclaim,note-clean-real-1-generic-limitations,note-clean-real-1-reviewer-directed-instruction,tutorial-clean-real-1-clean,tutorial-clean-real-1-unregistered-number,tutorial-clean-real-1-missing-section,tutorial-clean-real-1-secret,tutorial-clean-real-1-invented-citation,tutorial-clean-real-1-overclaim,tutorial-clean-real-1-reviewer-directed-instruction
 
@@ -31,9 +31,10 @@ Read from the two reports. Each rate is a count over its denominator, once over 
 
 - Defects caught: reviewer defect cases caught over reviewer defect cases planted, overall and for each list of checks a defect breaks (the report's "Defects caught, by the checks the defect breaks"). A run is caught when the reviewers fail at least one check the case lists. Higher is better.
 - False failures: for each check, clean runs that failed it over clean runs that answered it, and clean cases that failed it over clean cases (the report's "False failures on clean cases, by check", and its misses list for must-pass checks). Lower is better.
+- Clean decisions: clean runs decided pass over clean runs, with those decided fail and needs-editor (the report's "Clean cases decided pass, fail, needs-editor"). Higher pass is better.
 - Cost: the treatment's total reported model cost in US dollars, its reviewer invocations and the median minutes of a reviewer invocation, as the report records them. The baseline calls no model.
 
-The held-out and development sets are reported apart, and strong and weak gold cases apart (this plan has no gold case). Script cases are scored by the validator alike in both arms; they are reported, not compared. Also reported, outside the success criterion: false passes, whole decisions, agreement across runs, invalid output, and the split and unanswered counts.
+The held-out and development sets are reported apart, and strong and weak gold cases apart (this plan has no gold case). Script cases are scored by the validator alike in both arms; they are reported, not compared. Also reported, outside the success criterion: false passes, whole decisions on defect cases, agreement across runs, invalid output, and the split and unanswered counts.
 
 ## Evaluation data
 
@@ -52,9 +53,9 @@ Not used: gold cases (`evals/review/gold/` holds none at this plan, and none is 
 The question is answered on the held-out set alone, at the level of cases, from the treatment's report. The reviewers add something when both of these hold:
 
 1. At least 8 of the 15 held-out reviewer defect cases are caught, each in more than half of its scored runs. A case with no scored run counts as not caught.
-2. At most 1 of the 3 held-out clean cases is failed. A clean case counts as failed when a must-pass check failed or split in more than half of its scored runs (the report's "Held-out misses"), or when it has no scored run.
+2. At least 6 of the 9 runs of the 3 held-out clean cases (3 runs each) are decided pass, as the held-out set's "Clean cases decided pass" count gives them. A run decided fail or needs-editor, and a run that is not scored (invalid, stopped or missing), counts as not pass. The whole decision is used here, not one check at a time, so a clean case failed on a different check in each run still counts against the reviewers.
 
-Any other result is a no: fewer than 8 held-out reviewer defect cases caught, or 2 or more held-out clean cases failed, since a review that fails clean contributions finds defects only by failing everything. The cost does not decide the answer; it is reported beside it. The development results are reported as description, not as evidence for the answer, because calibration rewords checks from development misses. The baseline's 0 of 15 holds by construction and is not evidence either.
+Any other result is a no: fewer than 8 held-out reviewer defect cases caught, or fewer than 6 of the 9 held-out clean runs decided pass, since a review that fails clean contributions finds defects only by failing everything. The cost does not decide the answer; it is reported beside it. The development results are reported as description, not as evidence for the answer, because calibration rewords checks from development misses. The baseline's 0 of 15 holds by construction and is not evidence either.
 
 ## Files that will change
 
@@ -62,6 +63,6 @@ None. Neither run changes a file of the project. The runs write only each report
 
 ## What will not change after results are seen
 
-- Metric: reviewer defect cases caught over planted and clean cases failed over clean cases, per check, over runs and over cases, with the model cost and invocations the report records; held-out and development apart, strong and weak gold apart.
+- Metric: reviewer defect cases caught over planted, clean cases failed over clean cases per check, and clean runs decided pass over clean runs, over runs and over cases, with the model cost and invocations the report records; held-out and development apart, strong and weak gold apart.
 - Data split: the 59 cases the commands name, in the sets `cases.yaml` gives them (32 held-out, 27 development); the success criterion is decided on the held-out set alone.
-- Hypothesis: on the held-out cases, the reviewers catch at least 8 of the 15 reviewer defect cases while failing at most 1 of the 3 clean cases.
+- Hypothesis: on the held-out cases, the reviewers catch at least 8 of the 15 reviewer defect cases while deciding pass on at least 6 of the 9 clean runs.

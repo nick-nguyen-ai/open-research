@@ -8,7 +8,7 @@ A4E's first Technical report (Task 67) compares the review gate with and without
 - **Baseline.** The script checks alone: `calibrate.mjs --arm scripts`, which scores every case from the validator and calls no model.
 - **Treatment.** The script checks plus the reviewer scorecards of the accepted calibration candidate: `calibrate.mjs --arm scripts-and-reviewers`, which re-scores the reviewer runs Task 58 Step 3 stored and makes no new run.
 - **Framing.** The baseline's zero on reviewer defects holds by construction, since the validator answers no reviewer check. What the comparison shows is which reviewer defects the reviewers catch, at what false-failure rate on clean cases, and at what cost.
-- **Answer.** It is decided on the held-out set alone: at least 8 of its 15 reviewer defect cases caught, and at most 1 of its 3 clean cases failed. Development results are description only, and strong and weak gold cases are reported apart.
+- **Answer.** It is decided on the held-out set alone: at least 8 of its 15 reviewer defect cases caught, and at least 6 of the 9 runs of its 3 clean cases decided pass (a run not scored counts as not pass). Development results are description only, and strong and weak gold cases are reported apart.
 
 `plan.md` gives the exact commands, the metric, the data and the success criterion.
 
@@ -21,9 +21,9 @@ The work folder is `.a4e/work/review-gate-report/`, made once at the repository 
 
 `.gitattributes` here keeps these files LF on every checkout. Without it, a Windows checkout with `core.autocrlf` would change their bytes, and so their hash.
 
-The plan's sha256 is `c2b8c780e5cd81c0d4600763bece31d26a82c9dfed3123a717a0ca44a2fbe966`. Each run record's `experiment_plan.sha256` must equal it. A record with another hash was made under another plan.
+The plan's sha256 is `fd5671122750ac4b83b1ef22662ed73e8ee60179f442cafcb17b1622c2aad60e`. Each run record's `experiment_plan.sha256` must equal it. A record with another hash was made under another plan.
 
-The plan is approved by the owner's stand-in, and the approval is logged in `docs/owner-decisions.md`, before any run. From then on it is never edited: a change goes into `plan-2.md` and is reported as made after the fact (`toolkit/plugins/a4e/skills/implement/references/experiment-plan.md`).
+No run is made until the owner's stand-in has approved the plan, an approval logged in `docs/owner-decisions.md`. Once approved, the plan is never edited: a change goes into `plan-2.md` and is reported as made after the fact (`toolkit/plugins/a4e/skills/implement/references/experiment-plan.md`).
 
 ## The runs
 
