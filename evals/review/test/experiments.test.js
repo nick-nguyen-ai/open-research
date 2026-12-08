@@ -18,11 +18,20 @@ const EXPERIMENTS = join(REPO, "evals", "experiments");
 const PLAN_FILE = join(EXPERIMENTS, "plan.md");
 const LABELS_FILE = join(EXPERIMENTS, "labels.csv");
 const README_FILE = join(EXPERIMENTS, "README.md");
+const PLAN_2_FILE = join(EXPERIMENTS, "plan-2.md");
 const { FROZEN_ITEMS, PLAN_FRONTMATTER, planProblems } = await import(pathToFileURL(join(REPO, "toolkit", "plugins", "a4e", "test", "experiment-plan-format.mjs")).href);
 const labels = await import(pathToFileURL(join(EXPERIMENTS, "labels.mjs")).href);
 const checks = await import(pathToFileURL(join(REPO, "toolkit", "plugins", "a4e", "checks", "a4e-checks.mjs")).href);
 
 const planText = readFileSync(PLAN_FILE, "utf8");
+const plan2Text = readFileSync(PLAN_2_FILE, "utf8");
+// The plan the stand-in approved (owner decision 39) is frozen; plan-2.md amends only its Evaluation data (decision 40).
+const APPROVED_PLAN_SHA256 = "89a2d34afd5c23b4dee14aea798aa388d221265f79600e893f7d610ccae9ed1c";
+const BASES_FIX_COMMIT = "6025568169758258a1567e98dfb0d3a12d1b6ced";
+const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+// The level-2 sections of a plan, by heading, without the frontmatter.
+const sectionsOf = (text) => Object.fromEntries(text.replace(/^---\n[\s\S]*?\n---\n/, "").split(/^## /m).slice(1)
+  .map((s) => [s.slice(0, s.indexOf("\n")), s.slice(s.indexOf("\n"))]));
 const CASES = loadCases(join(HERE, "cases.yaml"));
 const byId = new Map(CASES.map((c) => [c.id, c]));
 
@@ -49,7 +58,7 @@ test("the committed plan follows the experiment plan format, with its frozen ite
 });
 
 test("the plan and labels.csv are LF only and hold no em dash", () => {
-  for (const file of [PLAN_FILE, LABELS_FILE, README_FILE]) {
+  for (const file of [PLAN_FILE, PLAN_2_FILE, LABELS_FILE, README_FILE]) {
     const text = readFileSync(file, "utf8");
     assert.ok(!text.includes("\r"), `${file} has no CR`);
     assert.ok(!text.includes(String.fromCharCode(0x2014)), `${file} has no em dash`);
@@ -82,7 +91,8 @@ test("every case the plan names is a case of cases.yaml, each once, and the plan
   assert.deepEqual(ids, order);
 });
 
-test("every count the plan states is the count loadCases gives for the cases it names", () => {
+for (const [name, text] of [["plan.md", planText], ["plan-2.md", plan2Text]]) test(`every count ${name} states is the count loadCases gives for the cases it names`, () => {
+  const planText = text;
   const ids = new Set(labels.planCaseIds(planText));
   const named = CASES.filter((c) => ids.has(c.id));
   const count = (set, kind) => named.filter((c) => c.set === set && (kind === undefined
@@ -186,9 +196,36 @@ test("a cell holding a comma or a quote is quoted, as RFC 4180 says", () => {
     'case,check,defect_present,labeller,date\na,b,true,"Doe, ""J""",unknown\n');
 });
 
-test("the README names the committed plan's sha256", () => {
-  const sha = createHash("sha256").update(readFileSync(PLAN_FILE)).digest("hex");
+test("plan.md is the approved plan, unchanged", () => {
+  assert.equal(sha256(PLAN_FILE), APPROVED_PLAN_SHA256);
+});
+
+test("plan-2.md follows the format, with plan.md's frontmatter, and differs from plan.md only in its Evaluation data", () => {
+  assert.deepEqual(planProblems(plan2Text), []);
+  const front = (text) => /^---\n([\s\S]*?)\n---\n/.exec(text)[1];
+  assert.equal(front(plan2Text), front(planText));
+  const one = sectionsOf(planText);
+  const two = sectionsOf(plan2Text);
+  assert.deepEqual(Object.keys(two), Object.keys(one));
+  for (const name of Object.keys(one)) {
+    if (name === "Evaluation data") assert.notEqual(two[name], one[name], "plan-2 changes its Evaluation data");
+    else assert.equal(two[name], one[name], `the section ${name} is word for word plan.md's`);
+  }
+  assert.deepEqual(labels.planCaseIds(plan2Text), labels.planCaseIds(planText), "the same cases, so labels.csv serves both");
+});
+
+test("plan-2.md's Evaluation data names the bases' new version and discloses why the bases changed", () => {
+  const data = sectionsOf(plan2Text)["Evaluation data"];
+  assert.ok(data.includes(BASES_FIX_COMMIT.slice(0, 7)), "the commit that fixes the bases");
+  for (const part of ["smoke run 3", "tr-clean-2-clean", "2026-12-08", "independent", "before any held-out clean result existed", "labels are unchanged", "owner decision 40"]) {
+    assert.ok(data.includes(part), `Evaluation data says: ${part}`);
+  }
+  assert.match(data.split("Not used:")[1], /smoke run 3/, "smoke run 3 is not used");
+});
+
+test("the README names both plans' sha256 and says the runs name plan-2.md", () => {
   const readme = readFileSync(README_FILE, "utf8");
   const named = [...readme.matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]);
-  assert.deepEqual(named, [sha], "exactly one sha256 in the README, the plan's");
+  assert.deepEqual(named, [APPROVED_PLAN_SHA256, sha256(PLAN_2_FILE)], "plan.md's sha256, then plan-2.md's, and no other");
+  assert.match(readme, /experiment_plan: plan-2\.md/);
 });

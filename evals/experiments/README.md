@@ -10,20 +10,25 @@ A4E's first Technical report (Task 67) compares the review gate with and without
 - **Framing.** The baseline's zero on reviewer defects holds by construction, since the validator answers no reviewer check. Its clean figures hold by construction too: calibrate refuses a reviewer case that fails a script check, so the scripts arm passes every clean run. Neither is evidence. What the comparison shows is which reviewer defects the reviewers catch, at what false-failure rate on clean cases, and at what cost.
 - **Answer.** It is decided on the held-out set alone: at least 8 of its 15 reviewer defect cases caught, each caught in at least 2 of its 3 runs (a run not scored counts as not caught), and at least 6 of the 9 runs of its 3 clean cases decided pass (a run not scored counts as not pass). Development results are description only, and strong and weak gold cases are reported apart.
 
-`plan.md` gives the exact commands, the metric, the data and the success criterion.
+`plan.md` gives the exact commands, the metric, the data and the success criterion. `plan-2.md` is the same plan with only its Evaluation data changed, after three calibration bases were corrected (owner decision 40); the runs follow `plan-2.md`.
 
 ## The work folder and its copies
 
 The work folder is `.a4e/work/review-gate-report/`, made once at the repository root with `a4e work init . --id review-gate-report --type technical-report`. Task 67 resumes it and never runs `work init` for it again. Git ignores `.a4e/`, so nothing in the work folder is committed. The committed record is the copies:
 
 - `plan.md` here is byte for byte the work folder's `evidence/plan.md`.
+- `plan-2.md` here is byte for byte the work folder's `evidence/plan-2.md`.
 - `labels.csv` here is byte for byte the work folder's `evidence/labels.csv`.
 
 `.gitattributes` here keeps these files LF on every checkout. Without it, a Windows checkout with `core.autocrlf` would change their bytes, and so their hash.
 
-The plan's sha256 is `89a2d34afd5c23b4dee14aea798aa388d221265f79600e893f7d610ccae9ed1c`. Each run record's `experiment_plan.sha256` must equal it. A record with another hash was made under another plan.
+The first plan, `plan.md`, has the sha256 `89a2d34afd5c23b4dee14aea798aa388d221265f79600e893f7d610ccae9ed1c`. The owner's stand-in approved it (owner decision 39), and it is frozen: it is never edited (`toolkit/plugins/a4e/skills/implement/references/experiment-plan.md`).
 
-No run is made until the owner's stand-in has approved the plan, an approval logged in `docs/owner-decisions.md`. Once approved, the plan is never edited: a change goes into `plan-2.md` and is reported as made after the fact (`toolkit/plugins/a4e/skills/implement/references/experiment-plan.md`).
+After that approval, and before any counted calibration run, an audit found that three written bases did not match their clean label, and they were corrected (owner decision 40). The cases' version therefore changed, and that change went into `plan-2.md`. Its sha256 is `f6e0f2ca6be942fe97dafc7a87eaf1c081b3fab7b7e5f7c2249fb7f6d1c25b19`.
+
+- **What differs.** Only the Evaluation data section: the cases' version (commit 6025568), the disclosure of why the bases changed, and smoke run 3 under "Not used". The question, commands, metric, data split, hypothesis and thresholds are word for word the first plan's, and a test checks this.
+- **Which plan the runs name.** The runs follow `plan-2.md`: each run input names `experiment_plan: plan-2.md`, and each run record's `experiment_plan.sha256` must equal `plan-2.md`'s. A record with another hash was made under another plan.
+- **Approval.** No run is made until the owner's stand-in has approved `plan-2.md` at that sha256, an approval logged in `docs/owner-decisions.md`. The Technical report says `plan-2.md` was made after the first plan's approval, before any counted run, and why.
 
 ## The runs
 
@@ -34,14 +39,14 @@ The runs come after Task 58 Step 3, once its accepted candidate is released into
 
    ```yaml
    schema: a4e/run-input@1
-   experiment_plan: plan.md
+   experiment_plan: plan-2.md
    data:
      - name: evals/review/cases.yaml and the case folders it names (the 59 cases of the plan's --cases list)
-       version: as committed with plan.md (cases.yaml last changed in 6c415ba)
+       version: as of commit 6025568, which corrected three bases (cases.yaml last changed in 6c415ba)
        access: this repository
        classification: "public: written cases and two published contributions, no customer text"
      - name: evals/experiments/labels.csv
-       version: as committed with plan.md
+       version: as committed with plan-2.md (unchanged since plan.md)
        access: this repository
        classification: "public: labels fixed by construction, no personal data"
      - name: evals/review/runs/<first 12 characters of the candidate's hash>/ (the stored validator results and reviewer runs)
