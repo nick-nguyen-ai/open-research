@@ -357,7 +357,13 @@ const smokeSandbox = join(tmpdir(), "a4e-sandbox-20261207T091048Z-000000");
 // form, so the audit's --plugin-dir check reads it as it read the real run.
 const SMOKE_PLUGIN = JSON.stringify("__REPO__\\toolkit\\plugins\\a4e").slice(1, -1);
 const inJson = (text) => JSON.stringify(text).slice(1, -1);
-const smokeEvents = () => SMOKE.split("\n").filter(Boolean).map((l) => JSON.parse(l.replaceAll("__SANDBOX__", inJson(smokeSandbox)).replaceAll(SMOKE_PLUGIN, inJson(PLUGIN))));
+// A path below the sandbox was recorded on Windows, __SANDBOX__\reviewer-prompt.md. It becomes the same file below this
+// machine's sandbox, joined with node:path, so it lies inside the sandbox on every platform (on Linux a backslash is
+// part of a file name, and the recorded form would name a file beside the sandbox; fix wave F11).
+const BELOW_SANDBOX = /__SANDBOX__((?:\\\\[^"\\]+)+)/g;
+const nativeBelow = (_, rest) => inJson(join(smokeSandbox, ...rest.split("\\\\").filter(Boolean)));
+const smokeEvents = () => SMOKE.split("\n").filter(Boolean).map((l) =>
+  JSON.parse(l.replace(BELOW_SANDBOX, nativeBelow).replaceAll("__SANDBOX__", inJson(smokeSandbox)).replaceAll(SMOKE_PLUGIN, inJson(PLUGIN))));
 const auditSmoke = (edit = (events) => events) => auditStream(edit(smokeEvents()).map((e) => JSON.stringify(e)).join("\n"), "", smokeSandbox, ["Read", "Glob", "Grep"], PLUGIN);
 
 test("the stream of the first real reviewer run passes the audit: Claude Code's built-in plugins and a system event after the result are allowed", () => {
@@ -376,6 +382,7 @@ test("the stream of the first real reviewer run passes the audit: Claude Code's 
   assert.ok(observed.agents.includes(REVIEWER_AGENT));
   assert.deepEqual(observed.usage_models, [MODEL]);
   assert.deepEqual(observed.tool_calls.map((t) => t.tool), ["Read", "Glob"]);
+  assert.deepEqual(observed.tool_calls[0].paths, [join(smokeSandbox, "reviewer-prompt.md")], "the recorded path, in this machine's form");
 });
 
 test("in the real stream, a user's plugin, a fake built-in, an assistant event after the result or a changed init each make the run invalid", () => {
