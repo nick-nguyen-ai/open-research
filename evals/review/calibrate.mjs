@@ -622,8 +622,8 @@ export async function calibrate({
         });
         // A cut is stopped even when its stream also shows a problem (a cut before any model turn leaves no usage, say):
         // a stopped run does not count, so resume makes it again; the problems stay recorded on the invocation. A stream
-        // problem or a failed invocation makes the run invalid and is never retried: the retry is for an output finish
-        // rejects, and a reviewer that failed before replying has, in practice, no readable cost.
+        // problem or a failed invocation makes the run invalid and is never retried: owner decision 41 gives calibration
+        // the retry for an output finish rejects, unlike the Review skill's step 3, which also retries a failed reviewer.
         if (cut) {
           record.status = "stopped";
           record.reason = `reviewer ${n} was cut off by the cost limit (${reply?.subtype ?? failure})${audit.problems.length ? `; its stream also showed: ${audit.problems.join("; ")}` : ""}`;
