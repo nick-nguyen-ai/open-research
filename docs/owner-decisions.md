@@ -154,6 +154,8 @@ The owner proxy (decision 14) answered these on 2026-12-07 (`.superpowers/sdd/20
 
     Cost if wrong: until Stage 4, Technical report authors still see an occasional skipped-check or stub reply, which is a retry prompt, not a lost round; the comparison reports 1fc1's invalid rate as measured, which counts against the reviewers.
 
+42. **A third pin in `.gitleaksignore`: a citation key, not a key.** PR 9's secrets-scan flagged `key: "placeholder2025"` in `evals/review/inject.mjs` (commit 761d000), the bibliography key of the invented reference that the calibration cases plant. It is not a secret. The controller pinned it on 2026-12-09 under the owner's standing mandate, as for items 8 and 29, rather than rewrite `stage-3`. PR 9 must therefore be merged with a merge commit, never rebased. Cost if wrong: none; a pin covers one line of one commit.
+
 ## Open questions for the owner
 
 - A human second editor to replace the AI proxy of decision 22, before general launch.
