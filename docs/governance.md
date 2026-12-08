@@ -383,7 +383,7 @@ Reviewers cannot re-run code on restricted data. Evidence that is consistent but
 
 CI cannot prove which model ran a review, or that no rounds were discarded before submission (ADR 0002).
 
-Reviewer checks are not yet calibrated. From Stage 3 they are calibrated on a small, growing set, so early answers will sometimes be wrong. That is why appeals exist, and why the first release is a pilot.
+Reviewer checks are calibrated but not final: release 2026.12.19, candidate `1fc1db837fa1`, measured on a small, growing set and reported in `evals/review/reports/1fc1db837fa1.md`. Early answers will sometimes be wrong. That is why appeals exist, and why the first release is a pilot.
 
 The safety scan and the file allow-list catch common mistakes. They are not data-loss prevention, and they do not inspect what an image shows.
 

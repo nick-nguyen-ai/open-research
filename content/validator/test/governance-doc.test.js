@@ -345,6 +345,23 @@ test("the pilot note is one page: at most 400 words, counted over the whole file
   assert.ok(n > 0 && n <= PILOT_WORD_LIMIT, `${PILOT} has ${n} words`);
 });
 
+// Fix wave F9 (A-M4): the pilot note and governance state the calibration as the release file has it: the newest
+// release with a calibration report is calibrated but not final, with its candidate and report named.
+test("the pilot note and governance state the current release's calibration as releases.json has it (fix wave F9)", () => {
+  const { releases } = JSON.parse(readFileSync(join(STANDARD_DIR, "releases.json"), "utf8"));
+  const current = releases.findLast((r) => r.calibration_report !== null);
+  assert.ok(current, "a calibrated release exists");
+  assert.equal(current.final, false, "this test states a non-final release; a final one needs new wording");
+  const candidate = current.standard_sha256.slice(0, 12);
+  assert.equal(current.calibration_report, `evals/review/reports/${candidate}.md`);
+  for (const [name, text] of [[PILOT, pilot()], [GOVERNANCE, governance()]]) {
+    assert.ok(!/not (?:yet )?calibrated|calibrated yet/.test(text), `${name} still says the checks are not calibrated`);
+    for (const fact of [`release ${current.criteria_version}`, "calibrated", "not final", `\`${candidate}\``, `\`${current.calibration_report}\``]) {
+      assert.ok(text.includes(fact), `${name}: ${fact}`);
+    }
+  }
+});
+
 test("the pilot note gives an author what they meet in the pilot, and where the full rules are", () => {
   const text = pilot();
   for (const phrase of ["pilot", "5 working days", "the owner", "tag the owner", "nick-nguyen-ai", "second founding editor", "docs/governance.md"]) {
