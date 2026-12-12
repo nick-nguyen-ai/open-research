@@ -9,7 +9,7 @@ category: tooling
 tags: [a4e, claude-code, note, getting-started]
 lifecycle: published
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-12
 tools:
   - name: Claude Code
     version: "2.1.331"
@@ -54,12 +54,9 @@ You need these tools and access before step 1; the steps install only the a4e pl
 
 ## Setup
 
-Make a fresh folder inside your clone, copy this Tutorial's code into it, and point the settings folders into it. Run these lines from the top folder of your clone, in a terminal you use only for this Tutorial, because they change `HOME` there.
+Make a fresh folder inside your clone, copy this Tutorial's code into it, and point the settings folders into it. Use a terminal you keep only for this Tutorial, because the block below changes `HOME` there. From the top folder of your clone, first run `mkdir -p a4e-first-note/evidence/code`. Next run `cp -R content/contributions/publish-your-first-note/evidence/code/. a4e-first-note/evidence/code/`. Then run `cd a4e-first-note`, and run the block below in the same terminal.
 
 ```bash
-mkdir -p a4e-first-note/evidence/code
-cp -R content/contributions/publish-your-first-note/evidence/code/. a4e-first-note/evidence/code/
-cd a4e-first-note
 export HOME="$PWD/home"
 export A4E_HOME="$HOME"
 export CLAUDE_CONFIG_DIR="$HOME/.claude"
@@ -67,7 +64,7 @@ mkdir -p "$CLAUDE_CONFIG_DIR" out
 CLONE="$(git rev-parse --show-toplevel)"
 ```
 
-The copy lines follow the author's notes. The author states that the clean run started from such a copy, though the run record does not capture its input files. The lines from `export` on are the run's own setup. These lines point `HOME`, `A4E_HOME` and `CLAUDE_CONFIG_DIR` into `a4e-first-note/home`. You can delete `a4e-first-note` when you are done.
+The `mkdir`, `cp` and `cd` commands before the block follow the author's notes, and no recorded run executed them. The author states that the clean run started from such a copy, though the run record does not capture its input files. The block is the run's own setup. Its lines point `HOME`, `A4E_HOME` and `CLAUDE_CONFIG_DIR` into `a4e-first-note/home`. You can delete `a4e-first-note` when you are done.
 
 ## Steps
 
@@ -257,6 +254,10 @@ None found in testing.
 - Date: 2026-12-06
 
 The clean run covered one machine and one shell, so another operating system or Claude Code version may behave differently in any step.
+
+## Limitations
+
+The clean run's record does not capture its input files, so that it ran copies of the files under `evidence/code/` is the author's statement. No recorded run executed the Setup's `mkdir`, `cp` and `cd` commands, and the script stops before any pull request is opened. The run record names no operating system and observes only the bash version; the operating system and the other tool versions are the author's declaration. A reader on another system, or with other versions of Claude Code, Node.js, git or the a4e plugin, may see different output.
 
 ## Next steps
 
