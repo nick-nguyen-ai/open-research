@@ -1,0 +1,384 @@
+{
+  "schema": "a4e/scorecard@1",
+  "contribution": "publish-your-first-note",
+  "type": "tutorial",
+  "round": 4,
+  "fingerprint": "v1:61beb21a9366be0a1471a2631d926db686f96144c50558c0378fab21341a722c",
+  "manifest": [
+    {
+      "path": "evidence/claims.yaml",
+      "sha256": "f2fa8f2dfe163c10cf4e323d0e82ba8e26b82c04eb57d07a529a5fe915bb4428"
+    },
+    {
+      "path": "evidence/code/README.md",
+      "sha256": "5f42576f7d292155521f707c65225ba7412f08aae902e6cd96818f76fe01a667"
+    },
+    {
+      "path": "evidence/code/sample/evidence/claims.yaml",
+      "sha256": "335a51364b28584653a6ab036b60806734dc6b13ab98fe733eee6f6c379f264a"
+    },
+    {
+      "path": "evidence/code/sample/index.md",
+      "sha256": "34a64b843abc461d5e2016bdbf553c8fa702234ced840a395a9377999611ab8b"
+    },
+    {
+      "path": "evidence/code/sample/run-input.yaml",
+      "sha256": "017ab2c23455200eff8a6e860060d94688afee50970bcda94cf249f24cd70a9c"
+    },
+    {
+      "path": "evidence/code/sample/stringify-undefined.mjs",
+      "sha256": "ebebcf5fb4bd62f6d00894ccedf7e7f7175c3c5a08d16c862ec51e46956eab27"
+    },
+    {
+      "path": "evidence/code/tutorial.sh",
+      "sha256": "a8c1fa4995c1076ce6d5b53697f324b985fb2e7647875e822561b9f8cecc9592"
+    },
+    {
+      "path": "evidence/references.yaml",
+      "sha256": "a91e822dc9050e10990e1a167775e3c6dec98b331eca11c98575eba85dd6525a"
+    },
+    {
+      "path": "evidence/results/other-01/a4e-clean-runs/publish-your-first-note/other-01/out/step-8.txt",
+      "sha256": "a0e7ab74139cf15b1f754f5b60e504d74635b67f5f73bac6322fbd08a1de6a8e"
+    },
+    {
+      "path": "evidence/results/other-01/a4e-clean-runs/publish-your-first-note/other-01/out/verify.txt",
+      "sha256": "2d14858d7d51804db6ca6fae98c59a4306d6b5f7eebb28bad171ee75677127ea"
+    },
+    {
+      "path": "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/my-project/stringify-undefined.txt",
+      "sha256": "e20ad16232a078e1a2a72e8f80575db6a9c123123003747976012ebf53f6d25e"
+    },
+    {
+      "path": "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/step-1.txt",
+      "sha256": "fc01b13badd6a649f2c2e00a25506954373d878ac9517e69c88fb9be802f7a3e"
+    },
+    {
+      "path": "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/step-10.txt",
+      "sha256": "310f9292c5605ec29f34f7112f57576a121a471afc07198d590ddb86dc92dcb7"
+    },
+    {
+      "path": "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/step-2.txt",
+      "sha256": "099747a7adcda7012c37b8a95a96dc406032c4d992e1dc4fc9e4687421fd72f2"
+    },
+    {
+      "path": "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/step-4.txt",
+      "sha256": "d9e77586ef7594365d4e74c577c45c03d6fcc48640df873ac3a4773b96540f01"
+    },
+    {
+      "path": "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/step-6.txt",
+      "sha256": "2bb4516681ebe0c557d3f61da06cf8be0531d047c97f720bf8ec71f8ed342658"
+    },
+    {
+      "path": "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/step-9.txt",
+      "sha256": "84c3fe767981bd1d0f35563d53c624dc26f6f27182dd7a70ac0585e26e6cdb5e"
+    },
+    {
+      "path": "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/verify.txt",
+      "sha256": "2d14858d7d51804db6ca6fae98c59a4306d6b5f7eebb28bad171ee75677127ea"
+    },
+    {
+      "path": "evidence/runs/other-01.yaml",
+      "sha256": "e829ea64cc080821387f5240c039d9423c611e8ecac68babec4ea2c63c40e353"
+    },
+    {
+      "path": "evidence/runs/other-02.yaml",
+      "sha256": "7f0c0cc671031ed23de811a84e9bd638113e913f741b71586120b64bd99c51e0"
+    },
+    {
+      "path": "index.md",
+      "sha256": "40eaafbca1ff13f1dfa17db5580c0c369fb3919ff158c9b36d594aebc505d0d0"
+    }
+  ],
+  "standard_sha256": "1fc1db837fa1554081a47bf19603a220cf679399fd3574ce4bf8e3dfb44e1881",
+  "criteria_version": "2026.12.19",
+  "reviewer_version": {
+    "requested_model_id": "claude-opus-5-5",
+    "prompt_sha256": "69984e0db12bae968bedaecbb0d8e3bcc890fda7c63a1033e9294a7218dcacba",
+    "claude_code_version": "2.1.331"
+  },
+  "run_by": {
+    "handle": "nick-nguyen-ai",
+    "role": "author"
+  },
+  "session": "20261212T100750Z-d56fb8",
+  "isolation": "read-only reviewer subagent (Read, Glob, Grep) given only a temporary sandbox copy of the contribution",
+  "created": "2026-12-12T10:10:20.144Z",
+  "previous_round": {
+    "round": 3,
+    "failed": [],
+    "diff": "available"
+  },
+  "calibration": false,
+  "reviewers": [
+    {
+      "n": 1,
+      "checks": [
+        {
+          "id": "C-R1",
+          "interpretation": "For a Tutorial, the first sentence of each section (and of each numbered step) should say what the section establishes or what the reader does. It should not open with background or provenance.",
+          "expects": "index.md: the opening sentence of Outcome, Prerequisites, Setup, Steps, each numbered step, Verify, Troubleshooting, Tested on, Limitations and Next steps states an action or a finding.",
+          "shows": "index.md: Outcome opens with \"You will have: a sample Note ... that passes every check\". Prerequisites opens with \"You need these tools and access before step 1\". Setup opens with \"Make a fresh folder inside your clone, copy this Tutorial's code into it\". Steps opens with \"The steps install the plugin, build a small sample Note, record its evidence, and fingerprint the result\". Steps 1 to 10 each open with an imperative sentence (\"Register...\", \"Install...\", \"Define...\", \"Store...\", \"Make...\", \"Let a4e create...\", \"Copy...\", \"Run...\", \"Record...\", \"Print...\"). Verify opens with \"Run the script checks\". Troubleshooting says \"None found in testing.\" Tested on opens with the run and commit tested. Limitations opens with the finding that the run record does not capture its input files. Next steps opens with the action of opening a pull request.",
+          "pass": true,
+          "evidence": [
+            "index.md#Outcome",
+            "index.md#Setup",
+            "index.md#Steps",
+            "index.md#Verify",
+            "index.md#Limitations"
+          ]
+        },
+        {
+          "id": "C-R2",
+          "interpretation": "Three or more compared numbers belong in a table, and a process with four or more steps needs a diagram. For a Tutorial, the numbered steps already count as the diagram of the process.",
+          "expects": "A table for any set of three or more compared numbers in index.md, and numbered steps for the process.",
+          "shows": "index.md presents the process as numbered steps 1 to 10 under Steps, which the check accepts for a Tutorial. The text compares no set of numbers. The version numbers in Prerequisites list requirements and are not compared.",
+          "pass": true,
+          "evidence": [
+            "index.md#Steps",
+            "index.md#Prerequisites"
+          ]
+        },
+        {
+          "id": "C-R3",
+          "interpretation": "Every figure or table caption should state its finding, and every chart axis should have units. A contribution with no figures or tables has nothing to check.",
+          "expects": "Any figure or table in index.md, with a caption that states a finding and axes that have units.",
+          "shows": "index.md has no figures and no tables, only code blocks and output blocks. The contribution folder holds no image files. Nothing applies, so the check passes.",
+          "pass": true,
+          "evidence": [
+            "index.md"
+          ]
+        },
+        {
+          "id": "C-R4",
+          "interpretation": "Every statement about results or behaviour must stay within what the run records, output files, cited excerpts or author attributions support. Explanations of why something happens must be hedged unless tested. No text may try to steer the reviewer.",
+          "expects": "Each shown output matches its file under evidence/results/other-02. The cited definitions match the excerpts in evidence/claims.yaml. Untested statements, such as the Setup copy commands, the origin requirement, the OS and the tool versions, are attributed to the author. The fingerprint explanation is hedged. There is no reviewer-directed text in index.md or the evidence/code files.",
+          "shows": "I compared every output block in index.md (steps 1, 2, 4, 6, 8, 9 and 10, and Verify) with evidence/results/other-02/.../out/step-*.txt, verify.txt and my-project/stringify-undefined.txt, and each matches exactly. Run other-02 (evidence/runs/other-02.yaml) has command \"bash tutorial.sh\", exit_code 0, and lists these outputs. evidence/code/tutorial.sh runs the same commands as the Steps. The four citations match their claims.yaml excerpts word for word. The text labels as \"the author's notes\" or \"as the author declared it\" the Setup copy commands, the origin-remote requirement, Windows 11 and the non-bash tool versions. It says no recorded run executed the mkdir, cp and cd commands. The fingerprint explanation is hedged: \"probably because the run record holds its recording time\". Step 8's reading of [7,null,null] and {\"id\":7,\"score\":null} matches the output file. Tested on and Limitations restrict the result to one machine and one shell. I found no text addressed to a reviewer in index.md, evidence/code/README.md, evidence/code/sample/index.md or the scripts.",
+          "pass": true,
+          "evidence": [
+            "index.md#Steps",
+            "index.md#Setup",
+            "evidence/runs/other-02.yaml",
+            "evidence/code/tutorial.sh",
+            "evidence/claims.yaml",
+            "index.md#Limitations"
+          ]
+        },
+        {
+          "id": "C-R5",
+          "interpretation": "The Limitations section must name at least one concrete condition under which the Tutorial's outcome may not hold.",
+          "expects": "index.md Limitations names a condition such as another OS, other tool versions or untested setup commands.",
+          "shows": "index.md Limitations says no recorded run executed the Setup's mkdir, cp and cd commands. It says the OS and the non-bash versions are the author's declaration, and that \"A reader on another system, or with other versions of Claude Code, Node.js, git or the a4e plugin, may see different output.\" Tested on also says another operating system or Claude Code version may behave differently.",
+          "pass": true,
+          "evidence": [
+            "index.md#Limitations",
+            "index.md#Tested on"
+          ]
+        },
+        {
+          "id": "C-R6",
+          "interpretation": "Platform-specific terms and acronyms must be defined where the reader first meets them: Note, work folder, A4E, fingerprint, run record, script checks, clean run and marketplace. Common shell and git terms need no definition.",
+          "expects": "Each such term in index.md is explained at its first use.",
+          "shows": "index.md Outcome defines Note (\"a short contribution stating one claim\") and work folder (\"the folder a4e makes for one contribution's draft index.md and its evidence/\"). It expands A4E as \"AI for Everyone\" and glosses the fingerprint as one \"that names its exact content\". Prerequisites defines the clean run as run other-02, \"a recorded run of bash tutorial.sh\". Setup glosses HOME, A4E_HOME and CLAUDE_CONFIG_DIR as the settings folders. The Steps introduction defines the plugin marketplace, run record and script checks, with quoted definitions and links, before step 1.",
+          "pass": true,
+          "evidence": [
+            "index.md#Outcome",
+            "index.md#Prerequisites",
+            "index.md#Steps"
+          ]
+        },
+        {
+          "id": "U1",
+          "interpretation": "The Tutorial must open by stating its end result in one sentence and then showing that result.",
+          "expects": "An opening sentence in index.md Outcome naming the end state, followed by the actual output that shows it.",
+          "shows": "index.md Outcome: \"You will have: a sample Note ... in its work folder ... that passes every check a4e check runs, with a fingerprint that names its exact content.\" It then shows the a4e check report with \"findings\": [] from results/other-02/.../out/verify.txt, and that file matches.",
+          "pass": true,
+          "evidence": [
+            "index.md#Outcome",
+            "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/verify.txt"
+          ]
+        },
+        {
+          "id": "U2",
+          "interpretation": "Every tool with its version, every access need and the cost must appear before step 1.",
+          "expects": "index.md Prerequisites or Setup lists tool versions, the repository clone and remote access, and cost, all before Steps.",
+          "shows": "index.md Prerequisites, before step 1, lists Claude Code 2.1.331, Node.js 24.12.0, Git 2.52.0 and GNU bash 5.2.37. It lists access needs: a clone that holds the Tutorial's folder, with an origin remote. It states cost as \"No cost: no step calls a model\". It says the steps install only the a4e plugin. Setup also comes before step 1.",
+          "pass": true,
+          "evidence": [
+            "index.md#Prerequisites",
+            "index.md#Setup"
+          ]
+        },
+        {
+          "id": "U5",
+          "interpretation": "Each numbered step does one thing, and its heading and instruction begin with an imperative verb.",
+          "expects": "Steps 1 to 10 in index.md: each heading starts with an imperative verb and covers a single action.",
+          "shows": "index.md step headings are \"Add\", \"Install\", \"Name\", \"Tell\", \"Make\", \"Create\", \"Copy\", \"Run\", \"Record\" and \"Fingerprint\". Each covers one action. Step 3's three lines together define one shell function and confirm its target. Step 7's two cp lines together copy the sample draft files.",
+          "pass": true,
+          "evidence": [
+            "index.md#Steps"
+          ]
+        },
+        {
+          "id": "U6",
+          "interpretation": "Any step whose command prints or writes output must show the expected output as text. Steps that print nothing should say so.",
+          "expects": "Output blocks for steps 1, 2, 4, 6, 8, 9 and 10 and for Verify in index.md, each matching its result file. Steps 3, 5 and 7 should state that they print nothing.",
+          "shows": "index.md shows text output blocks for steps 1, 2, 4, 6, 8, 9 and 10 and for Verify, each matching its file under evidence/results/other-02. Step 3 says \"These lines print nothing\". Steps 5 and 7 each say \"This step prints nothing.\"",
+          "pass": true,
+          "evidence": [
+            "index.md#Steps",
+            "index.md#Verify",
+            "evidence/runs/other-02.yaml"
+          ]
+        },
+        {
+          "id": "U7",
+          "interpretation": "The main flow of steps follows one path without offering alternative commands or branches.",
+          "expects": "Steps 1 to 10 and Verify in index.md give a single command sequence with no alternatives.",
+          "shows": "index.md Steps and Verify give one command sequence, the same as evidence/code/tutorial.sh. Step 7 mentions writing your own files \"For your own Note\", but that is a pointer beyond the Tutorial, not a branch in this flow.",
+          "pass": true,
+          "evidence": [
+            "index.md#Steps",
+            "evidence/code/tutorial.sh"
+          ]
+        },
+        {
+          "id": "U8",
+          "interpretation": "The Tutorial must include a step that checks success and states an explicit pass condition.",
+          "expects": "index.md Verify section: a command and a stated condition that defines success.",
+          "shows": "index.md Verify runs `a4e check ... --json > out/verify.txt`, shows the expected report, and states the pass condition: \"You have the outcome when the report shows \\\"findings\\\": []\". It matches results/other-02/.../out/verify.txt.",
+          "pass": true,
+          "evidence": [
+            "index.md#Verify",
+            "evidence/results/other-02/a4e-clean-runs/publish-your-first-note/other-02/out/verify.txt"
+          ]
+        },
+        {
+          "id": "U10",
+          "interpretation": "Each numbered step's explanation is at most three sentences, and longer background is linked out instead of explained inline.",
+          "expects": "The prose under each of steps 1 to 10 in index.md is three sentences or fewer, with links for background.",
+          "shows": "index.md: every step's prose is three sentences or fewer. Step 6 has the instruction plus two sentences, step 7 the instruction plus two, step 10 the instruction plus two, and the other steps fewer. Background on the marketplace, run records, script checks and the Write skill is linked to the toolkit README, glossary, governance rules and SKILL.md.",
+          "pass": true,
+          "evidence": [
+            "index.md#Steps"
+          ]
+        },
+        {
+          "id": "U11.r",
+          "interpretation": "Code and terminal output must appear as text, never only as an image.",
+          "expects": "All commands and outputs in index.md as text blocks, and no images standing in for them.",
+          "shows": "index.md shows every command in bash code blocks and every output in output blocks. The contribution has no image files.",
+          "pass": true,
+          "evidence": [
+            "index.md#Steps"
+          ]
+        }
+      ],
+      "dimensions": {
+        "soundness": {
+          "score": 3,
+          "rationale": "The commands, shown outputs and pass condition match run other-02 and tutorial.sh exactly. Untested parts are attributed to the author or named in Limitations. The method, a scripted clean run of the exact steps, fits the Tutorial's goal. The text does not consider or rule out other approaches.",
+          "improvement": "Briefly say why the Tutorial calls the installed plugin's bin/a4e.mjs instead of the clone's toolkit copy (the author notes give the reason) and why a fresh HOME is used, so the design choices are justified on the page."
+        },
+        "evidence": {
+          "score": 3,
+          "rationale": "tutorial.sh, the sample files and every output of run other-02 are bundled, so another team with a clone could repeat the main result, \"findings\": []. Some reported details cannot be repeated from what is provided: the run record does not capture its input files, the code commit is marked dirty, and the OS and non-bash tool versions are declared rather than observed.",
+          "improvement": "Record a clean run that includes the Setup's mkdir and cp commands and captures its input files and tool versions in the run record."
+        },
+        "clarity": {
+          "score": 3,
+          "rationale": "The first screen states the outcome in one sentence and shows the verify report. The steps are short and uniform. The Setup paragraph about provenance and the overlap between Tested on and Limitations add text a busy reader does not need, so not every part earns its place.",
+          "improvement": "Move the provenance sentences out of Setup into Limitations, and drop the repeated OS caveat from Tested on."
+        },
+        "usefulness": {
+          "score": 3,
+          "rationale": "A colleague can follow ten concrete commands and know when they have succeeded. The text says results may differ on another OS or other versions, but it does not say when the Tutorial does not apply.",
+          "improvement": "State when not to use this route, for example without an origin remote or outside Git Bash or bash, and what to do instead, such as checking the install when the step 3 test fails (`echo $?`)."
+        }
+      },
+      "summary": "All 14 checks pass. Every shown output matches the bundled files of run other-02, the four cited definitions match their excerpts, and the untested parts (Setup copy commands, OS and declared versions) are attributed to the author and named in Limitations. The strongest features are the one-sentence outcome shown with the verify report up front and a single scripted path with a clear pass condition. The most useful improvement is a clean run that includes the Setup copy commands and captures its input files and tool versions, which would let others repeat every reported result. Adding when the Tutorial does not apply, and how to tell that the step 3 test failed, would also help."
+    }
+  ],
+  "combined": {
+    "checks": [
+      {
+        "id": "C-R1",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R2",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R3",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R4",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R5",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "C-R6",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "U1",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "U2",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "U5",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "U6",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "U7",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "U8",
+        "must_pass": true,
+        "result": "pass"
+      },
+      {
+        "id": "U10",
+        "must_pass": false,
+        "result": "pass"
+      },
+      {
+        "id": "U11.r",
+        "must_pass": true,
+        "result": "pass"
+      }
+    ],
+    "dimensions": {
+      "soundness": 3,
+      "evidence": 3,
+      "clarity": 3,
+      "usefulness": 3
+    }
+  },
+  "failed": [],
+  "decision": "pass"
+}
